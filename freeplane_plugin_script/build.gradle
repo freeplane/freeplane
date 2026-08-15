@@ -1,0 +1,186 @@
+sourceSets {
+    doclet {
+        java {
+            srcDir 'src/doclet/java'
+        }
+        resources {
+            srcDirs = ['src/doclet/resources']
+        }
+        compileClasspath += sourceSets.main.compileClasspath
+        runtimeClasspath += output + compileClasspath
+    }
+    docletTest {
+        java {
+            srcDir 'src/docletTest/java'
+        }
+        resources {
+            srcDirs = []
+        }
+        compileClasspath += sourceSets.test.compileClasspath + sourceSets.doclet.output
+        runtimeClasspath += output + sourceSets.test.runtimeClasspath + sourceSets.doclet.output
+    }
+}
+
+configurations {
+    docletImplementation.extendsFrom implementation
+    docletTestImplementation.extendsFrom testImplementation
+    docletTestRuntimeOnly.extendsFrom testRuntimeOnly
+}
+
+dependencies {
+    implementation project(':freeplane')
+    implementation project(':freeplane_plugin_jsyntaxpane')
+	lib ('org.apache.groovy:groovy-all:4.0.27') {
+		exclude group:'org.codehaus.groovy', module:'groovy-test'
+		exclude group:'org.codehaus.groovy', module:'groovy-test-junit5'
+		exclude group:'org.codehaus.groovy', module:'groovy-testng'
+		exclude group:'org.codehaus.groovy', module:'groovy-ant'
+		exclude group:'org.codehaus.groovy', module:'groovy-docgenerator'
+		exclude group:'org.codehaus.groovy', module:'groovy-groovydoc'
+		exclude group:'org.codehaus.groovy', module:'groovy-cli-commons'
+		exclude group:'org.codehaus.groovy', module:'groovy-cli-picocli'
+	}
+	lib 'org.apache.groovy:groovy-dateutil:4.0.27'
+	lib 'org.apache.ivy:ivy:2.5.3'
+
+}
+
+tasks.withType(JavaCompile) {
+	if (JavaVersion.current().isJava8Compatible())
+		options.compilerArgs << '-parameters'
+}
+
+tasks.named('compileDocletJava', JavaCompile) {
+    sourceCompatibility = JavaVersion.VERSION_17.toString()
+    targetCompatibility = JavaVersion.VERSION_17.toString()
+    options.release = 17
+}
+
+tasks.named('compileDocletTestJava', JavaCompile) {
+    dependsOn tasks.named('docletClasses')
+}
+
+task docletTest(type: Test) {
+    testClassesDirs = sourceSets.docletTest.output.classesDirs
+    classpath = sourceSets.docletTest.runtimeClasspath
+}
+
+check.dependsOn docletTest
+
+eclipse {
+    classpath {
+        file {
+            whenMerged { classpath ->
+                classpath.entries.removeAll { entry ->
+                    entry.kind == 'src' && entry.path in [
+                        'src/doclet/java',
+                        'src/doclet/resources',
+                        'src/docletTest/java'
+                    ]
+                }
+            }
+        }
+    }
+}
+
+ext.bundleImports = 'de.sciss.syntaxpane.*'
+
+ext.bundleExports = """\
+             org.freeplane.plugin.script,
+             org.freeplane.plugin.script.addons,
+             org.freeplane.plugin.script.dependencies,
+             org.freeplane.plugin.script.filter,
+             org.freeplane.plugin.script.proxy
+             """
+
+task copyScripts(type: Copy) {
+    from('scripts/') {
+        include('*.groovy')
+    }
+    into(globalBin + '/scripts')
+}
+
+def scriptApiDocumentationSources = {
+    fileTree(dir: 'src/main/java')
+        .include('**/Proxy.java')
+        .include('**/Convertible.java')
+        .include('**/FreeplaneScriptBaseClass.java')
+        .include('**/ScriptUtils.java')
+        .include('**/GroovyStaticImports.java') +
+    fileTree(dir: '../freeplane_api/src/main/java')
+        .include('**/api/**/*.java') +
+    fileTree(dir: '../freeplane/src/main/java')
+        .include('**/UITools.java')
+        .include('**/TextUtils.java')
+        .include('**/FreeplaneVersion.java')
+        .include('**/HtmlUtils.java')
+        .include('**/LogUtils.java')
+        .include('**/MenuUtils.java') +
+    fileTree(dir: '../freeplane_framework/src/main/java')
+        .include('**/Launcher.java')
+}
+
+def scriptApiDocumentationClasspath = files(
+    sourceSets.main.compileClasspath,
+    sourceSets.main.output,
+    project(':freeplane').sourceSets.main.output,
+    project(':freeplane').sourceSets.main.compileClasspath,
+    project(':freeplane_api').sourceSets.main.output,
+    project(':freeplane_api').sourceSets.main.compileClasspath,
+    project(':freeplane_framework').sourceSets.main.output,
+    project(':freeplane_framework').sourceSets.main.compileClasspath
+)
+
+def apiDocumentationOutputDir = file(globalBin + '/doc/api')
+def apiMapOutputFile = new File(apiDocumentationOutputDir, 'freeplane-api.mm')
+def docletClassName = 'org.freeplane.plugin.script.doclet.FreeplaneApiMapDoclet'
+def docletPathFiles = {
+    files(sourceSets.doclet.output, sourceSets.doclet.runtimeClasspath)
+}
+
+def configureScriptingApiJavadocTask = { Javadoc task, boolean generateMap ->
+    task.enabled = true
+    task.title = "Freeplane API ${project.version}"
+    task.source = scriptApiDocumentationSources()
+    task.classpath = scriptApiDocumentationClasspath
+    if (generateMap) {
+        task.dependsOn tasks.named('docletClasses')
+        task.dependsOn scriptApiDocumentationClasspath
+        task.dependsOn docletPathFiles()
+        task.options.doclet = docletClassName
+        task.options.docletpath = docletPathFiles().files as List
+        task.options.addStringOption('freeplaneApiMapOutput', apiMapOutputFile.absolutePath)
+        task.failOnError = true
+        task.outputs.file(apiMapOutputFile)
+    }
+    else {
+        task.destinationDir = apiDocumentationOutputDir
+    }
+}
+
+javadoc {
+    configureScriptingApiJavadocTask(delegate, false)
+}
+
+task generateFreeplaneApiMap(type: Javadoc) {
+    configureScriptingApiJavadocTask(delegate, true)
+    mustRunAfter tasks.named('javadoc')
+    mustRunAfter rootProject.tasks.named('cleanBUILD')
+}
+
+// TODO: this doesn't work yet!
+/*
+task zipJavadoc(type: Zip) {
+  baseName = 'scripting-api'
+  from (globalBin + '/doc/api/') {
+      include('**')
+  }
+  destinationDir = new File(globalBin)
+  dependsOn javadoc
+}
+*/
+
+build.dependsOn copyScripts
+build.dependsOn javadoc
+build.dependsOn generateFreeplaneApiMap
+//build.dependsOn zipJavadoc
