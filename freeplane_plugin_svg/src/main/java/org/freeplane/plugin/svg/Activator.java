@@ -32,6 +32,8 @@ public class Activator implements BundleActivator {
 			    	exportController.addMapExportEngine(new CaseSensitiveFileNameExtensionFilter("pdf", TextUtils.getText("export_pdf_text")), new ExportPdf());
 			    	exportController.addMapExportEngine(new CaseSensitiveFileNameExtensionFilter("svg", TextUtils.getText("export_svg_text")), new ExportSvg());
                     exportController.addMapExportEngine(new CaseSensitiveFileNameExtensionFilter("html", TextUtils.getText("export_dynamic_svg_text")), new ExportDynamicSvg());
+                    if (MModeController.MODENAME.equals(modeController.getModeName()))
+                        SvgReplacementFontProperty.register(((MModeController) modeController).getOptionPanelBuilder());
 				    final ViewerController extension = modeController
 				        .getExtension(ViewerController.class);
 				    if(extension != null)

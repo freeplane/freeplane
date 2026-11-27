@@ -1,6 +1,8 @@
 package org.freeplane.plugin.svg;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
+import static org.mockito.Mockito.when;
 
 import java.awt.Color;
 import java.awt.Component;
@@ -8,13 +10,17 @@ import java.awt.Font;
 import java.awt.GradientPaint;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.font.FontRenderContext;
+import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.security.MessageDigest;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collections;
@@ -24,6 +30,8 @@ import java.util.regex.Pattern;
 
 import javax.swing.Icon;
 
+import org.apache.fop.fonts.FontDetectorFactory;
+import org.freeplane.core.ui.components.UITools;
 import org.freeplane.features.export.mindmapmode.IExportEngine;
 import org.freeplane.features.filter.Filter;
 import org.freeplane.features.map.FirstGroupNodeFlag;
@@ -39,10 +47,12 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import org.junit.runner.RunWith;
 import org.junit.runners.Parameterized;
+import org.mockito.MockedStatic;
 import org.openqa.selenium.By;
 import org.openqa.selenium.HasCapabilities;
 import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.Keys;
+import org.openqa.selenium.Platform;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebDriverException;
 import org.openqa.selenium.WebElement;
@@ -59,7 +69,6 @@ import org.openqa.selenium.safari.SafariDriver;
 import org.openqa.selenium.safari.SafariDriverService;
 import org.openqa.selenium.support.ui.WebDriverWait;
 
-import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
 @RunWith(Parameterized.class)
@@ -212,7 +221,7 @@ public class DynamicSvgBrowserTest {
 
     @Test
     public void internalLinksRevealAndCenterTargets() {
-        node(internal).findElement(By.cssSelector("a.node-link .link-hitarea")).click();
+        clickLink(node(internal).findElement(By.cssSelector("a.node-link")));
         assertThat(node(leaf).isDisplayed()).isTrue();
         assertCentered(leaf);
         assertThat(driver.getWindowHandles()).hasSize(1);
@@ -227,7 +236,7 @@ public class DynamicSvgBrowserTest {
             String href = anchor.getDomAttribute("href");
             assertThat(href).isEqualTo(org.freeplane.features.link.NodeLinks.getLinkAsString(link));
             js("window.navigationWasPrevented=null; arguments[0].addEventListener('click', e => { window.navigationWasPrevented=e.defaultPrevented; e.preventDefault(); });", anchor);
-            anchor.findElement(By.cssSelector(".link-hitarea")).click();
+            clickLink(anchor);
             assertThat(js("return window.navigationWasPrevented")).isEqualTo(false);
         }
         assertNoPageErrors();
@@ -241,11 +250,15 @@ public class DynamicSvgBrowserTest {
         String originalWindow = driver.getWindowHandle();
         WebElement anchor = node(relative).findElement(By.cssSelector("a.node-link"));
         assertThat(anchor.getDomAttribute("href")).isEqualTo("linked.html");
-        anchor.findElement(By.cssSelector(".link-hitarea")).click();
+        clickLink(anchor);
         waitFor().until(browser -> browser.getWindowHandles().size() == 2);
         driver.switchTo().window(driver.getWindowHandles().stream().filter(handle -> !handle.equals(originalWindow)).findFirst().get());
         assertThat(driver.getCurrentUrl()).isEqualTo(moved.resolve("linked.html").toUri().toString());
         assertThat(driver.getTitle()).isEqualTo("Relative link fixture");
+    }
+
+    private void clickLink(WebElement anchor) {
+        new Actions(driver).moveToElement(anchor.findElement(By.cssSelector(".link-hitarea"))).click().perform();
     }
 
     @Test
@@ -272,20 +285,21 @@ public class DynamicSvgBrowserTest {
     public void loadsEmbeddedFontsAndKeepsFallbackTextUsable() throws Exception {
         byte[] bytes = DynamicSvgTestMap.gentiumBytes();
         Font font = Font.createFont(Font.TRUETYPE_FONT, new java.io.ByteArrayInputStream(bytes)).deriveFont(12f);
-        map.model.getRootNode().setUserObject("alpha");
-        map.node(map.model.getRootNode()).getMainView().setText("alpha");
+        map.model.getRootNode().setUserObject("alpha \u03b1");
+        map.node(map.model.getRootNode()).getMainView().setText("alpha \u03b1");
         map.node(map.model.getRootNode()).getMainView().setFont(font);
-        DynamicSvgDocument document = map.onEdt(() -> new MapViewExportCapture(map.view).capture(new ExportDynamicSvg()::capture));
-        JsonObject face = new JsonObject();
-        face.addProperty("family", font.getFamily()); face.addProperty("style", "normal"); face.addProperty("weight", 400);
-        face.addProperty("format", "truetype"); face.addProperty("data", Base64.getEncoder().encodeToString(bytes));
-        JsonArray faces = new JsonArray(); faces.add(face);
-        document.write(output, new DynamicSvgFonts.Embedding(faces, Collections.emptyList()));
+        Path file = temporary.newFile("gentium.ttf").toPath();
+        Files.write(file, bytes);
+        SvgExportText text = new SvgExportText(new SvgExportFonts(Collections.singleton(file.toUri())), "");
+        DynamicSvgDocument document = map.onEdt(() -> new MapViewExportCapture(map.view)
+                .capture(text::resolve, context -> new ExportDynamicSvg().capture(context, text)));
+        JsonObject face = document.manifest.getAsJsonArray("fontFaces").get(0).getAsJsonObject();
+        document.write(output);
         open(output);
-        assertThat(js("return [...document.fonts].some(font => font.status==='loaded' && font.family.includes(arguments[0]))", font.getFamily())).isEqualTo(true);
-        assertThat(js("return getComputedStyle(document.querySelector('#nodes text')).fontFamily")).asString().contains(font.getFamily());
+        assertThat(js("return [...document.fonts].some(font => font.status==='loaded' && font.family.includes('export-font-0'))")).isEqualTo(true);
+        assertThat(js("return getComputedStyle(document.querySelector('#nodes text')).fontFamily")).asString().contains("export-font-0");
         face.addProperty("data", "AQIDBA==");
-        document.write(output, new DynamicSvgFonts.Embedding(faces, Collections.emptyList()));
+        document.write(output);
         open(output);
         assertThat(driver.findElement(By.id("status")).getText()).contains("Font embedding incomplete");
         assertThat(node(map.model.getRootNode()).isDisplayed()).isTrue();
@@ -295,13 +309,21 @@ public class DynamicSvgBrowserTest {
 
     @Test
     public void keepsArtworkReferencesLocalAndMapScriptsInactive() throws Exception {
-        DynamicSvgDocument document = map.onEdt(() -> new MapViewExportCapture(map.view).capture(new ExportDynamicSvg()::capture));
+        DynamicSvgDocument document = map.onEdt(() -> new MapViewExportCapture(map.view)
+                .capture(context -> new ExportDynamicSvg().capture(context, null)));
+        document.manifest.getAsJsonArray("glyphPaths").add(DynamicSvgDocumentTest.glyphPath("M0 0 L8 0 L8 8 Z", "nonzero"));
         document.manifest.getAsJsonArray("nodes").forEach(record -> {
             JsonObject node = record.getAsJsonObject();
-            if (node.get("contentVisible").getAsBoolean())
-                node.addProperty("artwork", node.get("artwork").getAsString().replace("</svg", "<script>window.mapScriptRan=true</script><rect onload=\"window.mapScriptRan=true\"/> </svg"));
+            if (node.get("contentVisible").getAsBoolean()) {
+                String probes = "<script>window.mapScriptRan=true</script><rect onload=\"window.mapScriptRan=true\"/>"
+                        + "<use data-reference=\"shared\" href=\"#export-glyph-0\"/>"
+                        + "<use data-reference=\"missing\" href=\"#export-glyph-99\"/>"
+                        + "<textPath data-reference=\"wrong-element\" href=\"#export-glyph-0\"/>"
+                        + "<rect data-reference=\"wrong-attribute\" clip-path=\"url(#export-glyph-0)\"/>";
+                node.addProperty("artwork", node.get("artwork").getAsString().replace("</svg", probes + "</svg"));
+            }
         });
-        document.write(output, new DynamicSvgFonts.Embedding(new JsonArray(), Collections.emptyList()));
+        document.write(output);
         open(output);
         assertThat(js("return Boolean(window.mapScriptRan)")).isEqualTo(false);
         assertThat(js("return [...document.querySelectorAll('#nodes [id]')].map(e=>e.id).length === new Set([...document.querySelectorAll('#nodes [id]')].map(e=>e.id)).size")).isEqualTo(true);
@@ -309,7 +331,96 @@ public class DynamicSvgBrowserTest {
         assertThat(js("return [...document.querySelectorAll('#nodes image')].every(e => (e.getAttribute('href') || e.getAttributeNS('http://www.w3.org/1999/xlink','href')).startsWith('data:image/'))")).isEqualTo(true);
         assertThat(driver.findElement(By.id("nodes")).getText()).doesNotContain("EXCLUDED_");
         assertThat(driver.findElements(By.cssSelector("#nodes script, #nodes [onload]"))).isEmpty();
+        assertThat(js("return document.querySelector('[data-reference=shared]').getAttribute('href')")).isEqualTo("#export-glyph-0");
+        assertThat(driver.findElements(By.cssSelector("[data-reference=missing][href], [data-reference=wrong-element][href]"))).isEmpty();
+        assertThat(js("return document.querySelector('[data-reference=wrong-attribute]').getAttribute('clip-path')")).isEqualTo("none");
         assertNoPageErrors();
+    }
+
+    @Test
+    public void rendersEmbeddedFontsAndSharedPathsInLocalExports() throws Exception {
+        byte[] bytes = DynamicSvgTestMap.gentiumBytes();
+        Font font = Font.createFont(Font.TRUETYPE_FONT, new ByteArrayInputStream(bytes)).deriveFont(20f);
+        Path file = Files.write(temporary.newFile("local-gentium.ttf").toPath(), bytes);
+        try (DynamicSvgTestMap exportMap = new DynamicSvgTestMap()) {
+            NodeModel root = exportMap.model.getRootNode();
+            root.setUserObject("alpha beta");
+            NodeModel first = exportMap.add(root, "zz", false);
+            NodeModel second = exportMap.add(root, "zz", false);
+            exportMap.attach();
+            exportMap.placeNode(root, 0, 0, 350, 200);
+            exportMap.placeNode(first, 20, 60, 280, 60);
+            exportMap.placeNode(second, 20, 120, 280, 60);
+            exportMap.node(root).getMainView().setFont(font);
+            when(exportMap.resources.getBooleanProperty(ExportVectorGraphic.SVG_EMBED_FONTS)).thenReturn(true);
+            for (IExportEngine engine : Arrays.asList(new ExportSvg(), new ExportDynamicSvg())) {
+                boolean interactive = engine instanceof ExportDynamicSvg;
+                Path exported = directory.resolve(interactive ? "fonts.html" : "fonts.svg");
+                List<String> errors = new ArrayList<>();
+                exportMap.onEdt(() -> {
+                    try (MockedStatic<FontDetectorFactory> fonts = SvgExportFontLayoutTest.fontDiscovery(file.toUri());
+                            MockedStatic<UITools> dialogs = SvgExportFontLayoutTest.errorMessages(errors)) {
+                        engine.export(Collections.singletonList(root), exported.toFile());
+                    }
+                    return null;
+                });
+                assertThat(errors).as(exported.getFileName().toString()).isEmpty();
+                assertThat(exported).exists();
+
+                if (interactive)
+                    open(exported);
+                else
+                    driver.get(exported.toUri().toString());
+                List<WebElement> selectableText = driver.findElements(By.cssSelector("text[font-family='export-font-0']"));
+                assertThat(selectableText).as("%s: %s", exported.getFileName(), js("return [document.documentElement.localName, [...document.querySelectorAll('text')].map(e => [e.textContent, e.getAttribute('font-family')]), document.querySelectorAll('use').length, document.querySelector('parsererror')?.textContent?.slice(0, 250)]"))
+                        .hasSize(1);
+                WebElement selectable = selectableText.get(0);
+                waitFor().until(browser -> Boolean.TRUE.equals(js("return [...document.fonts].some(f => f.family.includes('export-font-0') && f.status === 'loaded')")));
+                float size = Float.parseFloat(selectable.getDomAttribute("font-size"));
+                FontRenderContext context = new FontRenderContext(new AffineTransform(), true, true);
+                double expected = font.deriveFont(size).getStringBounds("alpha beta", context).getWidth();
+                double actual = ((Number) js("return arguments[0].getComputedTextLength()", selectable)).doubleValue();
+                assertThat(actual).isCloseTo(expected, within(0.75));
+                assertThat(js("return [...document.querySelectorAll('use')].filter(u => u.getAttributeNS('http://www.w3.org/1999/xlink','href') === '#export-glyph-0' && u.getBBox().width > 0).length"))
+                        .isEqualTo(4L);
+                assertThat(driver.findElements(By.cssSelector("path#export-glyph-0"))).hasSize(1);
+                int width = selectable.getSize().width;
+                WebElement viewport = interactive ? driver.findElement(By.id("viewport")) : null;
+                String beforeSelection = interactive ? viewport.getDomAttribute("transform") : null;
+                Platform platform = ((HasCapabilities) driver).getCapabilities().getPlatformName();
+                Keys selectionKey = platform.is(Platform.MAC) ? Keys.COMMAND : Keys.CONTROL;
+                Actions selection = new Actions(driver);
+                if (interactive)
+                    selection.keyDown(selectionKey);
+                selection.moveToElement(selectable, -width / 2 + 1, 0).clickAndHold().moveByOffset(width - 2, 0).release();
+                if (interactive)
+                    selection.keyUp(selectionKey);
+                selection.perform();
+                assertThat(js("return getSelection().toString()")).as("Selected text in %s", exported.getFileName())
+                        .asString().contains("pha be");
+                if (interactive)
+                    assertThat(viewport.getDomAttribute("transform")).isEqualTo(beforeSelection);
+            }
+        }
+    }
+
+    @Test
+    public void findsOutlinedNodeByItsOriginalText() throws Exception {
+        leaf.setUserObject("<html>Status: \u0645\u0631\u062d\u0628\u0627</html>");
+        map.attach();
+        SvgExportText text = new SvgExportText(new SvgExportFonts(Collections.emptyList()), "");
+        DynamicSvgDocument document = map.onEdt(() -> new MapViewExportCapture(map.view)
+                .capture(text::resolve, context -> new ExportDynamicSvg().capture(context, text)));
+        document.write(output);
+        open(output);
+
+        assertThat(node(leaf).isDisplayed()).isFalse();
+        driver.findElement(By.id("search")).sendKeys("\u0645\u0631\u062d\u0628\u0627");
+
+        assertThat(node(leaf).isDisplayed()).isTrue();
+        assertThat(node(leaf).findElement(By.cssSelector(".node-highlight")).getDomAttribute("visibility")).isEqualTo("visible");
+        assertThat(node(leaf).findElements(By.cssSelector(".artwork use"))).isNotEmpty();
+        assertThat(node(leaf).findElements(By.cssSelector(".artwork text"))).isEmpty();
     }
 
     private void open(Path file) throws Exception {

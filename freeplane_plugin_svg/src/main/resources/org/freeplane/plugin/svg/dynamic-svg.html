@@ -22,12 +22,13 @@
   #canvas { display: block; flex: 1; min-height: 0; width: 100%; touch-action: none; cursor: grab; background: #d6e8e8ff; user-select: none; -webkit-user-select: none; }
   #canvas.dragging { cursor: grabbing; }
   #canvas.select-mode, #canvas.select-mode * { user-select: text; -webkit-user-select: text; }
-  #canvas.ctrl-held { cursor: default; }
-  #canvas.ctrl-held .artwork, #canvas.ctrl-held .artwork * { cursor: text; }
+  #canvas.selection-key-held { cursor: default; }
+  #canvas.selection-key-held .artwork, #canvas.selection-key-held .artwork * { cursor: text; }
   .edge { fill: none; stroke: #a2afc0; stroke-width: 1.5; }
   .summary-edge { fill: none; stroke: #62788b; stroke-width: 1.8; }
   .crosslink { fill: none; }
   .artwork { user-select: text; -webkit-user-select: text; }
+  .artwork [font-family^="export-font-"] { font-synthesis: none; }
   .node-link { cursor: pointer; }
   .node-link:focus { outline: none; }
   .node-link:focus-visible .link-hitarea { stroke: #175cce; stroke-width: 3; }
@@ -59,8 +60,8 @@
     const fields = (value, names) => { if (!object(value, names.split(' '))) throw new Error('Invalid dynamic SVG schema'); };
     const string = value => typeof value === 'string';
     const point = value => { fields(value, 'x y'); if (!Number.isFinite(value.x) || !Number.isFinite(value.y)) throw new Error('Invalid point'); };
-    fields(data, 'rootId nodes links summaries fontFaces');
-    if (!string(data.rootId) || ![data.nodes, data.links, data.summaries, data.fontFaces].every(Array.isArray)) throw new Error('Invalid manifest');
+    fields(data, 'rootId nodes links summaries fontFaces glyphPaths');
+    if (!string(data.rootId) || ![data.nodes, data.links, data.summaries, data.fontFaces, data.glyphPaths].every(Array.isArray)) throw new Error('Invalid manifest');
     const ids = new Map();
     data.nodes.forEach(n => {
       fields(n, 'id parentId label searchText width height artwork topOrLeft firstGroup summary alwaysUnfolded collapsed contentVisible linkHref');
@@ -92,11 +93,36 @@
           || !ids.get(s.startMarkerId).firstGroup || ![s.memberIds, s.summaryChildIds].every(Array.isArray)
           || !s.memberIds.length || !s.summaryChildIds.length || ![...s.memberIds,...s.summaryChildIds].every(id => ids.has(id))) throw new Error('Invalid summary');
     });
-    data.fontFaces.forEach(f => {
+    data.fontFaces.forEach((f, index) => {
       fields(f, 'family style weight format data');
-      if (!string(f.family) || !['normal','italic'].includes(f.style) || !Number.isInteger(f.weight) || f.weight < 1 || f.weight > 1000
-          || !['truetype','opentype'].includes(f.format) || !string(f.data) || !/^[A-Za-z0-9+/]*={0,2}$/.test(f.data)) throw new Error('Invalid font face');
+      if (f.family !== `export-font-${index}` || !['normal','italic'].includes(f.style) || !Number.isInteger(f.weight) || f.weight < 1 || f.weight > 1000
+          || !['truetype','opentype'].includes(f.format) || !string(f.data) || f.data.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(f.data)) throw new Error('Invalid font face');
     });
+    data.glyphPaths.forEach(path => {
+      fields(path, 'd fillRule');
+      if (!['nonzero', 'evenodd'].includes(path.fillRule) || !string(path.d) || !validPathData(path.d)) throw new Error('Invalid glyph path');
+    });
+  }
+  function validPathData(data) {
+    if (data[0] !== 'M') return false;
+    const coordinate = /-?(?:\d+(?:\.\d+)?|\.\d+)/y;
+    const counts = { M: 2, L: 2, Q: 4, C: 6, Z: 0 };
+    let index = 0;
+    while (index < data.length) {
+      const count = counts[data[index++]];
+      if (count === undefined) return false;
+      for (let i = 0; i < count; i++) {
+        const start = index;
+        while (data[index] === ' ') index++;
+        if (i > 0 && start === index) return false;
+        coordinate.lastIndex = index;
+        const match = coordinate.exec(data);
+        if (!match || !Number.isFinite(Number(match[0]))) return false;
+        index = coordinate.lastIndex;
+      }
+      while (data[index] === ' ') index++;
+    }
+    return true;
   }
   const NS = 'http://www.w3.org/2000/svg';
   const canvas = document.getElementById('canvas'), viewport = document.getElementById('viewport');
@@ -137,6 +163,16 @@
   let visibleLinks = 0, fontWarning = '';
   let scale = 1, panX = 30, panY = 30, matches = [], matchIndex = -1, query = '', activeId = null;
   const el = (name, attrs = {}) => { const e = document.createElementNS(NS, name); Object.entries(attrs).forEach(([k,v]) => e.setAttribute(k,v)); return e; };
+  const glyphIds = new Set();
+  if (data.glyphPaths.length) {
+    const defs = el('defs');
+    data.glyphPaths.forEach((path, index) => {
+      const id = `export-glyph-${index}`;
+      glyphIds.add(id);
+      defs.append(el('path', { id, d: path.d, 'fill-rule': path.fillRule }));
+    });
+    canvas.prepend(defs);
+  }
   function artwork(markup, index, width, height) {
     const doc = new DOMParser().parseFromString(markup, 'image/svg+xml');
     if (doc.querySelector('parsererror') || doc.documentElement.localName !== 'svg') throw new Error('Invalid SVG artwork');
@@ -154,7 +190,8 @@
         if (attr.localName === 'id') value = idMap.get(value);
         if (attr.localName === 'href') {
           if (value.startsWith('#') && idMap.has(value.slice(1))) value = '#' + idMap.get(value.slice(1));
-          else if (e.localName !== 'image' || !value.startsWith('data:image/')) { e.removeAttributeNode(attr); continue; }
+          else if (!(e.localName === 'use' && value.startsWith('#') && glyphIds.has(value.slice(1)))
+              && !(e.localName === 'image' && value.startsWith('data:image/'))) { e.removeAttributeNode(attr); continue; }
         }
         if (attr.localName === 'aria-labelledby' || attr.localName === 'aria-describedby') value = value.split(/\s+/).map(id => idMap.get(id) || id).join(' ');
         e.setAttributeNS(attr.namespaceURI, attr.name, value);
@@ -334,12 +371,16 @@
     transform();
   }, { passive: false });
   const onLink = t => t.closest('.toggle, .node-link');
+  // On macOS, Control-press can act as a secondary click instead of selecting text.
+  const macOS = navigator.platform.startsWith('Mac');
+  const selectionKey = macOS ? 'Meta' : 'Control';
+  const selectionKeyHeld = e => macOS ? e.metaKey : e.ctrlKey;
   let drag = null, dragMoved = false, suppressClick = false;
   canvas.addEventListener('pointerdown', e => {
     if (e.button !== 0 || e.target.closest('.toggle')) return;
     suppressClick = false;
-    // Ctrl+press: text selection. The click that follows must not open a link.
-    if (e.ctrlKey) { suppressClick = true; canvas.classList.add('select-mode'); return; }
+    // The click that follows text selection must not open a link.
+    if (selectionKeyHeld(e)) { suppressClick = true; canvas.classList.add('select-mode'); return; }
     drag = { x: e.clientX, y: e.clientY, panX, panY }; dragMoved = false;
   });
   window.addEventListener('pointermove', e => {
@@ -350,15 +391,14 @@
   });
   window.addEventListener('pointerup', () => { drag = null; dragMoved = false; canvas.classList.remove('dragging', 'select-mode'); });
   // Stop the browser's native link drag and text selection from taking a plain left-drag.
-  canvas.addEventListener('mousedown', e => { if (e.button === 0 && !e.ctrlKey) e.preventDefault(); });
+  canvas.addEventListener('mousedown', e => { if (e.button === 0 && !selectionKeyHeld(e)) e.preventDefault(); });
   canvas.addEventListener('dragstart', e => { if (onLink(e.target)) e.preventDefault(); });
-  // Cancel the native link action when the click ended a pan or a Ctrl selection. Otherwise let the browser handle the click normally.
+  // Cancel the native link action after a pan or text selection.
   canvas.addEventListener('click', e => { if (suppressClick) { suppressClick = false; e.preventDefault(); } });
-  // Track Ctrl so the cursor can change while it's held.
-  const setCtrlClass = on => canvas.classList.toggle('ctrl-held', on);
-  window.addEventListener('keydown', e => { if (e.key === 'Control') setCtrlClass(true); });
-  window.addEventListener('keyup', e => { if (e.key === 'Control') setCtrlClass(false); });
-  window.addEventListener('blur', () => setCtrlClass(false));
+  const setSelectionKeyHeld = on => canvas.classList.toggle('selection-key-held', on);
+  window.addEventListener('keydown', e => { if (e.key === selectionKey) setSelectionKeyHeld(true); });
+  window.addEventListener('keyup', e => { if (e.key === selectionKey) setSelectionKeyHeld(false); });
+  window.addEventListener('blur', () => setSelectionKeyHeld(false));
 
   async function initialize() {
     await Promise.all(data.fontFaces.map(async face => {

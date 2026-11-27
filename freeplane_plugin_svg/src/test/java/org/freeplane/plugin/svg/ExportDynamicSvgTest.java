@@ -2,6 +2,7 @@ package org.freeplane.plugin.svg;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
@@ -23,7 +24,9 @@ import javax.swing.filechooser.FileFilter;
 
 import org.apache.fop.fonts.FontDetector;
 import org.apache.fop.fonts.FontDetectorFactory;
+import org.freeplane.core.ui.IndexedTree;
 import org.freeplane.core.ui.components.UITools;
+import org.freeplane.features.export.mindmapmode.ExportController;
 import org.freeplane.features.export.mindmapmode.IExportEngine;
 import org.freeplane.features.filter.Filter;
 import org.freeplane.features.link.ConnectorModel;
@@ -31,6 +34,7 @@ import org.freeplane.features.link.ConnectorShape;
 import org.freeplane.features.map.FirstGroupNodeFlag;
 import org.freeplane.features.map.NodeModel;
 import org.freeplane.features.map.SummaryNodeFlag;
+import org.freeplane.features.mode.mindmapmode.MModeController;
 import org.freeplane.view.swing.map.DynamicSvgTestMap;
 import org.junit.After;
 import org.junit.Before;
@@ -63,6 +67,21 @@ public class ExportDynamicSvgTest {
         });
         assertThat(engines.keySet()).anyMatch(filter -> filter.getDescription().startsWith("existing HTML"));
         verify(map.exports, org.mockito.Mockito.never()).addBranchExportEngine(any(), any());
+        verify(map.mode.getOptionPanelBuilder()).addCreator(
+                eq("Environment/export/" + ExportVectorGraphic.SVG_EMBED_FONTS), any(), eq(IndexedTree.AFTER));
+    }
+
+    @Test
+    public void registersCodeExplorerExportsWithoutItsOwnPreferencesPanel() throws Exception {
+        MModeController codeExplorer = mock(MModeController.class);
+        when(codeExplorer.getModeName()).thenReturn("CodeExplorer");
+        when(codeExplorer.getExtension(ExportController.class)).thenReturn(map.exports);
+        when(codeExplorer.getOptionPanelBuilder()).thenReturn(null);
+
+        Map<FileFilter, IExportEngine> engines = map.installExports(new Activator(), codeExplorer);
+
+        assertThat(engines.values()).anyMatch(ExportDynamicSvg.class::isInstance)
+                .anyMatch(ExportSvg.class::isInstance).anyMatch(ExportPdf.class::isInstance);
     }
 
     @Test
@@ -282,8 +301,12 @@ public class ExportDynamicSvgTest {
     }
 
     @Test
-    public void warnsAboutIncompleteEmbeddingAfterSuccessfulWrite() throws Exception {
+    public void sharesPathsForLogicalFontsWithoutExportingExcludedContent() throws Exception {
+        map.model.getRootNode().setUserObject("aaa");
+        NodeModel included = map.add(map.model.getRootNode(), "aaa", false);
+        NodeModel excluded = map.add(map.model.getRootNode(), "EXCLUDED_Z", false);
         map.attach();
+        map.filter(new Filter(node -> node != excluded, false, false, false, false, Filter.FilteredElement.NODE, null));
         IExportEngine engine = registeredEngine();
         Path output = temporary.getRoot().toPath().resolve("fonts.html");
         when(map.resources.getBooleanProperty(ExportVectorGraphic.SVG_EMBED_FONTS)).thenReturn(true);
@@ -296,14 +319,13 @@ public class ExportDynamicSvgTest {
             return null;
         });
         assertThat(errors).isEmpty();
-        assertThat(Files.exists(output)).isTrue();
-        assertThat(warnings).singleElement().asString().contains("Font embedding is incomplete", "SansSerif", "logical/composite");
-        warnings.clear();
-        when(map.resources.getBooleanProperty(ExportVectorGraphic.SVG_EMBED_FONTS)).thenReturn(false);
-
-        export(engine, output);
-
-        assertThat(errors).isEmpty();
+        JsonObject manifest = DynamicSvgDocumentTest.manifest(read(output));
+        assertThat(manifest.getAsJsonArray("fontFaces")).isEmpty();
+        assertThat(manifest.getAsJsonArray("glyphPaths")).hasSize(1);
+        JsonObject node = node(manifest, included);
+        assertThat(node.get("searchText").getAsString()).isEqualTo("aaa");
+        assertThat(node.get("artwork").getAsString()).contains("#export-glyph-0").doesNotContain("<text");
+        assertThat(read(output)).doesNotContain("EXCLUDED_Z", excluded.getID());
         assertThat(warnings).isEmpty();
     }
 

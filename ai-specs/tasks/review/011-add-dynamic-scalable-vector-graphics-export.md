@@ -1,6 +1,18 @@
 # Task: Add dynamic SVG export
 
 - **Task Identifier:** 2026-11-13-dynamic-svg
+- **Scope:** Add Dynamic SVG (HTML), measure font-dependent text
+  rendering with reusable glyph outlines in the SVG plugin exports,
+  and use eligible embedded faces, an optional replacement font, or
+  shared glyph paths for the text already exported by SVG and PDF.
+  In SVG, preserve visible glyphs without outlines as embedded images.
+- **Motivation:** Provide an interactive export, preserve selectable
+  text or glyph appearance without depending on recipient fonts, and
+  avoid storing repeated glyph outlines.
+
+## Subtask: Add Dynamic SVG (HTML)
+
+- **Status:** review
 - **Scope:** Integrate the functionality of
   [Freeplane Interactive HTML Companion](https://github.com/shlomiv/freeplane-interactive-html)
   into `freeplane_plugin_svg` as an additional export option implemented
@@ -872,3 +884,1409 @@
       lifetime and EDT checks; ordinary reads of retained references
       are restricted by the callback-only contract, not mechanically
       prevented.
+
+## Subtask: Measure the effect of reusing glyph outlines in exports
+
+- **Status:** in-progress
+- **Scope:** Produce temporary Dynamic SVG (HTML), static SVG, and PDF
+  examples that keep text in embeddable non-composite fonts and use
+  paths for other outline-based glyphs. Compare file sizes with current
+  output and with equivalent paths that do not reuse glyph outlines.
+  Verify reuse in the final files of each format.
+- **Motivation:** Decide whether to adopt font-dependent paths only
+  after seeing their file sizes and verifying that outlines are reused.
+- **Constraints:** Use temporary tests and examples. Do not change
+  shipped exporters, repository tests, build or runtime configuration,
+  coupled documentation, or dependencies. Use font files with verified
+  permission for the experiment. Do not decide production font policy
+  or preference behavior before reviewing the results.
+- **Briefing:** The three exports are registered by `Activator` in
+  `freeplane_plugin_svg`. Batik generates SVG; FOP writes PDF. The
+  separate HTML and raster exports do not use these vector export paths.
+- **Research:**
+
+  ```plantuml
+  @startuml
+  participant ExportSvg
+  participant ExportPdf
+  participant ExportDynamicSvg
+  participant ExportVectorGraphic
+  participant PDFTranscoder
+  participant DynamicSvgFonts
+  ExportSvg -> ExportVectorGraphic : paint map; optional legacy SVG fonts
+  ExportPdf -> ExportVectorGraphic : paint map into intermediate SVG
+  ExportPdf -> PDFTranscoder : write PDF using its own text-to-shapes setting
+  ExportDynamicSvg -> ExportVectorGraphic : capture node artwork and text
+  ExportDynamicSvg -> DynamicSvgFonts : embed matching font files after capture
+  @enduml
+  ```
+
+  - Dynamic SVG currently uses recipient fonts for text that cannot be
+    embedded. Its viewer accepts `<use>` but only keeps references to
+    IDs defined in the same node artwork. Cross-node reuse cannot be
+    measured by sharing definitions without adapting the temporary viewer.
+  - FOP's ordinary path painting writes PDF drawing commands. SVG
+    references alone do not establish reuse in the final PDF; FOP also
+    exposes a separate API for reusable PDF graphics (`PDFFormXObject`).
+  - `ExportVectorGraphicTest` checks existing text and forced-shape
+    output. `DynamicSvgFontsTest` exercises the licensed Gentium test
+    font and specifies that logical fonts are not embedded. Neither
+    measures reuse in output files.
+- **Analysis:**
+  - Test the three SVG plugin formats before changing shipped behavior
+    so that verified reuse and size measurements inform the decision.
+- **Design:**
+
+  ```plantuml
+  @startuml
+  start
+  :Export the same input with current behavior;
+  :Keep eligible non-composite fonts as embedded text;
+  :Get positioned glyph outlines from Java for other outline-based text;
+  fork
+    :Write equivalent artwork with repeated paths;
+  fork again
+    :Write shared paths and placement references;
+    :Check references in each final output;
+  end fork
+  :Compare final byte counts per format and input;
+  stop
+  @enduml
+  ```
+
+  - Use a small map, a map with repeated glyphs across nodes, and a map
+    with more distinct glyphs. Use the same input, font sizes, and export
+    bounds within each comparison. Include a known embeddable physical
+    font and an outline-based run that does not qualify for embedding.
+    Include a Java logical-font run; use outlines only if the source
+    fonts and applicable permissions can be verified. Report any case
+    that cannot be exercised. Bitmap-only glyphs have no paths to reuse;
+    image fallback and its file size are not evaluated here.
+  - For Dynamic SVG, keep separately stored search text. In the shared
+    variant, use one set of glyph definitions for the whole map in a
+    temporary viewer; permit references only to those definitions and
+    retain normal per-node reference restrictions. For static SVG,
+    use local SVG definitions and references. For PDF, inspect the
+    transcoder's output first. If it copies the paths, measure a separate
+    PDF example using reusable PDF graphics and label it as an example,
+    not as support in the existing PDF exporter.
+  - Report each final file's byte count; compare the shared variant
+    against both current behavior and repeated paths in the same
+    format. Keep the outline geometry, placements, and embedded text
+    the same between the two path variants. If PDF only supports reuse
+    in the separate example, compare repeated paths and reusable PDF
+    graphics generated by that same example separately, so the reuse
+    comparison is not confounded by a different writer. Report baseline
+    settings, outlines stored, and placements. Do not set a size cutoff
+    or make a production change based on the measurements alone.
+- **Test specification:**
+  - **Automated tests:**
+    - **+** `ExportGlyphReuseExperimentTest` (temporary):
+      - **+** `keepsEligibleFontTextAndOutlinesOtherText`: the final
+        artwork includes text backed by an embedded physical font and
+        paths for outline-based text not eligible for embedding; Dynamic
+        SVG retains the outlined text in its node search data.
+      - **+** `sharesRepeatedGlyphsInFinalFiles`: SVG references resolve
+        to one definition per shared outline, including across Dynamic
+        SVG nodes; PDF placements reference the same reusable graphics
+        object. Resolve the references and check the resulting outlines
+        and placements against the repeated-path variant.
+      - **+** `measuresFinalFileSizesForTheSameInput`: record actual byte
+        counts for current output, repeated paths, and shared paths by
+        format and input. Record cases that lack verified reuse as such.
+
+## Subtask: Use a replacement font or shared paths in SVG exports
+
+- **Status:** review
+- **Scope:** When font embedding is enabled in Dynamic SVG (HTML) or
+  static SVG, embed eligible original fonts used for selectable text.
+  For fonts that cannot be embedded, use the selected replacement
+  font or shared glyph paths if no replacement font is selected.
+  Preserve visible glyphs without outlines as embedded images. Apply
+  the font-face rule below to all map text each format already exports.
+  This includes rendered node labels, details, notes, attribute tables
+  and tags, and static SVG connector labels. Make text selection in
+  Dynamic SVG (HTML) work on macOS with either embedding setting. Do
+  not add content either format currently omits.
+- **Motivation:** Reduce dependence on recipient fonts, keep text
+  selectable where Swing supplies text and its font can be embedded,
+  and avoid duplicate outlines.
+- **Scenario:** A map contains plain node labels, HTML with explicitly
+  styled text, visible attributes, tags, and labeled connectors. With
+  "Embed fonts into SVG" enabled, both exports keep text that can be
+  embedded in its original font. Where the original font cannot be
+  embedded, the replacement font is used to lay out the text if one is
+  selected; otherwise the export uses shared glyph paths. Static SVG
+  includes connector labels; Dynamic SVG (HTML) still omits them. Text
+  already drawn as positioned glyphs retains its appearance and position
+  without becoming selectable. If a visible glyph has no outline, the
+  export includes only that glyph as an embedded image. If even the
+  image cannot be included, the export reports the error and leaves the
+  destination untouched. Dynamic SVG (HTML) still finds the node by its
+  original text. To select selectable text, drag while holding Command
+  on macOS or Control elsewhere. A plain drag still pans the map. The
+  map retains its original fonts, HTML, and layout.
+- **Glossary:**
+  - **Replacement font:** An optional saved font family for text whose
+    original font face cannot be embedded.
+    - Both SVG formats read the same selection. It does not change the
+      map font and is used before export layout.
+  - **Shared glyph paths:** Glyph outlines stored once per distinct
+    path in an export and referenced at the positions used for painting.
+    - They preserve shapes without selectable text or a recipient font.
+
+  ```mermaid
+  flowchart LR
+    embed[Embed fonts into SVG] -->|keeps eligible original faces for| text[Selectable text]
+    embed -->|uses when selected for other faces| replacement[Replacement font]
+    replacement -->|used before layout of affected text| mapText[Map text]
+    embed -->|uses for outlines when the face cannot be embedded and no replacement is selected| paths[Shared glyph paths]
+    mapText -->|keeps shapes and positions when already drawn as outlines| paths
+    mapText -->|keeps visible glyphs without outlines as| images[Embedded images]
+  ```
+
+- **Constraints:** Leave PDF and other export formats unchanged. Keep
+  the current font and glyph behavior when font embedding is disabled.
+  Do not change the saved map's font settings or HTML. Keep the new logic in new
+  classes where possible and limit changes to existing classes to the
+  points needed to apply the rule before layout and write each export.
+- **Briefing:** The SVG plugin owns font discovery and writing. Core
+  Swing view classes resolve node fonts and HTML fonts and measure node
+  content before the plugin captures artwork.
+- **Research:**
+
+  ```plantuml
+  @startuml
+  participant MainView
+  participant NodeStyleController
+  participant ZoomableLabelUI
+  participant ScaledEditorKit
+  participant ScaledStyleSheet
+  MainView -> NodeStyleController : get node font
+  MainView -> ZoomableLabelUI : set label font
+  ZoomableLabelUI -> ScaledEditorKit : build label HTML document
+  ZoomableLabelUI -> ScaledStyleSheet : measure text with resolved HTML fonts
+  @enduml
+  ```
+
+  - `NodeViewFactory` sets separate default fonts on rendered details
+    and notes. A label's default font does not override an explicit
+    HTML/CSS font. `ScaledStyleSheet.getFont(AttributeSet)` already
+    receives the resolved font attributes, but not the text. The
+    agreed font-face check does not require the text at this point.
+  - `ZoomableLabelUI` rebuilds its HTML renderer on changes such as a
+    new label font or CSS. An export rule can change an explicit HTML
+    font without changing either property, so changing the rule needs
+    to invalidate the HTML view even in that case.
+
+  ```plantuml
+  @startuml
+  participant ExportDynamicSvg
+  participant MapViewExportCapture
+  participant MapView
+  participant ExportSvg
+  participant DynamicSvgFonts
+  ExportDynamicSvg -> MapViewExportCapture : capture current scope
+  MapViewExportCapture -> MapView : prepareForExport(): refresh and lay out
+  MapViewExportCapture -> ExportDynamicSvg : paint and record fonts
+  ExportDynamicSvg -> DynamicSvgFonts : check and embed fonts after capture
+  ExportSvg -> MapView : preparePrinting() and print into Batik SVG graphics
+  @enduml
+  ```
+
+  - `ExportVectorGraphic` observes `drawString` calls, including
+    attributed text. Swing's `GlyphPainter2` can instead paint through
+    `TextLayout.draw`, which can call `drawGlyphVector` without passing
+    the original text. Swing can take this path for HTML containing
+    Arabic or explicitly set to right-to-left. Batik paints that input
+    as outlines today. A font check during layout cannot recover text
+    from that call.
+  - `ExportVectorGraphicTest` checks ordinary text and forced shapes
+    but not positioned glyphs from HTML. `DynamicSvgBrowserTest` checks
+    node search but not search for a node rendered as glyph outlines.
+  - The size experiment already verified SVG path references in
+    Firefox. It did not apply the replacement font before layout or
+    exercise mixed-font HTML.
+  - The Preferences export section contains the existing embedding
+    setting. `OptionPanelBuilder.addCreator` supports registering a
+    plugin-owned control without teaching the core preferences builder
+    how to discover embeddable fonts. The existing `FontProperty` lists
+    installed families, not embeddable families. `ComboProperty` selects
+    the first choice for unknown values, which must not clear an invalid
+    saved replacement font on opening Preferences. Mind Map creates
+    the Preferences builder. Code Explorer extends `MModeController`
+    but contributes its preferences to the Mind Map builder rather
+    than creating its own.
+
+  ```plantuml
+  @startuml
+  participant NodeView
+  participant AttributeTable
+  participant AttributeTableCellRenderer
+  participant IconController
+  participant TagIcon
+  NodeView -> AttributeTable : update font and row heights
+  AttributeTable -> AttributeTableCellRenderer : render using Swing HTML
+  NodeView -> IconController : get tags under or beside the node
+  IconController -> TagIcon : measure with the tag font
+  @enduml
+  ```
+
+  ```plantuml
+  @startuml
+  participant ConnectorView
+  participant TextPainter
+  ConnectorView -> TextPainter : measure and paint with the connector label font
+  @enduml
+  ```
+
+  - Attribute tables use a separate style and standard Swing HTML in
+    their cell renderer, not the node label's `ScaledHTML` renderer.
+    `AttributeTable` shares one renderer across tables.
+    `setOptimalColumnWidths` uses it directly instead of calling
+    `getCellRenderer`, so changing the painting path alone would not
+    change fit-to-content measurements.
+  - Tag icons measure text in their constructor. Static SVG prints
+    connector labels. Dynamic SVG captures only connector geometry,
+    arrow polygons, and styling, not label artwork.
+  - `MapView.preparePrinting()` refreshes all nodes only at zoom 1.
+    Static SVG normally prints at the current zoom. An export font
+    rule needs a full view refresh at that zoom before measuring
+    bounds. Whole-view printing also replaces `MapView.arrowLinkViews`.
+  - `DynamicSvgFonts` uses FOP to find local files and FontBox to inspect
+    standalone TTF/OTF faces. It currently checks character coverage and
+    generates embedding warnings after painting. Static SVG instead
+    asks Batik for legacy SVG font definitions. Neither determines the
+    exact Java font used for layout from the bytes to be embedded.
+  - A headless Java 21 probe with `SansSerif` found a space with an
+    empty outline, nonempty `getGlyphPixelBounds` (1 × 1), and no painted
+    pixels. Pixel bounds alone cannot tell whether an empty outline is
+    a visible glyph. The probe did not have a usable color bitmap font.
+  - Java 21 on macOS ARM64 can paint the test emoji through a glyph
+    vector whose glyph outline is empty. Batik's default image handler
+    writes embedded PNG images. The Dynamic SVG (HTML) viewer already
+    admits image data URLs in node artwork.
+  - The shipped Dynamic SVG (HTML) viewer uses Control for selection
+    and a plain drag for panning. Firefox 160.0.1 on macOS reports a
+    Control-drag as a secondary `mousedown` followed by `contextmenu`;
+    the same drag fails to select text in static SVG, which has no
+    viewer script. A local viewer probe using Command instead selected
+    the text with a primary drag in that browser.
+  - `README.md` refers readers to the external Freeplane documentation
+    and has no SVG font instructions. The bundled English user guide's
+    export topics cover HTML and Java Applets, not SVG font embedding.
+    There is no project glossary or document list in the checkout.
+- **Analysis:**
+  - Put one saved replacement font choice next to "Embed fonts into SVG"
+    in Preferences so both SVG formats share it without changing the
+    export dialog.
+  - List families with an embeddable regular face. Use the matching
+    embeddable face for bold, italic, or bold italic when available;
+    use the regular face otherwise rather than synthesizing a style.
+  - If font embedding is enabled and the saved replacement font is no
+    longer available or embeddable, stop before writing the export and
+    tell the user to change or clear the preference. Do not change the
+    preference or use paths in place of the saved replacement font.
+  - Check embeddability per face without requiring character coverage
+    for original or replacement fonts, so node labels and HTML use the
+    same rule without inspecting the text. Do not convert text to paths
+    solely because a font lacks a glyph. Let the browser choose another
+    font for missing glyphs where supported; that can change widths or
+    appearance compared with Freeplane's layout.
+  - With no replacement font selected, use shared paths for text whose
+    original font cannot be embedded. Preserve a visible glyph without
+    an outline as an embedded image rather than failing the whole export
+    or omitting it. Fail only if the image cannot be included.
+  - Keep positioned glyphs as outlines or embedded images in both SVG
+    formats, even when the font can be embedded, because reconstructing
+    text from glyphs can lose letter shaping or change displayed order.
+  - Use the same font rule for all map text each SVG format already
+    exports so that separately styled text does not silently keep the
+    old font behavior. Do not add connector labels to Dynamic SVG (HTML).
+  - Pass a font resolver strategy to the current view so that Swing
+    can measure and paint with the same selected `Font` without depending
+    on SVG font eligibility, Preferences, replacement, or output policy.
+  - Register the replacement font choice only in Mind Map mode because
+    Code Explorer uses the Mind Map Preferences panel. Keep the export
+    engines registered in both modes.
+  - Use Command-drag on macOS and retain Control-drag elsewhere because
+    Control-drag on macOS can be treated as a secondary click instead
+    of text selection.
+- **Design:**
+
+  ```plantuml
+  @startuml
+  participant ExportDynamicSvg
+  participant ExportSvg
+  participant SvgExportText
+  participant MapViewExportCapture
+  participant MapView
+  alt Dynamic SVG (HTML) with font embedding enabled
+    ExportDynamicSvg -> SvgExportText : validate the saved replacement font
+    ExportDynamicSvg -> MapViewExportCapture : capture scoped nodes at zoom 1\nwith SvgExportText::resolve
+  else Static SVG with font embedding enabled
+    ExportSvg -> SvgExportText : validate the saved replacement font
+    ExportSvg -> MapViewExportCapture : capture the print scope at the current zoom\nwith SvgExportText::resolve
+  end
+  MapViewExportCapture -> MapView : install the font resolver before layout
+  MapView -> SvgExportText : apply the supplied UnaryOperator<Font>
+  MapViewExportCapture -> MapView : restore the previous resolver before restoring layout
+  @enduml
+  ```
+
+  ```plantuml
+  @startuml
+  participant SVGExportGraphics2D
+  participant SvgExportText
+  participant Graphics2D
+  participant SVGGraphics2D
+  participant ExportSvg
+  participant ExportDynamicSvg
+  participant DynamicSvgDocument
+  alt Text drawing in an embeddable face
+    SVGExportGraphics2D -> SvgExportText : record the exact face used by layout
+    SVGExportGraphics2D -> SVGExportGraphics2D : write selectable text referring to that face
+  else Positioned glyph drawing
+    opt Text drawing in an unembeddable face without replacement
+      SVGExportGraphics2D -> SVGExportGraphics2D : lay out and draw as positioned glyphs
+    end
+    loop Each positioned glyph
+      alt Nonempty outline
+        SVGExportGraphics2D -> SvgExportText : record a shared path at the supplied position
+      else Empty outline
+        SVGExportGraphics2D -> Graphics2D : paint only this glyph into a transparent image
+        opt Image contains visible pixels
+          SVGExportGraphics2D -> SVGGraphics2D : embed the image at its painted position
+        end
+      end
+    end
+  end
+  alt Static SVG
+    ExportSvg -> SvgExportText : get used faces and paths for the SVG root
+  else Dynamic SVG (HTML)
+    ExportDynamicSvg -> SvgExportText : get used faces and paths for the manifest
+    ExportDynamicSvg -> DynamicSvgDocument : write the complete manifest in the HTML file
+  end
+  @enduml
+  ```
+
+  ```plantuml
+  @startuml
+  set separator none
+  package "org.freeplane" {
+    package "view.swing.map" {
+      class "<plain>**±**</plain> MapViewExportCapture" as Capture {
+        {method} + <plain>**+**</plain> capture(\nUnaryOperator<Font> fontResolver,\nFunction<ExportContext, T> capture\n)\n: T
+        {method} + <plain>**+**</plain> capturePrinting(\nUnaryOperator<Font> fontResolver,\nFunction<Rectangle, T> capture\n)\n: T
+      }
+      class "<plain>**±**</plain> MapView" as MapView {
+        {method} + <plain>**+**</plain> fontResolver(): UnaryOperator<Font>
+        {method} + <plain>**+**</plain> resolveFont(Font font): Font
+        {method} ~ <plain>**+**</plain> preparePrintingForExport(): void
+        {method} ~ <plain>**+**</plain> withPreservedExportState(\nUnaryOperator<Font> fontResolver,\nSupplier<T> operation\n)\n: T
+      }
+    }
+  }
+  Capture --> MapView : owns capture lifetime
+  @enduml
+  ```
+
+  ```plantuml
+  @startuml
+  set separator none
+  package "org.freeplane" {
+    package "view.swing.map" {
+      class "<plain>**±**</plain> ZoomableLabel" as ZoomableLabel {
+        {method} ~ <plain>**+**</plain> setViewFont(Font font): void
+      }
+      class "<plain>**±**</plain> ZoomableLabelUI" as ZoomableLabelUI {
+        {method} + <plain>**±**</plain> propertyChange(PropertyChangeEvent e): void
+      }
+      class "<plain>**±**</plain> MainView" as MainView {
+        {method} + <plain>**±**</plain> updateFont(NodeView node): void
+      }
+      class "<plain>**±**</plain> NodeViewFactory" as NodeViewFactory {
+        {method} ~ <plain>**±**</plain> updateDetails(\nNodeView nodeView,\nint minNodeWidth,\nint maxNodeWidth,\nUpdateCause cause\n)\n: void
+        {method} ~ <plain>**±**</plain> updateNoteViewer(\nNodeView nodeView,\nint minNodeWidth,\nint maxNodeWidth,\nUpdateCause cause\n)\n: void
+      }
+    }
+    package "core.ui.components.html" {
+      class "<plain>**±**</plain> ScaledHTML" as ScaledHTML {
+        {static} + <plain>**+**</plain> setFontResolver(\nJLabel label,\nFont original,\nUnaryOperator<Font> fontResolver\n)\n: void
+        {static} + <plain>**+**</plain> updateUnscaledRenderer(\nJLabel label,\nFont original,\nUnaryOperator<Font> fontResolver\n)\n: void
+      }
+      class "<plain>**±**</plain> ScaledEditorKit" as ScaledEditorKit {
+        {method} + <plain>**±**</plain> createDefaultDocument(JLabel c): Document
+      }
+      class "<plain>**±**</plain> ScaledStyleSheet" as ScaledStyleSheet {
+        {method} ~ <plain>**+**</plain> ScaledStyleSheet(\nUnaryOperator<Font> fontResolver,\nboolean scaleFonts\n)
+        {method} + <plain>**±**</plain> getFont(AttributeSet a): Font
+      }
+    }
+  }
+  MainView --|> ZoomableLabel
+  NodeViewFactory --> ZoomableLabel : sets details and notes fonts
+  ZoomableLabel --> ScaledHTML : supplies original default and resolver
+  ZoomableLabelUI --> ScaledHTML : rebuilds renderer on resolver change
+  ScaledHTML --> ScaledEditorKit : builds node, details and notes documents
+  ScaledEditorKit --> ScaledStyleSheet : applies resolver after CSS
+  ScaledHTML --> ScaledStyleSheet : resolves attribute cell HTML without scaling
+  @enduml
+  ```
+
+  ```plantuml
+  @startuml
+  set separator none
+  package "org.freeplane" {
+    package "view.swing.map" {
+      class "<plain>**±**</plain> MapView" as MapView {
+        {method} + <plain>**+**</plain> fontResolver(): UnaryOperator<Font>
+        {method} + <plain>**+**</plain> resolveFont(Font font): Font
+      }
+      package attribute {
+        class "<plain>**±**</plain> AttributeView" as AttributeView {
+          {method} + <plain>**±**</plain> update(): void
+        }
+        class "<plain>**±**</plain> AttributeTable" as AttributeTable {
+          {method} ~ <plain>**+**</plain> originalFont(): Font
+          {method} ~ <plain>**+**</plain> updateFontResolver(): void
+          {method} + <plain>**±**</plain> getCellRenderer(int row, int column): TableCellRenderer
+        }
+        class "<plain>**±**</plain> AttributeTableCellRenderer" as AttributeRenderer {
+          {method} ~ <plain>**+**</plain> AttributeTableCellRenderer(\nUnaryOperator<Font> fontResolver\n)
+        }
+      }
+    }
+  }
+  AttributeView --> AttributeTable : updates renderer before measuring
+  AttributeTable --> AttributeRenderer : uses one renderer for sizing and painting
+  AttributeTable --> MapView : obtains the view's font resolver
+  @enduml
+  ```
+
+  ```plantuml
+  @startuml
+  set separator none
+  package "org.freeplane" {
+    package "view.swing.map" {
+      class "<plain>**±**</plain> MapView" as MapView {
+        {method} + <plain>**+**</plain> resolveFont(Font font): Font
+      }
+      class "<plain>**±**</plain> MainView" as MainView {
+        {method} ~ <plain>**±**</plain> updateIcons(NodeView nodeView): void
+      }
+      class "<plain>**±**</plain> NodeView" as NodeView {
+        {method} ~ <plain>**±**</plain> updateIcons(): void
+      }
+      package link {
+        class "<plain>**±**</plain> ConnectorView" as ConnectorView
+      }
+    }
+    package "features.icon" {
+      class "<plain>**±**</plain> IconController" as IconController {
+        {method} + <plain>**+**</plain> getTagIcons(\nNodeModel node,\nUnaryOperator<Font> fontResolver\n)\n: List<TagIcon>
+      }
+    }
+  }
+  NodeView --> IconController : resolves font for tags below nodes
+  MainView --> IconController : resolves font for tags beside nodes
+  ConnectorView --> MapView : resolves font before measuring labels
+  @enduml
+  ```
+
+  - The only font-policy input to core is a `UnaryOperator<Font>`.
+    `fontResolver()` returns the current view's optional strategy
+    (`null` during normal display); `resolveFont(Font)` returns the
+    input unchanged when none is supplied. No core class reads SVG
+    font preferences, inspects font files, or decides whether to write
+    text or paths. The strategy is not registered globally or applied
+    to another `MapView`.
+  - Reuse the existing `NodeView` instances. Dynamic SVG still uses
+    its existing temporary unfolding to create views for in-scope
+    descendants when needed. `MapView` installs the strategy on the
+    EDT inside its existing state-preservation scope. Update the
+    materialized views through `updateAllNodeViews()` before export
+    layout. Restore the previous strategy **before** updating and
+    laying out the original view in `finally`. In static SVG also
+    restore the connector views used for hit testing. Do not modify
+    map styles, stored HTML, attribute column widths, model folding,
+    undo history, or save state.
+  - Resolve an HTML label's body defaults from the original node style,
+    details style, or notes style, then apply the resolver after
+    HTML/CSS selects each face. Using the already-replaced family to
+    build body style would change CSS inheritance and could lose the
+    requested style. Use the resolved default font directly for plain
+    text. Rebuild HTML views and invalidate cached measurements on
+    installation and removal of the resolver, including when the
+    default font compares equal and only an inline font changes.
+  - `AttributeView.update()` refreshes the table's renderer choice even
+    if the table is hidden. While a resolver is installed, each
+    `AttributeTable` uses a separate `AttributeTableCellRenderer` for
+    both fit-to-content width measurement and painting. Both paths
+    obtain it through `getCellRenderer`; width measurement must not
+    access the normal shared renderer directly. When the resolver is
+    removed, discard the separate renderer and use the untouched shared
+    renderer. Resolve table fonts before measuring row heights; use
+    standard Swing HTML rules and apply the resolver after CSS lookup,
+    without the node-label font scaling. Preserve fixed column widths
+    and existing cell clipping.
+  - Resolve tag fonts before constructing `TagIcon` at either tag
+    location. Resolve connector label fonts before `TextPainter`
+    measures them for static SVG.
+    Do not change any pre-rendered image or the way LaTeX requests
+    outline painting; already-outlined text stays outlined.
+
+  ```plantuml
+  @startuml
+  set separator none
+  package "org.freeplane.plugin.svg" {
+    class "<plain>**±**</plain> Activator" as Activator
+    class "<plain>**+**</plain> SvgReplacementFontProperty" as ReplacementProperty {
+      {static} ~ <plain>**+**</plain> register(OptionPanelBuilder options): void
+      {method} + <plain>**+**</plain> setValue(String value): void
+    }
+    class "<plain>**+**</plain> SvgExportFonts" as Fonts {
+      {static} ~ <plain>**+**</plain> discover(): SvgExportFonts
+      {method} ~ <plain>**+**</plain> replacementFamilies(): List<String>
+      {method} ~ <plain>**+**</plain> findOriginal(Font requested): Face
+      {method} ~ <plain>**+**</plain> findReplacement(String family, int style): Face
+    }
+    class "<plain>**+**</plain> SvgExportFonts.Face" as Face {
+      {field} ~ <plain>**+**</plain> family: String
+      {field} ~ <plain>**+**</plain> javaFont: Font
+      {field} ~ <plain>**+**</plain> style: String
+      {field} ~ <plain>**+**</plain> weight: int
+      {field} ~ <plain>**+**</plain> format: String
+      {field} ~ <plain>**+**</plain> bytes: byte[]
+    }
+    class "<plain>**+**</plain> SvgExportText" as Text {
+      {static} ~ <plain>**+**</plain> fromPreferences(ResourceController resources): SvgExportText
+      {method} ~ <plain>**+**</plain> resolve(Font requested): Font
+      {method} ~ <plain>**+**</plain> embeddedFamily(Font font): String
+      {method} ~ <plain>**+**</plain> fontFaces(): Map<String, Face>
+      {field} ~ <plain>**+**</plain> glyphPaths: SvgGlyphPaths
+    }
+    class "<plain>**+**</plain> SvgGlyphPaths" as Glyphs {
+      {method} ~ <plain>**+**</plain> define(\nShape outline,\nSVGGeneratorContext context\n)\n: String
+      {method} ~ <plain>**+**</plain> paths(): List<Path>
+    }
+    class "<plain>**+**</plain> SvgGlyphPaths.Path" as GlyphPath {
+      {field} ~ <plain>**+**</plain> d: String
+      {field} ~ <plain>**+**</plain> fillRule: String
+    }
+    class "<plain>**±**</plain> ExportVectorGraphic" as Vector {
+      {method} # <plain>**-**</plain> createSVGGraphics2D(\nDimension size,\nBiConsumer<Font, String> textObserver\n)\n: SVGGraphics2D
+      {method} # <plain>**+**</plain> createSVGGraphics2D(\nDimension size,\nSvgExportText text\n)\n: SVGGraphics2D
+    }
+    class "<plain>**±**</plain> ExportVectorGraphic.SVGExportGraphics2D" as Graphics {
+      {method} + <plain>**±**</plain> drawString(String text, float x, float y): void
+      {method} + <plain>**±**</plain> drawString(\nAttributedCharacterIterator text,\nfloat x,\nfloat y\n)\n: void
+      {method} + <plain>**+**</plain> drawGlyphVector(GlyphVector glyphs, float x, float y): void
+    }
+    class "<plain>**±**</plain> ExportSvg" as Svg {
+      {method} # <plain>**-**</plain> createGeneratorContext(\nDocument domFactory\n)\n: SVGGeneratorContext
+    }
+    class "<plain>**±**</plain> ExportDynamicSvg" as Dynamic {
+      {method} ~ <plain>**-**</plain> capture(ExportContext context): DynamicSvgDocument
+      {method} ~ <plain>**+**</plain> capture(\nExportContext context,\nSvgExportText text\n)\n: DynamicSvgDocument
+    }
+    class "<plain>**±**</plain> DynamicSvgDocument" as Document {
+      {field} ~ <plain>**-**</plain> textByFont: Map<Font, String>
+      {method} ~ <plain>**-**</plain> DynamicSvgDocument(\nString title,\nJsonObject manifest,\nMap<Font, String> textByFont\n)
+      {method} ~ <plain>**+**</plain> DynamicSvgDocument(String title, JsonObject manifest)
+      {method} ~ <plain>**-**</plain> write(\nPath destination,\nDynamicSvgFonts.Embedding embedding\n)\n: void
+      {method} ~ <plain>**+**</plain> write(Path destination): void
+    }
+    class "<plain>**-**</plain> DynamicSvgFonts" as OldFonts {
+      {method} ~ <plain>**-**</plain> embed(\nMap<Font, String> textByFont,\nboolean enabled\n)\n: Embedding
+    }
+    class "<plain>**-**</plain> DynamicSvgFonts.Embedding" as OldEmbedding {
+      {field} ~ <plain>**-**</plain> fontFaces: JsonArray
+      {field} ~ <plain>**-**</plain> warnings: List<String>
+    }
+  }
+  Activator --> ReplacementProperty : registers Preferences choice
+  ReplacementProperty --> Fonts : lists eligible families
+  Fonts *-- Face
+  Text --> Fonts : resolves and records used faces
+  Text *-- Glyphs
+  Glyphs *-- GlyphPath
+  Vector *-- Graphics
+  Graphics --> Text : shared by child graphics
+  Svg --|> Vector
+  Dynamic --|> Vector
+  Dynamic --> Document : passes the complete manifest
+  @enduml
+  ```
+
+  - If embedding is off, neither exporter opens a font catalog or
+    applies a resolver; use the existing capture, drawing, and font
+    behavior. Do not change the PDF graphics or printing path.
+  - Discover with FOP and inspect faces with FontBox. Accept a readable
+    standalone TTF/OTF that Java can load and that passes the existing
+    OS/2 technical embedding restrictions. Match an original by
+    PostScript identity and physical style. Do not guess among
+    byte-distinct files with the same identity. Treat logical fonts,
+    unresolved/synthetic faces, collections, and unreadable or
+    restricted files as unembeddable. Do not check character coverage
+    or subset the file. Load the same bytes into Java with
+    `Font.createFont` and embed them, without registering the font.
+    Keep the requested size and applicable font transforms. Use a
+    real matching replacement face or the real regular face, with no
+    synthetic style. A regular replacement face is upright at OS/2
+    weight 400. For bold, match weight 700 first, then the nearest
+    embeddable bold weight with the requested posture. Technical
+    eligibility does not check redistribution
+    permission or grant permission for either embedding or outlining.
+  - Use a generated CSS family name for each captured font face, not a
+    system-installed name. Use the face's intrinsic style without
+    browser synthesis. Emit text at its measured position, preserving
+    the graphics transform, paint, clip, and whitespace. Keep Batik's
+    text output for attributed runs it can write as text, with the
+    exact face for each eligible run. For an attributed run that needs
+    an outline, use the font and placement from Java's layout of the
+    run. Where the drawing path already uses `TextLayout`, keep its
+    positioned glyphs. Preserve existing forced-outline drawing. Do not check or convert
+    text solely for missing glyphs. A browser can select another font
+    for missing glyphs in selectable text. A missing-glyph marker that
+    Java already painted as a positioned glyph stays as painted; the
+    browser cannot replace it. Dynamic SVG retains its viewer warning
+    if a browser rejects a supplied font file.
+  - Build a path from each painted glyph's outline relative to its own
+    position. Share by serialized path and fill rule, even across
+    nodes, while keeping placement, per-glyph transforms, paint, and
+    clip at the drawing site.
+  - For an empty outline, `SVGExportGraphics2D` isolates the glyph code
+    without changing its position or transform. Paint it within its
+    capture-scale pixel bounds in transparent tiles of at most 128 by
+    128 pixels, using the current paint, transform, and rendering hints.
+    Empty tiles produce no image. For each nonempty tile, pass Batik's
+    `drawRenderedImage` the inverse capture transform composed with the
+    tile's pixel origin. Use a child graphics so Batik's placement does
+    not change the next drawing operation. Batik applies the current
+    clip and opacity and embeds PNG data within the existing artwork.
+    Do not apply the transform or opacity twice. Keep all other glyph
+    positions. `SvgGlyphPaths` owns only the shared path
+    definitions; image capture does not add a registry, manifest field,
+    external resource, dependency, or viewer rule. If the image cannot
+    be captured or encoded, report `svg_glyph_has_no_outline` before
+    writing, leaving any existing destination intact.
+  - `ExportSvg` writes root-level `<style>` and `<defs>` with the used
+    `@font-face` data URLs and glyph paths, instead of Batik's legacy
+    SVG fonts. Capture errors occur before opening the output file.
+    `DynamicSvgDocument` keeps atomic replacement. Its viewer creates
+    the glyph definitions with SVG DOM calls before importing node
+    artwork; the only new cross-artwork reference is a `<use>` to a
+    defined generated glyph ID after local-ID lookup. There is no new
+    allowance for `url(...)`, other elements, missing IDs, or external
+    references. Keep the script-hash CSP and in-scope original text for
+    node search. A face or path is captured only when existing artwork
+    uses it; discovery data and excluded content are not serialized.
+  - The HTML manifest keeps `rootId`, `nodes`, `links`, `summaries`, and
+    `fontFaces` as specified in [Add Dynamic SVG (HTML)](#subtask-add-dynamic-svg-html).
+    Each `fontFaces` record contains `family` (generated name
+    `export-font-<index>`), `style` (`normal` or `italic`), `weight`
+    (integer from 1 to 1000), `format` (`truetype` or `opentype`), and
+    `data` (Base64 file bytes). Add `glyphPaths`, an array of records
+    containing `d` (SVG path data) and `fillRule` (`nonzero` or
+    `evenodd`); the array's zero-based index yields `export-glyph-<index>`.
+    Validate the new array and path data on both sides of the manifest
+    boundary. Indices are assigned in order of first use. The arrays are
+    empty when embedding is disabled. No other manifest field changes.
+  - `Activator` registers the non-editable "SVG replacement font"
+    choice in Mind Map mode only, after "Embed fonts into SVG" in
+    Environment → Export. Register the PDF, SVG, and Dynamic SVG (HTML)
+    export engines in both Mind Map and Code Explorer. Save the selected
+    family under `org.freeplane.plugin.svg.export.svg.replacement_font`.
+    The empty string is the default and the "No replacement" choice.
+    List families with an embeddable regular face. If a saved choice
+    has become invalid, show the saved value without listing it as an
+    eligible choice. Opening and saving Preferences unchanged does not
+    clear it. An export with embedding enabled reports an error naming
+    that family and telling the user to change or clear the preference,
+    before capture, without touching any destination or preference.
+    Use `svg_replacement_font_unavailable`, `svg_glyph_has_no_outline`,
+    `OptionPanel.org.freeplane.plugin.svg.export.svg.replacement_font`,
+    and `svg_replacement_font_none`. Remove the no-longer-used
+    `dynamic_svg_font_embedding_incomplete` desktop warning key.
+  - In `dynamic-svg.html`, choose the text selection key from the
+    browser's desktop platform: Command on macOS, Control elsewhere.
+    Use that same key for cursor feedback, entering selection instead
+    of panning on a primary press, and allowing native selection on
+    `mousedown`. Keep link activation suppressed after a selection
+    drag. Do not change normal link activation, plain-drag panning,
+    Control-wheel zoom, or static SVG. Do not add a viewer control.
+  - **Living project documents:** None affected
+- **Test specification:**
+  - **Automated tests:**
+    - **+** `org.freeplane.plugin.svg.SvgExportFontLayoutTest`
+      - **+** `wrapsMixedFontHtmlUsingTheReplacementBeforeCapture`:
+        for both SVG formats, compare the line breaks and measured
+        dimensions of a width-limited HTML node with a reference node
+        configured directly with the replacement font. Exercise inherited
+        body text and an explicit inline font that needs replacement.
+        Verify that selectable text uses the captured replacement face
+        where necessary and keeps the eligible explicit inline face.
+        Check the same font boundaries in visible details and notes.
+      - **+** `laysOutAttributeTablesWithTheExportFonts`: in both
+        formats, compare painting and fit-to-content widths for plain
+        and HTML attribute cells against cells configured directly
+        with the selected fonts. Configured fixed widths do not change.
+      - **+** `restoresOriginalAttributeHtmlAfterExport`: during capture
+        a second view still uses its original font and shared renderer.
+        After success or a painting failure, the exported view again
+        uses the same shared renderer and original font and widths.
+      - **+** `measuresTagsWithTheExportFont`: export visible tags under
+        and beside nodes. Tag bounds and text placements match those
+        for the replacement face configured directly.
+      - **+** `measuresStaticSvgConnectorLabelsWithTheExportFont`:
+        static SVG includes labels positioned from replacement font
+        metrics; Dynamic SVG (HTML) still omits connector labels.
+      - **+** `preservesPositionedGlyphsFromRightToLeftHtml`: export a
+        right-to-left HTML node whose text uses an embeddable face.
+        In both formats the path shapes and positions match Swing's
+        painting, without SVG text for those glyphs.
+      - **+** `restoresOriginalFontsAndLayoutAfterExport`: at non-unit
+        view zoom, use an HTML node whose inline font changes its line
+        breaks during export while the label's default font stays the
+        same. After success and an induced painting failure, assert
+        that the same `NodeView` instances have their original fonts,
+        HTML line breaks and measurements. Also verify connector hit
+        testing, view state, map content, undo history, and save state.
+      - **+** `leavesDestinationUnchangedWhenTheReplacementIsUnavailable`:
+        in both formats, name the unavailable family and say how to
+        change or clear it. No new file is written, a pre-existing
+        destination is unchanged, and the preference is not cleared.
+      - **+** `exportsVisibleGlyphsWithoutOutlinesAsEmbeddedImages`:
+        both formats export a real glyph that Java paints without an
+        outline. Verify the embedded PNG and its placement in the
+        artwork, and verify the rest of the artwork remains vector.
+      - **+** `leavesDestinationUnchangedWhenAGlyphImageCannotBeEncoded`:
+        induce a Batik PNG encoding failure for a visible glyph without
+        an outline in both formats. Verify the font and glyph error, no
+        new destination, and an unchanged pre-existing destination.
+      - **+** `keepsExistingExportsWhenFontEmbeddingIsDisabled`: both
+        SVG formats use their existing fonts without discovering fonts,
+        replacing text with paths, or rejecting an invalid saved choice.
+    - **+** `org.freeplane.plugin.svg.SvgReplacementFontPropertyTest`
+      - **+** `savesOneReplacementFontForBothSvgFormats`: exercise the
+        Preferences control beside the embedding setting. List only
+        families with embeddable regular faces; save a family and clear
+        it with "No replacement"; both exporters read the saved value.
+      - **+** `preservesUnavailableReplacementWhenPreferencesAreSavedUnchanged`:
+        an invalid saved family is not listed as eligible and is not
+        silently replaced on Preferences save.
+    - **-** `org.freeplane.plugin.svg.DynamicSvgFontsTest`
+      - **-** `embedsMatchingStandaloneFonts`: replaced by
+        `embedsMatchingFaceBytesOnlyOnce`.
+      - **-** `reportsFontsThatCannotBeEmbedded`: old post-capture
+        warnings and coverage rejection are replaced by
+        `rejectsUnembeddableFaces` and
+        `doesNotRejectAnEmbeddableFaceWithMissingGlyphs`.
+      - **-** `embedsWholeFontsWhenSubsettingIsForbidden`: verified by
+        `embedsMatchingFaceBytesOnlyOnce` with the no-subsetting flag.
+      - **-** `doesNotDiscoverFontsWhenEmbeddingIsDisabled`: verified by
+        `keepsExistingExportsWhenFontEmbeddingIsDisabled` at export.
+    - **+** `org.freeplane.plugin.svg.SvgExportFontsTest`
+      - **+** `embedsMatchingFaceBytesOnlyOnce`: verify that the exact
+        standalone file used for measurement supplies the embedded
+        bytes for multiple sizes, including when subsetting is forbidden.
+      - **+** `rejectsUnembeddableFaces`: reject logical fonts, ambiguous
+        identities, unsupported files, and restricted or bitmap-only
+        embedding flags without using font-family name alone.
+      - **+** `usesMatchingReplacementFaceOrRegular`: the requested
+        style uses a matching embeddable face if present, otherwise
+        the regular face at the same size without synthetic styling.
+      - **+** `doesNotRejectAnEmbeddableFaceWithMissingGlyphs`: both an
+        original face and a selected replacement face stay eligible
+        without an all-character coverage check.
+    - **±** `org.freeplane.plugin.svg.ExportDynamicSvgTest`
+      - **±** `registersHtmlExportWithoutReplacingExistingExports`:
+        also verify that Mind Map receives the replacement font choice.
+      - **+** `registersCodeExplorerExportsWithoutItsOwnPreferencesPanel`:
+        install the SVG plugin's mode extension for Code Explorer with
+        no Preferences builder; register all three export engines.
+      - **-** `warnsAboutIncompleteEmbeddingAfterSuccessfulWrite`:
+        shared paths replace the desktop warning for a logical font;
+        verified by `sharesPathsForLogicalFontsWithoutExportingExcludedContent`.
+      - **+** `sharesPathsForLogicalFontsWithoutExportingExcludedContent`:
+        export in-scope logical-font text as paths but retain its node
+        search text; excluded unique glyphs, text, and faces are absent.
+    - **±** `org.freeplane.plugin.svg.DynamicSvgDocumentTest`
+      - **±** `writesOneSelfContainedUtf8HtmlFile`: check the used font
+        bytes and glyph paths, and retain script-hash CSP verification.
+      - **±** `escapesMapDataWithoutChangingLinks`: adapt fixture to the
+        manifest and preserve text/relative/custom link assertions.
+      - **±** `rejectsInvalidManifestBeforeReplacingDestination`: retain
+        the existing cases and reject invalid font face IDs, glyph data,
+        and fill rules before replacing the destination.
+    - **±** `org.freeplane.plugin.svg.ExportVectorGraphicTest`
+      - **±** `retainsExistingVectorTextAndShapeBehavior`: verify legacy
+        printing with embedding disabled, existing forced outlines, and
+        unchanged PDF text-to-shapes behavior for both PDF settings.
+      - **-** `observesTextRunsAcrossChildGraphics`: capture no longer
+        records characters by font; verify the corresponding font
+        identities and transforms in `capturesEmbeddedFontsAcrossChildGraphics`.
+      - **+** `capturesEmbeddedFontsAcrossChildGraphics`: preserve used
+        faces, styling and positions for plain and attributed drawings
+        in the root and child graphics.
+      - **+** `sharesGlyphPathsWithoutChangingPlacements`: repeated
+        glyphs share a definition, keeping transform, clip, fill, and
+        measured positions at each drawing site.
+      - **+** `keepsSpacesWithoutAddingPaths`: a space that has nonempty
+        pixel bounds but paints no pixels adds neither a path nor an
+        image; subsequent glyphs retain their positions.
+      - **+** `preservesVisibleGlyphsWithoutOutlinesAsImages`: use a
+        glyph that Java paints without an outline, not a mocked glyph.
+        Compare the decoded PNG pixels and their positions with Java's
+        painting; verify transform, clip, and opacity at the drawing site.
+    - **±** `org.freeplane.plugin.svg.DynamicSvgBrowserTest`
+      - **±** `loadsEmbeddedFontsAndKeepsFallbackTextUsable`: keep the
+        browser rejection warning and successful display checks,
+        including a valid embedded face with a missing glyph.
+      - **±** `keepsArtworkReferencesLocalAndMapScriptsInactive`: retain
+        current CSP and isolation assertions. Only generated glyph
+        `<use>` references resolve outside a node; other references do
+        not resolve even when they name an existing glyph ID.
+      - **+** `rendersEmbeddedFontsAndSharedPathsInLocalExports`: use
+        actual local exports with a font not installed in the browser
+        environment. Verify selection by plain drag in static SVG and
+        by Command-drag on macOS or Control-drag elsewhere in Dynamic
+        SVG (HTML), without panning the map during selection. Verify
+        the loaded font and rendered glyph widths against the expected
+        face and visible shared paths across nodes. One actual
+        browser is sufficient for this checkpoint; Firefox qualifies.
+        Unavailable browsers remain unverified.
+      - **+** `findsOutlinedNodeByItsOriginalText`: search in a local
+        Dynamic SVG (HTML) export for text from an HTML node rendered
+        as positioned glyphs; the browser reveals and highlights it.
+  - **Manual tests:**
+    - **macOS Preferences:** In a desktop build containing this
+      subtask, open Preferences → Environment → Export. Enable
+      "Embed fonts into SVG", select an installed family in "SVG
+      replacement font", and save and close Preferences. Open it
+      again and check the saved family. Repeat with "No replacement"
+      and check that the selection stays cleared.
+    - **macOS font and layout check:** Use a map with a width-limited
+      HTML node containing separate text in two faces: a regular face
+      listed in "SVG replacement font" and the Java logical family
+      `SansSerif`. If necessary, specify `font-family: SansSerif` in
+      the HTML. Include visible attributes, details or notes, tags
+      and a labeled connector. At a zoom other than 100%, export
+      "Scalable Vector Graphic (SVG)" and "Dynamic SVG (HTML)" with
+      embedding enabled. First use an eligible replacement family
+      visibly different from the original face, then repeat with
+      "No replacement". Check that both exports keep the eligible
+      original face, use the selected replacement only where needed,
+      and retain readable outlines where no replacement is selected.
+      Check line wrapping, clipping and label placement, including
+      the connector label in static SVG only. After each export,
+      check that the map still shows the original fonts, line breaks,
+      attribute widths, zoom, fold state and saved or unsaved state.
+    - **Folded attribute table:** Save and reopen a map with a folded
+      branch containing a node with HTML attributes. Without unfolding
+      the branch in Freeplane, export Dynamic SVG (HTML) with a
+      replacement selected. Open the exported file and unfold the
+      branch there. Check that the attributes fit and use the same
+      replacement rule. Check that the branch remains folded in
+      Freeplane.
+    - **Local browser check on macOS:** Open both output formats
+      directly from disk in Safari, Chrome and Edge where installed.
+      Drag across selectable text in SVG; in Dynamic SVG (HTML), hold
+      Command while dragging. A plain drag in Dynamic SVG (HTML) still
+      pans the map. With "No replacement", the outlined
+      sample should not select as text, but "Search nodes…" in
+      Dynamic SVG (HTML) should still reveal and highlight its node.
+      Record the browser and version with any failure. Selection and
+      appearance alone do not verify that the browser loaded the
+      embedded face; the automated browser tests check that separately.
+- **Implementation notes:**
+  - **Tradeoffs:**
+    - Glyph image capture uses the union of the reported pixel bounds
+      and the transformed logical bounds. On macOS, a color glyph can
+      paint outside its reported pixel bounds at non-unit scale. Empty
+      tiles are still omitted, so the additional bounds do not cause
+      invisible glyphs to add images.
+
+## Subtask: Embed fonts or share glyph outlines in exported PDF
+
+- **Status:** backlog
+- **Scope:** Apply the same per-face embedding and replacement rule as
+  the SVG exports to map text PDF already paints. "Convert texts to
+  shapes in exported PDF" still overrides that rule. In either mode,
+  share glyph outlines in the final PDF where doing so makes the same
+  artwork smaller. Extend the existing replacement font preference to
+  PDF; do not change SVG artwork or other export formats.
+- **Motivation:** Preserve the fonts and layout of the exported map,
+  retaining selectable text where PDF can use the chosen face and
+  avoiding duplicate outlines when PDF cannot preserve text as text.
+- **Scenario:** A map uses an embeddable face and a Java composite font.
+  With "Convert texts to shapes in exported PDF" off, PDF embeds the
+  eligible face and keeps its text selectable. For the composite font,
+  PDF lays out the text with the saved replacement font if one is
+  selected; otherwise it preserves Swing's glyph outlines. Text that
+  Swing already drew as positioned glyphs stays outlined. If a selected
+  face cannot display a run, PDF preserves the glyphs Swing painted
+  instead of substituting a different font after layout. With the
+  option on, PDF outlines all map text using the original layout,
+  regardless of the replacement font setting. Either mode keeps the
+  positions, colors and clipping of outlined glyphs. Selectable text
+  uses the selected embedded face and fits the layout Swing produced.
+  Share repeated outlines only when the resulting PDF is smaller than
+  the same PDF with copied paths.
+- **Glossary:**
+  - **Replacement font:** The saved family defined in the SVG subtask.
+    - The same family applies to both SVG exports when embedding is
+      enabled and to PDF when text is not forced to shapes.
+  - **Form XObject:** A shared term from ISO 32000 (PDF) for a reusable
+    drawing in a PDF.
+    - In this subtask, one Form XObject stores one glyph outline; each
+      placement references it with that placement's graphics state.
+
+  ```mermaid
+  flowchart LR
+    subgraph pdf[PDF]
+      replacement[Replacement font] -->|used before layout of affected| text[Map text]
+      placement[Glyph placement] -->|references| form[Reusable drawing]
+      form -->|stores| glyph[Glyph outline]
+    end
+  ```
+
+- **Constraints:** Preserve the current PDF export scope, page sizing,
+  links and other non-text artwork. Do not change the saved map, its
+  fonts, the editor layout, or the saved replacement value. Do not add
+  another preference or font discovery path. Do not use production
+  reflection or treat technical embeddability as redistribution
+  permission. Keep PDF-specific code in `freeplane_plugin_svg`.
+- **Briefing:** `ExportPdf` captures the current map view with Batik and
+  writes PDF with FOP. Reuse the view-scoped font resolver, face
+  discovery, replacement selection and positioned glyph capture from
+  the SVG subtask. PDF needs its own font configuration and output
+  verification; SVG `@font-face` rules do not configure FOP.
+- **Research:**
+
+  ```plantuml
+  @startuml
+  set separator none
+  package "Freeplane PDF export" {
+    package org {
+      package freeplane.plugin.svg {
+        abstract class ExportVectorGraphic {
+          # createSVGGraphics2D(MapView view): SVGGraphics2D
+        }
+        class ExportPdf {
+          + export(List<NodeModel> branches, File chosenFile): void
+          # createGeneratorContext(\nDocument domFactory\n)\n: SVGGeneratorContext
+        }
+      }
+      package apache.fop.svg {
+        class PDFTranscoder {
+          + createBridgeContext(String svgVersion): BridgeContext
+        }
+        class PDFGraphics2D {
+          + getBuffer(): StringBuffer
+          + fill(Shape shape): void
+        }
+      }
+    }
+  }
+  ExportVectorGraphic <|-- ExportPdf
+  ExportPdf ..> PDFTranscoder : transcodes the intermediate SVG
+  PDFTranscoder ..> PDFGraphics2D : paints the SVG
+  @enduml
+  ```
+
+  - The existing PDF flow is shown in the glyph outline experiment's
+    Research. `ExportPdf` generates legacy Batik SVG fonts and turns
+    FOP automatic font discovery off when shapes are enabled. When
+    shapes are disabled, it configures FOP font auto-detection.
+  - FOP 2.11 accepts explicit `embed-url`, `embedding-mode` and
+    `font-triplet` entries through `PDFTranscoder.configure`. The bundled
+    `DefaultConfiguration` does not expose attribute setters; the
+    public `DefaultConfigurationBuilder` can read generated XML. The
+    exact alias-to-face mapping is inspectable through `FontInfo` and
+    `LazyFont`. This verifies API availability, not successful embedding
+    or placement for the planned PDF capture. FOP 2.11's
+    `PDFFactory.makeFontFile()` can log an embedding I/O failure and
+    return no font stream. The repository contains the licensed
+    Gentium TrueType fixture but no OpenType/CFF fixture.
+  - Batik 1.19 exposes `SVGUseElementBridge.buildCompositeGraphicsNode`,
+    which accepts a supplied `CompositeGraphicsNode`. FOP 2.11 exposes
+    the content buffer through `PDFGraphics2D.getBuffer()`. These are
+    available in the bundled classes; marking operations at this point
+    and then parsing them with PDFBox has not yet been tested end to
+    end. FOP constructs its own `PDFDocumentGraphics2D` inside
+    `PDFTranscoder.transcode`, not through a graphics factory hook.
+  - In the experiment, FOP expanded SVG references into copied PDF
+    drawing commands. Postprocessing those commands into reusable
+    drawings preserved the expanded drawing commands and matched
+    rendered pixels for the checked outlined pair. The experiment did
+    not prove the proposed export integration or cover all map content.
+
+    | Map | Current PDF, shapes off | Copied paths | Shared paths |
+    | --- | ---: | ---: | ---: |
+    | Small | 1,962 B | 15,480 B | 15,520 B |
+    | Repeated glyphs | 10,213 B | 130,258 B | 85,263 B |
+    | More distinct glyphs | 17,375 B | 752,610 B | 132,628 B |
+
+    The shapes-off baseline used Helvetica and Times-Roman without
+    embedded font files. The last two columns compare the same outlines
+    and placements; they do not compare against the existing PDF
+    export with shapes on or against PDF with embedded fonts.
+  - `ExportVectorGraphicTest.retainsExistingVectorTextAndShapeBehavior`
+    checks the existing Batik text/shape behavior, not the final PDF.
+    `sharesGlyphPathsWithoutChangingPlacements` checks intermediate
+    SVG definitions and placements, not FOP's output streams. Map
+    painting does not create SVG anchors for node hyperlinks;
+    preserving PDF annotations does not mean adding clickable links
+    where the existing PDF export has none.
+  - `freeplane_plugin_svg/build.gradle` packages FOP 2.11, FontBox 3.0.3,
+    and PDFBox IO 3.0.3, but not PDFBox itself. The repository has no
+    project glossary or document list. `README.md` links to the
+    external user documentation and has no PDF export instructions.
+    The bundled export help has no instructions for this preference.
+- **Analysis:**
+  - Apply the SVG per-face rule with shapes off so PDF preserves
+    eligible text and uses outlines rather than unverified font
+    substitutions. Shapes on is an override, not an embedding policy:
+    it keeps the original layout and outlines all text. Sharing only
+    with shapes on would leave composite and non-embeddable fonts in
+    shapes-off PDF to independent FOP font detection.
+  - Share the saved replacement family rather than add a PDF-only
+    preference so the two formats do not silently choose different
+    replacements. Keep the saved key and change the visible label so
+    its PDF effect is explicit.
+  - Keep eligibility per face. Check only the actual selectable run
+    in PDF at paint time, and outline a run whose selected face cannot
+    display it. Unlike a browser viewing SVG, PDF has no fallback that
+    can preserve the already laid out glyphs without writing them.
+    Do not use another replacement after layout or convert eligible
+    text to outlines merely because another run is outlined.
+  - Configure FOP with the selected face rather than rely on automatic
+    font detection, which need not pick the same file as Swing. Use
+    the SVG acceptance rule for selectable text: the selected face is
+    embedded, the text is selectable, and it fits Swing's layout.
+    Individual glyph positions do not have to match Swing exactly.
+    Verify this before implementing sharing.
+  - Postprocess the FOP output using PDFBox so FOP still handles text
+    encoding, page sizing, graphics state and links. Intermediate SVG
+    references alone do not survive FOP. Writing forms directly through
+    FOP would avoid a postprocessing pass, but the current transcoder
+    has no graphics factory hook. Scanning all PDF paths would not
+    identify which paths came from glyphs.
+  - Publish shared paths only when the complete file is smaller than
+    the same export with copied paths because sharing made the small
+    prototype larger. Do not compare size across exports with different
+    text representations to decide whether to share.
+- **Design:**
+
+  ```plantuml
+  @startuml
+  set separator none
+  package "PDF print capture" {
+    package org.freeplane.plugin.svg {
+        abstract class "<plain>**±**</plain> ExportVectorGraphic" as Vector {
+          # <plain>**=**</plain> createSVGGraphics2D(MapView view): SVGGraphics2D
+          # <plain>**±**</plain> createSVGGraphics2D(\nDimension size,\nSvgExportText text\n)\n: SVGGraphics2D
+          # <plain>**+**</plain> createSVGGraphics2D(\nDimension size,\nSvgExportText text,\nSvgGlyphPaths glyphPaths\n)\n: SVGGraphics2D
+        }
+        class "<plain>**±**</plain> ExportPdf" as Export {
+          + <plain>**±**</plain> export(List<NodeModel> branches, File chosenFile): void
+          # <plain>**-**</plain> createGeneratorContext(\nDocument domFactory\n)\n: SVGGeneratorContext
+        }
+        class "<plain>**±**</plain> SvgExportText" as Text {
+          {static} ~ <plain>**+**</plain> forPdf(ResourceController resources): SvgExportText
+          ~ <plain>**+**</plain> canExportAsText(Font font, String text): boolean
+          ~ <plain>**=**</plain> resolve(Font requested): Font
+          ~ <plain>**=**</plain> fontFaces(): Map<String, Face>
+          ~ <plain>**±**</plain> addToSvg(Element root): void
+        }
+        class "<plain>**±**</plain> SvgGlyphPaths" as Paths {
+          ~ <plain>**+**</plain> addDefinitionsToSvg(Element root): void
+        }
+    }
+  }
+  Vector <|-- Export
+  Export ..> Text : resolves faces before layout
+  Vector ..> Paths : records positioned glyphs
+  Text --> Paths : writes definitions
+  @enduml
+  ```
+
+  - With shapes off, `SvgExportText.forPdf` reads the saved replacement
+    family independently of "Embed fonts into SVG". The SVG and PDF
+    captures share font selection and glyph capture. The PDF capture
+    checks the actual resolved text run with `Font.canDisplayUpTo`
+    before emitting selectable text. Preserve the Swing glyph shapes
+    for runs that do not pass, including Swing's missing glyph if that
+    is what Swing paints. For bidirectional or shaped text keep the
+    glyph positions Swing supplies; do not reconstruct text from its
+    glyph IDs. With shapes on, pass a glyph registry without
+    `SvgExportText` and convert plain and attributed text through
+    Swing `TextLayout`. No PDF branch writes SVG fonts or `@font-face`
+    rules. The existing SVG capture rules do not change.
+
+  ```plantuml
+  @startuml
+  set separator none
+  package "PDF output" {
+    package org {
+      package freeplane.plugin.svg {
+        class "<plain>**±**</plain> ExportPdf" as Export
+        class "<plain>**+**</plain> PdfExportFonts" as Fonts {
+          ~ <plain>**+**</plain> PdfExportFonts(Map<String, Face> faces, Path directory)
+          ~ <plain>**+**</plain> configuration(): Configuration
+          ~ <plain>**+**</plain> verifyBindings(FontInfo fontInfo): void
+          ~ <plain>**+**</plain> verifyEmbeddedFaces(Path pdf): void
+        }
+        class "<plain>**+**</plain> PdfGlyphTranscoder" as Transcoder {
+          ~ <plain>**+**</plain> PdfGlyphTranscoder(\nSet<String> glyphIds,\nPdfExportFonts fonts\n)
+          + <plain>**+**</plain> createBridgeContext(String svgVersion): BridgeContext
+        }
+        class "<plain>**+**</plain> PdfGlyphUseBridge" as UseBridge {
+          ~ <plain>**+**</plain> PdfGlyphUseBridge(Set<String> glyphIds)
+          + <plain>**+**</plain> getInstance(): Bridge
+          + <plain>**+**</plain> buildCompositeGraphicsNode(\nBridgeContext context,\nElement element,\nCompositeGraphicsNode node\n)\n: CompositeGraphicsNode
+        }
+        class "<plain>**+**</plain> PdfGlyphForms" as Forms {
+          {static} ~ <plain>**+**</plain> writeSmallerPdf(Path fopPdf, Path destination): void
+        }
+      }
+      package apache {
+        package batik.bridge {
+          class "<plain>**=**</plain> SVGUseElementBridge" as BatikBridge
+        }
+        package fop.svg {
+          class "<plain>**=**</plain> PDFTranscoder" as FopTranscoder
+        }
+        package pdfbox.pdmodel {
+          class "<plain>**=**</plain> PDDocument" as PdfDocument
+        }
+      }
+    }
+  }
+  Export ..> Transcoder : transcodes text and outlines
+  Export ..> Forms : publishes PDF
+  Export ..> Fonts : checks completed PDF font resources
+  FopTranscoder <|-- Transcoder
+  Transcoder --> Fonts : checks exact font bindings
+  Transcoder ..> UseBridge : marks glyph paths
+  BatikBridge <|-- UseBridge
+  Forms ..> PdfDocument : reads and writes PDF
+  @enduml
+  ```
+
+  ```plantuml
+  @startuml
+  participant ExportPdf
+  participant MapViewExportCapture
+  participant SvgExportText
+  participant PdfGlyphTranscoder
+  participant PdfExportFonts
+  participant PdfGlyphUseBridge
+  participant PdfGlyphForms
+  alt Convert texts to shapes in exported PDF is off
+    ExportPdf -> SvgExportText : create font resolver
+    ExportPdf -> MapViewExportCapture : capture printing with font resolver
+    MapViewExportCapture -> SvgExportText : resolve faces before layout
+    MapViewExportCapture --> ExportPdf : selectable text and glyph outlines
+  else Convert texts to shapes in exported PDF is on
+    ExportPdf -> MapViewExportCapture : capture printing without font resolver
+    MapViewExportCapture --> ExportPdf : glyph outlines using original fonts
+  end
+  ExportPdf -> PdfGlyphTranscoder : transcode after restoring the view
+  opt selectable text uses embedded faces
+    PdfGlyphTranscoder -> PdfExportFonts : configure and check exact faces
+  end
+  PdfGlyphTranscoder -> PdfGlyphUseBridge : mark generated glyph placements
+  PdfGlyphTranscoder --> ExportPdf : completed temporary PDF
+  opt selectable text uses embedded faces
+    ExportPdf -> PdfExportFonts : check embedded font programs before publication
+  end
+  alt no glyph placements to mark
+    ExportPdf -> ExportPdf : publish FOP output unchanged
+  else glyph placements to compare
+    ExportPdf -> PdfGlyphForms : compare completed PDFs
+    alt shared glyph paths reduce the final file size
+      PdfGlyphForms --> ExportPdf : publish PDF with shared glyph paths
+    else copied paths are smaller or equal
+      PdfGlyphForms --> ExportPdf : publish PDF with copied paths
+    end
+  end
+  @enduml
+  ```
+
+  - Keep `org.freeplane.plugin.svg.export.svg.replacement_font` and its
+    empty default. Change the label to "Replacement font for SVG and
+    PDF" and update the existing `svg_replacement_font_unavailable`
+    message to use that label. A saved unavailable replacement stops
+    shapes-off PDF before capture and leaves the preference and
+    destination unchanged. Shapes-on PDF ignores the replacement,
+    including an unavailable saved value. The existing "Embed fonts
+    into SVG" setting still applies only to SVG.
+  - Snapshot the PDF shapes preference and relevant replacement at
+    export start. Run both capture modes on the Swing event dispatch
+    thread with `capturePrinting(...)`, preserving the current print
+    bounds translation, scale and maximum page dimensions. Keep PDF
+    transcode, verification and file writing off that thread. Skip
+    invisible empty glyphs using the existing `SvgGlyphPaths` check.
+    If a visible glyph has no outline, report
+    `pdf_glyph_has_no_outline` with the font and glyph number and do
+    not replace the destination.
+  - For shapes-off PDF, register only faces used in selectable text.
+    `PdfExportFonts` writes the same immutable bytes used to load each
+    face into an export-private directory, then generates FOP
+    `<font embed-url="…">` and `<font-triplet>` entries via
+    `DefaultConfigurationBuilder`. Use full embedding to avoid reusing
+    a subset of a font that forbids subsetting. Use one generated alias
+    per exact face. Use `normal` style and weight `400` for each alias
+    in both the intermediate PDF SVG and FOP configuration; the
+    loaded file, not simulated style, determines the glyph shapes.
+    Do not reread the original font path or enable FOP font
+    auto-detection. Check each exact alias in `FontInfo` and load the
+    configured font, verifying its source and PostScript identity.
+    Before publishing, use PDFBox to inspect the completed FOP PDF's
+    font resources and confirm that the expected faces have embedded
+    font programs. This check detects a missing embedded face; it
+    does not prove which face FOP used for each run. Report
+    `pdf_font_embedding_failed` with the expected face if FOP cannot
+    load, match or embed it, and leave the destination unchanged.
+    Set `KEY_STROKE_TEXT` in shapes-on PDF for any text FOP still
+    receives from SVG artwork; PDF map text in that mode is drawn as
+    outlines before FOP sees it.
+  - At the first checkpoint, test the completed FOP PDF before
+    implementing outline sharing. Read the font actually used by each
+    tested selectable text run and check it against the expected
+    embedded original or replacement face. Check text extraction and
+    test that the rendered text stays on the same lines without new
+    clipping or overlap. These are acceptance tests, not checks run
+    on every export. For a missing glyph and a Swing-positioned run,
+    compare the outlines and placements against Swing. Use licensed
+    standalone TrueType and OpenType/CFF faces; the latter requires an
+    approved fixture. Stop at this checkpoint if FOP fails these
+    checks. Then test the output after sharing: it must preserve
+    FOP's embedded font resources, text encoding and text positions.
+  - Register the SVG use bridge after FOP registers its standard PDF
+    bridges. Only mark painting of local `<use>` elements referring to
+    IDs from this export's glyph registry. Mark each such paint in the
+    FOP PDF content buffer with a balanced `BMC` / `EMC` pair whose tag
+    identifies the glyph. Non-glyph SVG references and artwork use
+    ordinary FOP painting. No markers remain in the output.
+  - Parse only the PDF generated by this export using PDFBox content
+    stream tokens; do not scan raw PDF bytes or process arbitrary
+    user-supplied PDFs. Within a marked placement, share only a complete
+    single filled path with an empty current path at entry and exact
+    matching path operands and fill rule in local coordinates. Leave
+    clipping, transforms, paint, and graphics state operators in the
+    page stream. Do not share unsupported paint, nonmatching paths,
+    or ambiguous groups. Leave singleton paths inline. Use one
+    non-transparency-group Form XObject for each shared path, with a
+    bounding box containing the outline and without color, clipping,
+    placement, or opacity operators. Register it as a page resource
+    and replace the eligible path and its fill with `Do` at each
+    placement. Keep all other drawing commands, annotations, resources,
+    and page boxes unchanged in meaning.
+  - Compare the completed PDF with sharing against a marker-free PDF
+    with copied paths from the same FOP output, using identical PDFBox
+    save and compression settings. Publish the copied-path PDF on a
+    tie or when no paths qualify. If there are no glyph placements to
+    mark, publish the FOP output without rewriting it. Report each
+    mode's size against its own copied-path variant and against the
+    previous export of the same small, repeated-glyph and varied-glyph
+    maps. Keep intermediate files on disk, reuse the single FOP
+    transcode, and clean up after either outcome. Publish the selected
+    complete PDF by atomic replacement in the destination directory. Report capture, transcode, rewrite or publish
+    failure through the existing export error path and leave any prior
+    destination intact; do not silently revert to a different renderer.
+  - Package `org.apache.pdfbox:pdfbox:3.0.3` in the SVG plugin with the
+    already explicit FontBox and PDFBox IO dependencies, subject to
+    dependency approval and the Java 8 and OSGi packaging checks.
+  - **Living project documents:** None affected
+- **Test specification:**
+  - **Automated tests:**
+    - **+** `org.freeplane.plugin.svg.ExportPdfTest`
+      - **+** `embedsTheOriginalFaceAndKeepsTextSelectable`: export
+        supported standalone TrueType and OpenType faces with shapes
+        off. Use distinct text in regular and styled faces in the
+        same PDF. Match each extracted run to the embedded font
+        program it actually uses and verify its layout and print size.
+        Turning SVG embedding off does not disable PDF embedding.
+      - **+** `laysOutTheReplacementBeforeWritingSelectableText`:
+        export text in a composite or non-embeddable font with a saved
+        replacement and shapes off. Verify the line breaks and that
+        the text fits the layout with the replacement without clipping
+        or overlap, including HTML with explicit fonts. Check the
+        extracted text uses the embedded replacement face, not merely
+        that the face appears in the PDF's font resources.
+      - **+** `outlinesIneligibleFontsWhenNoReplacementIsSelected`:
+        with shapes off, composite and non-embeddable fonts retain the
+        shapes and positions Swing painted. Eligible text beside them
+        remains selectable and uses its original face.
+      - **+** `outlinesARunThatTheSelectedFaceCannotDisplay`: exercise
+        an eligible original face and a replacement face with missing
+        glyphs. Verify the affected run keeps Swing's outlines rather
+        than silently substituting an FOP font or changing line breaks.
+        Another run in the same PDF using the face stays selectable.
+      - **+** `outlinesAllTextWhenShapesAreEnabled`: even with eligible
+        original faces and a saved replacement, PDF retains the
+        original layout, emits no selectable map text, and embeds no
+        font for map text. An unavailable saved replacement does not
+        prevent this export.
+      - **+** `rejectsUnavailableReplacementWhenShapesAreDisabled`:
+        report the family and how to change or clear it, retain the
+        saved value, and leave the destination untouched.
+      - **+** `rejectsAnUnusableFopFontBinding`: if an alias cannot
+        load the exact selected face in FOP, report which face failed
+        and leave the destination untouched instead of substituting.
+      - **+** `rejectsAnUnembeddedFaceAfterFopAcceptsItsBinding`:
+        verify a missing embedded font program is detected in the
+        completed PDF even when the font binding succeeds. Report the
+        expected face and leave the destination untouched.
+      - **+** `sharesRepeatedGlyphOutlinesInTheExportedPdf`: export
+        repeated outlined glyphs in both modes. Verify from the actual
+        page resources and `Do` operations that placements reference
+        one Form XObject per shared outline. In shapes-off PDF also
+        verify expected selectable text, embedded font programs, and
+        text positions before and after sharing. Confirm no private
+        markers remain and the selected PDF is smaller than its
+        copied-path variant.
+      - **+** `preservesOutlinedMapArtwork`: compare the rendered PDF
+        with its copied-path PDF and check the outlined glyph geometry
+        against Swing. Include right-to-left HTML, attributes, tags,
+        connector labels, different positions and colors, clipped text,
+        and non-text artwork. Check the current root and filter
+        and confirm excluded text contributes no outlines.
+      - **+** `keepsTheViewAndDestinationWhenPdfExportFails`: induce
+        capture and write failures and verify the displayed map state,
+        saved settings, and pre-existing destination remain unchanged;
+        no temporary files are left. Verify view restoration also
+        after successful capture.
+      - **+** `reportsVisibleGlyphsWithoutAnOutline`: use a font known
+        to paint a glyph without an outline; verify the font and glyph
+        are reported and the destination is preserved. A runtime with
+        no such font does not verify this case.
+    - **+** `org.freeplane.plugin.svg.PdfGlyphFormsTest`
+      - **+** `keepsCopiedPathsWhenSharingDoesNotSaveSpace`: use an
+        actual small PDF whose Form XObject overhead exceeds the
+        savings. The selected PDF retains inline paths without markers.
+      - **+** `doesNotShareUnmarkedOrUnsupportedPaths`: identical
+        unmarked artwork, singleton paths, nonmatching fill rules and
+        marked placements with unsupported paint remain inline. Check
+        that inherited paint, clipping and transform commands remain
+        unchanged and that rendered pixels match the copied-path PDF.
+      - **+** `keepsPageBoxesAndLinkAnnotations`: sharing preserves
+        the page boxes and link annotations already in the PDF.
+    - **±** `org.freeplane.plugin.svg.SvgReplacementFontPropertyTest`
+      - **+** `usesOneSavedReplacementForSvgAndPdf`: select and clear
+        the preference through the existing control. Verify the
+        persisted key is unchanged and the same saved family is
+        applied to SVG and shapes-off PDF. The label names both
+        formats and no separate PDF replacement control appears.
+    - **±** `org.freeplane.plugin.svg.ExportVectorGraphicTest`
+      - **±** `retainsExistingVectorTextAndShapeBehavior`: retain the
+        existing intermediate SVG behavior checks except for the
+        obsolete expectation that shapes-on PDF uses Batik SVG fonts.
+        `sharesRepeatedGlyphOutlinesInTheExportedPdf` verifies the new
+        PDF behavior at the final file boundary.
+      - **=** `sharesGlyphPathsWithoutChangingPlacements`: SVG still
+        shares outlines without changing their placements.

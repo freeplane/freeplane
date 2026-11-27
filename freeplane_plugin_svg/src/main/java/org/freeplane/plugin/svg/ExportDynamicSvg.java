@@ -5,6 +5,7 @@ package org.freeplane.plugin.svg;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Dimension;
+import java.awt.Font;
 import java.awt.Graphics2D;
 import java.awt.Point;
 import java.awt.Polygon;
@@ -16,12 +17,11 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 
-import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 
 import org.apache.batik.svggen.SVGGraphics2D;
@@ -64,14 +64,10 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
             return;
         try {
             controller.getViewController().setWaitingCursor(true);
-            DynamicSvgDocument document = new MapViewExportCapture(view).capture(this::capture);
-            boolean embedsFonts = ResourceController.getResourceController().getBooleanProperty(SVG_EMBED_FONTS);
-            DynamicSvgFonts.Embedding embedding = new DynamicSvgFonts().embed(document.textByFont, embedsFonts);
-            document.write(chosenFile.toPath(), embedding);
-            if (!embedding.warnings.isEmpty())
-                UITools.informationMessage(view,
-                        TextUtils.format("dynamic_svg_font_embedding_incomplete", String.join("\n", embedding.warnings)),
-                        TextUtils.getText("export_dynamic_svg_text"), JOptionPane.WARNING_MESSAGE);
+            SvgExportText text = SvgExportText.fromPreferences(ResourceController.getResourceController());
+            UnaryOperator<Font> resolver = text == null ? null : text::resolve;
+            DynamicSvgDocument document = new MapViewExportCapture(view).capture(resolver, context -> capture(context, text));
+            document.write(chosenFile.toPath());
         } catch (Exception failure) {
             UITools.errorMessage(TextUtils.format("dynamic_svg_export_failed", failure.getLocalizedMessage()));
         } finally {
@@ -79,7 +75,7 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
         }
     }
 
-    DynamicSvgDocument capture(MapViewExportCapture.ExportContext context) {
+    DynamicSvgDocument capture(MapViewExportCapture.ExportContext context, SvgExportText exportText) {
         MapView view = context.root.getMap();
         List<NodeView> nodes = new ArrayList<>(context.nodes);
         Map<NodeModel, String> ids = exportIds(nodes);
@@ -93,7 +89,6 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
         nodes.removeIf(node -> node != context.root && node.isFirstGroupNode() && !node.isContentVisible()
                 && node.getChildrenViews().isEmpty() && !requiredMarkers.contains(ids.get(node.getNode())));
         List<ConnectorModel> connectors = connectors(view, nodes, content, ids);
-        Map<java.awt.Font, String> textByFont = new LinkedHashMap<>();
         JsonArray records = new JsonArray();
         TextController text = TextController.getController(view.getModeController());
         for (NodeView node : nodes) {
@@ -113,7 +108,7 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
                 throw new IllegalStateException("Native node artwork has no layout: " + ids.get(model));
             record.addProperty("width", width);
             record.addProperty("height", height);
-            record.addProperty("artwork", visible ? artwork(context, node, width, height, textByFont) : "");
+            record.addProperty("artwork", visible ? artwork(context, node, width, height, exportText) : "");
             record.addProperty("topOrLeft", node.isTopOrLeft());
             record.addProperty("firstGroup", node.isFirstGroupNode());
             record.addProperty("summary", node.isSummary());
@@ -131,9 +126,14 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
         manifest.add("nodes", records);
         manifest.add("links", links);
         manifest.add("summaries", summaries);
-        manifest.add("fontFaces", new JsonArray());
+        if (exportText == null) {
+            manifest.add("fontFaces", new JsonArray());
+            manifest.add("glyphPaths", new JsonArray());
+        } else {
+            exportText.addToManifest(manifest);
+        }
         String title = content.containsKey(context.root.getNode()) ? plain(text, context.root.getNode()) : "";
-        return new DynamicSvgDocument(title.isEmpty() ? "Mind map" : title, manifest, textByFont);
+        return new DynamicSvgDocument(title.isEmpty() ? "Mind map" : title, manifest);
     }
 
     private String plain(TextController controller, NodeModel node) {
@@ -163,9 +163,8 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
     }
 
     private String artwork(MapViewExportCapture.ExportContext context, NodeView node, int width, int height,
-            Map<java.awt.Font, String> textByFont) {
-        SVGGraphics2D graphics = createSVGGraphics2D(new Dimension(width, height),
-                (font, run) -> textByFont.merge(font, run, String::concat));
+            SvgExportText exportText) {
+        SVGGraphics2D graphics = createSVGGraphics2D(new Dimension(width, height), exportText);
         try {
             graphics.setClip(0, 0, width, height);
             graphics.translate(3, 3);
@@ -173,7 +172,7 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
             graphics.setColor(node.getMainView().getForeground());
             context.paintNode(node, graphics);
             StringWriter writer = new StringWriter();
-            graphics.stream(writer, true);
+            graphics.stream(writer, exportText == null);
             return writer.toString();
         } catch (org.apache.batik.svggen.SVGGraphics2DIOException failure) {
             throw new IllegalStateException("Could not capture native node artwork", failure);

@@ -514,7 +514,7 @@ public class ConnectorView extends AConnectorView{
 		final String fontFamily = linkController.getLabelFontFamily(viewedConnector);
         final int fontSize = Math.round (linkController.getLabelFontSize(viewedConnector) * UITools.FONT_SCALE_FACTOR);
         final Font linksFont = new Font(fontFamily, 0, getZoomed(fontSize));
-        g.setFont(linksFont);
+        g.setFont(getMap().resolveFont(linksFont));
 
         Color labelColor = linkController.getLabelColor(viewedConnector);
         if(labelColor != null)
