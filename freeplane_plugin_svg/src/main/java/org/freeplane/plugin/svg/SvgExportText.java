@@ -3,6 +3,7 @@ package org.freeplane.plugin.svg;
 
 import java.awt.Font;
 import java.util.Base64;
+import java.util.BitSet;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
@@ -16,6 +17,7 @@ import org.freeplane.core.util.TextUtils;
 import org.freeplane.plugin.svg.SvgExportFonts.Face;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
+import org.w3c.dom.Node;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -29,6 +31,7 @@ final class SvgExportText {
     private final Map<Font, Face> facesByResolvedFont = new IdentityHashMap<>();
     private final Map<Face, String> usedFaces = new LinkedHashMap<>();
     final SvgGlyphPaths glyphPaths = new SvgGlyphPaths();
+    private Map<Face, BitSet> selectableText;
 
     static SvgExportText fromPreferences(ResourceController resources) {
         if (!resources.getBooleanProperty(ExportVectorGraphic.SVG_EMBED_FONTS))
@@ -74,6 +77,21 @@ final class SvgExportText {
         return Collections.unmodifiableMap(faces);
     }
 
+    void trackSelectableText() {
+        selectableText = new IdentityHashMap<>();
+    }
+
+    void recordSelectableText(Face face, Element element) {
+        if (selectableText == null)
+            return;
+        for (Node child = element.getFirstChild(); child != null; child = child.getNextSibling()) {
+            if (child.getNodeType() == Node.TEXT_NODE) {
+                BitSet characters = selectableText.computeIfAbsent(face, ignored -> new BitSet());
+                child.getNodeValue().codePoints().forEach(characters::set);
+            }
+        }
+    }
+
     void addToManifest(JsonObject manifest) {
         JsonArray faces = new JsonArray();
         fontFaces().forEach((family, face) -> {
@@ -82,7 +100,10 @@ final class SvgExportText {
             record.addProperty("style", face.style);
             record.addProperty("weight", face.weight);
             record.addProperty("format", face.format);
-            record.addProperty("data", base64(face));
+            BitSet characters = selectableText == null ? null : selectableText.get(face);
+            byte[] bytes = characters != null && "truetype".equals(face.format)
+                    ? SvgTrueTypeSubset.smallerFont(face.bytes, characters) : face.bytes;
+            record.addProperty("data", Base64.getEncoder().encodeToString(bytes));
             faces.add(record);
         });
         manifest.add("fontFaces", faces);

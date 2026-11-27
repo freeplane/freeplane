@@ -6,9 +6,13 @@
   and use eligible embedded faces, an optional replacement font, or
   shared glyph paths for the text already exported by SVG and PDF.
   In SVG, preserve visible glyphs without outlines as embedded images.
+  Discover the SVG replacement font choices without blocking Preferences.
+  Subset embedded fonts in Dynamic SVG (HTML) where the subset can
+  preserve selectable text.
 - **Motivation:** Provide an interactive export, preserve selectable
-  text or glyph appearance without depending on recipient fonts, and
-  avoid storing repeated glyph outlines.
+  text or glyph appearance without depending on recipient fonts, avoid
+  storing repeated glyph outlines, and open Preferences without waiting
+  for font discovery.
 
 ## Subtask: Add Dynamic SVG (HTML)
 
@@ -1807,6 +1811,334 @@
       paint outside its reported pixel bounds at non-unit scale. Empty
       tiles are still omitted, so the additional bounds do not cause
       invisible glyphs to add images.
+
+## Subtask: Open Preferences without waiting for SVG font discovery
+
+- **Status:** review
+- **Scope:** Discover the eligible SVG replacement font families once at
+  desktop startup without delaying Preferences. Fill the existing
+  dropdown when discovery finishes without changing the selection.
+- **Motivation:** Opening Preferences currently inspects font files
+  synchronously even when the Export panel is not selected.
+- **Scenario:** Preferences opens while the SVG replacement font choices
+  are still being discovered. The dropdown shows the saved selection
+  and allows No replacement. When the choices arrive, the dropdown
+  keeps the current selection, including an unavailable saved family
+  or a change made while discovery was running.
+- **Constraints:** Keep both SVG exports' validation and capture
+  unchanged. Do not cache font bytes or discover fonts in headless mode
+  just to build the Preferences list. Refresh the list on restart.
+- **Briefing:** The SVG plugin registers the dropdown with the Mind Map
+  Preferences builder. This work changes when the choices are loaded,
+  not which fonts are eligible or how Preferences saves values.
+- **Research:**
+
+  ```plantuml
+  @startuml
+  set separator none
+  package "org.freeplane" {
+    package "plugin.svg" {
+      class Activator
+      class SvgReplacementFontProperty {
+        {static} ~ register(options: OptionPanelBuilder): void
+      }
+      class SvgExportFonts {
+        {static} ~ discover(): SvgExportFonts
+        ~ replacementFamilies(): List<String>
+      }
+    }
+    package "core.resources.components" {
+      class OptionPanelBuilder
+      class ComboProperty {
+        + updateComboBoxEntries(\npossibles: List<String>,\ndisplayedItems: List<?>\n): void
+      }
+    }
+  }
+  Activator --> SvgReplacementFontProperty : registers in Mind Map
+  SvgReplacementFontProperty --> OptionPanelBuilder : registers control creator
+  SvgReplacementFontProperty --> SvgExportFonts : discovers during createControl
+  ComboProperty <|-- SvgReplacementFontProperty
+  @enduml
+  ```
+
+  ```plantuml
+  @startuml
+  participant PreferencesDialogLauncher
+  participant OptionPanel
+  participant IPropertyControlCreator
+  participant SvgExportFonts
+  PreferencesDialogLauncher -> OptionPanel : buildPanel(controls)
+  OptionPanel -> IPropertyControlCreator : createControl() for each visible control
+  IPropertyControlCreator -> SvgExportFonts : discover() and replacementFamilies()
+  SvgExportFonts --> IPropertyControlCreator : eligible family names
+  IPropertyControlCreator --> OptionPanel : dropdown
+  @enduml
+  ```
+
+  The existing regression covers saving, reopening, clearing, and
+  unavailable saved fonts. It does not cover discovery that is still
+  running. The repository README points to external user documentation;
+  there is no project glossary or living document describing this
+  loading behavior.
+- **Analysis:**
+  - Start discovery once at desktop startup on a worker so that opening
+    Preferences does not scan font files or wait for the worker.
+  - Use the same selection rules before and after loading so availability
+    changes do not change a saved value or an edit in the open dialog.
+- **Design:**
+
+  ```plantuml
+  @startuml
+  set separator none
+  package "org.freeplane" {
+    package "plugin.svg" {
+      class "<plain>**=**</plain> Activator" as Activator
+      class "<plain>**±**</plain> SvgReplacementFontProperty" as Property {
+        {static} ~ <plain>**±**</plain> register(options: OptionPanelBuilder): void
+        {static} ~ <plain>**+**</plain> register(\noptions: OptionPanelBuilder,\nfamilies: CompletableFuture<List<String>>\n)\n: void
+        {static} ~ <plain>**+**</plain> discoverFamilies(\ndiscover: Supplier<List<String>>\n)\n: CompletableFuture<List<String>>
+      }
+      class "<plain>**=**</plain> SvgExportFonts" as Fonts {
+        {static} ~ <plain>**=**</plain> discover(): SvgExportFonts
+        ~ <plain>**=**</plain> replacementFamilies(): List<String>
+      }
+    }
+    package "core.resources.components" {
+      class "<plain>**=**</plain> OptionPanelBuilder" as Builder
+      class "<plain>**=**</plain> ComboProperty" as Combo {
+        + <plain>**=**</plain> updateComboBoxEntries(\npossibles: List<String>,\ndisplayedItems: List<?>\n): void
+      }
+    }
+  }
+  Activator --> Property : registers in Mind Map
+  Property --> Fonts : discovers on the worker
+  Property --> Builder : registers control creator
+  Combo <|-- Property
+  @enduml
+  ```
+
+  ```plantuml
+  @startuml
+  participant Activator
+  participant "SVG replacement font" as Property
+  participant SvgExportFonts
+  participant OptionPanel
+  Activator -> Property : register at desktop startup
+  Property ->> SvgExportFonts : discover once on daemon worker
+  OptionPanel -> Property : create control without waiting
+  Property --> OptionPanel : cached choices or No replacement
+  OptionPanel -> Property : load saved selection
+  SvgExportFonts -->> Property : immutable family names
+  Property -> Property : update choices on Swing event thread
+  Property -> Property : restore current selection without firing a change
+  @enduml
+  ```
+
+  Capture only the family names in the completion shared by all dialogs
+  for that registration. On failure, keep No replacement and any current
+  value; do not retry from Preferences. Do not retain closed controls
+  strongly while discovery is pending. Exports keep their existing
+  discovery and validation. No new preference or label.
+
+  - **Living project documents:** None affected
+- **Test specification:**
+  - **Automated tests:**
+    - **±** `SvgReplacementFontPropertyTest`
+      - **+** `opensPreferencesWhileReplacementFontsAreBeingDiscovered`:
+        hold discovery open and verify it started once off the event
+        thread. Open two Preferences instances before it finishes. Verify
+        one can clear the saved value and the other keeps it when the
+        choices arrive on the event thread, with no synthetic change.
+        Reopen with the cached choices without another scan.
+      - **+** `keepsTheSavedReplacementWhenDiscoveryFails`: keep the
+        saved value and No replacement after a failed scan, including
+        on reopening Preferences.
+      - **±** `savesOneReplacementFontForBothSvgFormats`: exercise the
+        same persistence and export behavior with the choices ready.
+      - **=** `preservesUnavailableReplacementWhenPreferencesAreSavedUnchanged`:
+        saving without changing an unavailable value leaves it intact.
+    - **=** `ExportDynamicSvgTest`
+      - **=** `registersHtmlExportWithoutReplacingExistingExports`:
+        Mind Map registers the preference and all three exports.
+      - **=** `registersCodeExplorerExportsWithoutItsOwnPreferencesPanel`:
+        Code Explorer does not require a Preferences builder.
+
+## Subtask: Subset embedded fonts in Dynamic SVG (HTML)
+
+- **Status:** review
+- **Scope:** After capture, embed a smaller subset of each eligible font
+  face when it can preserve the selectable text that uses that face.
+  Keep the full face when subsetting is forbidden, cannot preserve
+  rendering, or does not reduce the file size.
+- **Motivation:** Whole font files can dominate the HTML size even when
+  the exported map uses few characters. Keep the export self-contained
+  and its text selectable without embedding unused glyphs.
+- **Scenario:** A Dynamic SVG (HTML) export embeds a smaller font when
+  the browser can render and select the same text in the same node
+  layout. The same glyph shapes, advances, positions, wrapping, and
+  fit inside nodes are preserved relative to the full-font export in
+  the same browser. Small differences at glyph edges are acceptable.
+  If those properties cannot be preserved, the export embeds the full
+  face.
+- **Constraints:** Reuse "Embed fonts into SVG" and the existing
+  replacement font choice. Do not add a preference, change font
+  selection or layout, or change static SVG or PDF export. Respect
+  font embedding and subsetting restrictions.
+- **Briefing:** `freeplane_plugin_svg` owns font discovery, capture,
+  and font embedding. The subtask changes the embedded font data for
+  Dynamic SVG (HTML), not font choice or layout during capture. Use
+  Java 8 APIs and the existing FontBox dependency.
+- **Research:**
+
+  ```plantuml
+  @startuml
+  participant ExportDynamicSvg
+  participant SvgExportText
+  participant DynamicSvgDocument
+  ExportDynamicSvg -> SvgExportText : addToManifest(manifest)
+  SvgExportText -> SvgExportText : encode the full bytes of each used face
+  SvgExportText --> ExportDynamicSvg : populated fontFaces and glyphPaths
+  ExportDynamicSvg -> DynamicSvgDocument : write(destination)
+  @enduml
+  ```
+
+  The 24-node Introduction to Quantum Mechanics sample uses Arial
+  Regular and Bold. Its full-font HTML is 2,224,352 bytes. Offline
+  substitutions changed only the embedded font records and, for WOFF,
+  the viewer's accepted font format and script hash.
+
+  On Linux aarch64 Firefox 160.0, the original export reproduced the
+  same screenshot on reopening. Both the glyph-ID-preserving subset
+  and the HarfBuzz subset changed the same 56 pixels in two text
+  elements containing `Ψ`, while all 61 SVG text geometries and text
+  selection matched. Subsetting only Bold, repacking the full TTF
+  without `DSIG`, and wrapping the full faces in WOFF changed no
+  pixels. The lossless WOFF export was 1,307,656 bytes. Retaining the
+  glyphs used by FreeType to compute Greek alignment zones reduced the
+  difference to 14 pixels; retaining the Greek block also left 14.
+  Enlarged screenshots locate the remaining changes on the superscript
+  `²`, not on `Ψ`. The experiment isolates the changes to removing
+  glyphs from Regular but does not establish all rendering dependencies.
+  Evidence: `build/svg-subset-pixels.oXhE81/browser.log` and
+  `build/svg-subset-hinting.s3rez5/browser.log`.
+
+  Batik's DOM group manager exposes the actual `text` and `tspan`
+  elements before serialization. The bundled Gentium face is a licensed
+  TrueType test fixture with short `loca` offsets; the Arial sample uses
+  long offsets. FontBox reads the original font tables and character maps,
+  but its subsetter renumbers glyph IDs and does not preserve the layout
+  tables needed here.
+
+  The repository README links to external user documentation. There
+  is no project glossary or living document for the embedded font
+  representation.
+- **Analysis:**
+  - Compare the subset with the full-font export in the same browser.
+    Require the same selectable text, glyph shapes and text geometry
+    relative to the node layout, not identical pixels, because font
+    embedding is intended to keep text and nodes matched.
+  - Implement font subsetting separately from the Preferences change
+    so that the Preferences fix does not depend on subset eligibility
+    or rendering verification.
+- **Design:**
+
+  ```plantuml
+  @startuml
+  set separator none
+  package "org.freeplane.plugin.svg" {
+    class "<plain>**±**</plain> ExportDynamicSvg" as Dynamic {
+      ~ <plain>**±**</plain> capture(\ncapture: MapViewExportCapture,\nexportText: SvgExportText\n)\n: DynamicSvgDocument
+    }
+    class "<plain>**±**</plain> ExportVectorGraphic" as Vector
+    class "<plain>**±**</plain> SvgExportText" as Text {
+      ~ <plain>**+**</plain> trackSelectableText(): void
+      ~ <plain>**+**</plain> recordSelectableText(face: Face, element: Element): void
+      ~ <plain>**±**</plain> addToManifest(manifest: JsonObject): void
+    }
+    class "<plain>**+**</plain> SvgTrueTypeSubset" as Subset {
+      {static} ~ <plain>**+**</plain> smallerFont(\noriginal: byte[],\ncharacters: BitSet\n)\n: byte[]
+    }
+  }
+  Dynamic --|> Vector
+  Dynamic --> Text : enables collection for Dynamic SVG HTML
+  Vector --> Text : records text under the assigned face
+  Text --> Subset : tries a smaller standalone TrueType font
+  @enduml
+  ```
+
+  ```plantuml
+  @startuml
+  participant ExportDynamicSvg
+  participant ExportVectorGraphic
+  participant SvgExportText
+  participant SvgTrueTypeSubset
+  ExportDynamicSvg -> SvgExportText : trackSelectableText()
+  ExportDynamicSvg -> ExportVectorGraphic : paint each visible node
+  ExportVectorGraphic -> SvgExportText : record text emitted under each face
+  ExportVectorGraphic --> ExportDynamicSvg : node artwork
+  ExportDynamicSvg -> ExportDynamicSvg : restore live view after capture
+  ExportDynamicSvg -> SvgExportText : addToManifest(manifest)
+  SvgExportText -> SvgTrueTypeSubset : smallerFont(original, characters)
+  SvgTrueTypeSubset --> SvgExportText : smaller font or original bytes
+  SvgExportText --> ExportDynamicSvg : fontFaces and glyphPaths
+  @enduml
+  ```
+
+  Collect only direct SVG text content as each face is assigned to its
+  `text` or `tspan` element. Do not inspect serialized artwork or collect
+  node search text. Include the exported characters and canonical
+  equivalents; do not subset if the text requires unhandled character
+  handling. Support left-to-right Latin and Greek text, including ordinary
+  whitespace, punctuation, and digits; do not subset faces for
+  right-to-left text, variation selectors, or unhandled shaping cases.
+
+  Support static standalone TrueType fonts with `glyf` and short or long
+  `loca`. Read all supported Unicode and Mac Roman character maps; keep
+  the missing glyph and support glyphs for spaces and mirrored ASCII
+  punctuation. Close over applicable single substitutions, ligatures,
+  and reachable actions of contextual substitutions, regardless of
+  whether a feature is optional or required. Keep any justification
+  extenders and recursively keep composite components. Retain glyph IDs,
+  advance widths, positioning and substitution tables, and outlines and
+  instructions of every retained glyph. Clear only unused `glyf` entries,
+  rebuild `loca` and checksums, and remove an invalidated `DSIG`.
+
+  Keep the original bytes if the font forbids subsetting, uses an
+  unsupported table, character map, or substitution lookup, cannot be
+  read or rewritten safely, or the subset is not smaller. Do not change
+  the manifest format, the HTML viewer, or either other export format.
+
+  - **Living project documents:** None affected
+- **Test specification:**
+  - **Automated tests:**
+    - **+** `SvgTrueTypeSubsetTest`
+      - **+** `removesUnusedOutlinesWithoutChangingGlyphIdsOrMetrics`:
+        load the smaller Gentium face and compare retained outlines,
+        glyph IDs, and metrics; verify that an unused outline is removed.
+      - **+** `keepsRequiredLigaturesAndTheirCompositeComponents`:
+        keep the glyph emitted by a required ligature and the outline
+        of its component even when neither is in the source text.
+      - **+** `keepsTheFullFontWhenSubsettingIsForbidden`:
+        the no-subsetting flag leaves the font bytes unchanged.
+      - **+** `keepsTheFullFontForUnsupportedOrInvalidInput`:
+        unsupported font layout or text and invalid font data leave the
+        font bytes unchanged.
+      - **+** `keepsTheFullFontWhenNoOutlinesCanBeRemoved`:
+        a subset that saves no space leaves the font bytes unchanged.
+    - **±** `DynamicSvgBrowserTest`
+      - **+** `keepsTextAlignedWithNodesInTheSmallerExport`:
+        open the subset and full font variants of the same local HTML
+        export, verify both faces load, and compare selectable text,
+        character geometry, line positions and node bounds.
+      - **=** `rendersEmbeddedFontsAndSharedPathsInLocalExports`:
+        both SVG formats retain selectable embedded text and reusable
+        glyph paths.
+- **Implementation notes:**
+  - **Tradeoffs:**
+    - The subsetter bounds the number of parsed substitution rules and
+      passes over them. If it reaches those limits, it keeps the full
+      font rather than publishing a subset with an incomplete set of
+      retained glyphs.
 
 ## Subtask: Embed fonts or share glyph outlines in exported PDF
 

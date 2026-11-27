@@ -35,7 +35,7 @@ public class DynamicSvgDocumentTest {
         try (DynamicSvgTestMap map = new DynamicSvgTestMap()) {
             NodeModel child = map.add(map.model.getRootNode(), "alpha \u03b1", false);
             map.attach();
-            DynamicSvgDocument document = map.onEdt(() -> new MapViewExportCapture(map.view).capture(context -> new ExportDynamicSvg().capture(context, null)));
+            DynamicSvgDocument document = map.onEdt(() -> new ExportDynamicSvg().capture(new MapViewExportCapture(map.view), null));
             Path output = temporary.getRoot().toPath().resolve("map.html");
             byte[] font = DynamicSvgTestMap.gentiumBytes();
             JsonObject face = new JsonObject();
@@ -79,7 +79,7 @@ public class DynamicSvgDocumentTest {
             map.hyperlink(custom, "custom-map:open?value=1&next=2");
             map.hyperlink(relative, "documents/linked.html#anchor");
             map.attach();
-            DynamicSvgDocument document = map.onEdt(() -> new MapViewExportCapture(map.view).capture(context -> new ExportDynamicSvg().capture(context, null)));
+            DynamicSvgDocument document = map.onEdt(() -> new ExportDynamicSvg().capture(new MapViewExportCapture(map.view), null));
             Path output = temporary.newFile("escaped.html").toPath();
 
             document.write(output);
@@ -106,7 +106,7 @@ public class DynamicSvgDocumentTest {
             NodeModel second = map.add(map.model.getRootNode(), "second", false);
             map.connect(first, second);
             map.attach();
-            DynamicSvgDocument captured = map.onEdt(() -> new MapViewExportCapture(map.view).capture(context -> new ExportDynamicSvg().capture(context, null)));
+            DynamicSvgDocument captured = map.onEdt(() -> new ExportDynamicSvg().capture(new MapViewExportCapture(map.view), null));
             Path output = temporary.newFile("preserved.html").toPath();
             Map<String, Consumer<JsonObject>> invalid = new LinkedHashMap<>();
             invalid.put("missing field", payload -> payload.getAsJsonArray("nodes").get(0).getAsJsonObject().remove("artwork"));

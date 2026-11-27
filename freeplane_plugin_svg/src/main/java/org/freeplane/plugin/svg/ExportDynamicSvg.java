@@ -65,8 +65,7 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
         try {
             controller.getViewController().setWaitingCursor(true);
             SvgExportText text = SvgExportText.fromPreferences(ResourceController.getResourceController());
-            UnaryOperator<Font> resolver = text == null ? null : text::resolve;
-            DynamicSvgDocument document = new MapViewExportCapture(view).capture(resolver, context -> capture(context, text));
+            DynamicSvgDocument document = capture(new MapViewExportCapture(view), text);
             document.write(chosenFile.toPath());
         } catch (Exception failure) {
             UITools.errorMessage(TextUtils.format("dynamic_svg_export_failed", failure.getLocalizedMessage()));
@@ -75,7 +74,21 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
         }
     }
 
-    DynamicSvgDocument capture(MapViewExportCapture.ExportContext context, SvgExportText exportText) {
+    DynamicSvgDocument capture(MapViewExportCapture capture, SvgExportText exportText) {
+        UnaryOperator<Font> resolver = exportText == null ? null : exportText::resolve;
+        if (exportText != null)
+            exportText.trackSelectableText();
+        DynamicSvgDocument document = capture.capture(resolver, context -> captureArtwork(context, exportText));
+        if (exportText == null) {
+            document.manifest.add("fontFaces", new JsonArray());
+            document.manifest.add("glyphPaths", new JsonArray());
+        } else {
+            exportText.addToManifest(document.manifest);
+        }
+        return document;
+    }
+
+    private DynamicSvgDocument captureArtwork(MapViewExportCapture.ExportContext context, SvgExportText exportText) {
         MapView view = context.root.getMap();
         List<NodeView> nodes = new ArrayList<>(context.nodes);
         Map<NodeModel, String> ids = exportIds(nodes);
@@ -126,12 +139,6 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
         manifest.add("nodes", records);
         manifest.add("links", links);
         manifest.add("summaries", summaries);
-        if (exportText == null) {
-            manifest.add("fontFaces", new JsonArray());
-            manifest.add("glyphPaths", new JsonArray());
-        } else {
-            exportText.addToManifest(manifest);
-        }
         String title = content.containsKey(context.root.getNode()) ? plain(text, context.root.getNode()) : "";
         return new DynamicSvgDocument(title.isEmpty() ? "Mind map" : title, manifest);
     }

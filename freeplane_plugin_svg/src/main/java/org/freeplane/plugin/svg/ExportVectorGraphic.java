@@ -211,6 +211,7 @@ abstract class ExportVectorGraphic implements IExportEngine {
             element.setAttribute("font-size", generatorCtx.doubleString(font.getSize2D()));
             element.setAttribute("font-weight", Integer.toString(face.weight));
             element.setAttribute("font-style", face.style);
+            exportText.recordSelectableText(face, element);
         }
 
         @Override

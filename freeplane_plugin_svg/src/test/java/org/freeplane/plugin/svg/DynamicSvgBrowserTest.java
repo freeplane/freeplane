@@ -291,8 +291,7 @@ public class DynamicSvgBrowserTest {
         Path file = temporary.newFile("gentium.ttf").toPath();
         Files.write(file, bytes);
         SvgExportText text = new SvgExportText(new SvgExportFonts(Collections.singleton(file.toUri())), "");
-        DynamicSvgDocument document = map.onEdt(() -> new MapViewExportCapture(map.view)
-                .capture(text::resolve, context -> new ExportDynamicSvg().capture(context, text)));
+        DynamicSvgDocument document = map.onEdt(() -> new ExportDynamicSvg().capture(new MapViewExportCapture(map.view), text));
         JsonObject face = document.manifest.getAsJsonArray("fontFaces").get(0).getAsJsonObject();
         document.write(output);
         open(output);
@@ -309,8 +308,7 @@ public class DynamicSvgBrowserTest {
 
     @Test
     public void keepsArtworkReferencesLocalAndMapScriptsInactive() throws Exception {
-        DynamicSvgDocument document = map.onEdt(() -> new MapViewExportCapture(map.view)
-                .capture(context -> new ExportDynamicSvg().capture(context, null)));
+        DynamicSvgDocument document = map.onEdt(() -> new ExportDynamicSvg().capture(new MapViewExportCapture(map.view), null));
         document.manifest.getAsJsonArray("glyphPaths").add(DynamicSvgDocumentTest.glyphPath("M0 0 L8 0 L8 8 Z", "nonzero"));
         document.manifest.getAsJsonArray("nodes").forEach(record -> {
             JsonObject node = record.getAsJsonObject();
@@ -405,12 +403,78 @@ public class DynamicSvgBrowserTest {
     }
 
     @Test
+    public void keepsTextAlignedWithNodesInTheSmallerExport() throws Exception {
+        byte[] fullFont = DynamicSvgTestMap.gentiumBytes();
+        Font font = Font.createFont(Font.TRUETYPE_FONT, new ByteArrayInputStream(fullFont)).deriveFont(20f);
+        Path file = Files.write(temporary.newFile("layout-gentium.ttf").toPath(), fullFont);
+        try (DynamicSvgTestMap exportMap = new DynamicSvgTestMap()) {
+            NodeModel root = exportMap.model.getRootNode();
+            root.setUserObject("<html>alpha beta<br>beta alpha</html>");
+            DynamicSvgDocument subset = exportMap.onEdt(() -> {
+                exportMap.attach();
+                exportMap.configureLabel(root, font, 180);
+                SvgExportText text = new SvgExportText(new SvgExportFonts(Collections.singleton(file.toUri())), font.getFamily());
+                return new ExportDynamicSvg().capture(new MapViewExportCapture(exportMap.view), text);
+            });
+            JsonObject subsetFace = subset.manifest.getAsJsonArray("fontFaces").get(0).getAsJsonObject();
+            assertThat(Base64.getDecoder().decode(subsetFace.get("data").getAsString()).length)
+                    .isLessThan(fullFont.length);
+            DynamicSvgDocument original = new DynamicSvgDocument(subset.title, subset.manifest);
+            original.manifest.getAsJsonArray("fontFaces").get(0).getAsJsonObject()
+                    .addProperty("data", Base64.getEncoder().encodeToString(fullFont));
+            Path full = directory.resolve("full-font.html");
+            Path smaller = directory.resolve("subset-font.html");
+            original.write(full);
+            subset.write(smaller);
+            assertThat(Files.size(smaller)).isLessThan(Files.size(full));
+
+            open(full);
+            assertThat(driver.findElements(By.cssSelector("#nodes .artwork text")))
+                    .extracting(element -> element.getDomProperty("textContent"))
+                    .containsExactly("alpha beta", " ", "beta alpha");
+            List<?> fullGeometry = embeddedTextGeometry();
+            assertThat(embeddedTextSelection()).contains("pha be");
+
+            open(smaller);
+            assertThat(embeddedTextGeometry()).isEqualTo(fullGeometry);
+            assertThat(embeddedTextSelection()).contains("pha be");
+        }
+    }
+
+    private List<?> embeddedTextGeometry() {
+        assertThat(js("return [...document.fonts].some(f=>f.status==='loaded' && f.family.includes('export-font-0'))"))
+                .isEqualTo(true);
+        return (List<?>) js("const point = p => [p.x,p.y]; const box = b => [b.x,b.y,b.width,b.height];"
+                + "return [...document.querySelectorAll('#nodes .artwork text')].map(t=>{"
+                + " const art = t.closest('.artwork');"
+                + " const textBox = t.getBBox();"
+                + " if (textBox.x < 0 || textBox.y < 0 || textBox.x+textBox.width > art.width.baseVal.value"
+                + "     || textBox.y+textBox.height > art.height.baseVal.value) throw Error('Text exceeds node bounds');"
+                + " const glyphs = Array.from({length:t.getNumberOfChars()}, (_,i)=>["
+                + " point(t.getStartPositionOfChar(i)),point(t.getEndPositionOfChar(i)),box(t.getExtentOfChar(i))]);"
+                + " return [t.textContent,t.getComputedTextLength(),box(textBox),"
+                + " art.getAttribute('viewBox'),art.getAttribute('width'),art.getAttribute('height'),glyphs]; });");
+    }
+
+    private String embeddedTextSelection() {
+        WebElement text = driver.findElement(By.cssSelector("#nodes .artwork text"));
+        int width = text.getSize().width;
+        WebElement viewport = driver.findElement(By.id("viewport"));
+        String before = viewport.getDomAttribute("transform");
+        Platform platform = ((HasCapabilities) driver).getCapabilities().getPlatformName();
+        Keys key = platform.is(Platform.MAC) ? Keys.COMMAND : Keys.CONTROL;
+        new Actions(driver).keyDown(key).moveToElement(text, -width / 2 + 1, 0)
+                .clickAndHold().moveByOffset(width - 2, 0).release().keyUp(key).perform();
+        assertThat(viewport.getDomAttribute("transform")).isEqualTo(before);
+        return (String) js("return getSelection().toString()");
+    }
+
+    @Test
     public void findsOutlinedNodeByItsOriginalText() throws Exception {
         leaf.setUserObject("<html>Status: \u0645\u0631\u062d\u0628\u0627</html>");
         map.attach();
         SvgExportText text = new SvgExportText(new SvgExportFonts(Collections.emptyList()), "");
-        DynamicSvgDocument document = map.onEdt(() -> new MapViewExportCapture(map.view)
-                .capture(text::resolve, context -> new ExportDynamicSvg().capture(context, text)));
+        DynamicSvgDocument document = map.onEdt(() -> new ExportDynamicSvg().capture(new MapViewExportCapture(map.view), text));
         document.write(output);
         open(output);
 
