@@ -94,6 +94,7 @@ public class DynamicSvgBrowserTest {
     private NodeModel relative;
     private NodeModel custom;
     private NodeModel outside;
+    private NodeModel summaryMember;
     private NodeModel summary;
     private NodeModel summaryLabel;
 
@@ -127,7 +128,7 @@ public class DynamicSvgBrowserTest {
         NodeModel excluded = map.add(root, "EXCLUDED_OUTSIDE", false);
         NodeModel start = map.add(root, "", false);
         start.addExtension(FirstGroupNodeFlag.FIRST_GROUP);
-        NodeModel member = map.add(root, "member", false);
+        summaryMember = map.add(root, "member", false);
         summary = map.add(root, "", false);
         summary.addExtension(SummaryNodeFlag.SUMMARY);
         summaryLabel = map.add(summary, "summary label", false);
@@ -139,8 +140,8 @@ public class DynamicSvgBrowserTest {
         map.hyperlink(relative, "linked.html");
         map.hyperlink(custom, "freeplane-test:open?value=1&next=2");
         map.hyperlink(outside, "#" + excluded.getID());
-        map.connect(leaf, member);
-        map.connect(member, summaryLabel);
+        map.connect(leaf, summaryMember);
+        map.connect(summaryMember, summaryLabel);
         map.attach();
         map.filter(new Filter(node -> node != hidden && node != excluded, false, false, false, false, Filter.FilteredElement.NODE, null));
         Icon artwork = new Icon() {
@@ -156,7 +157,7 @@ public class DynamicSvgBrowserTest {
             }
         };
         map.icon(root, artwork);
-        map.icon(member, artwork);
+        map.icon(summaryMember, artwork);
         directory = temporary.newFolder("source").toPath();
         output = directory.resolve("map.html");
         Files.write(directory.resolve("linked.html"), "<!doctype html><title>Relative link fixture</title>linked".getBytes(StandardCharsets.UTF_8));
@@ -202,6 +203,84 @@ public class DynamicSvgBrowserTest {
         driver.findElement(By.id("toggle-all")).click();
         assertThat(node(leaf).isDisplayed()).isFalse();
         assertThat(node(throughHidden).isDisplayed()).isFalse();
+        assertNoPageErrors();
+    }
+
+    @Test
+    public void opensWithLevel1BracketsBelowSummaryLabels() throws Exception {
+        NodeModel start = map.addFirstGroupNode(summaryLabel, "visible nested group start");
+        NodeModel nestedMember = map.add(summaryLabel, "nested summary member", false);
+        NodeModel nestedSummary = map.addSummaryNode(summaryLabel, "nested summary label");
+        map.attach();
+        Path nested = directory.resolve("nested-summary.html");
+
+        exportCurrentMap(nested);
+        open(nested);
+
+        assertThat(node(start).isDisplayed()).isTrue();
+        assertThat(summaryBrackets()).hasSize(2);
+        assertBracketOutsideMembers(summary, summaryMember);
+        assertBracketOutsideMembers(nestedSummary, start, nestedMember);
+
+        node(summaryLabel).findElement(By.cssSelector(".toggle circle")).click();
+        assertThat(node(nestedMember).isDisplayed()).isFalse();
+        assertThat(summaryBrackets()).singleElement().isEqualTo(driver.findElement(summaryBracket(summary)));
+        driver.findElement(By.id("search")).sendKeys("nested summary member");
+        assertThat(node(nestedMember).isDisplayed()).isTrue();
+        assertThat(driver.findElement(summaryBracket(nestedSummary)).isDisplayed()).isTrue();
+
+        WebElement rootToggle = node(map.model.getRootNode()).findElement(By.cssSelector(".toggle"));
+        rootToggle.sendKeys(Keys.SPACE);
+        assertThat(summaryBrackets()).isEmpty();
+        rootToggle.sendKeys(Keys.SPACE);
+        assertThat(summaryBrackets()).hasSize(2);
+        assertNoPageErrors();
+    }
+
+    @Test
+    public void findsTheLabelOfAnOmittedHigherLevelBracket() throws Exception {
+        NodeModel root = map.model.getRootNode();
+        summary.addExtension(FirstGroupNodeFlag.FIRST_GROUP);
+        map.addFirstGroupNode(root, "");
+        map.add(root, "second member", false);
+        NodeModel secondSummary = map.addSummaryNode(root, "second summary label");
+        NodeModel higherSummary = map.addSummaryNode(root, "higher-level summary label");
+        NodeModel higherLabel = higherSummary.getChildAt(0);
+        map.attach();
+        Path higherLevel = directory.resolve("higher-level-summary.html");
+        DynamicSvgDocument document = map.onEdt(() -> {
+            map.node(higherSummary).setFolded(true);
+            return new ExportDynamicSvg().capture(new MapViewExportCapture(map.view), null);
+        });
+        document.write(higherLevel);
+
+        open(higherLevel);
+
+        assertThat(node(higherLabel).isDisplayed()).isFalse();
+        assertThat(summaryBrackets()).extracting(bracket -> bracket.getDomAttribute("data-summary-id"))
+                .containsExactlyInAnyOrder(summary.getID(), secondSummary.getID());
+        driver.findElement(By.id("search")).sendKeys("higher-level summary label");
+        assertThat(node(higherLabel).isDisplayed()).isTrue();
+        assertThat(driver.findElements(summaryBracket(higherSummary))).isEmpty();
+        assertNoPageErrors();
+    }
+
+    @Test
+    public void opensWithoutSummaryBracketsFromOutlineView() throws Exception {
+        map.useOutlineView();
+        map.onEdt(() -> { map.node(summary).setFolded(true); return null; });
+        Path outline = directory.resolve("outline.html");
+
+        exportCurrentMap(outline);
+        open(outline);
+
+        assertThat(summaryBrackets()).isEmpty();
+        assertThat(node(summaryLabel).isDisplayed()).isFalse();
+        driver.findElement(By.id("search")).sendKeys("summary label");
+        assertThat(node(summaryLabel).isDisplayed()).isTrue();
+        driver.findElement(By.id("toggle-all")).click();
+        assertThat(node(leaf).isDisplayed()).isTrue();
+        assertThat(summaryBrackets()).isEmpty();
         assertNoPageErrors();
     }
 
@@ -500,6 +579,37 @@ public class DynamicSvgBrowserTest {
         driver.get(file.toUri().toString());
         waitFor().until(browser -> browser.findElement(By.id("status")).getText().contains(" nodes"));
         assertNoPageErrors();
+    }
+
+    private void exportCurrentMap(Path file) throws Exception {
+        List<String> errors = new ArrayList<>();
+        map.onEdt(() -> {
+            try (MockedStatic<UITools> dialogs = SvgExportFontLayoutTest.errorMessages(errors)) {
+                new ExportDynamicSvg().export(Collections.singletonList(map.model.getRootNode()), file.toFile());
+            }
+            return null;
+        });
+        assertThat(errors).isEmpty();
+        assertThat(file).isRegularFile();
+    }
+
+    private List<WebElement> summaryBrackets() {
+        return driver.findElements(By.cssSelector(".summary-edge[data-summary-id]"));
+    }
+
+    private By summaryBracket(NodeModel marker) {
+        return By.cssSelector(".summary-edge[data-summary-id='" + marker.getID() + "']");
+    }
+
+    private void assertBracketOutsideMembers(NodeModel marker, NodeModel... members) {
+        List<WebElement> memberElements = new ArrayList<>();
+        for (NodeModel member : members)
+            memberElements.add(node(member));
+        assertThat(js("const b = arguments[0].getBBox(); return arguments[1].every(n => {"
+                + " const p = n.transform.baseVal.getItem(0).matrix, a = n.querySelector('.artwork');"
+                + " return b.x > p.e + Number(a.getAttribute('width')) && b.y <= p.f"
+                + " && b.y + b.height >= p.f + Number(a.getAttribute('height')); });",
+                driver.findElement(summaryBracket(marker)), memberElements)).isEqualTo(true);
     }
 
     private void assertNoPageErrors() { assertThat((List<?>) js("return window.testPageErrors")).isEmpty(); }

@@ -8,7 +8,8 @@
   In SVG, preserve visible glyphs without outlines as embedded images.
   Discover the SVG replacement font choices without blocking Preferences.
   Subset embedded fonts in Dynamic SVG (HTML) where the subset can
-  preserve selectable text.
+  preserve selectable text. Preserve in-scope content and supported
+  summary brackets when Dynamic SVG (HTML) cannot render other brackets.
 - **Motivation:** Provide an interactive export, preserve selectable
   text or glyph appearance without depending on recipient fonts, avoid
   storing repeated glyph outlines, and open Preferences without waiting
@@ -2139,6 +2140,224 @@
       passes over them. If it reaches those limits, it keeps the full
       font rather than publishing a subset with an incomplete set of
       retained glyphs.
+
+## Subtask: Export Dynamic SVG (HTML) without aborting on unsupported summaries
+
+- **Status:** review
+- **Scope:** Keep in-scope nodes, summary labels, and supported brackets
+  in Dynamic SVG (HTML). Warn with the affected node IDs when an
+  unsupported bracket is omitted. Support level-1 summaries below a
+  summary label without adding support for summaries of other summary
+  groups. When the source is Outline view, omit all summary brackets
+  without a warning and retain the existing interactive HTML layout.
+- **Motivation:** A summary bracket that Dynamic SVG (HTML) cannot
+  render should not prevent exporting the rest of the map.
+- **Scenario:** A map has a level-1 summary below a summary label and a
+  separate summary of other summary groups. Dynamic SVG (HTML) keeps
+  the level-1 brackets. It keeps the label of the summary of other
+  summary groups without its bracket, and the export warning identifies
+  that summary by node ID. Exporting the same map from Outline view
+  keeps the in-scope nodes and labels without any brackets or summary
+  warning. In either export, in-scope content remains available to fold,
+  unfold, and search.
+- **Constraints:** Do not guess at group membership or include excluded
+  map content in the export or warning. Do not change other export
+  formats or the behavior of unrelated export failures.
+- **Briefing:** `ExportDynamicSvg` owns the summary manifest records.
+  `MapViewExportCapture` supplies the retained views and initial folding;
+  `DynamicSvgDocument` validates and atomically writes the HTML. The
+  bundled viewer lays out the retained tree and draws its brackets.
+- **Research:**
+
+  ```plantuml
+  @startuml
+  participant NodeView
+  participant SummaryEdgePainter
+  participant ExportDynamicSvg
+  participant DynamicSvgDocument
+  participant "HTML viewer" as Viewer
+  opt source layout is not Outline view
+    NodeView -> SummaryEdgePainter : paint summary edges
+  end
+  ExportDynamicSvg -> ExportDynamicSvg : capture summaries without checking the view layout
+  alt unsupported summary structure
+    ExportDynamicSvg -> ExportDynamicSvg : report export error before writing
+  else capture and validation succeed
+    ExportDynamicSvg -> DynamicSvgDocument : write HTML with accepted summaries
+    DynamicSvgDocument --> Viewer : HTML manifest
+    Viewer -> Viewer : lay out and draw brackets from summary records
+  end
+  @enduml
+  ```
+
+  `captureSummaries` rejects a level-1 summary under a summary ancestor
+  as well as higher summary levels and some missing or overlapping
+  markers. The viewer builds groups per parent and already measures and
+  positions summary-marker descendants recursively. It does not check
+  for Outline view.
+
+  `MMapController.addNewSummaryNodeStartEditing` marks the first
+  ordinary group's start with `FirstGroupNodeFlag`. For a summary of
+  other summary groups, it puts that flag on the first summarized
+  summary marker instead. `SummaryLevels` identifies levels and group
+  boundaries per side. A marker that starts a higher-level group can
+  therefore still end a valid level-1 group. The exporter must not
+  interpret that flag as the start of its own level-1 group.
+
+  `ExportDynamicSvgTest.reportsUnsupportedInScopeStructures` currently
+  expects aborts for malformed summaries and unsupported connectors.
+  `retainsFilteredSummaryContentAndInScopeConnectors` checks filtered
+  groups. `DynamicSvgBrowserTest` covers local HTML and folding for a
+  single level-1 group, not a group below a summary label or a map
+  exported from Outline view.
+
+  `README.md` points to external documentation and does not describe
+  summary export behavior. No in-repository documentation or project
+  glossary describes this contract.
+- **Analysis:**
+  - Omit only unsupported brackets so that the rest of the export
+    remains usable and supported summary relationships remain visible.
+  - Include level-1 summaries below a summary label because their
+    members are siblings under that label, not other summary groups.
+  - Omit all summary brackets without warning from Outline view because
+    Freeplane does not draw those brackets in that view.
+- **Design:**
+
+  ```plantuml
+  @startuml
+  participant ExportDynamicSvg
+  participant MapViewExportCapture
+  participant MapView
+  participant SummaryLevels
+  participant DynamicSvgDocument
+  participant UITools
+  ExportDynamicSvg -> MapViewExportCapture : capture retained tree and artwork
+  MapViewExportCapture -> ExportDynamicSvg : capture callback
+  ExportDynamicSvg -> MapView : getLayoutType()
+  alt Outline view
+    ExportDynamicSvg -> ExportDynamicSvg : leave summaries and warning IDs empty
+  else Map view
+    ExportDynamicSvg -> SummaryLevels : resolve levels and membership on original siblings
+    ExportDynamicSvg -> ExportDynamicSvg : record supported brackets and IDs of unsupported brackets in scope
+  end
+  MapViewExportCapture --> ExportDynamicSvg : return after restoring the source view
+  alt capture succeeded
+    ExportDynamicSvg -> DynamicSvgDocument : validate and atomically write HTML
+    DynamicSvgDocument --> ExportDynamicSvg : write result
+  end
+  alt capture or write failure
+    ExportDynamicSvg -> UITools : report export failure only
+  end
+  ExportDynamicSvg -> ExportDynamicSvg : clear waiting cursor
+  opt successful write with summary marker IDs to report
+    ExportDynamicSvg -> UITools : show one warning with affected node IDs
+  end
+  @enduml
+  ```
+
+  - Determine groups before projecting them onto the retained export
+    tree, using unfiltered `SummaryLevels` for each parent with a
+    retained summary marker and the current view root. A summary is local
+    to its parent and side. Do not use summary ancestry as a rejection
+    condition or treat a higher-level start flag as a level-1 start.
+  - For a level-1 summary, use `summarizedNodes` for its members in
+    native sibling order. Find the start with `findGroupBeginNodeIndex`
+    on the preceding same-side level-0 sibling. The start must precede
+    the summary on that side, follow any preceding summary on that
+    side, have `FirstGroupNodeFlag`, not be a summary marker, and be
+    retained. This bounds each level-1 bracket to its own sibling
+    range. Do not infer a missing start or merge groups across an
+    excluded boundary. If the start has retained content or descendants,
+    include it as the first member so the viewer does not suppress it.
+  - Only emit a bracket for a group with retained members and retained
+    summary children. A marker at level 0 or a start without a summary
+    marker does not describe a bracket. If scope removes all members
+    or all summary children, do not warn. If both remain, warn for an
+    unsupported higher-level bracket or a level-1 bracket whose
+    required start or membership cannot be established. Keep
+    independently resolved brackets.
+  - Keep the parent, content, and initial folding of nodes and labels
+    for omitted brackets. The viewer uses their ordinary retained tree
+    paths and does not draw a bracket. Keep `DynamicSvgDocument`, the
+    manifest schema, and the viewer layout unchanged. In particular,
+    Outline view exports use `summaries: []`, not a separate viewer
+    layout. No changes to native view layout or other export engines.
+  - Collect the summary marker IDs for the warning in a set local to
+    `ExportDynamicSvg` for the current export. Use the manifest's ID
+    mapping in capture order without repeats; do not assign model IDs.
+    Do not put the warning or any excluded content in the HTML. After
+    a successful write, show one standard Freeplane warning with the
+    affected IDs; do not show it after capture or write failure. Clear
+    the waiting cursor before showing the warning.
+  - Replace the unused `dynamic_svg_unsupported_summary` error key
+    with `dynamic_svg_omitted_summary_brackets` in
+    `freeplane/src/viewer/resources/translations/Resources_en.properties`.
+    The English warning is `Dynamic SVG (HTML) was exported without
+    summary brackets at these nodes: {0}`. Remove the retired error
+    key from existing translations; leave unrelated keys unchanged.
+  - **Living project documents:** None affected
+- **Test specification:**
+  - **Automated tests:**
+    - **±** `org.freeplane.plugin.svg.ExportDynamicSvgTest`
+      - **-** `reportsUnsupportedInScopeStructures`: the summary-abort
+        expectation is obsolete. The next three cases verify the
+        unchanged connector failure and the new summary outcomes.
+      - **+** `rejectsUnsupportedInScopeConnectors`: the same three
+        unsupported connector shapes still cause an identifying error
+        and leave existing destination bytes unchanged.
+      - **+** `keepsLevel1BracketsWhenOmittingASummaryOfSummaryGroups`:
+        use the native marker order, with the higher-level start flag
+        on the first summarized summary marker. Assert exact bracket
+        membership for both level-1 groups and an independent group on
+        the opposite side. Retain the higher-level label and its parent
+        path. Verify a single warning containing only the higher-level
+        marker ID, after the destination contains the exported HTML and
+        the source view and waiting cursor have been restored.
+      - **+** `omitsBracketsWithMissingStartMarkers`: export two
+        level-1 summaries with no required start and an independent
+        valid group. Keep their member and label content and the valid
+        bracket. Warn once with both omitted summary marker IDs, without
+        the valid marker ID or the ID or content of a filtered-out
+        malformed summary. Assert no error dialog.
+      - **+** `keepsContentOnTheFirstGroupNode`: a first-group node with
+        content is the first member of its level-1 bracket, not hidden
+        by the start marker reference.
+      - **+** `exportsOutlineViewWithoutSummaryBracketsOrWarning`:
+        export a source Outline view with supported and unsupported
+        groups. Assert empty `summaries`, retained nodes and labels,
+        initial folding, unchanged source layout, and no summary
+        warning or error dialog.
+      - **±** `retainsFilteredSummaryContentAndInScopeConnectors`:
+        confirm the exact surviving membership and no warnings with
+        filtering. When all members or all summary children are out
+        of scope, no bracket or warning remains.
+      - **±** `reportsWriteFailureWithoutReportingSuccess`: use a map
+        that would otherwise produce a summary warning; failed writes
+        or replacement report only an error, preserve the destination,
+        clean up temporary output, and restore the waiting cursor.
+      - **=** `leavesDestinationUnchangedWhenCaptureFails`: unrelated
+        artwork capture failure still preserves the destination and
+        restores source folding and the waiting cursor.
+    - **±** `org.freeplane.plugin.svg.DynamicSvgBrowserTest`
+      - **+** `opensWithLevel1BracketsBelowSummaryLabels`: open the
+        actual local export with a level-1 group under a summary label.
+        Verify the two bracket IDs, their placement relative to their
+        own members, and the visibility of a first-group node with
+        content. Use browser clicks and keys to fold branches and
+        search through the summary-label subtree; verify both brackets
+        follow their respective parent branches.
+      - **+** `opensWithoutSummaryBracketsFromOutlineView`: open actual
+        local HTML exported from Outline view with summary content.
+        Verify no bracket before or after expanding, and search for and
+        reveal a retained summary label.
+      - **=** `opensLocallyWithInitialFolding`: ordinary summary,
+        connector, and branch visibility are unchanged.
+      - **=** `foldControlsUpdateTheRenderedMap`: existing summary and
+        branch folding, connectors, and expand/collapse-all still work.
+- **Implementation notes:**
+  - **Tradeoffs:**
+    - Use the existing scrollable Freeplane warning dialog so a long
+      list of summary marker IDs remains readable and copyable.
 
 ## Subtask: Embed fonts or share glyph outlines in exported PDF
 

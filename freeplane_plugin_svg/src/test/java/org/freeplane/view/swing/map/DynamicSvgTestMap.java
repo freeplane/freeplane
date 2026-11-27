@@ -81,10 +81,12 @@ import org.freeplane.features.link.ConnectorModel;
 import org.freeplane.features.link.ConnectorShape;
 import org.freeplane.features.link.LinkController;
 import org.freeplane.features.link.NodeLinks;
+import org.freeplane.features.map.FirstGroupNodeFlag;
 import org.freeplane.features.map.MapChangeEvent;
 import org.freeplane.features.map.MapController;
 import org.freeplane.features.map.MapModel;
 import org.freeplane.features.map.NodeModel;
+import org.freeplane.features.map.SummaryNodeFlag;
 import org.freeplane.features.mode.Controller;
 import org.freeplane.features.mode.ModeController;
 import org.freeplane.features.mode.mindmapmode.MModeController;
@@ -171,6 +173,7 @@ public final class DynamicSvgTestMap implements AutoCloseable {
         LayoutController layout = mock(LayoutController.class);
         when(mode.getExtension(LayoutController.class)).thenReturn(layout);
         when(layout.getEffectiveChildNodesLayout(any(NodeModel.class))).thenReturn(ChildNodesLayout.AUTO);
+        when(layout.sidesOf(any(NodeModel.class), any(NodeModel.class))).thenCallRealMethod();
         IUserInputListenerFactory input = mock(IUserInputListenerFactory.class);
         when(mode.getUserInputListenerFactory()).thenReturn(input);
         when(input.getMapMouseListener()).thenReturn(mock(IMouseListener.class));
@@ -215,7 +218,24 @@ public final class DynamicSvgTestMap implements AutoCloseable {
         return child;
     }
 
+    public NodeModel addFirstGroupNode(NodeModel parent, String text) {
+        NodeModel start = add(parent, text, false);
+        start.addExtension(FirstGroupNodeFlag.FIRST_GROUP);
+        return start;
+    }
+
+    public NodeModel addSummaryNode(NodeModel parent, String label) {
+        NodeModel marker = add(parent, "", false);
+        marker.addExtension(SummaryNodeFlag.SUMMARY);
+        add(marker, label, false);
+        return marker;
+    }
+
     public void attach() { nativeView(model.getRootNode()).syncChildren(); }
+
+    public void useOutlineView() throws Exception {
+        onEdt(() -> { view.setLayoutType(MapViewLayout.OUTLINE); return null; });
+    }
 
     public NodeView node(NodeModel model) { return nativeView(model); }
 

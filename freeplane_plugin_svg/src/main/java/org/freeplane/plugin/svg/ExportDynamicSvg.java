@@ -14,14 +14,16 @@ import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.StringWriter;
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.UnaryOperator;
 
+import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 
 import org.apache.batik.svggen.SVGGraphics2D;
@@ -40,8 +42,10 @@ import org.freeplane.features.link.NodeLinkModel;
 import org.freeplane.features.link.NodeLinks;
 import org.freeplane.features.map.AlwaysUnfoldedNode;
 import org.freeplane.features.map.NodeModel;
+import org.freeplane.features.map.SummaryLevels;
 import org.freeplane.features.map.SummaryNode;
 import org.freeplane.features.mode.Controller;
+import org.freeplane.features.styles.MapViewLayout;
 import org.freeplane.features.text.DetailModel;
 import org.freeplane.features.text.TextController;
 import org.freeplane.view.swing.map.MapView;
@@ -62,23 +66,32 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
         MapView view = (MapView) controller.getMapViewManager().getMapViewComponent();
         if (view == null)
             return;
+        Set<String> omittedSummaryIds = new LinkedHashSet<>();
         try {
             controller.getViewController().setWaitingCursor(true);
             SvgExportText text = SvgExportText.fromPreferences(ResourceController.getResourceController());
-            DynamicSvgDocument document = capture(new MapViewExportCapture(view), text);
+            DynamicSvgDocument document = capture(new MapViewExportCapture(view), text, omittedSummaryIds);
             document.write(chosenFile.toPath());
         } catch (Exception failure) {
             UITools.errorMessage(TextUtils.format("dynamic_svg_export_failed", failure.getLocalizedMessage()));
+            return;
         } finally {
             controller.getViewController().setWaitingCursor(false);
         }
+        if (!omittedSummaryIds.isEmpty())
+            UITools.showMessage(TextUtils.format("dynamic_svg_omitted_summary_brackets", String.join(", ", omittedSummaryIds)),
+                    JOptionPane.WARNING_MESSAGE);
     }
 
     DynamicSvgDocument capture(MapViewExportCapture capture, SvgExportText exportText) {
+        return capture(capture, exportText, new LinkedHashSet<>());
+    }
+
+    private DynamicSvgDocument capture(MapViewExportCapture capture, SvgExportText exportText, Set<String> omittedSummaryIds) {
         UnaryOperator<Font> resolver = exportText == null ? null : exportText::resolve;
         if (exportText != null)
             exportText.trackSelectableText();
-        DynamicSvgDocument document = capture.capture(resolver, context -> captureArtwork(context, exportText));
+        DynamicSvgDocument document = capture.capture(resolver, context -> captureArtwork(context, exportText, omittedSummaryIds));
         if (exportText == null) {
             document.manifest.add("fontFaces", new JsonArray());
             document.manifest.add("glyphPaths", new JsonArray());
@@ -88,7 +101,8 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
         return document;
     }
 
-    private DynamicSvgDocument captureArtwork(MapViewExportCapture.ExportContext context, SvgExportText exportText) {
+    private DynamicSvgDocument captureArtwork(MapViewExportCapture.ExportContext context, SvgExportText exportText,
+            Set<String> omittedSummaryIds) {
         MapView view = context.root.getMap();
         List<NodeView> nodes = new ArrayList<>(context.nodes);
         Map<NodeModel, String> ids = exportIds(nodes);
@@ -96,7 +110,8 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
         for (NodeView node : nodes)
             if (node.isContentVisible())
                 content.put(node.getNode(), node);
-        JsonArray summaries = captureSummaries(context, nodes, ids);
+        JsonArray summaries = view.getLayoutType() == MapViewLayout.OUTLINE ? new JsonArray()
+                : captureSummaries(context.root.getNode(), nodes, ids, content.keySet(), omittedSummaryIds);
         Set<String> requiredMarkers = new HashSet<>();
         summaries.forEach(summary -> requiredMarkers.add(summary.getAsJsonObject().get("startMarkerId").getAsString()));
         nodes.removeIf(node -> node != context.root && node.isFirstGroupNode() && !node.isContentVisible()
@@ -281,53 +296,67 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
         return point;
     }
 
-    private JsonArray captureSummaries(MapViewExportCapture.ExportContext context, List<NodeView> nodes, Map<NodeModel, String> ids) {
+    private JsonArray captureSummaries(NodeModel root, List<NodeView> nodes, Map<NodeModel, String> ids,
+            Set<NodeModel> content, Set<String> omittedSummaryIds) {
         JsonArray result = new JsonArray();
-        NodeModel root = context.root.getNode();
         for (NodeView parent : nodes) {
-            Map<Boolean, List<Integer>> starts = new HashMap<>();
-            starts.put(false, new ArrayList<>());
-            starts.put(true, new ArrayList<>());
-            List<NodeModel> children = parent.getNode().getChildren();
+            NodeModel parentNode = parent.getNode();
+            List<NodeModel> children = parentNode.getChildren();
+            if (children.stream().noneMatch(child -> SummaryNode.isSummaryNode(child) && ids.containsKey(child)))
+                continue;
+            SummaryLevels levels = new SummaryLevels(root, parentNode);
+            int[] lastChildBySide = {-1, -1};
+            int[] lastSummaryBySide = {-1, -1};
             for (int index = 0; index < children.size(); index++) {
-                NodeModel child = children.get(index);
-                List<Integer> sideStarts = starts.get(child.isTopOrLeft(root));
-                if (SummaryNode.isFirstGroupNode(child)) sideStarts.add(index);
-                if (!SummaryNode.isSummaryNode(child)) continue;
-                Integer start = sideStarts.isEmpty() ? null : sideStarts.remove(sideStarts.size() - 1);
-                if (!ids.containsKey(child)) continue;
-                if (start == null || !sideStarts.isEmpty() || SummaryNode.getSummaryLevel(root, child) > 1)
-                    throw unsupportedSummary(ids.get(child));
-                for (NodeModel ancestor = parent.getNode(); ancestor != root; ancestor = ancestor.getParentNode())
-                    if (SummaryNode.isSummaryNode(ancestor)) throw unsupportedSummary(ids.get(child));
-                JsonArray members = new JsonArray();
-                for (NodeModel member : children.subList(start + 1, index))
-                    if (ids.containsKey(member) && member.isTopOrLeft(root) == child.isTopOrLeft(root)
-                            && !SummaryNode.isFirstGroupNode(member) && !SummaryNode.isSummaryNode(member))
-                        members.add(ids.get(member));
+                NodeModel marker = children.get(index);
+                int side = marker.isTopOrLeft(root) ? 0 : 1;
+                int previousChild = lastChildBySide[side];
+                lastChildBySide[side] = index;
+                if (!SummaryNode.isSummaryNode(marker))
+                    continue;
+                int previousSummary = lastSummaryBySide[side];
+                lastSummaryBySide[side] = index;
+                int level = levels.summaryLevels[index];
+                if (level == 0 || !ids.containsKey(marker))
+                    continue;
                 JsonArray labels = new JsonArray();
-                child.getChildren().stream().filter(ids::containsKey).forEach(label -> labels.add(ids.get(label)));
-                if (members.isEmpty() || labels.isEmpty()) continue;
-                NodeModel marker = children.get(start);
-                if (!ids.containsKey(marker)) throw unsupportedSummary(ids.get(child));
+                marker.getChildren().stream().filter(ids::containsKey).forEach(label -> labels.add(ids.get(label)));
+                if (labels.isEmpty())
+                    continue;
+                List<NodeModel> members = new ArrayList<>(levels.summarizedNodes(marker));
+                members.removeIf(member -> !ids.containsKey(member));
+                Collections.reverse(members);
+                NodeModel start = level == 1 ? firstGroupNode(levels, children, previousChild, previousSummary) : null;
+                boolean startRetained = start != null && ids.containsKey(start);
+                if (startRetained && (content.contains(start) || start.getChildren().stream().anyMatch(ids::containsKey)))
+                    members.add(0, start);
+                if (members.isEmpty())
+                    continue;
+                if (!startRetained) {
+                    omittedSummaryIds.add(ids.get(marker));
+                    continue;
+                }
+                JsonArray memberIds = new JsonArray();
+                members.forEach(member -> memberIds.add(ids.get(member)));
                 JsonObject summary = new JsonObject();
-                summary.addProperty("markerId", ids.get(child));
-                summary.addProperty("startMarkerId", ids.get(marker));
-                summary.addProperty("parentId", ids.get(parent.getNode()));
-                summary.add("memberIds", members);
+                summary.addProperty("markerId", ids.get(marker));
+                summary.addProperty("startMarkerId", ids.get(start));
+                summary.addProperty("parentId", ids.get(parentNode));
+                summary.add("memberIds", memberIds);
                 summary.add("summaryChildIds", labels);
                 result.add(summary);
             }
-            for (Map.Entry<Boolean, List<Integer>> side : starts.entrySet())
-                for (int start : side.getValue())
-                    if (children.subList(start + 1, children.size()).stream().anyMatch(child -> ids.containsKey(child)
-                            && child.isTopOrLeft(root) == side.getKey() && !SummaryNode.isFirstGroupNode(child)))
-                        throw unsupportedSummary(ids.get(parent.getNode()));
         }
         return result;
     }
 
-    private IllegalArgumentException unsupportedSummary(String id) {
-        return new IllegalArgumentException(TextUtils.format("dynamic_svg_unsupported_summary", id));
+    private NodeModel firstGroupNode(SummaryLevels levels, List<NodeModel> children, int previousChild, int previousSummary) {
+        if (previousChild <= previousSummary || levels.summaryLevels[previousChild] != 0)
+            return null;
+        int startIndex = levels.findGroupBeginNodeIndex(previousChild);
+        if (startIndex <= previousSummary || startIndex > previousChild)
+            return null;
+        NodeModel start = children.get(startIndex);
+        return SummaryNode.isFirstGroupNode(start) && !SummaryNode.isSummaryNode(start) ? start : null;
     }
 }
