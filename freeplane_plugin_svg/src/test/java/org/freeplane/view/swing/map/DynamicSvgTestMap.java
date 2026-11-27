@@ -34,6 +34,7 @@ import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
@@ -323,6 +324,13 @@ public final class DynamicSvgTestMap implements AutoCloseable {
         NodeLinks extension = source.getExtension(NodeLinks.class);
         if (extension == null) { extension = new NodeLinks(); source.addExtension(extension); }
         extension.addArrowlink(connector);
+        return connector;
+    }
+
+    public ConnectorModel connect(NodeModel source, NodeModel target, ConnectorShape shape) {
+        ConnectorModel connector = connect(source, target);
+        connector.setShape(Optional.of(shape));
+        when(links.getShape(connector)).thenAnswer(call -> connector.getShape().get());
         return connector;
     }
 

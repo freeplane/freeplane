@@ -10,6 +10,8 @@
   Subset embedded fonts in Dynamic SVG (HTML) where the subset can
   preserve selectable text. Preserve in-scope content and supported
   summary brackets when Dynamic SVG (HTML) cannot render other brackets.
+  Keep in-scope connectors in Dynamic SVG (HTML), including Simulate
+  edge connectors that use the HTML viewer's parent–child edge rendering.
 - **Motivation:** Provide an interactive export, preserve selectable
   text or glyph appearance without depending on recipient fonts, avoid
   storing repeated glyph outlines, and open Preferences without waiting
@@ -27,9 +29,9 @@
   descendants within that scope and initialize the viewer with the
   current folding state. Include captured node artwork,
   branch folding, expand/collapse all, search, pan, zoom, fit, single-level
-  summaries, and cubic connectors. Fail export with a clear explanation
-  for unsupported summary structures or connector shapes. Preserve
-  custom-scheme links and delegate their handling to
+  summaries, and cubic connectors. The summary and connector contracts
+  in this subtask describe the initial implementation; the follow-up
+  subtasks specify their changes. Preserve custom-scheme links and delegate their handling to
   the browser instead of retaining the source viewer's HTTP, HTTPS, and
   mail restriction. Preserve relative links as written so that the HTML
   and referenced files can be distributed together with the same relative
@@ -2358,6 +2360,296 @@
   - **Tradeoffs:**
     - Use the existing scrollable Freeplane warning dialog so a long
       list of summary marker IDs remains readable and copyable.
+
+## Subtask: Preserve connectors in Dynamic SVG (HTML)
+
+- **Status:** review
+- **Scope:** Preserve Line and Linear path connectors in Dynamic SVG
+  (HTML), including a Line connector from a node to itself. Draw Simulate
+  edge connectors between different nodes using the HTML viewer's
+  parent–child edge rendering, with no arrowheads. Preserve the native
+  curve for Simulate edge connectors from a node to itself. None of the
+  four connector shapes requires a substitution warning.
+- **Motivation:** An in-scope connector shape should not prevent export
+  or remove the connection from the exported map.
+- **Scenario:** A map contains a Line connector from a node to itself,
+  a Linear path connector, and a Simulate edge connector between
+  different nodes. The first two keep their shape. The third looks like
+  a parent–child edge in the exported HTML, but does not change which
+  branches fold or unfold. It is visible only while both nodes are
+  visible. A Simulate edge connector from a node to itself keeps its
+  Map view curve. Freeplane does not warn about any of these connectors.
+- **Constraints:** Retain the current view root, filters, initial folding,
+  and connector scope. Do not change the source map, other export
+  formats, or unrelated export failures. Match the HTML viewer's edges,
+  not the desktop edge styles. Do not add connector labels or reproduce
+  the desktop's Outline view connector routing.
+- **Briefing:** `freeplane_plugin_svg` owns the export, manifest checks,
+  and bundled viewer. The core `ConnectorView` paints the geometry for
+  Curve, Line, and Linear path; the export already uses it at zoom 1.
+- **Research:**
+
+  ```plantuml
+  @startuml
+  participant ExportDynamicSvg as Export
+  participant ConnectorView as Native
+  participant DynamicSvgDocument as Document
+  participant "dynamic-svg.html" as Viewer
+  Export -> Export : Select connectors with both ends in scope\nand visible to the filter
+  alt Curve
+    Export -> Native : Capture cubic path, arrows, and stroke
+    Export -> Document : Write Curve link record
+    Document -> Viewer : Bundle the link record and viewer\nin one HTML file
+  else Line, Linear path or Simulate edge
+    Export -> Export : Fail before writing
+  end
+  Viewer -> Viewer : Draw parent–child edges with a fixed style
+  Viewer -> Viewer : Draw Curve connectors between visible nodes
+  @enduml
+  ```
+
+  ```plantuml
+  @startuml
+  set separator none
+  package org.freeplane {
+    package plugin.svg {
+      class "ExportDynamicSvg" as Export
+      class "DynamicSvgDocument" as Document {
+        ~ write(destination: Path): void
+      }
+    }
+    package view.swing.map.link {
+      class "ConnectorView" as Native {
+        + getExportGeometry(): ExportGeometry
+      }
+      class "ConnectorView.ExportGeometry" as Geometry {
+        + curve: CubicCurve2D
+        + arrows: List<Polygon>
+        + stroke: BasicStroke
+      }
+    }
+  }
+  Export --> Native : captures Curve by painting
+  Native --> Geometry : returns a detached copy
+  Export --> Document : supplies the manifest
+  @enduml
+  ```
+
+  - With both endpoints visible, `MapView` uses `EdgeLinkView` for
+    Simulate edge between different nodes in Map view. It uses the
+    target's edge style and no arrows. For Simulate edge from a node to
+    itself, `MapView` uses `ConnectorView`, whose default path is cubic.
+  - `ConnectorView` paints a `Line2D` for Line, with its far end at the
+    start inclination for a self-connector. Linear path is a move and
+    three line segments, with a bend associated with each endpoint.
+    Either arrow can be absent if its direction segment has zero length.
+    `getExportGeometry()` currently accepts only a `CubicCurve2D`.
+  - `rejectsUnsupportedInScopeConnectors` verifies the current rejection.
+    `rejectsInvalidManifestBeforeReplacingDestination` treats `LINE` on
+    a Curve record as invalid. The local browser tests already check
+    Curve connectors and arrows through real fold controls.
+  - `README.md` links user documentation but does not describe Dynamic
+    SVG (HTML). No project glossary or document list was found in the
+    checkout. The original export and summary subtasks describe the
+    relevant export scope and failure rules.
+- **Analysis:**
+  - Keep all four in-scope connector shapes so that a shape does not
+    erase a connection or prevent export.
+  - Use the HTML viewer's parent–child edge rendering for Simulate edge
+    between different nodes so it matches the edges in the exported map.
+  - Keep the curve for Simulate edge from a node to itself because that
+    is what Freeplane already draws in Map view. Warn in neither case.
+- **Design:**
+
+  ```plantuml
+  @startuml
+  set separator none
+  package org.freeplane {
+    package plugin.svg {
+      class "<plain>**±**</plain> ExportDynamicSvg" as Export
+      class "<plain>**±**</plain> DynamicSvgDocument" as Document {
+        ~ <plain>**=**</plain> write(destination: Path): void
+      }
+    }
+    package view.swing.map.link {
+      class "<plain>**±**</plain> ConnectorView" as Native {
+        + <plain>**±**</plain> getExportGeometry(): ExportGeometry
+      }
+      class "<plain>**±**</plain> ConnectorView.ExportGeometry" as Geometry {
+        + <plain>**-**</plain> curve: CubicCurve2D
+        + <plain>**-**</plain> arrows: List<Polygon>
+        + <plain>**+**</plain> path: Path2D.Double
+        + <plain>**+**</plain> sourceArrow: Polygon
+        + <plain>**+**</plain> targetArrow: Polygon
+        + <plain>**=**</plain> stroke: BasicStroke
+      }
+    }
+  }
+  Export --> Native : captures native connector paths and arrows
+  Native --> Geometry : returns a detached copy
+  Export --> Document : supplies shape-specific link records
+  @enduml
+  ```
+
+  - In `ConnectorView`, retain the painted source and target polygons
+    separately in place of the untagged list. Use those same polygons
+    for hit detection; keep desktop painting and hit detection behavior.
+    `ExportGeometry` copies the path and painted polygons, uses `null`
+    for an unpainted arrow, and shares the immutable stroke. Do not
+    change the connector model.
+
+  ```plantuml
+  @startuml
+  participant ExportDynamicSvg as Export
+  participant ConnectorView as Native
+  participant DynamicSvgDocument as Document
+  participant "dynamic-svg.html" as Viewer
+  Export -> Export : Select connectors with both ends in scope\nand visible to the filter
+  alt Simulate edge between different nodes
+    Export -> Export : Record endpoints and Simulate edge
+  else Curve, Line, Linear path or Simulate edge from a node to itself
+    Export -> Native : Paint at zoom 1 and capture path, arrows, and stroke
+    Native --> Export : Detached geometry
+    Export -> Export : Encode geometry relative to endpoints
+  end
+  Export -> Document : Write the manifest with the bundled viewer
+  Document -> Document : Validate the link records before atomic replacement
+  loop Initial layout and each fold or unfold
+    Viewer -> Viewer : Position nodes and draw parent–child edges
+    alt Both endpoints visible and shape is Simulate edge
+      Viewer -> Viewer : Use the parent–child edge path and stroke rules
+    else Both endpoints visible and shape is Curve, Line or Linear path
+      Viewer -> Viewer : Draw the captured shape and arrows\nat the current endpoints
+    end
+  end
+  @enduml
+  ```
+
+  - Keep the four link fields listed below. `LinkStyle.shape` means the
+    shape rendered by the viewer: a Simulate edge self-connector has
+    `CUBIC_CURVE` with its native geometry. `EDGE_LIKE` is permitted only
+    when the IDs differ. No desktop edge properties are serialized for
+    it. Other manifest sections and the bundled-file contract are
+    unchanged. No compatibility path is needed for previous exports,
+    which include their own viewer.
+
+  ```text
+  Link:
+    sourceId: string              # retained content node ID
+    targetId: string              # retained content node ID
+    resolved: LinkStyle
+    geometry: LinkGeometry or null
+  LinkStyle:
+    shape: CUBIC_CURVE | LINE | LINEAR_PATH | EDGE_LIKE
+    color: string                 # #rrggbb; absent for EDGE_LIKE
+    alpha: integer                # 0–255; absent for EDGE_LIKE
+  LinkGeometry:                   # null for EDGE_LIKE
+    zoom: number                  # exactly 1
+    sourceAnchor: Point
+    targetAnchor: Point
+    sourceControl: Point          # only for CUBIC_CURVE
+    targetControl: Point          # only for CUBIC_CURVE
+    sourceBend: Point             # only for LINEAR_PATH
+    targetBend: Point             # only for LINEAR_PATH
+    arrowPolygons: Arrow[]
+    strokeWidth: number           # positive
+    strokeDash: number[]          # nonnegative; empty means solid
+    strokeCap: integer            # 0–2, BasicStroke meanings
+    strokeJoin: integer           # 0–2, BasicStroke meanings
+  Arrow:
+    end: source | target          # at most one polygon per endpoint
+    points: Point[]               # at least three points
+  Point:
+    x: number                     # finite
+    y: number                     # finite
+  ```
+
+  - For native geometry, require one move and one cubic segment for
+    Curve, one move and one line segment for Line, or one move and
+    three line segments for Linear path. Read that sequence from the
+    captured path without flattening. Anchors are relative to their
+    respective node artwork, including the existing three-pixel inset.
+    For a Line self-connector, both anchors use the same artwork origin;
+    the target anchor is the far end of the painted line, not the
+    ordinary target link point. Controls and bends are relative to the
+    anchor at the same end. Preserve stroke style and opacity.
+  - Curve and Linear path arrow polygons are relative to the anchor at
+    their painted end. For Line, express each polygon relative to its
+    anchor in coordinates along and perpendicular to the native line,
+    with the along direction from source to target. In the viewer use
+    the corresponding directions of the current line to place the
+    polygons; do not draw arrows on a zero-length line. Preserve the
+    absence of an arrow at a coincident Line or Linear path tangent
+    where native rendering paints none. Keep the existing Curve arrow
+    validation. Reject unexpected native geometry rather than silently
+    replacing or omitting the connector.
+  - Share the existing parent–child path formula through `edgePath` and
+    the existing `.edge` CSS rule. Leave parent–child anchors unchanged.
+    For Simulate edge, use the same anchor rules when the artwork spans
+    are disjoint horizontally, taking the direction from their current
+    positions. When the spans touch or overlap horizontally, use both
+    right edges. In both cases use artwork mid-heights and the
+    midpoint between the two anchor x coordinates for the controls.
+    Keep the path in the connector layer with `.crosslink`, the existing
+    endpoint attributes and title, and the existing link count. Do not
+    add arrowheads or a parent–child relationship. Both endpoints must be
+    visible for any connector to appear.
+  - Validate shape-specific fields and endpoint references before
+    writing. Keep existing scope, state restoration, and error handling;
+    retain the existing summary warning. Remove the retired
+    `dynamic_svg_unsupported_connector` message from English and editor
+    `es`, `ja`, `sv`, and `uk_UA`. Add no connector warning or preference.
+  - **Living project documents:** None affected
+- **Test specification:**
+  - **Automated tests:**
+    - **±** `ConnectorViewExportTest`
+      - **±** `capturesCompleteCubicGeometryWithoutChangingVisibility`:
+        check the same cubic coordinates, source and target arrows,
+        and stroke with both connector visibility settings.
+      - **±** `returnsDetachedConnectorGeometry`: change captured path
+        and polygons for a connector between nodes and a self-connector;
+        reacquisition and model inclinations are unchanged.
+      - **+** `capturesTheFarAnchorOfALineSelfConnector`: the native
+        path ends at the start inclination, with the target arrow at
+        that end even though both endpoints refer to the same node.
+      - **+** `capturesLinearPathBendsAndThePaintedArrowEnd`: both bends
+        match native geometry; if only the target arrow is painted
+        because the source tangent is zero, it is still a target arrow.
+    - **±** `ExportDynamicSvgTest`
+      - **-** `rejectsUnsupportedInScopeConnectors`: remove the old
+        rejection; `exportsAllConnectorShapesWithoutWarnings` replaces it.
+      - **+** `exportsAllConnectorShapesWithoutWarnings`: export one map
+        containing Curve, Line between different nodes, a Line
+        self-connector, Linear path, and both forms of Simulate edge.
+        Verify the saved endpoint IDs, link records, shape-specific
+        geometry, absence of warnings, and unchanged connector models.
+      - **=** `retainsFilteredSummaryContentAndInScopeConnectors`:
+        excluded and out-of-scope connectors remain absent.
+      - **=** `reportsWriteFailureWithoutReportingSuccess`: retain the
+        write error and absence of a post-write warning on failure.
+    - **±** `DynamicSvgDocumentTest`
+      - **±** `rejectsInvalidManifestBeforeReplacingDestination`:
+        check unknown shape, Line with Curve controls, Linear path with
+        a missing bend, Simulate edge with geometry or identical IDs,
+        and malformed or non-finite points. Invalid records leave the
+        destination and temporary directory unchanged.
+    - **±** `DynamicSvgBrowserTest`
+      - **+** `redrawsLinesAndLinearPathsWhenFoldingMovesNodes`: use real
+        fold controls in the local HTML. Check straight Line segments,
+        rotated arrows on the changed Line, translated self-Line
+        endpoints and arrows, Linear path bends, and connector visibility
+        as endpoints leave and reenter the layout.
+      - **+** `drawsSimulateEdgeAsAnEdgeWithoutChangingFolding`: compare
+        a Simulate edge path and computed stroke against a parent–child
+        edge with the same endpoints; verify no arrows on it, a visible
+        path for same-column endpoints, and a native curve for a
+        Simulate edge self-connector. Fold and unfold with actual
+        controls and verify both link visibility and the unchanged tree.
+      - **=** `foldControlsUpdateTheRenderedMap`: keep the existing
+        Curve, arrow, and folding verification.
+  - **Automated checks:**
+    - `check_translation`: removing the retired connector message leaves
+      the translation files valid.
 
 ## Subtask: Embed fonts or share glyph outlines in exported PDF
 

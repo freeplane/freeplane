@@ -24,7 +24,7 @@ import java.awt.Rectangle;
 import java.awt.Shape;
 import java.awt.font.GlyphVector;
 import java.awt.geom.AffineTransform;
-import java.awt.geom.CubicCurve2D;
+import java.awt.geom.PathIterator;
 import java.awt.geom.Path2D;
 import java.awt.image.BufferedImage;
 import java.awt.image.RenderedImage;
@@ -371,9 +371,13 @@ public class SvgExportFontLayoutTest {
                 } finally {
                     paint.dispose();
                 }
-                CubicCurve2D curve = initial.getExportGeometry().curve;
-                Point midpoint = new Point((int) Math.round((curve.getX1() + 3 * curve.getCtrlX1() + 3 * curve.getCtrlX2() + curve.getX2()) / 8),
-                        (int) Math.round((curve.getY1() + 3 * curve.getCtrlY1() + 3 * curve.getCtrlY2() + curve.getY2()) / 8));
+                PathIterator path = initial.getExportGeometry().path.getPathIterator(null);
+                double[] start = new double[6], curve = new double[6];
+                assertThat(path.currentSegment(start)).isEqualTo(PathIterator.SEG_MOVETO);
+                path.next();
+                assertThat(path.currentSegment(curve)).isEqualTo(PathIterator.SEG_CUBICTO);
+                Point midpoint = new Point((int) Math.round((start[0] + 3 * curve[0] + 3 * curve[2] + curve[4]) / 8),
+                        (int) Math.round((start[1] + 3 * curve[1] + 3 * curve[3] + curve[5]) / 8));
                 Object connectorViewBeforeExport = map.view.detectView(midpoint);
                 assertThat(connectorViewBeforeExport).isInstanceOf(ConnectorView.class);
 

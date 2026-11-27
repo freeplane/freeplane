@@ -9,7 +9,8 @@ import java.awt.Font;
 import java.awt.Graphics2D;
 import java.awt.Point;
 import java.awt.Polygon;
-import java.awt.geom.CubicCurve2D;
+import java.awt.geom.PathIterator;
+import java.awt.geom.Point2D;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.StringWriter;
@@ -116,7 +117,7 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
         summaries.forEach(summary -> requiredMarkers.add(summary.getAsJsonObject().get("startMarkerId").getAsString()));
         nodes.removeIf(node -> node != context.root && node.isFirstGroupNode() && !node.isContentVisible()
                 && node.getChildrenViews().isEmpty() && !requiredMarkers.contains(ids.get(node.getNode())));
-        List<ConnectorModel> connectors = connectors(view, nodes, content, ids);
+        List<ConnectorModel> connectors = connectors(view, nodes, content);
         JsonArray records = new JsonArray();
         TextController text = TextController.getController(view.getModeController());
         for (NodeView node : nodes) {
@@ -203,24 +204,17 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
         }
     }
 
-    private List<ConnectorModel> connectors(MapView view, List<NodeView> nodes,
-            Map<NodeModel, NodeView> content, Map<NodeModel, String> ids) {
+    private List<ConnectorModel> connectors(MapView view, List<NodeView> nodes, Map<NodeModel, NodeView> content) {
         List<ConnectorModel> result = new ArrayList<>();
-        LinkController links = LinkController.getController(view.getModeController());
         Filter filter = view.getFilter();
         for (NodeView node : nodes)
             for (NodeLinkModel link : NodeLinks.getLinks(node.getNode())) {
                 if (!(link instanceof ConnectorModel))
                     continue;
                 ConnectorModel connector = (ConnectorModel) link;
-                if (!content.containsKey(connector.getSource()) || !content.containsKey(connector.getTarget())
-                        || filter != null && !filter.isVisible(connector))
-                    continue;
-                ConnectorShape shape = links.getShape(connector);
-                if (shape != ConnectorShape.CUBIC_CURVE)
-                    throw new IllegalArgumentException(TextUtils.format("dynamic_svg_unsupported_connector",
-                            ids.get(connector.getSource()), ids.get(connector.getTarget()), shape));
-                result.add(connector);
+                if (content.containsKey(connector.getSource()) && content.containsKey(connector.getTarget())
+                        && (filter == null || filter.isVisible(connector)))
+                    result.add(connector);
             }
         return result;
     }
@@ -228,6 +222,31 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
     private JsonObject captureConnector(MapView view, ConnectorModel model,
             Map<NodeModel, NodeView> content, Map<NodeModel, String> ids) {
         NodeView source = content.get(model.getSource()), target = content.get(model.getTarget());
+        LinkController links = LinkController.getController(view.getModeController());
+        ConnectorShape shape = links.getShape(model);
+        if (shape == ConnectorShape.EDGE_LIKE && source == target)
+            shape = ConnectorShape.CUBIC_CURVE;
+
+        String sourceId = ids.get(model.getSource());
+        JsonObject result = new JsonObject(), resolved = new JsonObject();
+        result.addProperty("sourceId", sourceId);
+        result.addProperty("targetId", ids.get(model.getTarget()));
+        result.add("resolved", resolved);
+        resolved.addProperty("shape", shape.name());
+        if (shape == ConnectorShape.EDGE_LIKE) {
+            result.add("geometry", JsonNull.INSTANCE);
+        } else {
+            Color color = links.getColor(model);
+            resolved.addProperty("color", String.format(java.util.Locale.ROOT, "#%02x%02x%02x",
+                    color.getRed(), color.getGreen(), color.getBlue()));
+            resolved.addProperty("alpha", links.getOpacity(model));
+            result.add("geometry", captureConnectorGeometry(view, model, source, target, shape, sourceId));
+        }
+        return result;
+    }
+
+    private JsonObject captureConnectorGeometry(MapView view, ConnectorModel model, NodeView source, NodeView target,
+            ConnectorShape shape, String sourceId) {
         ConnectorView nativeView = new ConnectorView(model, source, target, view.getBackground(), true);
         Graphics2D graphics = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB).createGraphics();
         try {
@@ -236,55 +255,81 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
             graphics.dispose();
         }
         ConnectorView.ExportGeometry geometry = nativeView.getExportGeometry();
-        CubicCurve2D curve = geometry.curve;
+        Point2D.Double[] path = connectorPath(geometry.path.getPathIterator(null), shape);
+        Point2D.Double start = path[0], end = path[path.length - 1];
         Point sourceOrigin = SwingUtilities.convertPoint(source.getContent(), 0, 0, view);
         Point targetOrigin = SwingUtilities.convertPoint(target.getContent(), 0, 0, view);
         JsonObject captured = new JsonObject();
         captured.addProperty("zoom", 1);
-        captured.add("sourceAnchor", point(curve.getX1() - sourceOrigin.x + 3, curve.getY1() - sourceOrigin.y + 3));
-        captured.add("targetAnchor", point(curve.getX2() - targetOrigin.x + 3, curve.getY2() - targetOrigin.y + 3));
-        captured.add("sourceControl", point(curve.getCtrlX1() - curve.getX1(), curve.getCtrlY1() - curve.getY1()));
-        captured.add("targetControl", point(curve.getCtrlX2() - curve.getX2(), curve.getCtrlY2() - curve.getY2()));
-        LinkController links = LinkController.getController(view.getModeController());
-        ConnectorArrows arrows = links.getArrows(model);
-        List<String> ends = new ArrayList<>();
-        if (arrows.start != ArrowType.NONE) ends.add("source");
-        if (arrows.end != ArrowType.NONE) ends.add("target");
-        if (ends.size() != geometry.arrows.size())
-            throw new IllegalStateException("Incomplete native connector arrows: " + ids.get(model.getSource()));
-        JsonArray polygons = new JsonArray();
-        for (int index = 0; index < ends.size(); index++) {
-            boolean atSource = ends.get(index).equals("source");
-            Polygon polygon = geometry.arrows.get(index);
-            JsonArray points = new JsonArray();
-            for (int vertex = 0; vertex < polygon.npoints; vertex++)
-                points.add(point(polygon.xpoints[vertex] - (atSource ? curve.getX1() : curve.getX2()),
-                        polygon.ypoints[vertex] - (atSource ? curve.getY1() : curve.getY2())));
-            JsonObject arrow = new JsonObject();
-            arrow.addProperty("end", ends.get(index));
-            arrow.add("points", points);
-            polygons.add(arrow);
+        captured.add("sourceAnchor", point(start.x - sourceOrigin.x + 3, start.y - sourceOrigin.y + 3));
+        captured.add("targetAnchor", point(end.x - targetOrigin.x + 3, end.y - targetOrigin.y + 3));
+        if (shape == ConnectorShape.CUBIC_CURVE) {
+            captured.add("sourceControl", point(path[1].x - start.x, path[1].y - start.y));
+            captured.add("targetControl", point(path[2].x - end.x, path[2].y - end.y));
+            ConnectorArrows arrows = LinkController.getController(view.getModeController()).getArrows(model);
+            if ((arrows.start == ArrowType.NONE) != (geometry.sourceArrow == null)
+                    || (arrows.end == ArrowType.NONE) != (geometry.targetArrow == null))
+                throw new IllegalStateException("Incomplete native connector arrows: " + sourceId);
+        } else if (shape == ConnectorShape.LINEAR_PATH) {
+            captured.add("sourceBend", point(path[1].x - start.x, path[1].y - start.y));
+            captured.add("targetBend", point(path[2].x - end.x, path[2].y - end.y));
         }
+
+        double length = shape == ConnectorShape.LINE ? start.distance(end) : 0;
+        double alongX = length == 0 ? 1 : (end.x - start.x) / length;
+        double alongY = length == 0 ? 0 : (end.y - start.y) / length;
+        JsonArray polygons = new JsonArray();
+        addArrow(polygons, geometry.sourceArrow, "source", start, alongX, alongY);
+        addArrow(polygons, geometry.targetArrow, "target", end, alongX, alongY);
         captured.add("arrowPolygons", polygons);
+
         BasicStroke stroke = geometry.stroke;
         captured.addProperty("strokeWidth", stroke.getLineWidth());
         captured.addProperty("strokeCap", stroke.getEndCap());
         captured.addProperty("strokeJoin", stroke.getLineJoin());
         JsonArray dash = new JsonArray();
         if (stroke.getDashArray() != null)
-            for (float length : stroke.getDashArray()) dash.add(length);
+            for (float lengthInStroke : stroke.getDashArray()) dash.add(lengthInStroke);
         captured.add("strokeDash", dash);
-        JsonObject resolved = new JsonObject();
-        Color color = links.getColor(model);
-        resolved.addProperty("color", String.format(java.util.Locale.ROOT, "#%02x%02x%02x", color.getRed(), color.getGreen(), color.getBlue()));
-        resolved.addProperty("alpha", links.getOpacity(model));
-        resolved.addProperty("shape", ConnectorShape.CUBIC_CURVE.name());
-        JsonObject result = new JsonObject();
-        result.addProperty("sourceId", ids.get(model.getSource()));
-        result.addProperty("targetId", ids.get(model.getTarget()));
-        result.add("resolved", resolved);
-        result.add("geometry", captured);
-        return result;
+        return captured;
+    }
+
+    private static Point2D.Double[] connectorPath(PathIterator path, ConnectorShape shape) {
+        Point2D.Double[] points = new Point2D.Double[shape == ConnectorShape.LINE ? 2 : 4];
+        double[] coordinates = new double[6];
+        readSegment(path, PathIterator.SEG_MOVETO, coordinates, points, 0, 1);
+        if (shape == ConnectorShape.CUBIC_CURVE) {
+            readSegment(path, PathIterator.SEG_CUBICTO, coordinates, points, 1, 3);
+        } else {
+            for (int i = 1; i < points.length; i++)
+                readSegment(path, PathIterator.SEG_LINETO, coordinates, points, i, 1);
+        }
+        if (!path.isDone())
+            throw new IllegalStateException("Unexpected native connector path segment");
+        return points;
+    }
+
+    private static void readSegment(PathIterator path, int type, double[] coordinates,
+            Point2D.Double[] points, int offset, int count) {
+        if (path.isDone() || path.currentSegment(coordinates) != type)
+            throw new IllegalStateException("Unexpected native connector path segment");
+        for (int i = 0; i < count; i++)
+            points[offset + i] = new Point2D.Double(coordinates[2 * i], coordinates[2 * i + 1]);
+        path.next();
+    }
+
+    private void addArrow(JsonArray polygons, Polygon polygon, String end, Point2D.Double anchor, double alongX, double alongY) {
+        if (polygon == null)
+            return;
+        JsonArray points = new JsonArray();
+        for (int vertex = 0; vertex < polygon.npoints; vertex++) {
+            double dx = polygon.xpoints[vertex] - anchor.x, dy = polygon.ypoints[vertex] - anchor.y;
+            points.add(point(dx * alongX + dy * alongY, dy * alongX - dx * alongY));
+        }
+        JsonObject arrow = new JsonObject();
+        arrow.addProperty("end", end);
+        arrow.add("points", points);
+        polygons.add(arrow);
     }
 
     private JsonObject point(double x, double y) {

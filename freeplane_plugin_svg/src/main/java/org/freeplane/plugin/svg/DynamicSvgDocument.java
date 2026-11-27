@@ -102,32 +102,8 @@ final class DynamicSvgDocument {
             connected.addAll(path);
         }
         for (JsonElement element : payload.getAsJsonArray("links")) {
-            JsonObject link = element.getAsJsonObject();
-            fields(link, "sourceId targetId resolved geometry");
-            for (String end : Arrays.asList("sourceId", "targetId")) {
-                require(string(link.get(end)), "connector endpoint");
-                JsonObject node = nodes.get(link.get(end).getAsString());
-                require(node != null && node.get("contentVisible").getAsBoolean(), "connector endpoint");
-            }
-            JsonObject style = link.getAsJsonObject("resolved"), geometry = link.getAsJsonObject("geometry");
-            fields(style, "color alpha shape");
-            require(string(style.get("color")) && style.get("color").getAsString().matches("#[0-9a-fA-F]{6}")
-                    && string(style.get("shape")) && style.get("shape").getAsString().equals("CUBIC_CURVE"), "connector style");
-            integer(style.get("alpha"), 0, 255);
-            fields(geometry, "zoom sourceAnchor targetAnchor sourceControl targetControl arrowPolygons strokeWidth strokeDash strokeCap strokeJoin");
-            require(number(geometry.get("zoom")) == 1 && number(geometry.get("strokeWidth")) > 0, "connector scale/stroke");
-            integer(geometry.get("strokeCap"), 0, 2); integer(geometry.get("strokeJoin"), 0, 2);
-            for (String name : Arrays.asList("sourceAnchor", "targetAnchor", "sourceControl", "targetControl"))
-                point(geometry.getAsJsonObject(name));
-            require(geometry.get("strokeDash").isJsonArray() && geometry.get("arrowPolygons").isJsonArray(), "connector arrays");
-            for (JsonElement length : geometry.getAsJsonArray("strokeDash")) require(number(length) >= 0, "stroke dash");
-            for (JsonElement arrowElement : geometry.getAsJsonArray("arrowPolygons")) {
-                JsonObject arrow = arrowElement.getAsJsonObject();
-                fields(arrow, "end points");
-                require(string(arrow.get("end")) && Arrays.asList("source", "target").contains(arrow.get("end").getAsString())
-                        && arrow.get("points").isJsonArray() && arrow.getAsJsonArray("points").size() >= 3, "arrow");
-                for (JsonElement point : arrow.getAsJsonArray("points")) point(point.getAsJsonObject());
-            }
+            require(element.isJsonObject(), "connector");
+            validateConnector(element.getAsJsonObject(), nodes);
         }
         for (JsonElement element : payload.getAsJsonArray("summaries")) {
             JsonObject summary = element.getAsJsonObject();
@@ -188,12 +164,78 @@ final class DynamicSvgDocument {
         require(number >= minimum && number <= maximum && Math.rint(number) == number, "integer");
     }
 
+    private void validateConnector(JsonObject link, Map<String, JsonObject> nodes) {
+        fields(link, "sourceId targetId resolved geometry");
+        for (String end : Arrays.asList("sourceId", "targetId")) {
+            require(string(link.get(end)), "connector endpoint");
+            JsonObject node = nodes.get(link.get(end).getAsString());
+            require(node != null && node.get("contentVisible").getAsBoolean(), "connector endpoint");
+        }
+        require(link.get("resolved").isJsonObject(), "connector style");
+        JsonObject style = link.getAsJsonObject("resolved");
+        require(style.has("shape") && string(style.get("shape")), "connector shape");
+        String shape = style.get("shape").getAsString();
+        if (shape.equals("EDGE_LIKE")) {
+            fields(style, "shape");
+            require(link.get("geometry").isJsonNull() && !link.get("sourceId").equals(link.get("targetId")),
+                    "Simulate edge requires different endpoints and no captured geometry");
+            return;
+        }
+        fields(style, "color alpha shape");
+        require(string(style.get("color")) && style.get("color").getAsString().matches("#[0-9a-fA-F]{6}"), "connector color");
+        integer(style.get("alpha"), 0, 255);
+        require(link.get("geometry").isJsonObject(), "connector geometry");
+        JsonObject geometry = link.getAsJsonObject("geometry");
+        String[] pathPoints;
+        switch (shape) {
+        case "CUBIC_CURVE":
+            pathPoints = new String[]{"sourceAnchor", "targetAnchor", "sourceControl", "targetControl"};
+            break;
+        case "LINE":
+            pathPoints = new String[]{"sourceAnchor", "targetAnchor"};
+            break;
+        case "LINEAR_PATH":
+            pathPoints = new String[]{"sourceAnchor", "targetAnchor", "sourceBend", "targetBend"};
+            break;
+        default:
+            throw invalid("connector shape");
+        }
+        fields(geometry, "zoom arrowPolygons strokeWidth strokeDash strokeCap strokeJoin " + String.join(" ", pathPoints));
+        require(number(geometry.get("zoom")) == 1 && number(geometry.get("strokeWidth")) > 0, "connector scale/stroke");
+        integer(geometry.get("strokeCap"), 0, 2);
+        integer(geometry.get("strokeJoin"), 0, 2);
+        for (String name : pathPoints) {
+            require(geometry.get(name).isJsonObject(), "connector point");
+            point(geometry.getAsJsonObject(name));
+        }
+        require(geometry.get("strokeDash").isJsonArray() && geometry.get("arrowPolygons").isJsonArray(), "connector arrays");
+        for (JsonElement length : geometry.getAsJsonArray("strokeDash"))
+            require(number(length) >= 0, "stroke dash");
+        Set<String> ends = new HashSet<>();
+        for (JsonElement arrowElement : geometry.getAsJsonArray("arrowPolygons")) {
+            require(arrowElement.isJsonObject(), "arrow");
+            JsonObject arrow = arrowElement.getAsJsonObject();
+            fields(arrow, "end points");
+            require(string(arrow.get("end")) && Arrays.asList("source", "target").contains(arrow.get("end").getAsString())
+                    && ends.add(arrow.get("end").getAsString())
+                    && arrow.get("points").isJsonArray() && arrow.getAsJsonArray("points").size() >= 3, "arrow");
+            for (JsonElement vertex : arrow.getAsJsonArray("points")) {
+                require(vertex.isJsonObject(), "arrow point");
+                point(vertex.getAsJsonObject());
+            }
+        }
+    }
+
     private void point(JsonObject point) {
         fields(point, "x y"); number(point.get("x")); number(point.get("y"));
     }
 
     private void require(boolean valid, String reason) {
-        if (!valid) throw new IllegalStateException("Invalid dynamic SVG manifest: " + reason);
+        if (!valid) throw invalid(reason);
+    }
+
+    private IllegalStateException invalid(String reason) {
+        return new IllegalStateException("Invalid dynamic SVG manifest: " + reason);
     }
 
     private String scriptPolicy(String template) throws IOException {

@@ -34,8 +34,10 @@ import org.apache.fop.fonts.FontDetectorFactory;
 import org.freeplane.core.ui.components.UITools;
 import org.freeplane.features.export.mindmapmode.IExportEngine;
 import org.freeplane.features.filter.Filter;
+import org.freeplane.features.link.ConnectorShape;
 import org.freeplane.features.map.FirstGroupNodeFlag;
 import org.freeplane.features.map.NodeModel;
+import org.freeplane.features.map.NodeModel.Side;
 import org.freeplane.features.map.SummaryNodeFlag;
 import org.freeplane.view.swing.map.DynamicSvgTestMap;
 import org.freeplane.view.swing.map.MapViewExportCapture;
@@ -204,6 +206,162 @@ public class DynamicSvgBrowserTest {
         assertThat(node(leaf).isDisplayed()).isFalse();
         assertThat(node(throughHidden).isDisplayed()).isFalse();
         assertNoPageErrors();
+    }
+
+    @Test
+    public void redrawsLinesAndLinearPathsWhenFoldingMovesNodes() throws Exception {
+        NodeModel root = map.model.getRootNode();
+        NodeModel shiftingBranch = map.add(root, "shifting branch", true);
+        map.add(shiftingBranch, "first descendant", false);
+        map.add(shiftingBranch, "second descendant", false);
+        map.add(shiftingBranch, "third descendant", false);
+        NodeModel moving = map.add(root, "moving endpoint", false);
+        for (NodeModel right : Arrays.asList(parent, shiftingBranch, moving))
+            right.setSide(Side.BOTTOM_OR_RIGHT);
+        map.connect(root, moving, ConnectorShape.LINE);
+        map.connect(moving, moving, ConnectorShape.LINE);
+        map.connect(leaf, moving, ConnectorShape.LINEAR_PATH);
+        map.attach();
+        Path file = directory.resolve("line-connectors.html");
+        exportCurrentMap(file);
+        open(file);
+
+        assertThat(driver.findElements(connectorPath(leaf, moving))).isEmpty();
+        node(parent).findElement(By.cssSelector(".toggle circle")).click();
+        WebElement line = driver.findElement(connectorPath(root, moving));
+        WebElement self = driver.findElement(connectorPath(moving, moving));
+        WebElement linear = driver.findElement(connectorPath(leaf, moving));
+        double[] lineBefore = pathCoordinates(line, 1);
+        double[] selfBefore = pathCoordinates(self, 1);
+        double[] bendsBefore = pathCoordinates(linear, 3);
+        double[] arrowBefore = targetArrow(line, lineBefore);
+        double[] selfArrowBefore = targetArrow(self, selfBefore);
+
+        node(shiftingBranch).findElement(By.cssSelector(".toggle circle")).click();
+
+        line = driver.findElement(connectorPath(root, moving));
+        self = driver.findElement(connectorPath(moving, moving));
+        linear = driver.findElement(connectorPath(leaf, moving));
+        double[] lineAfter = pathCoordinates(line, 1);
+        double[] selfAfter = pathCoordinates(self, 1);
+        double[] bendsAfter = pathCoordinates(linear, 3);
+        double[] arrowAfter = targetArrow(line, lineAfter);
+        double[] selfArrowAfter = targetArrow(self, selfAfter);
+        assertThat(lineAfter[3] - lineAfter[1]).isNotEqualTo(lineBefore[3] - lineBefore[1]);
+        assertThat(lineAfter[2] - lineAfter[0]).isEqualTo(lineBefore[2] - lineBefore[0]);
+        assertThat(alongAndPerpendicular(lineAfter, arrowAfter)).containsExactly(
+                alongAndPerpendicular(lineBefore, arrowBefore), within(0.00001));
+        assertThat(selfAfter[1]).isNotEqualTo(selfBefore[1]);
+        assertThat(selfAfter[2] - selfAfter[0]).isEqualTo(selfBefore[2] - selfBefore[0]);
+        assertThat(selfAfter[3] - selfAfter[1]).isEqualTo(selfBefore[3] - selfBefore[1]);
+        assertThat(selfArrowAfter).containsExactly(selfArrowBefore, within(0.00001));
+        assertThat(bendsAfter[7]).isNotEqualTo(bendsBefore[7]);
+        for (int axis = 0; axis < 2; axis++) {
+            assertThat(bendsAfter[2 + axis] - bendsAfter[axis]).isEqualTo(bendsBefore[2 + axis] - bendsBefore[axis]);
+            assertThat(bendsAfter[4 + axis] - bendsAfter[6 + axis]).isEqualTo(bendsBefore[4 + axis] - bendsBefore[6 + axis]);
+        }
+        assertThat(connectorArrows(linear)).hasSize(2);
+
+        driver.findElement(By.id("fit")).click();
+        node(parent).findElement(By.cssSelector(".toggle circle")).click();
+        assertThat(driver.findElements(connectorPath(leaf, moving))).isEmpty();
+        node(parent).findElement(By.cssSelector(".toggle circle")).click();
+        assertThat(driver.findElement(connectorPath(leaf, moving)).isDisplayed()).isTrue();
+        assertNoPageErrors();
+    }
+
+    @Test
+    public void drawsSimulateEdgeAsAnEdgeWithoutChangingFolding() throws Exception {
+        NodeModel root = map.model.getRootNode();
+        NodeModel sibling = map.add(root, "same column", false);
+        NodeModel left = map.add(root, "left branch", false);
+        parent.setSide(Side.BOTTOM_OR_RIGHT);
+        sibling.setSide(Side.BOTTOM_OR_RIGHT);
+        left.setSide(Side.TOP_OR_LEFT);
+        map.connect(parent, leaf, ConnectorShape.EDGE_LIKE);
+        map.connect(parent, sibling, ConnectorShape.EDGE_LIKE);
+        map.connect(root, left, ConnectorShape.EDGE_LIKE);
+        map.connect(sibling, sibling, ConnectorShape.EDGE_LIKE);
+        map.attach();
+        Path file = directory.resolve("simulate-edge.html");
+        exportCurrentMap(file);
+        open(file);
+
+        assertThat(driver.findElements(connectorPath(parent, leaf))).isEmpty();
+        assertThat(node(leaf).isDisplayed()).isFalse();
+        assertSamePathAsParentChildEdge(root, left);
+        WebElement sameColumn = driver.findElement(connectorPath(parent, sibling));
+        assertThat(sameColumn.isDisplayed()).isTrue();
+        assertThat(sameColumn.getDomAttribute("d")).contains(" C");
+        assertThat(((Number) js("return arguments[0].getTotalLength()", sameColumn)).doubleValue()).isPositive();
+        assertThat(connectorArrows(sameColumn)).isEmpty();
+        WebElement self = driver.findElement(connectorPath(sibling, sibling));
+        assertThat(self.getDomAttribute("class")).isEqualTo("crosslink");
+        assertThat(self.getDomAttribute("d")).contains(" C");
+        assertThat(connectorArrows(self)).hasSize(2);
+
+        node(parent).findElement(By.cssSelector(".toggle circle")).click();
+        assertThat(node(leaf).isDisplayed()).isTrue();
+        assertSamePathAsParentChildEdge(parent, leaf);
+
+        node(parent).findElement(By.cssSelector(".toggle")).sendKeys(Keys.SPACE);
+        assertThat(node(leaf).isDisplayed()).isFalse();
+        assertThat(node(sibling).isDisplayed()).isTrue();
+        assertThat(driver.findElements(connectorPath(parent, leaf))).isEmpty();
+        assertThat(driver.findElement(connectorPath(parent, sibling)).isDisplayed()).isTrue();
+        assertNoPageErrors();
+    }
+
+    private By connectorPath(NodeModel source, NodeModel target) {
+        return By.cssSelector(".crosslink[data-source-id='" + source.getID() + "'][data-target-id='" + target.getID() + "']");
+    }
+
+    private List<WebElement> connectorArrows(WebElement path) {
+        String nextArrow = "following-sibling::*[1][local-name()='polygon']";
+        return path.findElements(By.xpath(nextArrow + " | " + nextArrow + "/" + nextArrow));
+    }
+
+    private double[] pathCoordinates(WebElement path, int segments) {
+        String d = path.getDomAttribute("d");
+        assertThat(d).startsWith("M").doesNotContain("C");
+        assertThat(d.chars().filter(c -> c == 'L').count()).isEqualTo(segments);
+        double[] coords = coordinates(d.replace('M', ' ').replace('L', ' '));
+        assertThat(coords).hasSize(2 * (1 + segments));
+        return coords;
+    }
+
+    private double[] coordinates(String value) {
+        return Arrays.stream(value.trim().split("[,\\s]+")).mapToDouble(Double::parseDouble).toArray();
+    }
+
+    private double[] targetArrow(WebElement path, double[] line) {
+        List<WebElement> arrows = connectorArrows(path);
+        assertThat(arrows).hasSize(2);
+        assertThat(arrows.get(0).getDomAttribute("data-arrow-end")).isEqualTo("source");
+        double[] source = coordinates(arrows.get(0).getDomAttribute("points"));
+        assertThat(source[0]).isCloseTo(line[0], within(0.00001));
+        assertThat(source[1]).isCloseTo(line[1], within(0.00001));
+        assertThat(arrows.get(1).getDomAttribute("data-arrow-end")).isEqualTo("target");
+        double[] target = coordinates(arrows.get(1).getDomAttribute("points"));
+        assertThat(target[0]).isCloseTo(line[2], within(0.00001));
+        assertThat(target[1]).isCloseTo(line[3], within(0.00001));
+        return new double[]{target[2] - target[0], target[3] - target[1]};
+    }
+
+    private double[] alongAndPerpendicular(double[] line, double[] offset) {
+        double dx = line[2] - line[0], dy = line[3] - line[1];
+        double length = Math.hypot(dx, dy);
+        return new double[]{(dx * offset[0] + dy * offset[1]) / length,
+                (dx * offset[1] - dy * offset[0]) / length};
+    }
+
+    private void assertSamePathAsParentChildEdge(NodeModel source, NodeModel target) {
+        WebElement connector = driver.findElement(connectorPath(source, target));
+        WebElement edge = driver.findElement(By.cssSelector("#edges .edge[data-target-id='" + target.getID() + "']"));
+        assertThat(connector.getDomAttribute("d")).isEqualTo(edge.getDomAttribute("d"));
+        assertThat(connector.getCssValue("stroke")).isEqualTo(edge.getCssValue("stroke"));
+        assertThat(connector.getCssValue("stroke-width")).isEqualTo(edge.getCssValue("stroke-width"));
+        assertThat(connectorArrows(connector)).isEmpty();
     }
 
     @Test

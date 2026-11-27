@@ -24,6 +24,7 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
+import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
@@ -121,8 +122,26 @@ public class DynamicSvgDocumentTest {
             invalid.put("non-finite dimensions", payload -> payload.getAsJsonArray("nodes").get(1).getAsJsonObject().addProperty("width", Double.NaN));
             invalid.put("wrong dimension type", payload -> payload.getAsJsonArray("nodes").get(1).getAsJsonObject().addProperty("width", "100"));
             invalid.put("connector endpoint", payload -> payload.getAsJsonArray("links").get(0).getAsJsonObject().addProperty("targetId", "missing"));
-            invalid.put("connector shape", payload -> payload.getAsJsonArray("links").get(0).getAsJsonObject().getAsJsonObject("resolved").addProperty("shape", "LINE"));
-            invalid.put("connector coordinates", payload -> payload.getAsJsonArray("links").get(0).getAsJsonObject().getAsJsonObject("geometry").getAsJsonObject("sourceAnchor").addProperty("x", Double.POSITIVE_INFINITY));
+            invalid.put("unknown connector shape", payload -> firstLink(payload).getAsJsonObject("resolved").addProperty("shape", "UNKNOWN"));
+            invalid.put("Line with Curve controls", payload -> firstLink(payload).getAsJsonObject("resolved").addProperty("shape", "LINE"));
+            invalid.put("Linear path without target bend", payload -> {
+                JsonObject link = firstLink(payload);
+                link.getAsJsonObject("resolved").addProperty("shape", "LINEAR_PATH");
+                JsonObject geometry = link.getAsJsonObject("geometry");
+                geometry.add("sourceBend", geometry.remove("sourceControl"));
+                geometry.remove("targetControl");
+            });
+            invalid.put("Simulate edge with geometry", payload -> firstLink(payload).add("resolved", simulateEdgeStyle()));
+            invalid.put("Simulate edge with identical IDs", payload -> {
+                JsonObject link = firstLink(payload);
+                link.add("targetId", link.get("sourceId"));
+                link.add("resolved", simulateEdgeStyle());
+                link.add("geometry", JsonNull.INSTANCE);
+            });
+            invalid.put("malformed connector point", payload -> firstLink(payload).getAsJsonObject("geometry")
+                    .addProperty("sourceAnchor", 5));
+            invalid.put("non-finite connector coordinate", payload -> firstLink(payload).getAsJsonObject("geometry")
+                    .getAsJsonObject("sourceAnchor").addProperty("x", Double.POSITIVE_INFINITY));
             invalid.put("glyph coordinates", payload -> payload.getAsJsonArray("glyphPaths").add(glyphPath("M0 Z", "nonzero")));
             invalid.put("glyph fill rule", payload -> payload.getAsJsonArray("glyphPaths").add(glyphPath("M0 0 L1 1 Z", "inherit")));
             invalid.put("font ID", payload -> {
@@ -144,6 +163,16 @@ public class DynamicSvgDocumentTest {
                 assertThat(temporary.getRoot().list()).containsExactly("preserved.html");
             }
         }
+    }
+
+    private static JsonObject firstLink(JsonObject payload) {
+        return payload.getAsJsonArray("links").get(0).getAsJsonObject();
+    }
+
+    private static JsonObject simulateEdgeStyle() {
+        JsonObject style = new JsonObject();
+        style.addProperty("shape", "EDGE_LIKE");
+        return style;
     }
 
     static JsonObject glyphPath(String d, String fillRule) {

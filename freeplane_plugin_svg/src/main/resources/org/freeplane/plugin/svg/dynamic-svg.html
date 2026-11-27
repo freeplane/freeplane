@@ -74,18 +74,38 @@
     });
     if (!ids.has(data.rootId)) throw new Error('Missing root');
     data.nodes.forEach(n => { if ((n.parentId === null) !== (n.id === data.rootId) || (n.parentId !== null && !ids.has(n.parentId))) throw new Error('Invalid node parent'); });
+    const connectorPoints = new Map([
+      ['CUBIC_CURVE', ['sourceControl', 'targetControl']],
+      ['LINE', []],
+      ['LINEAR_PATH', ['sourceBend', 'targetBend']]
+    ]);
     data.links.forEach(link => {
       fields(link, 'sourceId targetId resolved geometry');
       if (!ids.get(link.sourceId)?.contentVisible || !ids.get(link.targetId)?.contentVisible) throw new Error('Invalid connector endpoint');
       const style = link.resolved, g = link.geometry;
+      if (style?.shape === 'EDGE_LIKE') {
+        fields(style, 'shape');
+        if (g !== null || link.sourceId === link.targetId) throw new Error('Invalid Simulate edge connector');
+        return;
+      }
       fields(style, 'color alpha shape');
-      fields(g, 'zoom sourceAnchor targetAnchor sourceControl targetControl arrowPolygons strokeWidth strokeDash strokeCap strokeJoin');
-      if (!/^#[0-9a-f]{6}$/i.test(style.color) || !Number.isInteger(style.alpha) || style.alpha < 0 || style.alpha > 255
-          || style.shape !== 'CUBIC_CURVE' || g.zoom !== 1 || !Number.isFinite(g.strokeWidth) || g.strokeWidth <= 0
+      const extraPoints = connectorPoints.get(style.shape);
+      if (!extraPoints) throw new Error('Invalid connector shape');
+      const points = ['sourceAnchor', 'targetAnchor', ...extraPoints];
+      fields(g, 'zoom arrowPolygons strokeWidth strokeDash strokeCap strokeJoin ' + points.join(' '));
+      if (!string(style.color) || !/^#[0-9a-f]{6}$/i.test(style.color)
+          || !Number.isInteger(style.alpha) || style.alpha < 0 || style.alpha > 255
+          || g.zoom !== 1 || !Number.isFinite(g.strokeWidth) || g.strokeWidth <= 0
           || ![0,1,2].includes(g.strokeCap) || ![0,1,2].includes(g.strokeJoin)
           || !Array.isArray(g.strokeDash) || !g.strokeDash.every(v => Number.isFinite(v) && v >= 0) || !Array.isArray(g.arrowPolygons)) throw new Error('Invalid connector');
-      [g.sourceAnchor, g.targetAnchor, g.sourceControl, g.targetControl].forEach(point);
-      g.arrowPolygons.forEach(a => { fields(a, 'end points'); if (!['source','target'].includes(a.end) || !Array.isArray(a.points) || a.points.length < 3) throw new Error('Invalid arrow'); a.points.forEach(point); });
+      points.forEach(name => point(g[name]));
+      const ends = new Set();
+      g.arrowPolygons.forEach(a => {
+        fields(a, 'end points');
+        if (!['source','target'].includes(a.end) || ends.has(a.end) || !Array.isArray(a.points) || a.points.length < 3) throw new Error('Invalid arrow');
+        ends.add(a.end);
+        a.points.forEach(point);
+      });
     });
     data.summaries.forEach(s => {
       fields(s, 'markerId startMarkerId parentId memberIds summaryChildIds');
@@ -240,6 +260,65 @@
     const count = (visible, total) => visible === total ? total : `${visible}/${total}`;
     status.textContent = `${count(visibleNodes, contentNodes.length)} nodes · ${count(visibleLinks, links.length)} links` + (query ? ` · ${matches.length ? `${matchIndex + 1}/${matches.length} matches` : 'No matches'}` : '') + fontWarning;
   }
+  function edgePath(x1, y1, x2, y2) {
+    const mid = (x1 + x2) / 2;
+    return `M${x1},${y1} C${mid},${y1} ${mid},${y2} ${x2},${y2}`;
+  }
+  function nodeEdgePath(from, to, left) {
+    const x1 = left ? from.x - (from.left ? 26 : 0) : from.x + from.width + 26;
+    const x2 = left ? to.x + to.width : to.x;
+    return edgePath(x1, from.y + from.height / 2, x2, to.y + to.height / 2);
+  }
+  function simulateEdgePath(from, to) {
+    if (to.x + to.width < from.x) return nodeEdgePath(from, to, true);
+    if (from.x + from.width < to.x) return nodeEdgePath(from, to, false);
+    return edgePath(from.x + from.width, from.y + from.height / 2, to.x + to.width, to.y + to.height / 2);
+  }
+  function drawConnector(link, from, to) {
+    const style = link.resolved, geometry = link.geometry;
+    const path = el('path', { class: 'crosslink', 'data-source-id': from.id, 'data-target-id': to.id });
+    const title = el('title'); title.textContent = `${from.label} → ${to.label}`; path.append(title);
+    if (style.shape === 'EDGE_LIKE') {
+      path.classList.add('edge');
+      path.setAttribute('d', simulateEdgePath(from, to));
+      linkLayer.append(path);
+      return;
+    }
+    const x1 = from.x + geometry.sourceAnchor.x, y1 = from.y + geometry.sourceAnchor.y;
+    const x2 = to.x + geometry.targetAnchor.x, y2 = to.y + geometry.targetAnchor.y;
+    const start = `M${x1},${y1}`, end = `${x2},${y2}`;
+    let d;
+    switch (style.shape) {
+      case 'CUBIC_CURVE':
+        d = `${start} C${x1 + geometry.sourceControl.x},${y1 + geometry.sourceControl.y} ${x2 + geometry.targetControl.x},${y2 + geometry.targetControl.y} ${end}`;
+        break;
+      case 'LINEAR_PATH':
+        d = `${start} L${x1 + geometry.sourceBend.x},${y1 + geometry.sourceBend.y} L${x2 + geometry.targetBend.x},${y2 + geometry.targetBend.y} L${end}`;
+        break;
+      case 'LINE': d = `${start} L${end}`; break;
+      default: throw new Error('Unsupported native connector capture');
+    }
+    const stroke = {
+      stroke: style.color, 'stroke-width': geometry.strokeWidth, 'stroke-opacity': style.alpha / 255,
+      'stroke-dasharray': geometry.strokeDash.length ? geometry.strokeDash.join(' ') : 'none',
+      'stroke-linecap': ['butt', 'round', 'square'][geometry.strokeCap], 'stroke-linejoin': ['miter', 'round', 'bevel'][geometry.strokeJoin]
+    };
+    for (const [name, value] of Object.entries({ ...stroke, d })) path.setAttribute(name, value);
+    linkLayer.append(path);
+
+    // A line's tangent can rotate after folding moves either endpoint.
+    // Cubic controls and linear-path bends keep their endpoint tangents.
+    const isLine = style.shape === 'LINE';
+    const length = isLine ? Math.hypot(x2 - x1, y2 - y1) : 1;
+    if (length === 0) return;
+    const alongX = isLine ? (x2 - x1) / length : 1, alongY = isLine ? (y2 - y1) / length : 0;
+    geometry.arrowPolygons.forEach(arrow => {
+      const x = arrow.end === 'source' ? x1 : x2, y = arrow.end === 'source' ? y1 : y2;
+      linkLayer.append(el('polygon', { ...stroke, 'data-arrow-end': arrow.end,
+        points: arrow.points.map(p => `${x + p.x * alongX - p.y * alongY},${y + p.x * alongY + p.y * alongX}`).join(' '),
+        fill: style.color, 'fill-opacity': style.alpha / 255 }));
+    });
+  }
   function layout() {
     nodes.forEach(n => { n.visible = false; });
     const span = items => items.reduce((sum,c) => sum + c.span, 0) + 24 * Math.max(0, items.length - 1);
@@ -295,8 +374,7 @@
       if (n.button) { n.sign.textContent = n.collapsed ? '+' : '−'; n.button.setAttribute('aria-expanded', !n.collapsed); n.button.setAttribute('aria-label', `${n.collapsed ? 'Expand' : 'Collapse'} ${n.label}`); }
       const p = byId.get(n.parentId);
       if (isContent(n) && p && p.visible && (isContent(p) || p.summary) && !groupedMarkers.has(n.id)) {
-        const x1 = n.left ? p.x - (p.left ? 26 : 0) : p.x + p.width + 26, y1 = p.y + p.height / 2, x2 = n.left ? n.x + n.width : n.x, y2 = n.y + n.height / 2, mid = (x1 + x2) / 2;
-        edgeLayer.append(el('path', { class: 'edge', 'data-target-id': n.id, d: `M${x1},${y1} C${mid},${y1} ${mid},${y2} ${x2},${y2}` }));
+        edgeLayer.append(el('path', { class: 'edge', 'data-target-id': n.id, d: nodeEdgePath(p, n, n.left) }));
       }
     });
     summaries.forEach(s => {
@@ -312,27 +390,7 @@
     links.forEach(link => {
       const from = byId.get(link.sourceId), to = byId.get(link.targetId);
       if (!from?.visible || !to?.visible) return;
-      const style = link.resolved, geometry = link.geometry;
-      if (!style || !geometry || style.shape !== 'CUBIC_CURVE' || geometry.zoom !== 1) throw new Error('Unsupported native connector capture');
-      const x1 = from.x + geometry.sourceAnchor.x, y1 = from.y + geometry.sourceAnchor.y;
-      const x2 = to.x + geometry.targetAnchor.x, y2 = to.y + geometry.targetAnchor.y;
-      const attrs = { class: 'crosslink', 'data-source-id': from.id, 'data-target-id': to.id,
-        stroke: style.color, 'stroke-width': geometry.strokeWidth, 'stroke-opacity': style.alpha / 255,
-        'stroke-dasharray': geometry.strokeDash.length ? geometry.strokeDash.join(' ') : 'none',
-        'stroke-linecap': ['butt', 'round', 'square'][geometry.strokeCap], 'stroke-linejoin': ['miter', 'round', 'bevel'][geometry.strokeJoin],
-        d: `M${x1},${y1} C${x1 + geometry.sourceControl.x},${y1 + geometry.sourceControl.y} ${x2 + geometry.targetControl.x},${y2 + geometry.targetControl.y} ${x2},${y2}` };
-      const path = el('path', attrs);
-      const title = el('title'); title.textContent = `${from.label} → ${to.label}`; path.append(title); linkLayer.append(path);
-      // Native arrow polygons share the captured endpoint tangent. Translating the
-      // anchor and its control vector together keeps that tangent unchanged.
-      geometry.arrowPolygons.forEach(arrow => {
-        const x = arrow.end === 'source' ? x1 : x2, y = arrow.end === 'source' ? y1 : y2;
-        linkLayer.append(el('polygon', { 'data-arrow-end': arrow.end,
-          points: arrow.points.map(p => `${x + p.x},${y + p.y}`).join(' '),
-          fill: style.color, 'fill-opacity': style.alpha / 255, stroke: style.color, 'stroke-opacity': style.alpha / 255,
-          'stroke-width': geometry.strokeWidth, 'stroke-linecap': attrs['stroke-linecap'], 'stroke-linejoin': attrs['stroke-linejoin'],
-          'stroke-dasharray': attrs['stroke-dasharray'] }));
-      });
+      drawConnector(link, from, to);
       visibleLinks++;
     });
     updateStatus();

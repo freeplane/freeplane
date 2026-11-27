@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import java.awt.Component;
 import java.awt.Graphics;
+import java.awt.Point;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
@@ -163,24 +164,63 @@ public class ExportDynamicSvgTest {
     }
 
     @Test
-    public void rejectsUnsupportedInScopeConnectors() throws Exception {
-        NodeModel source = map.add(map.model.getRootNode(), "source", false);
-        NodeModel target = map.add(map.model.getRootNode(), "target", false);
-        map.connect(source, target);
+    public void exportsAllConnectorShapesWithoutWarnings() throws Exception {
+        NodeModel root = map.model.getRootNode();
+        NodeModel source = map.add(root, "source", false);
+        NodeModel target = map.add(root, "target", false);
+        NodeModel self = map.add(root, "same endpoint", false);
+        ConnectorModel curve = map.connect(source, target, ConnectorShape.CUBIC_CURVE);
+        ConnectorModel line = map.connect(target, source, ConnectorShape.LINE);
+        ConnectorModel selfLine = map.connect(source, source, ConnectorShape.LINE);
+        ConnectorModel linearPath = map.connect(target, self, ConnectorShape.LINEAR_PATH);
+        ConnectorModel edge = map.connect(source, self, ConnectorShape.EDGE_LIKE);
+        ConnectorModel selfEdge = map.connect(self, self, ConnectorShape.EDGE_LIKE);
+        when(map.links.getWidth(line)).thenReturn(5);
+        when(map.links.getDashArray(line)).thenReturn(new int[]{3, 7});
+        when(map.links.getOpacity(line)).thenReturn(123);
         map.attach();
-        IExportEngine engine = registeredEngine();
-        Path output = temporary.newFile("preserved.html").toPath();
-        for (ConnectorShape shape : new ConnectorShape[]{ConnectorShape.LINE, ConnectorShape.LINEAR_PATH, ConnectorShape.EDGE_LIKE}) {
-            Files.write(output, new byte[]{1, 2, 3});
-            when(map.links.getShape(any(ConnectorModel.class))).thenReturn(shape);
-            errors.clear();
+        Path output = temporary.getRoot().toPath().resolve("all-connectors.html");
 
-            export(engine, output);
+        export(registeredEngine(), output);
 
-            assertThat(errors).singleElement().asString().contains(source.getID(), target.getID(), shape.name());
-            assertThat(Files.readAllBytes(output)).containsExactly(1, 2, 3);
-        }
+        assertThat(errors).isEmpty();
         assertThat(warnings).isEmpty();
+        JsonArray links = DynamicSvgDocumentTest.manifest(read(output)).getAsJsonArray("links");
+        assertThat(links).hasSize(6);
+        JsonObject curveGeometry = link(links, curve, ConnectorShape.CUBIC_CURVE).getAsJsonObject("geometry");
+        assertThat(curveGeometry.keySet()).contains("sourceControl", "targetControl");
+        JsonObject lineLink = link(links, line, ConnectorShape.LINE);
+        JsonObject lineGeometry = lineLink.getAsJsonObject("geometry");
+        assertThat(lineGeometry.keySet()).doesNotContain("sourceControl", "targetControl", "sourceBend", "targetBend");
+        assertThat(lineGeometry.get("strokeWidth").getAsDouble()).isEqualTo(5);
+        assertThat(lineGeometry.getAsJsonArray("strokeDash").asList().stream().map(JsonElement::getAsFloat))
+                .containsExactly(3 * UITools.FONT_SCALE_FACTOR, 7 * UITools.FONT_SCALE_FACTOR);
+        assertThat(lineLink.getAsJsonObject("resolved").get("alpha").getAsInt()).isEqualTo(123);
+        JsonObject selfLineGeometry = link(links, selfLine, ConnectorShape.LINE).getAsJsonObject("geometry");
+        assertThat(selfLineGeometry.get("targetAnchor")).isNotEqualTo(selfLineGeometry.get("sourceAnchor"));
+        assertThat(selfLineGeometry.getAsJsonArray("arrowPolygons")).hasSize(2);
+        JsonObject linearGeometry = link(links, linearPath, ConnectorShape.LINEAR_PATH).getAsJsonObject("geometry");
+        assertThat(linearGeometry.keySet()).contains("sourceBend", "targetBend").doesNotContain("sourceControl", "targetControl");
+        JsonObject edgeLink = link(links, edge, ConnectorShape.EDGE_LIKE);
+        assertThat(edgeLink.get("geometry").isJsonNull()).isTrue();
+        assertThat(edgeLink.getAsJsonObject("resolved").keySet()).containsExactly("shape");
+        assertThat(link(links, selfEdge, ConnectorShape.CUBIC_CURVE).getAsJsonObject("geometry").keySet())
+                .contains("sourceControl", "targetControl");
+        for (ConnectorModel connector : Arrays.asList(curve, line, selfLine, linearPath, edge, selfEdge)) {
+            assertThat(connector.getStartInclination()).isEqualTo(new Point(60, 20));
+            assertThat(connector.getEndInclination()).isEqualTo(new Point(60, -20));
+        }
+        assertThat(selfEdge.getShape()).contains(ConnectorShape.EDGE_LIKE);
+        assertThat(selfLine.getShape()).contains(ConnectorShape.LINE);
+    }
+
+    private static JsonObject link(JsonArray links, ConnectorModel connector, ConnectorShape shape) {
+        JsonObject link = links.asList().stream().map(JsonElement::getAsJsonObject)
+                .filter(record -> record.get("sourceId").getAsString().equals(connector.getSource().getID())
+                        && record.get("targetId").getAsString().equals(connector.getTarget().getID()))
+                .findFirst().orElseThrow(AssertionError::new);
+        assertThat(link.getAsJsonObject("resolved").get("shape").getAsString()).isEqualTo(shape.name());
+        return link;
     }
 
     @Test
