@@ -935,8 +935,11 @@ class MapViewDockingWindows implements IMapViewChangeListener, PropertyChangeLis
 	}
 
 	private void addMapViews(ArrayList<Component> orderedMapViews, DockingWindow window) {
-		if(window instanceof View)
-			orderedMapViews.add(getContainedMapView((View) window));
+		if(window instanceof View) {
+			final Component mapView = getContainedMapView((View) window);
+			if(mapView != null)
+				orderedMapViews.add(mapView);
+		}
 		else
 			for (int windowIndex = 0; windowIndex < window.getChildWindowCount(); windowIndex++)
 				addMapViews(orderedMapViews, window.getChildWindow(windowIndex));
