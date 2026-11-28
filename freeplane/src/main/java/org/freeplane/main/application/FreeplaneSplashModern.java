@@ -89,28 +89,34 @@ public class FreeplaneSplashModern extends JWindow {
 			return;
 		g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
 		final FreeplaneVersion version = FreeplaneVersion.getVersion();
-		final String versionString = getVersionText(version);
 		g2.setColor(Color.WHITE);
 		createVersionTextFont();
 		final float versionFontSize= 20;
-		g2.setFont(versionTextFont.deriveFont(versionFontSize));
-		int versionStringWidth = g2.getFontMetrics().stringWidth(versionString);
+		final Font numberFont = versionTextFont.deriveFont(versionFontSize);
+		final String number = version.numberToString();
+		final String status = getStatusText(version);
+		final Font statusFont = displayableFont(numberFont, status);
+		final String separator = status.isEmpty() ? "" : " ";
+		final int numberWidth = g2.getFontMetrics(numberFont).stringWidth(number + separator);
+		final int statusWidth = g2.getFontMetrics(statusFont).stringWidth(status);
 		int distanceToRightEdge = 48;
-		final int xCoordinate = splashImage.getIconWidth() - versionStringWidth - distanceToRightEdge;
+		final int xCoordinate = splashImage.getIconWidth() - numberWidth - statusWidth - distanceToRightEdge;
 		final int yCoordinate = 28;
-		g2.drawString(versionString, xCoordinate, yCoordinate);
+		g2.setFont(numberFont);
+		g2.drawString(number + separator, xCoordinate, yCoordinate);
+		g2.setFont(statusFont);
+		g2.drawString(status, xCoordinate + numberWidth, yCoordinate);
 	}
 
-	private String getVersionText(final FreeplaneVersion version) {
-	    final String freeplaneNumber = version.numberToString();
-		final String status = version.getType().toLowerCase();
-		if("".equals(status))
-			return freeplaneNumber;
-		else{
-			final String versionString = freeplaneNumber + " " + status;
-			return versionString;
-		}
-    }
+	private Font displayableFont(final Font preferredFont, final String text) {
+		if(preferredFont.canDisplayUpTo(text) == -1)
+			return preferredFont;
+		return new Font(Font.SERIF, Font.PLAIN, preferredFont.getSize());
+	}
+
+	private String getStatusText(final FreeplaneVersion version) {
+		return version.getType().toLowerCase();
+	}
 
 	@Override
 	public void setVisible(final boolean b) {
