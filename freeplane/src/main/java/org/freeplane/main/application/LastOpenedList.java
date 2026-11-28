@@ -326,7 +326,7 @@ public class LastOpenedList implements IMapViewChangeListener, IMapChangeListene
 			toReopen.add(mapSelectedOnStart);
 		RecentFileOpening.reopenAll(toReopen, this::open,
 		    this::askWhatToDoWithUnopenedFile,
-		    recentFile -> afterReopened.accept(fileOf(recentFile)),
+		    recentFile -> placeWithoutFailing(afterReopened, recentFile),
 		    recentFile -> {
 		        lastOpenedList.remove(recentFile);
 		        updateMenus();
@@ -334,6 +334,15 @@ public class LastOpenedList implements IMapViewChangeListener, IMapChangeListene
 		String lastMode = ResourceController.getResourceController().getProperty(LAST_MODE);
 		if(lastMode != null && ! lastMode.equals( Controller.getCurrentModeController().getModeName()))
 		    Controller.getCurrentController().selectMode(lastMode);
+	}
+
+	private void placeWithoutFailing(final Consumer<File> afterReopened, final RecentFile recentFile) {
+		try {
+			afterReopened.accept(fileOf(recentFile));
+		}
+		catch (RuntimeException exception) {
+			LogUtils.warn(exception);
+		}
 	}
 
 	private List<RecentFile> notRestoredMaps(final List<URL> notRestoredMapUrls) {
