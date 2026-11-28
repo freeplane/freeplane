@@ -335,6 +335,7 @@
 				<radiobuttons name="siblingSelection" enum="org.freeplane.view.swing.map.SiblingSelection"/>
 				<boolean name="synchronizeSelectionOnlyOnBranchChange" />
 				<boolean name="selected_map_follows_active_window" />
+				<boolean name="map_navigation_by_recent_use" />
 				<boolean name="select_node_on_menuitem_link_clicked" />
 			</separator>
 			<separator name="scrollling">
