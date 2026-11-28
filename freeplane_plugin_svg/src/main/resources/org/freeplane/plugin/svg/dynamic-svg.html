@@ -15,7 +15,7 @@
   button { flex: none; cursor: pointer; } button:hover { background: #edf3fc; }
   button:focus-visible, input:focus-visible { outline: 2px solid #175cce; outline-offset: 2px; }
   .icon-button { width: 32px; padding: 0; font-size: 18px; }
-  #toggle-all svg { width: 20px; height: 20px; vertical-align: middle; pointer-events: none; }
+  .icon-button svg { width: 20px; height: 20px; vertical-align: middle; pointer-events: none; }
   input { flex: 1 1 150px; min-width: 100px; width: 190px; max-width: 100%; }
   @media (max-width: 850px) { h1 { flex-basis: 140px; } input { width: 170px; } }
   #status { color: #586779; font-size: 12px; }
@@ -40,8 +40,12 @@
 <header>
   <h1 title="__MAP_TITLE__">__MAP_TITLE__</h1>
   <nav aria-label="Map controls">
-    <button id="fit" title="Fit map" aria-label="Fit map">Fit</button><button id="toggle-all" class="icon-button" title="Collapse all" aria-label="Collapse all"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 11 L12 6 L17 11 M7 18 L12 13 L17 18"/></svg></button><button id="zoom-out" class="icon-button" title="Zoom out" aria-label="Zoom out">−</button><button id="zoom-in" class="icon-button" title="Zoom in" aria-label="Zoom in">+</button>
+    <button id="fit" title="Fit map" aria-label="Fit map">Fit</button>
+    <button id="expand-all" class="icon-button" title="Expand all" aria-label="Expand all"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 6 L12 11 L17 6 M7 13 L12 18 L17 13"/></svg></button>
+    <button id="collapse-all" class="icon-button" title="Collapse all" aria-label="Collapse all"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 11 L12 6 L17 11 M7 18 L12 13 L17 18"/></svg></button>
+    <button id="zoom-out" class="icon-button" title="Zoom out" aria-label="Zoom out">−</button><button id="zoom-in" class="icon-button" title="Zoom in" aria-label="Zoom in">+</button>
     <input id="search" type="search" aria-label="Search all nodes" placeholder="Search nodes…">
+    <button id="previous" class="icon-button" title="Previous match" aria-label="Previous match">←</button>
     <button id="next" class="icon-button" title="Next match" aria-label="Next match">→</button><span id="status" role="status" aria-live="polite"></span>
   </nav>
 </header>
@@ -179,7 +183,6 @@
     });
   });
   const collapsibleNodes = nodes.filter(n => n.items.length && !n.alwaysUnfolded);
-  const toggleAll = document.getElementById('toggle-all'), toggleAllIcon = toggleAll.querySelector('path');
   let visibleLinks = 0, fontWarning = '';
   let scale = 1, panX = 30, panY = 30, matches = [], matchIndex = -1, query = '', activeId = null;
   const el = (name, attrs = {}) => { const e = document.createElementNS(NS, name); Object.entries(attrs).forEach(([k,v]) => e.setAttribute(k,v)); return e; };
@@ -253,9 +256,6 @@
   });
   function transform() { viewport.setAttribute('transform', `translate(${panX},${panY}) scale(${scale})`); }
   function updateStatus() {
-    const expand = collapsibleNodes.some(n => n.collapsed), label = expand ? 'Expand all' : 'Collapse all';
-    toggleAll.setAttribute('title', label); toggleAll.setAttribute('aria-label', label);
-    toggleAllIcon.setAttribute('d', expand ? 'M7 6 L12 11 L17 6 M7 13 L12 18 L17 13' : 'M7 11 L12 6 L17 11 M7 18 L12 13 L17 18');
     const visibleNodes = contentNodes.filter(n => n.visible).length;
     const count = (visible, total) => visible === total ? total : `${visible}/${total}`;
     status.textContent = `${count(visibleNodes, contentNodes.length)} nodes · ${count(visibleLinks, links.length)} links` + (query ? ` · ${matches.length ? `${matchIndex + 1}/${matches.length} matches` : 'No matches'}` : '') + fontWarning;
@@ -408,15 +408,24 @@
     let p = byId.get(n.parentId); while (p) { p.collapsed = false; p = byId.get(p.parentId); } layout();
     const box = size(); panX = box.width / 2 - (n.x + n.width / 2) * scale; panY = box.height / 2 - (n.y + n.height / 2) * scale; transform(); }
   function search(value) { query = String(value).trim().toLocaleLowerCase(); searchInput.value = value; matches = query ? contentNodes.filter(n => n.searchText.toLocaleLowerCase().includes(query)) : []; matchIndex = matches.length ? 0 : -1; showMatch(); return matches.map(n => n.id); }
-  function nextMatch() { if (matches.length) { matchIndex = (matchIndex + 1) % matches.length; showMatch(); } }
-  toggleAll.addEventListener('click', () => {
-    const expand = collapsibleNodes.some(n => n.collapsed);
-    collapsibleNodes.forEach(n => { n.collapsed = !expand && n !== root; });
-    layout(); fit();
-  });
+  function moveMatch(direction) {
+    if (!matches.length) return;
+    matchIndex = (matchIndex + direction + matches.length) % matches.length;
+    showMatch();
+  }
+  function setAllCollapsed(collapsed) {
+    collapsibleNodes.forEach(n => { n.collapsed = collapsed && n !== root; });
+    layout();
+    fit();
+  }
+  document.getElementById('expand-all').addEventListener('click', () => setAllCollapsed(false));
+  document.getElementById('collapse-all').addEventListener('click', () => setAllCollapsed(true));
   document.getElementById('fit').addEventListener('click', fit);
   document.getElementById('zoom-in').addEventListener('click', () => zoom(1.25)); document.getElementById('zoom-out').addEventListener('click', () => zoom(.8));
-  searchInput.addEventListener('input', () => search(searchInput.value)); searchInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); nextMatch(); } }); document.getElementById('next').addEventListener('click', nextMatch);
+  searchInput.addEventListener('input', () => search(searchInput.value));
+  searchInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); moveMatch(1); } });
+  document.getElementById('previous').addEventListener('click', () => moveMatch(-1));
+  document.getElementById('next').addEventListener('click', () => moveMatch(1));
   canvas.addEventListener('wheel', e => {
     e.preventDefault();
     // Normalize line/page deltas (Firefox) to pixels; Chromium already sends pixels.

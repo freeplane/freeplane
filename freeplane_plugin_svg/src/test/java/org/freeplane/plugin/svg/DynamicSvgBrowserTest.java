@@ -42,6 +42,7 @@ import org.freeplane.features.map.FirstGroupNodeFlag;
 import org.freeplane.features.map.NodeModel;
 import org.freeplane.features.map.NodeModel.Side;
 import org.freeplane.features.map.SummaryNodeFlag;
+import org.freeplane.features.text.DetailModel;
 import org.freeplane.view.swing.map.DynamicSvgTestMap;
 import org.freeplane.view.swing.map.MapViewExportCapture;
 import org.junit.After;
@@ -200,15 +201,59 @@ public class DynamicSvgBrowserTest {
         node(summary).findElement(By.cssSelector(".toggle circle")).click();
         assertThat(node(summaryLabel).isDisplayed()).isFalse();
         assertThat(driver.findElements(By.cssSelector(".crosslink"))).isEmpty();
-        driver.findElement(By.id("toggle-all")).click();
+        driver.findElement(By.id("expand-all")).click();
         assertThat(node(leaf).isDisplayed()).isTrue();
         assertThat(node(throughHidden).isDisplayed()).isTrue();
         assertThat(node(summaryLabel).isDisplayed()).isTrue();
         assertThat(driver.findElements(By.cssSelector("polygon[data-arrow-end]"))).hasSize(4);
-        driver.findElement(By.id("toggle-all")).click();
+        driver.findElement(By.id("collapse-all")).click();
         assertThat(node(leaf).isDisplayed()).isFalse();
         assertThat(node(throughHidden).isDisplayed()).isFalse();
         assertNoPageErrors();
+    }
+
+    @Test
+    public void collapsesAllFromMixedFolding() throws Exception {
+        String query = "quartz";
+        map.details(summaryLabel, query);
+        Path exported = directory.resolve("fold-all.html");
+        exportCurrentMap(exported);
+        driver.get(exported.toUri().toString());
+        WebElement status = driver.findElement(By.id("status"));
+        waitFor().until(browser -> status.getText().contains(" nodes"));
+
+        WebElement search = driver.findElement(By.id("search"));
+        search.sendKeys(query);
+        assertSearchMatch(summaryLabel, "1/1 matches");
+        assertThat(node(leaf).isDisplayed()).isFalse();
+        WebElement expand = driver.findElement(By.id("expand-all"));
+        WebElement collapse = driver.findElement(By.id("collapse-all"));
+        assertFoldingButton(expand, "Expand all");
+        assertFoldingButton(collapse, "Collapse all");
+        WebElement zoomIn = driver.findElement(By.id("zoom-in"));
+
+        zoomIn.click();
+        collapse.click();
+        assertThat(node(parent).isDisplayed()).isTrue();
+        assertThat(node(leaf).isDisplayed()).isFalse();
+        assertThat(node(summaryLabel).isDisplayed()).isFalse();
+        assertThat(search.getDomProperty("value")).isEqualTo(query);
+        assertThat(status.getText()).contains(" · 1/1 matches");
+        assertViewportIsFitted();
+
+        zoomIn.click();
+        collapse.click();
+        assertThat(node(leaf).isDisplayed()).isFalse();
+        assertThat(node(summaryLabel).isDisplayed()).isFalse();
+        assertViewportIsFitted();
+
+        zoomIn.click();
+        expand.click();
+        assertThat(node(leaf).isDisplayed()).isTrue();
+        assertThat(node(summaryLabel).isDisplayed()).isTrue();
+        assertFoldingButton(expand, "Expand all");
+        assertFoldingButton(collapse, "Collapse all");
+        assertViewportIsFitted();
     }
 
     @Test
@@ -439,7 +484,7 @@ public class DynamicSvgBrowserTest {
         assertThat(node(summaryLabel).isDisplayed()).isFalse();
         driver.findElement(By.id("search")).sendKeys("summary label");
         assertThat(node(summaryLabel).isDisplayed()).isTrue();
-        driver.findElement(By.id("toggle-all")).click();
+        driver.findElement(By.id("expand-all")).click();
         assertThat(node(leaf).isDisplayed()).isTrue();
         assertThat(summaryBrackets()).isEmpty();
         assertNoPageErrors();
@@ -457,6 +502,74 @@ public class DynamicSvgBrowserTest {
         driver.findElement(By.id("search")).sendKeys("EXCLUDED_");
         assertThat(driver.findElement(By.id("status")).getText()).contains("No matches");
         assertNoPageErrors();
+    }
+
+    @Test
+    public void searchDoesNotFindHiddenDetails() throws Exception {
+        String hiddenDetails = "quartz details";
+        summaryMember.addExtension(new DetailModel("plain", hiddenDetails, hiddenDetails, true));
+        Path exported = directory.resolve("hidden-details.html");
+        exportCurrentMap(exported);
+        driver.get(exported.toUri().toString());
+        WebElement status = driver.findElement(By.id("status"));
+        waitFor().until(browser -> status.getText().contains(" nodes"));
+        WebElement search = driver.findElement(By.id("search"));
+
+        search.sendKeys(hiddenDetails);
+        assertThat(status.getText()).contains("No matches");
+
+        search.clear();
+        search.sendKeys(summaryMember.getText());
+        assertSearchMatch(summaryMember, "1/1 matches");
+    }
+
+    @Test
+    public void navigatesMatchesInBothDirectionsFromTheToolbar() throws Exception {
+        NodeModel root = map.model.getRootNode();
+        NodeModel first = map.add(root, "navigation match one", false);
+        NodeModel second = map.add(root, "navigation match two", false);
+        NodeModel folded = map.add(root, "folded branch", true);
+        NodeModel last = map.add(folded, "navigation match three", false);
+        map.attach();
+        Path exported = directory.resolve("search-navigation.html");
+        exportCurrentMap(exported);
+        driver.get(exported.toUri().toString());
+        WebElement status = driver.findElement(By.id("status"));
+        waitFor().until(browser -> status.getText().contains(" nodes"));
+        assertThat(node(last).isDisplayed()).isFalse();
+        WebElement search = driver.findElement(By.id("search"));
+
+        search.sendKeys("navigation match");
+        assertSearchMatch(first, "1/3 matches");
+        assertThat(node(last).isDisplayed()).isFalse();
+
+        WebElement previous = driver.findElement(By.cssSelector("#search + button#previous"));
+        WebElement next = driver.findElement(By.cssSelector("#previous + button#next"));
+        assertThat(previous.getText()).isEqualTo("←");
+        assertThat(previous.getDomAttribute("title")).isEqualTo("Previous match");
+        assertThat(previous.getAccessibleName()).isEqualTo("Previous match");
+        previous.click();
+        assertSearchMatch(last, "3/3 matches");
+        assertThat(node(folded).findElement(By.cssSelector(".toggle")).getDomAttribute("aria-expanded"))
+                .isEqualTo("true");
+
+        next.click();
+        assertSearchMatch(first, "1/3 matches");
+        next.click();
+        assertSearchMatch(second, "2/3 matches");
+        previous.click();
+        assertSearchMatch(first, "1/3 matches");
+        search.sendKeys(Keys.ENTER);
+        assertSearchMatch(second, "2/3 matches");
+
+        search.sendKeys(" missing");
+        String noMatches = status.getText();
+        assertThat(noMatches).contains("No matches");
+        WebElement viewport = driver.findElement(By.id("viewport"));
+        String before = viewport.getDomAttribute("transform");
+        previous.click();
+        assertThat(status.getText()).isEqualTo(noMatches);
+        assertThat(viewport.getDomAttribute("transform")).isEqualTo(before);
     }
 
     @Test
@@ -879,6 +992,28 @@ public class DynamicSvgBrowserTest {
     private Object js(String script, Object... arguments) { return ((JavascriptExecutor) driver).executeScript(script, arguments); }
     private WebDriverWait waitFor() { return new WebDriverWait(driver, Duration.ofSeconds(15)); }
     private WebElement node(NodeModel node) { return driver.findElement(By.cssSelector("[data-node-id='" + node.getID() + "']")); }
+    private void assertFoldingButton(WebElement button, String label) {
+        assertThat(button.isDisplayed()).isTrue();
+        assertThat(button.isEnabled()).isTrue();
+        assertThat(button.getDomAttribute("title")).isEqualTo(label);
+        assertThat(button.getAccessibleName()).isEqualTo(label);
+    }
+
+    private void assertViewportIsFitted() {
+        WebElement viewport = driver.findElement(By.id("viewport"));
+        String transform = viewport.getDomAttribute("transform");
+        driver.findElement(By.id("fit")).click();
+        assertThat(viewport.getDomAttribute("transform")).isEqualTo(transform);
+    }
+
+    private void assertSearchMatch(NodeModel match, String status) {
+        assertThat(driver.findElement(By.id("status")).getText()).contains(" · " + status);
+        assertThat(node(match).isDisplayed()).isTrue();
+        assertThat(driver.findElements(By.cssSelector(".node-highlight[visibility='visible']")))
+                .containsExactly(node(match).findElement(By.cssSelector(".node-highlight")));
+        assertCentered(match);
+    }
+
     private void assertCentered(NodeModel node) {
         assertThat((Boolean) js("const n=arguments[0].getBoundingClientRect(), c=document.querySelector('#canvas').getBoundingClientRect(); return Math.abs((n.left+n.right-c.left-c.right)/2)<30 && Math.abs((n.top+n.bottom-c.top-c.bottom)/2)<30;", node(node))).isTrue();
     }

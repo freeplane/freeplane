@@ -24,6 +24,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.UnaryOperator;
 
+import javax.swing.JComponent;
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 
@@ -52,6 +53,7 @@ import org.freeplane.features.text.TextController;
 import org.freeplane.view.swing.map.MapView;
 import org.freeplane.view.swing.map.MapViewExportCapture;
 import org.freeplane.view.swing.map.NodeView;
+import org.freeplane.view.swing.map.ZoomableLabel;
 import org.freeplane.view.swing.map.link.ConnectorView;
 
 import com.google.gson.JsonArray;
@@ -129,8 +131,7 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
             boolean visible = content.containsKey(model);
             String label = visible ? plain(text, model) : "";
             record.addProperty("label", label);
-            String details = visible ? DetailModel.getDetailText(model) : null;
-            record.addProperty("searchText", visible ? label + (details == null ? "" : "\n" + HtmlUtils.htmlToPlain(details)) : "");
+            record.addProperty("searchText", visible ? searchText(node, label) : "");
             int width = visible ? node.getContent().getWidth() + 6 : 0;
             int height = visible ? node.getContent().getHeight() + 6 : 0;
             if (visible && (width <= 6 || height <= 6))
@@ -162,6 +163,17 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
     private String plain(TextController controller, NodeModel node) {
         String value = controller.getPlainTransformedTextWithoutNodeNumber(node);
         return value == null ? "" : value;
+    }
+
+    private String searchText(NodeView node, String label) {
+        DetailModel details = DetailModel.getDetail(node.getNode());
+        if (details == null || details.isHidden())
+            return label;
+        JComponent detailView = node.getContent(NodeView.DETAIL_VIEWER_POSITION);
+        if (!(detailView instanceof ZoomableLabel) || !detailView.isVisible())
+            return label;
+        String detailText = HtmlUtils.htmlToPlain(((ZoomableLabel) detailView).getText());
+        return detailText == null || detailText.isEmpty() ? label : label + "\n" + detailText;
     }
 
     private Map<NodeModel, String> exportIds(List<NodeView> nodes) {

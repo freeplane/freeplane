@@ -28,11 +28,14 @@
   view root and within the current filter scope. Include folded
   descendants within that scope and initialize the viewer with the
   current folding state. Include captured node artwork,
-  branch folding, expand/collapse all, search, pan, zoom, fit, single-level
-  summaries, and cubic connectors. The summary and connector contracts
-  in this subtask describe the initial implementation; the follow-up
-  subtasks specify their changes. Preserve custom-scheme links and delegate their handling to
-  the browser instead of retaining the source viewer's HTTP, HTTPS, and
+  branch folding, separate **Expand all** and **Collapse all** controls,
+  search of node labels and displayed details with next and previous
+  match controls, pan, zoom, fit, single-level summaries, and cubic
+  connectors. The summary and
+  connector contracts in this subtask describe the initial
+  implementation; the follow-up subtasks specify their changes.
+  Preserve custom-scheme links and delegate their handling to the
+  browser instead of retaining the source viewer's HTTP, HTTPS, and
   mail restriction. Preserve relative links as written so that the HTML
   and referenced files can be distributed together with the same relative
   directory structure. Links to nodes within the exported map unfold the
@@ -48,10 +51,18 @@
   Folded descendants within that scope remain available for unfolding.
   The exported HTML file opens in a browser without Freeplane and starts
   with the current folding state. Branches can be folded and unfolded.
-  Node text and captured details can be searched, and the map can be
-  panned, zoomed, and fitted to the available area. Activating a link to
-  a node within the exported map unfolds the target's ancestors and
-  centers the target in the viewer. Custom-scheme links remain present.
+  Both **Expand all** and **Collapse all** are available, even when some
+  branches are folded and others are unfolded. They act on the whole
+  exported map, regardless of the highlighted node. **Collapse all**
+  keeps the root open. Search finds node labels and displayed details.
+  Details that are not displayed are not in the HTML, even when their
+  node is included. Displayed details on nodes inside folded branches
+  can still be found: search unfolds the branch to show the match.
+  The left arrow moves to the previous match and the right arrow moves
+  to the next match.
+  The map can be panned, zoomed, and fitted to the available area.
+  Activating a link to a node within the exported map unfolds the
+  target's ancestors and centers the target in the viewer. Custom-scheme links remain present.
   Activating them delegates to the browser and any installed handler.
   Unsupported summary structures or connector shapes produce a clear
   export error rather than silently omitted elements. If requested font
@@ -285,6 +296,18 @@
     directories to their runtime classpath. The editor resources
     contain `gentium-subset.ttf` and its SIL Open Font License, providing
     a repository-owned font fixture without installing a system font.
+  - `NodeViewFactory.updateDetails` supplies empty label text when
+    `DetailModel.isHidden()` is true and supplies transformed text or
+    an icon otherwise. `NodeView.updateShortener` can hide the details
+    component when a node is minimized, independently of that flag.
+    `DetailModel.getDetailText` returns stored text without either
+    visibility check.
+  - `README.md` links to the user documentation but does not describe
+    the export viewer's toolbar controls. `freeplane/doc/history_en.txt`
+    lists the export, not its controls. The search analysis in
+    `ai-specs/freeplane-user-interface-search-analysis.md` describes
+    Freeplane's desktop UI, not the exported viewer. No project
+    glossary or relevant architecture decision covers these controls.
 - **Analysis:**
   - Use Java in the SVG plugin so that export does not require the
     companion launcher or renderer access through a user script.
@@ -300,6 +323,13 @@
     the exported map runs in a browser rather than in Freeplane.
   - Produce one HTML file containing SVG, CSS, and JavaScript so that the
     existing browser controls can be retained.
+  - Make the previous-match control wrap from the first match to the
+    last so it reverses the next-match control's navigation.
+  - Use separate **Expand all** and **Collapse all** buttons so either
+    action is directly available when the exported map has both folded
+    and unfolded branches.
+  - Index displayed details only, so search cannot find a node based
+    on detail text absent from its exported artwork.
   - Preserve custom-scheme links rather than removing them because the
     exporter does not recognize their schemes; browser restrictions and
     installed handlers determine whether activation succeeds.
@@ -666,9 +696,16 @@
   - A content-hidden ancestor or marker has empty `label`, `searchText`,
     and `artwork`, zero artwork dimensions, and null `linkHref`. Preserve
     IDs, sibling order, folding, side, and summary flags only when needed
-    for retained descendants or summaries. Derive searchable text using
-    `TextController.getPlainTransformedTextWithoutNodeNumber` and plain
-    text from `DetailModel.getDetailText` for included content nodes.
+    for retained descendants or summaries. Derive searchable labels
+    using `TextController.getPlainTransformedTextWithoutNodeNumber`.
+    In `ExportDynamicSvg`, after native export layout, append plain text
+    from the `ZoomableLabel` at `NodeView.DETAIL_VIEWER_POSITION` only
+    when the node is included, the details are not marked hidden, and
+    the component is visible and has nonempty text. Convert its text
+    with `HtmlUtils.htmlToPlain`; do not read the stored detail text
+    for search. Retain searchable displayed details inside folded
+    branches. Keep artwork capture, node labels, the viewer, manifest
+    fields, and other export formats unchanged by this correction.
     Do not serialize excluded content in diagnostics, titles, or unused
     fields. The exported root's parent is null even when its model has
     a parent.
@@ -690,18 +727,38 @@
     them.
   - Bundle the adapted viewer at
     `freeplane_plugin_svg/src/main/resources/org/freeplane/plugin/svg/dynamic-svg.html`.
-    Retain its existing controls and keyboard/pointer interactions;
-    initialize `collapsed` from the captured state, honor
-    `alwaysUnfolded`, and make expand/collapse-all act on retained
-    branches, including content-hidden ancestor paths. Search and
+    Initialize `collapsed` from the captured state and retain individual
+    node folding and its keyboard/pointer interactions. Search and
     in-scope internal node links unfold every target ancestor, update
-    layout, and center the target. Ordinary folding updates node,
-    summary, and connector visibility together.
+    layout, and center the target. Folding updates node, summary, and
+    connector visibility together.
+  - Between **Fit** and **Zoom out**, replace `toggle-all` with two
+    always-visible `icon-button` buttons, `expand-all` then
+    `collapse-all`. Use the existing paired down chevrons for
+    **Expand all** and paired up chevrons for **Collapse all**. Set each
+    button's `title` and `aria-label` to its action. Activating either
+    applies its requested folding state to every retained collapsible
+    branch, including branches behind content-hidden ancestors. Use
+    one handler with the requested folding state as a parameter.
+    **Expand all** unfolds the root; **Collapse all** sets the root to
+    unfolded and folds every other collapsible branch. Never fold a
+    node marked `alwaysUnfolded`. Lay out and fit the result after each
+    activation, as before. Neither action uses the highlight as its
+    scope or changes the search query or match index.
+  - Immediately after the search field, add a left-arrow button with
+    `id="previous"`, the `icon-button` class, and **Previous match** as
+    its `title` and `aria-label`. Keep the **Next match** right arrow
+    immediately to its right. Use one match-navigation handler with
+    direction as a parameter. Reuse the existing match order and the
+    existing reveal, highlight, and centering behavior. Wrap in both
+    directions. Both buttons do nothing when there are no matches.
+    Typing a query still selects the first match, and Enter in the
+    search field still advances to the next match.
   - Retained ancestor paths participate in layout without exposing
     their excluded content. Search, status counts, node artwork, and
     node links use only `contentVisible` entries. Summary layout must
     traverse retained marker paths instead of assuming every parent
-    has artwork. No additional toolbar control or production test API.
+    has artwork. Do not add a production test API.
   - Preserve `NodeLinks.getLinkAsString` in `linkHref` and in anchor
     attributes without rebasing or a scheme allowlist. Intercept only
     fragment links to content inside this export. Other links, including
@@ -803,8 +860,12 @@
         registered engine with a native renderer fixture; HTML contains
         unsaved text/artwork, current view scope, and initial folds.
       - **+** `exportsVisibleDetailsFromHeadlessView`: the headless
-        native fixture lays out included node details; engine-generated
-        HTML contains their artwork and searchable text.
+        fixture lays out a details label whose displayed text differs
+        from its stored text. The generated HTML contains the displayed
+        text in both artwork and `searchText`, and not the stored text.
+      - **+** `omitsDetailsThatAreNotDisplayed`: hidden details and
+        details on an invisible component are absent from the generated
+        HTML, while both node labels remain drawn and searchable.
       - **+** `doesNotSerializeFilteredOutContent`: unique excluded text,
         details, hyperlinks, and unrelated subtrees are absent even
         when an excluded ancestor is needed for a matching descendant.
@@ -854,12 +915,35 @@
         page errors or network resource requests; initial node,
         connector, and summary visibility matches the captured folds.
       - **+** `foldControlsUpdateTheRenderedMap`: click and keyboard
-        node controls plus expand/collapse-all update rendered nodes,
-        summaries, connectors, and arrowheads, including summary folds
-        and content-hidden ancestor paths.
+        node controls plus separate **Expand all** and **Collapse all**
+        buttons update rendered nodes, summaries, connectors, and
+        arrowheads, including summary folds and content-hidden ancestor
+        paths.
+      - **+** `collapsesAllFromMixedFolding`: open an unmodified local
+        export with a folded branch and an unfolded branch. Highlight
+        a match inside the unfolded branch. Verify both buttons are
+        available by their fixed labels. Click **Collapse all** and
+        verify both branches are folded, the root stays open, and the
+        search query and match index are unchanged. Click
+        **Collapse all** again and verify no branch expands. Click
+        **Expand all** and verify both branches unfold and both buttons
+        retain their labels. Compare the viewport after each folding action with the
+        result of **Fit**.
       - **+** `searchFindsTextAndDetailsInsideFoldedBranches`: typing
         and next-match activation reveal, highlight, and center matches;
         excluded content never becomes a match.
+      - **+** `searchDoesNotFindHiddenDetails`: type a query unique to
+        hidden details in an unmodified local export. The toolbar
+        reports no matches. Searching the same node's label still finds
+        the node.
+      - **+** `navigatesMatchesInBothDirectionsFromTheToolbar`: open an
+        unmodified local export with three matches, including a folded
+        last match. Verify that the left-arrow button is directly before
+        the right arrow. Type the query, click both arrows, and press
+        Enter in the search field. Verify match order, wraparound in both
+        directions, status, ancestor unfolding, highlighting, and
+        centering. With no matches, clicking the left arrow leaves the
+        status and viewport unchanged.
       - **+** `internalLinksRevealAndCenterTargets`: activate an actual
         rendered internal anchor to reveal its target through folded
         ancestors without changing excluded scope or starting panning.

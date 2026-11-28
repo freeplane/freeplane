@@ -40,7 +40,10 @@ import org.freeplane.features.map.NodeModel.Side;
 import org.freeplane.features.map.SummaryNodeFlag;
 import org.freeplane.features.mode.mindmapmode.MModeController;
 import org.freeplane.features.styles.MapViewLayout;
+import org.freeplane.features.text.DetailModel;
 import org.freeplane.view.swing.map.DynamicSvgTestMap;
+import org.freeplane.view.swing.map.NodeView;
+import org.freeplane.view.swing.map.ZoomableLabel;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
@@ -128,7 +131,9 @@ public class ExportDynamicSvgTest {
     @Test
     public void exportsVisibleDetailsFromHeadlessView() throws Exception {
         NodeModel leaf = map.add(map.model.getRootNode(), "node with details", false);
-        map.details(leaf, "visible details");
+        map.details(leaf, "stored details");
+        ZoomableLabel details = (ZoomableLabel) map.node(leaf).getContent(NodeView.DETAIL_VIEWER_POSITION);
+        details.setText("visible details");
         map.attach();
         Path output = temporary.getRoot().toPath().resolve("details.html");
         assertThat(map.view.isDisplayable()).isFalse();
@@ -136,9 +141,37 @@ public class ExportDynamicSvgTest {
         export(registeredEngine(), output);
 
         assertThat(errors).isEmpty();
-        JsonObject record = node(DynamicSvgDocumentTest.manifest(read(output)), leaf);
+        String html = read(output);
+        JsonObject record = node(DynamicSvgDocumentTest.manifest(html), leaf);
         assertThat(record.get("artwork").getAsString()).contains("node with details", "visible details");
-        assertThat(record.get("searchText").getAsString()).contains("visible details");
+        assertThat(record.get("searchText").getAsString()).isEqualTo("node with details\nvisible details");
+        assertThat(html).doesNotContain("stored details");
+    }
+
+    @Test
+    public void omitsDetailsThatAreNotDisplayed() throws Exception {
+        NodeModel root = map.model.getRootNode();
+        NodeModel hidden = map.add(root, "first node label", false);
+        String hiddenDetails = "HIDDEN_DETAIL_TEXT";
+        hidden.addExtension(new DetailModel("plain", hiddenDetails, hiddenDetails, true));
+        NodeModel invisible = map.add(root, "second node label", false);
+        String invisibleDetails = "INVISIBLE_DETAIL_TEXT";
+        map.details(invisible, invisibleDetails);
+        map.node(invisible).getContent(NodeView.DETAIL_VIEWER_POSITION).setVisible(false);
+        map.attach();
+        Path output = temporary.getRoot().toPath().resolve("details-not-displayed.html");
+
+        export(registeredEngine(), output);
+
+        assertThat(errors).isEmpty();
+        String html = read(output);
+        JsonObject manifest = DynamicSvgDocumentTest.manifest(html);
+        for (NodeModel target : Arrays.asList(hidden, invisible)) {
+            JsonObject record = node(manifest, target);
+            assertThat(record.get("searchText").getAsString()).isEqualTo(target.getText());
+            assertThat(record.get("artwork").getAsString()).contains(target.getText());
+        }
+        assertThat(html).doesNotContain(hiddenDetails, invisibleDetails);
     }
 
     @Test
