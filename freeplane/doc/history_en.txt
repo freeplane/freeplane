@@ -4,6 +4,10 @@
 Preserve custom tab names
 Keep loaded map views available as tabs when the saved docking layout cannot be restored
 Add Dynamic SVG (HTML) export
+Add SVG text output options for SVG and Dynamic SVG (HTML): Embed fonts, Convert text to shapes, or Use installed fonts
+  - Allow a replacement font when the original font cannot be embedded
+  - Reduce the size of embedded TrueType fonts in Dynamic SVG (HTML) when possible
+Add search to Preferences; selecting a result opens its tab and highlights the setting
 
 ==============================
 1.13.5
