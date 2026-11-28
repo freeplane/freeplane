@@ -111,6 +111,14 @@ public class DynamicSvgDocumentTest {
             Path output = temporary.newFile("preserved.html").toPath();
             Map<String, Consumer<JsonObject>> invalid = new LinkedHashMap<>();
             invalid.put("missing field", payload -> payload.getAsJsonArray("nodes").get(0).getAsJsonObject().remove("artwork"));
+            invalid.put("missing summary helper flag", payload -> payload.getAsJsonArray("nodes").get(0).getAsJsonObject().remove("summaryHelper"));
+            invalid.put("non-boolean summary helper flag", payload -> payload.getAsJsonArray("nodes").get(0).getAsJsonObject().addProperty("summaryHelper", "true"));
+            invalid.put("visible summary helper", payload -> {
+                JsonObject node = payload.getAsJsonArray("nodes").get(0).getAsJsonObject();
+                node.addProperty("firstGroup", true);
+                node.addProperty("alwaysUnfolded", true);
+                node.addProperty("summaryHelper", true);
+            });
             invalid.put("duplicate ID", payload -> payload.getAsJsonArray("nodes").add(payload.getAsJsonArray("nodes").get(0).deepCopy()));
             invalid.put("missing root", payload -> payload.addProperty("rootId", "missing"));
             invalid.put("unknown parent", payload -> payload.getAsJsonArray("nodes").get(1).getAsJsonObject().addProperty("parentId", "missing"));

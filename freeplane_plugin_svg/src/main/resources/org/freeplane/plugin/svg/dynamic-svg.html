@@ -44,7 +44,7 @@
     <button id="expand-all" class="icon-button" title="Expand all" aria-label="Expand all"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 6 L12 11 L17 6 M7 13 L12 18 L17 13"/></svg></button>
     <button id="collapse-all" class="icon-button" title="Collapse all" aria-label="Collapse all"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 11 L12 6 L17 11 M7 18 L12 13 L17 18"/></svg></button>
     <button id="zoom-out" class="icon-button" title="Zoom out" aria-label="Zoom out">−</button><button id="zoom-in" class="icon-button" title="Zoom in" aria-label="Zoom in">+</button>
-    <input id="search" type="search" aria-label="Search all nodes" placeholder="Search nodes…">
+    <input id="search" type="search" autocomplete="off" aria-label="Search all nodes" placeholder="Search nodes…">
     <button id="previous" class="icon-button" title="Previous match" aria-label="Previous match">←</button>
     <button id="next" class="icon-button" title="Next match" aria-label="Next match">→</button><span id="status" role="status" aria-live="polite"></span>
   </nav>
@@ -68,11 +68,12 @@
     if (!string(data.rootId) || ![data.nodes, data.links, data.summaries, data.fontFaces, data.glyphPaths].every(Array.isArray)) throw new Error('Invalid manifest');
     const ids = new Map();
     data.nodes.forEach(n => {
-      fields(n, 'id parentId label searchText width height artwork topOrLeft firstGroup summary alwaysUnfolded collapsed contentVisible linkHref');
+      fields(n, 'id parentId label searchText width height artwork topOrLeft firstGroup summary summaryHelper alwaysUnfolded collapsed contentVisible linkHref');
       if (![n.id, n.label, n.searchText, n.artwork].every(string) || !n.id || ids.has(n.id)
           || !(n.parentId === null || string(n.parentId)) || !(n.linkHref === null || string(n.linkHref))
-          || ![n.topOrLeft, n.firstGroup, n.summary, n.alwaysUnfolded, n.collapsed, n.contentVisible].every(v => typeof v === 'boolean')
+          || ![n.topOrLeft, n.firstGroup, n.summary, n.summaryHelper, n.alwaysUnfolded, n.collapsed, n.contentVisible].every(v => typeof v === 'boolean')
           || ![n.width, n.height].every(v => Number.isFinite(v) && v >= 0)) throw new Error('Invalid node');
+      if (n.summaryHelper && (n.contentVisible || !n.alwaysUnfolded || n.collapsed || !(n.firstGroup || n.summary))) throw new Error('Invalid summary helper');
       if (!n.contentVisible && (n.label || n.searchText || n.artwork || n.linkHref !== null || n.width || n.height)) throw new Error('Hidden node contains content');
       ids.set(n.id, n);
     });
@@ -269,6 +270,30 @@
     const x2 = left ? to.x + to.width : to.x;
     return edgePath(x1, from.y + from.height / 2, x2, to.y + to.height / 2);
   }
+  function drawSummaryEdge(summary, target) {
+    const mid = (summary.minY + summary.maxY) / 2;
+    const endX = target.left ? target.x + target.width : target.x;
+    const endY = target.y + target.height / 2;
+    edgeLayer.append(el('path', { class: 'summary-edge', 'data-target-id': target.id,
+      d: `M${summary.bracketX},${mid} L${endX},${endY}` }));
+  }
+  function drawNodeEdge(node, drawnBrackets) {
+    if (!isContent(node) || groupedMarkers.has(node.id)) return;
+    let parent = byId.get(node.parentId);
+    if (!parent?.visible) return;
+    if (parent.summaryHelper) {
+      while (parent?.visible && parent.summaryHelper) {
+        const bracket = drawnBrackets.get(parent.id);
+        if (bracket) {
+          drawSummaryEdge(bracket, node);
+          return;
+        }
+        parent = byId.get(parent.parentId);
+      }
+      if (!parent?.visible || !isContent(parent)) return;
+    } else if (!isContent(parent) && !parent.summary) return;
+    edgeLayer.append(el('path', { class: 'edge', 'data-target-id': node.id, d: nodeEdgePath(parent, node, node.left) }));
+  }
   function simulateEdgePath(from, to) {
     if (to.x + to.width < from.x) return nodeEdgePath(from, to, true);
     if (from.x + from.width < to.x) return nodeEdgePath(from, to, false);
@@ -366,25 +391,22 @@
       });
     }
     measure(root); position(root, 0, 0); edgeLayer.replaceChildren(); linkLayer.replaceChildren();
+    const drawnBrackets = new Map();
+    summaries.forEach(summary => {
+      if (summary.members.some(n => n.visible)) drawnBrackets.set(summary.markerId, summary);
+    });
     nodes.filter(n => n.group).forEach(n => {
       n.group.style.display = n.visible ? '' : 'none';
       if (!n.visible) return;
       n.group.setAttribute('transform', `translate(${n.x},${n.y})`);
       n.highlight.setAttribute('visibility', n.id === activeId ? 'visible' : 'hidden');
       if (n.button) { n.sign.textContent = n.collapsed ? '+' : '−'; n.button.setAttribute('aria-expanded', !n.collapsed); n.button.setAttribute('aria-label', `${n.collapsed ? 'Expand' : 'Collapse'} ${n.label}`); }
-      const p = byId.get(n.parentId);
-      if (isContent(n) && p && p.visible && (isContent(p) || p.summary) && !groupedMarkers.has(n.id)) {
-        edgeLayer.append(el('path', { class: 'edge', 'data-target-id': n.id, d: nodeEdgePath(p, n, n.left) }));
-      }
+      drawNodeEdge(n, drawnBrackets);
     });
-    summaries.forEach(s => {
-      if (!s.members.some(n => n.visible)) return;
-      const tick = s.members[0].left ? 12 : -12, x = s.bracketX, mid = (s.minY + s.maxY) / 2;
+    drawnBrackets.forEach(s => {
+      const tick = s.members[0].left ? 12 : -12, x = s.bracketX;
       edgeLayer.append(el('path', { class: 'summary-edge', 'data-summary-id': s.markerId, d: `M${x + tick},${s.minY} H${x} V${s.maxY} H${x + tick}` }));
-      s.labels.filter(n => n.visible).forEach(n => {
-        const endX = n.left ? n.x + n.width : n.x, endY = n.y + n.height / 2;
-        edgeLayer.append(el('path', { class: 'summary-edge', d: `M${x},${mid} L${endX},${endY}` }));
-      });
+      s.labels.filter(n => n.visible && !n.summaryHelper).forEach(n => drawSummaryEdge(s, n));
     });
     visibleLinks = 0;
     links.forEach(link => {

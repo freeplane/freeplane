@@ -349,6 +349,64 @@ public class ExportDynamicSvgTest {
     }
 
     @Test
+    public void exportsFoldedEmptySummaryHelpersWithoutArtwork() throws Exception {
+        NodeModel root = map.model.getRootNode();
+        NodeModel start = map.addFirstGroupNode(root, "");
+        start.setFolded(true);
+        NodeModel member = map.add(root, "member", false);
+        NodeModel marker = map.addSummaryNode(root, "summary label");
+        marker.setFolded(true);
+        NodeModel label = marker.getChildAt(0);
+        NodeModel retainedChild = map.addFirstGroupNode(marker, "");
+        retainedChild.setFolded(true);
+        NodeModel unusedStart = map.addFirstGroupNode(label, "");
+        unusedStart.setFolded(true);
+        NodeModel otherBranch = map.add(root, "other branch", false);
+        NodeModel textMarker = map.addSummaryNode(otherBranch, "child of marker with text");
+        textMarker.setUserObject("marker with text");
+        textMarker.setFolded(true);
+        map.attach();
+        Path output = temporary.getRoot().toPath().resolve("folded-helpers.html");
+
+        export(registeredEngine(), output);
+
+        assertThat(errors).isEmpty();
+        assertThat(warnings).isEmpty();
+        JsonObject payload = DynamicSvgDocumentTest.manifest(read(output));
+        for (NodeModel helper : Arrays.asList(start, marker, retainedChild)) {
+            JsonObject record = node(payload, helper);
+            assertThat(record.get("contentVisible").getAsBoolean()).as("visible content of %s", helper.getID()).isFalse();
+            assertThat(record.get("summaryHelper").getAsBoolean()).isTrue();
+            assertThat(record.get("alwaysUnfolded").getAsBoolean()).isTrue();
+            assertThat(record.get("collapsed").getAsBoolean()).isFalse();
+            assertThat(record.get("artwork").getAsString()).isEmpty();
+            assertThat(record.get("label").getAsString()).isEmpty();
+            assertThat(record.get("searchText").getAsString()).isEmpty();
+            assertThat(record.get("width").getAsInt()).isZero();
+            assertThat(record.get("height").getAsInt()).isZero();
+            assertThat(record.get("linkHref").isJsonNull()).isTrue();
+            assertThat(helper.isFolded()).isTrue();
+            assertThat(map.node(helper).isFolded()).isTrue();
+        }
+        JsonArray summaries = payload.getAsJsonArray("summaries");
+        assertSummaryMembers(summaries, marker, start, member);
+        assertThat(summaries.asList()).singleElement().satisfies(summary -> {
+            assertThat(summary.getAsJsonObject().getAsJsonArray("summaryChildIds").asList())
+                    .map(JsonElement::getAsString).containsExactly(label.getID(), retainedChild.getID());
+        });
+        assertThat(payload.getAsJsonArray("nodes").asList()).map(record -> record.getAsJsonObject().get("id").getAsString())
+                .doesNotContain(unusedStart.getID());
+        assertThat(node(payload, label).get("parentId").getAsString()).isEqualTo(marker.getID());
+        assertThat(node(payload, label).get("searchText").getAsString()).isEqualTo("summary label");
+        JsonObject textRecord = node(payload, textMarker);
+        assertThat(textRecord.get("summaryHelper").getAsBoolean()).isFalse();
+        assertThat(textRecord.get("collapsed").getAsBoolean()).isTrue();
+        assertThat(textRecord.get("alwaysUnfolded").getAsBoolean()).isFalse();
+        assertThat(textRecord.get("artwork").getAsString()).contains("marker with text");
+        assertThat(textRecord.get("searchText").getAsString()).isEqualTo("marker with text");
+    }
+
+    @Test
     public void exportsOutlineViewWithoutSummaryBracketsOrWarning() throws Exception {
         NodeModel root = map.model.getRootNode();
         map.addFirstGroupNode(root, "");

@@ -70,17 +70,21 @@ final class DynamicSvgDocument {
         Map<String, JsonObject> nodes = new LinkedHashMap<>();
         for (JsonElement element : payload.getAsJsonArray("nodes")) {
             JsonObject node = element.getAsJsonObject();
-            fields(node, "id parentId label searchText width height artwork topOrLeft firstGroup summary alwaysUnfolded collapsed contentVisible linkHref");
+            fields(node, "id parentId label searchText width height artwork topOrLeft firstGroup summary summaryHelper alwaysUnfolded collapsed contentVisible linkHref");
             for (String name : Arrays.asList("id", "label", "searchText", "artwork"))
                 require(string(node.get(name)), "node " + name);
             for (String name : Arrays.asList("parentId", "linkHref"))
                 require(node.get(name).isJsonNull() || string(node.get(name)), "node " + name);
-            for (String name : Arrays.asList("topOrLeft", "firstGroup", "summary", "alwaysUnfolded", "collapsed", "contentVisible"))
+            for (String name : Arrays.asList("topOrLeft", "firstGroup", "summary", "summaryHelper", "alwaysUnfolded", "collapsed", "contentVisible"))
                 require(node.get(name).isJsonPrimitive() && node.getAsJsonPrimitive(name).isBoolean(), "node " + name);
             require(number(node.get("width")) >= 0 && number(node.get("height")) >= 0, "node dimensions");
             String id = node.get("id").getAsString();
             require(!id.isEmpty() && nodes.put(id, node) == null, "duplicate or empty node ID");
-            if (!node.get("contentVisible").getAsBoolean())
+            boolean contentVisible = node.get("contentVisible").getAsBoolean();
+            if (node.get("summaryHelper").getAsBoolean())
+                require(!contentVisible && node.get("alwaysUnfolded").getAsBoolean() && !node.get("collapsed").getAsBoolean()
+                        && (node.get("firstGroup").getAsBoolean() || node.get("summary").getAsBoolean()), "summary helper");
+            if (!contentVisible)
                 require(node.get("label").getAsString().isEmpty() && node.get("searchText").getAsString().isEmpty()
                         && node.get("artwork").getAsString().isEmpty() && node.get("linkHref").isJsonNull()
                         && number(node.get("width")) == 0 && number(node.get("height")) == 0, "hidden node content");

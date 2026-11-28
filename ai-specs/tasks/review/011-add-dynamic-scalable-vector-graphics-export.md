@@ -10,6 +10,7 @@
   Subset embedded fonts in Dynamic SVG (HTML) where the subset can
   preserve selectable text. Preserve in-scope content and supported
   summary brackets when Dynamic SVG (HTML) cannot render other brackets.
+  Keep empty summary helpers out of the drawing and folding controls.
   Keep in-scope connectors in Dynamic SVG (HTML), including Simulate
   edge connectors that use the HTML viewer's parent–child edge rendering.
 - **Motivation:** Provide an interactive export, preserve selectable
@@ -59,7 +60,8 @@
   node is included. Displayed details on nodes inside folded branches
   can still be found: search unfolds the branch to show the match.
   The left arrow moves to the previous match and the right arrow moves
-  to the next match.
+  to the next match. Reloading the HTML clears the search field and
+  starts the viewer with no active match.
   The map can be panned, zoomed, and fitted to the available area.
   Activating a link to a node within the exported map unfolds the
   target's ancestors and centers the target in the viewer. Custom-scheme links remain present.
@@ -302,6 +304,10 @@
     component when a node is minimized, independently of that flag.
     `DetailModel.getDetailText` returns stored text without either
     visibility check.
+  - `dynamic-svg.html` initializes search with an empty query and no
+    matches. The search field does not opt out of the browser's form
+    value restoration, which can leave text in the field on reload
+    without an active search.
   - `README.md` links to the user documentation but does not describe
     the export viewer's toolbar controls. `freeplane/doc/history_en.txt`
     lists the export, not its controls. The search analysis in
@@ -642,6 +648,7 @@
     topOrLeft: boolean
     firstGroup: boolean
     summary: boolean
+    summaryHelper: boolean      # empty summary helper; see summary subtask
     alwaysUnfolded: boolean
     collapsed: boolean
     contentVisible: boolean
@@ -717,7 +724,9 @@
     with an explanation identifying the affected node. Filtering out a
     member is not an unsupported structure: retain only included
     members; if no bracket remains, render any remaining summary content
-    through its retained tree path. Preserve summary-marker folding.
+    through its retained tree path. Preserve summary-marker folding
+    except for empty summary helpers, as specified in Export Dynamic
+    SVG (HTML) without aborting on unsupported summaries.
   - Reject in-scope connectors with `LINE`, `LINEAR_PATH`, or
     `EDGE_LIKE` shapes before capture. Geometry capture must produce a
     cubic curve and the expected arrow polygons. Connectors rejected by
@@ -754,6 +763,10 @@
     directions. Both buttons do nothing when there are no matches.
     Typing a query still selects the first match, and Enter in the
     search field still advances to the next match.
+  - Set `autocomplete="off"` on `#search` in `dynamic-svg.html` so the
+    browser does not restore the previous query on reload. Reuse the
+    viewer's empty initial search state and captured initial folding.
+    Do not change search within an open document.
   - Retained ancestor paths participate in layout without exposing
     their excluded content. Search, status counts, node artwork, and
     node links use only `contentVisible` entries. Summary layout must
@@ -917,8 +930,7 @@
       - **+** `foldControlsUpdateTheRenderedMap`: click and keyboard
         node controls plus separate **Expand all** and **Collapse all**
         buttons update rendered nodes, summaries, connectors, and
-        arrowheads, including summary folds and content-hidden ancestor
-        paths.
+        arrowheads, including content-hidden ancestor paths.
       - **+** `collapsesAllFromMixedFolding`: open an unmodified local
         export with a folded branch and an unfolded branch. Highlight
         a match inside the unfolded branch. Verify both buttons are
@@ -944,6 +956,10 @@
         directions, status, ancestor unfolding, highlighting, and
         centering. With no matches, clicking the left arrow leaves the
         status and viewport unchanged.
+      - **+** `clearsSearchFieldOnReload`: in an unmodified local HTML
+        export, type a query that reveals a node in a folded branch.
+        Reload using the browser and verify the field is empty, no
+        match is highlighted or reported, and the branch starts folded.
       - **+** `internalLinksRevealAndCenterTargets`: activate an actual
         rendered internal anchor to reveal its target through folded
         ancestors without changing excluded scope or starting panning.
@@ -2236,16 +2252,26 @@
   summary label without adding support for summaries of other summary
   groups. When the source is Outline view, omit all summary brackets
   without a warning and retain the existing interactive HTML layout.
+  Do not draw empty summary helpers or give them folding controls,
+  whether or not the export draws their bracket. Do not use them as
+  edge endpoints.
 - **Motivation:** A summary bracket that Dynamic SVG (HTML) cannot
-  render should not prevent exporting the rest of the map.
+  render should not prevent exporting the rest of the map. An empty
+  summary helper should not interrupt the edge to a summary label.
 - **Scenario:** A map has a level-1 summary below a summary label and a
   separate summary of other summary groups. Dynamic SVG (HTML) keeps
   the level-1 brackets. It keeps the label of the summary of other
   summary groups without its bracket, and the export warning identifies
   that summary by node ID. Exporting the same map from Outline view
   keeps the in-scope nodes and labels without any brackets or summary
-  warning. In either export, in-scope content remains available to fold,
-  unfold, and search.
+  warning. An empty helper does not appear as a blank node or a
+  folding control, even if an older map saved that helper folded.
+  Its summary label remains visible when the containing branch is open.
+  If there is a bracket, the edge runs from the bracket directly to
+  the label. If there is no bracket, the edge starts at the visible
+  parent of the helper, skipping any consecutive empty summary helpers.
+  In either export, in-scope content remains available to fold, unfold,
+  and search as before.
 - **Constraints:** Do not guess at group membership or include excluded
   map content in the export or warning. Do not change other export
   formats or the behavior of unrelated export failures.
@@ -2297,6 +2323,51 @@
   single level-1 group, not a group below a summary label or a map
   exported from Outline view.
 
+  ```plantuml
+  @startuml
+  participant MapViewExportCapture
+  participant ExportDynamicSvg
+  participant "HTML viewer" as Viewer
+  MapViewExportCapture -> ExportDynamicSvg : supply retained views and their initial folding
+  ExportDynamicSvg -> ExportDynamicSvg : capture visible artwork of the saved-folded empty summary marker
+  ExportDynamicSvg -> Viewer : bundle marker artwork and initial folded state in the HTML
+  Viewer -> Viewer : show blank marker and folding control
+  Viewer -> Viewer : unfold on click; keep the same blank artwork
+  @enduml
+  ```
+
+  `MMapController.addNewSummaryNodeStartEditing` sets **Always unfolded**
+  on new summary markers. `SummaryNode.isHidden` hides a marker with
+  empty text when it is unfolded, if it is a first-group node or a
+  summary marker with children. In `freeplane/doc/freeplaneUserGuide.mm`,
+  marker `ID_1718735488` has empty text, a summary label child,
+  `FOLDED="true"`, and no **Always unfolded** flag. Its 15 × 18 artwork
+  in `freeplaneUserGuide.html` remains displayed after unfolding it in
+  the viewer, as shown in the screenshot of the summary node group.
+
+  ```plantuml
+  @startuml
+  participant NodeView
+  participant SummaryEdgePainter
+  participant "HTML viewer" as Viewer
+  alt Freeplane paints a summary bracket
+    NodeView -> SummaryEdgePainter : paint the bracket to the summary marker
+    NodeView -> NodeView : paint child edges using the marker as source
+  else Freeplane paints ordinary edges
+    NodeView -> NodeView : skip the hidden helper, keep the parent as source
+  end
+  Viewer -> Viewer : draw a bracket segment to the hidden marker
+  Viewer -> Viewer : start the label edge 26 px beyond the marker on the right
+  @enduml
+  ```
+
+  The screenshot `Screenshot 2026-11-28 at 13-50-57.png` shows the
+  break between those HTML segments. The viewer's `p.summary`
+  exception also lets edges start at hidden summary markers without
+  a bracket. `contentVisible`, the marker flags and `alwaysUnfolded`
+  do not uniquely identify helpers: a filtered marker with text can
+  have the same flags.
+
   `README.md` points to external documentation and does not describe
   summary export behavior. No in-repository documentation or project
   glossary describes this contract.
@@ -2307,6 +2378,12 @@
     members are siblings under that label, not other summary groups.
   - Omit all summary brackets without warning from Outline view because
     Freeplane does not draw those brackets in that view.
+  - Treat empty summary helpers as always unfolded structure in every
+    Dynamic SVG (HTML) export because their role does not depend on
+    whether the bracket is drawn.
+  - Skip empty summary helpers when drawing edges, so a supported
+    bracket connects directly to its summary labels and an ordinary
+    edge bypasses the helper rather than starting at it.
 - **Design:**
 
   ```plantuml
@@ -2317,8 +2394,9 @@
   participant SummaryLevels
   participant DynamicSvgDocument
   participant UITools
-  ExportDynamicSvg -> MapViewExportCapture : capture retained tree and artwork
+  ExportDynamicSvg -> MapViewExportCapture : capture retained views
   MapViewExportCapture -> ExportDynamicSvg : capture callback
+  ExportDynamicSvg -> ExportDynamicSvg : treat empty summary helpers as always unfolded structure
   ExportDynamicSvg -> MapView : getLayoutType()
   alt Outline view
     ExportDynamicSvg -> ExportDynamicSvg : leave summaries and warning IDs empty
@@ -2362,12 +2440,62 @@
     unsupported higher-level bracket or a level-1 bracket whose
     required start or membership cannot be established. Keep
     independently resolved brackets.
-  - Keep the parent, content, and initial folding of nodes and labels
-    for omitted brackets. The viewer uses their ordinary retained tree
-    paths and does not draw a bracket. Keep `DynamicSvgDocument`, the
-    manifest schema, and the viewer layout unchanged. In particular,
-    Outline view exports use `summaries: []`, not a separate viewer
-    layout. No changes to native view layout or other export engines.
+  - Keep the parent paths, visible content, and initial folding of
+    ordinary nodes and labels for omitted brackets. The viewer uses
+    their retained tree paths and does not draw a bracket. Outline
+    view exports use `summaries: []`, not a separate viewer layout.
+    No changes to node positioning, native view layout, connectors,
+    or other export engines.
+  - In `ExportDynamicSvg`, identify an empty summary helper by
+    Freeplane's text and marker checks independently of its folding
+    state: an accessible node with empty model text that is a
+    first-group node or a summary marker with children. A node with
+    text is not a helper just because it carries a marker flag. Do not
+    change inaccessible-node handling or restore content outside the
+    retained scope.
+  - Classify helpers as having no visible content before projecting
+    bracket members or selecting connector endpoints. Keep required
+    helpers in the manifest as structure only, with
+    `summaryHelper: true`, `contentVisible: false`,
+    `alwaysUnfolded: true`, and `collapsed: false`. Set `summaryHelper`
+    to `false` on all other nodes, including filtered nodes with text.
+    `DynamicSvgDocument` and the HTML viewer require the new boolean.
+    A `true` value requires `firstGroup` or `summary`, along with
+    `!contentVisible`, `alwaysUnfolded`, and `!collapsed`.
+    Use the existing hidden-content representation: empty label,
+    search text, and artwork; zero dimensions; and null link. The
+    viewer draws no artwork or folding control for such a record.
+    Omit unused first-group leaves as before. Preserve ordinary
+    folding and the saved source state.
+
+  ```plantuml
+  @startuml
+  participant "dynamic-svg.html: layout()" as Layout
+  participant "SVG #edges" as Edges
+  Layout -> Layout : position retained nodes and supported brackets
+  loop each shown node with content
+    Layout -> Layout : walk past consecutive empty summary helpers
+    alt a skipped helper has a drawn bracket
+      Layout -> Edges : draw one path from the first such bracket to the node
+    else helper chain ends at a visible node
+      Layout -> Edges : draw the tree edge from that node
+    end
+  end
+  @enduml
+  ```
+
+  - For an edge whose immediate parent is an empty summary helper,
+    follow the retained `parentId` chain. Stop at the first skipped
+    helper with a drawn bracket and draw one `summary-edge` from the
+    midpoint of the bracket to the side of the child's artwork facing
+    the bracket, with no folding-control offset. Do not draw a separate
+    edge from the bracket to the helper. If no helper in the chain has a bracket, draw the
+    ordinary tree edge only if the first non-helper ancestor has
+    visible content; do not skip a filtered non-helper ancestor.
+    Let a child that has its own drawn bracket keep its own bracket
+    rule. Keep edges that do not involve helpers unchanged. Recompute
+    these edges with layout on fold and search reveal; do not change
+    the retained tree, folding, or label position.
   - Collect the summary marker IDs for the warning in a set local to
     `ExportDynamicSvg` for the current export. Use the manifest's ID
     mapping in capture order without repeats; do not assign model IDs.
@@ -2408,6 +2536,14 @@
       - **+** `keepsContentOnTheFirstGroupNode`: a first-group node with
         content is the first member of its level-1 bracket, not hidden
         by the start marker reference.
+      - **+** `exportsFoldedEmptySummaryHelpersWithoutArtwork`: export
+        empty first-group and summary markers saved as folded, with a
+        supported bracket. Verify they remain structural records, with
+        no artwork or search text and with unfolded state in the HTML.
+        Check the bracket, the summary label, the unchanged source
+        folding state, and that a summary marker with text and a saved
+        fold still exports that text and fold. Assert `summaryHelper`
+        only for the empty helpers.
       - **+** `exportsOutlineViewWithoutSummaryBracketsOrWarning`:
         export a source Outline view with supported and unsupported
         groups. Assert empty `summaries`, retained nodes and labels,
@@ -2424,6 +2560,10 @@
       - **=** `leavesDestinationUnchangedWhenCaptureFails`: unrelated
         artwork capture failure still preserves the destination and
         restores source folding and the waiting cursor.
+    - **±** `org.freeplane.plugin.svg.DynamicSvgDocumentTest`
+      - **±** `rejectsInvalidManifestBeforeReplacingDestination`:
+        reject a missing, non-boolean, or inconsistent `summaryHelper`
+        without replacing the destination.
     - **±** `org.freeplane.plugin.svg.DynamicSvgBrowserTest`
       - **+** `opensWithLevel1BracketsBelowSummaryLabels`: open the
         actual local export with a level-1 group under a summary label.
@@ -2432,14 +2572,31 @@
         content. Use browser clicks and keys to fold branches and
         search through the summary-label subtree; verify both brackets
         follow their respective parent branches.
-      - **+** `opensWithoutSummaryBracketsFromOutlineView`: open actual
-        local HTML exported from Outline view with summary content.
-        Verify no bracket before or after expanding, and search for and
-        reveal a retained summary label.
+      - **+** `hidesEmptySummaryHelpersWithoutLosingTheirLabels`:
+        open an unmodified local export of a supported group with an
+        empty marker saved as folded. Check that the bracket and label
+        are shown but the helper has no artwork or control. Assert one
+        edge from the bracket midpoint to the label and no edge ending
+        at the helper. Fold the containing branch, then use search to
+        reopen it and verify the same edge endpoints.
+      - **±** `opensWithoutSummaryBracketsFromOutlineView`: open a
+        local Outline export with a folded empty marker. Check that the
+        label is shown and searchable without helper artwork, a helper
+        control, or a bracket, both before and after expanding all.
+        Assert ordinary edges start at the visible parent across an
+        empty summary marker and across consecutive empty helpers.
+      - **±** `findsTheLabelOfAnOmittedHigherLevelBracket`: the label
+        of a folded empty marker for an omitted bracket is visible and
+        searchable without drawing the helper or a folding control.
+        Assert its edge starts at the visible parent, and its supported
+        sibling brackets still render.
       - **=** `opensLocallyWithInitialFolding`: ordinary summary,
         connector, and branch visibility are unchanged.
-      - **=** `foldControlsUpdateTheRenderedMap`: existing summary and
-        branch folding, connectors, and expand/collapse-all still work.
+      - **±** `foldControlsUpdateTheRenderedMap`: retain the click,
+        keyboard, summary visibility, connector, and Expand all and
+        Collapse all checks without folding the empty helper itself.
+      - **±** `collapsesAllFromMixedFolding`: use a foldable ordinary
+        branch for the highlighted search match, not an empty helper.
 - **Implementation notes:**
   - **Tradeoffs:**
     - Use the existing scrollable Freeplane warning dialog so a long

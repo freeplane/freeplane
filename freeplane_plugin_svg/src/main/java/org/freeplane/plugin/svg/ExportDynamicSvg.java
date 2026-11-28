@@ -43,6 +43,7 @@ import org.freeplane.features.link.LinkController;
 import org.freeplane.features.link.NodeLinkModel;
 import org.freeplane.features.link.NodeLinks;
 import org.freeplane.features.map.AlwaysUnfoldedNode;
+import org.freeplane.features.map.EncryptionModel;
 import org.freeplane.features.map.NodeModel;
 import org.freeplane.features.map.SummaryLevels;
 import org.freeplane.features.map.SummaryNode;
@@ -110,15 +111,24 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
         List<NodeView> nodes = new ArrayList<>(context.nodes);
         Map<NodeModel, String> ids = exportIds(nodes);
         Map<NodeModel, NodeView> content = new IdentityHashMap<>();
-        for (NodeView node : nodes)
-            if (node.isContentVisible())
-                content.put(node.getNode(), node);
+        Set<NodeModel> emptySummaryHelpers = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (NodeView node : nodes) {
+            NodeModel model = node.getNode();
+            if (isEmptySummaryHelper(model))
+                emptySummaryHelpers.add(model);
+            else if (node.isContentVisible())
+                content.put(model, node);
+        }
         JsonArray summaries = view.getLayoutType() == MapViewLayout.OUTLINE ? new JsonArray()
                 : captureSummaries(context.root.getNode(), nodes, ids, content.keySet(), omittedSummaryIds);
-        Set<String> requiredMarkers = new HashSet<>();
-        summaries.forEach(summary -> requiredMarkers.add(summary.getAsJsonObject().get("startMarkerId").getAsString()));
-        nodes.removeIf(node -> node != context.root && node.isFirstGroupNode() && !node.isContentVisible()
-                && node.getChildrenViews().isEmpty() && !requiredMarkers.contains(ids.get(node.getNode())));
+        Set<String> requiredSummaryNodeIds = new HashSet<>();
+        summaries.forEach(summary -> {
+            JsonObject group = summary.getAsJsonObject();
+            requiredSummaryNodeIds.add(group.get("startMarkerId").getAsString());
+            group.getAsJsonArray("summaryChildIds").forEach(child -> requiredSummaryNodeIds.add(child.getAsString()));
+        });
+        nodes.removeIf(node -> node != context.root && node.isFirstGroupNode() && !content.containsKey(node.getNode())
+                && node.getChildrenViews().isEmpty() && !requiredSummaryNodeIds.contains(ids.get(node.getNode())));
         List<ConnectorModel> connectors = connectors(view, nodes, content);
         JsonArray records = new JsonArray();
         TextController text = TextController.getController(view.getModeController());
@@ -142,8 +152,10 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
             record.addProperty("topOrLeft", node.isTopOrLeft());
             record.addProperty("firstGroup", node.isFirstGroupNode());
             record.addProperty("summary", node.isSummary());
-            record.addProperty("alwaysUnfolded", AlwaysUnfoldedNode.isAlwaysUnfolded(model));
-            record.addProperty("collapsed", context.initialFolding.get(model));
+            boolean emptySummaryHelper = emptySummaryHelpers.contains(model);
+            record.addProperty("summaryHelper", emptySummaryHelper);
+            record.addProperty("alwaysUnfolded", emptySummaryHelper || AlwaysUnfoldedNode.isAlwaysUnfolded(model));
+            record.addProperty("collapsed", !emptySummaryHelper && context.initialFolding.get(model));
             record.addProperty("contentVisible", visible);
             record.addProperty("linkHref", visible ? NodeLinks.getLinkAsString(model) : null);
             records.add(record);
@@ -158,6 +170,15 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
         manifest.add("summaries", summaries);
         String title = content.containsKey(context.root.getNode()) ? plain(text, context.root.getNode()) : "";
         return new DynamicSvgDocument(title.isEmpty() ? "Mind map" : title, manifest);
+    }
+
+    private boolean isEmptySummaryHelper(NodeModel node) {
+        // Match SummaryNode.isHidden's text and marker checks without depending on the saved fold.
+        if (!(SummaryNode.isFirstGroupNode(node) || SummaryNode.isSummaryNode(node) && node.hasChildren())
+                || !node.getText().isEmpty())
+            return false;
+        EncryptionModel encryption = EncryptionModel.getModel(node);
+        return encryption == null || encryption.isAccessible();
     }
 
     private String plain(TextController controller, NodeModel node) {

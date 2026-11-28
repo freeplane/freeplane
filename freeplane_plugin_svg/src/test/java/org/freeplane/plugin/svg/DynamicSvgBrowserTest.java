@@ -198,7 +198,7 @@ public class DynamicSvgBrowserTest {
         assertThat(driver.findElements(By.cssSelector(".crosslink"))).hasSize(2);
         node(parent).findElement(By.cssSelector(".toggle")).sendKeys(Keys.SPACE);
         assertThat(node(leaf).isDisplayed()).isFalse();
-        node(summary).findElement(By.cssSelector(".toggle circle")).click();
+        node(map.model.getRootNode()).findElement(By.cssSelector(".toggle circle")).click();
         assertThat(node(summaryLabel).isDisplayed()).isFalse();
         assertThat(driver.findElements(By.cssSelector(".crosslink"))).isEmpty();
         driver.findElement(By.id("expand-all")).click();
@@ -209,13 +209,16 @@ public class DynamicSvgBrowserTest {
         driver.findElement(By.id("collapse-all")).click();
         assertThat(node(leaf).isDisplayed()).isFalse();
         assertThat(node(throughHidden).isDisplayed()).isFalse();
+        assertThat(node(summaryLabel).isDisplayed()).isTrue();
         assertNoPageErrors();
     }
 
     @Test
     public void collapsesAllFromMixedFolding() throws Exception {
         String query = "quartz";
-        map.details(summaryLabel, query);
+        NodeModel openBranch = map.add(map.model.getRootNode(), "open branch", false);
+        NodeModel match = map.add(openBranch, query, false);
+        map.attach();
         Path exported = directory.resolve("fold-all.html");
         exportCurrentMap(exported);
         driver.get(exported.toUri().toString());
@@ -224,7 +227,7 @@ public class DynamicSvgBrowserTest {
 
         WebElement search = driver.findElement(By.id("search"));
         search.sendKeys(query);
-        assertSearchMatch(summaryLabel, "1/1 matches");
+        assertSearchMatch(match, "1/1 matches");
         assertThat(node(leaf).isDisplayed()).isFalse();
         WebElement expand = driver.findElement(By.id("expand-all"));
         WebElement collapse = driver.findElement(By.id("collapse-all"));
@@ -236,7 +239,7 @@ public class DynamicSvgBrowserTest {
         collapse.click();
         assertThat(node(parent).isDisplayed()).isTrue();
         assertThat(node(leaf).isDisplayed()).isFalse();
-        assertThat(node(summaryLabel).isDisplayed()).isFalse();
+        assertThat(node(match).isDisplayed()).isFalse();
         assertThat(search.getDomProperty("value")).isEqualTo(query);
         assertThat(status.getText()).contains(" · 1/1 matches");
         assertViewportIsFitted();
@@ -244,13 +247,13 @@ public class DynamicSvgBrowserTest {
         zoomIn.click();
         collapse.click();
         assertThat(node(leaf).isDisplayed()).isFalse();
-        assertThat(node(summaryLabel).isDisplayed()).isFalse();
+        assertThat(node(match).isDisplayed()).isFalse();
         assertViewportIsFitted();
 
         zoomIn.click();
         expand.click();
         assertThat(node(leaf).isDisplayed()).isTrue();
-        assertThat(node(summaryLabel).isDisplayed()).isTrue();
+        assertThat(node(match).isDisplayed()).isTrue();
         assertFoldingButton(expand, "Expand all");
         assertFoldingButton(collapse, "Collapse all");
         assertViewportIsFitted();
@@ -444,6 +447,35 @@ public class DynamicSvgBrowserTest {
     }
 
     @Test
+    public void hidesEmptySummaryHelpersWithoutLosingTheirLabels() throws Exception {
+        NodeModel branch = map.add(map.model.getRootNode(), "branch with a summary", false);
+        map.addFirstGroupNode(branch, "");
+        map.add(branch, "branch member", false);
+        NodeModel marker = map.addSummaryNode(branch, "branch summary label");
+        marker.setFolded(true);
+        NodeModel label = marker.getChildAt(0);
+        map.attach();
+        Path file = directory.resolve("folded-summary-helper.html");
+
+        exportCurrentMap(file);
+        openExport(file);
+
+        assertSummaryHelperNotDrawn(marker);
+        assertThat(node(label).isDisplayed()).isTrue();
+        assertEdgeRunsFromBracketToLabel(marker, label);
+
+        node(branch).findElement(By.cssSelector(".toggle circle")).click();
+        assertThat(node(label).isDisplayed()).isFalse();
+        assertThat(driver.findElements(summaryBracket(marker))).isEmpty();
+        assertThat(driver.findElements(edgeTo(label))).isEmpty();
+
+        driver.findElement(By.id("search")).sendKeys("branch summary label");
+        assertSearchMatch(label, "1/1 matches");
+        assertEdgeRunsFromBracketToLabel(marker, label);
+        assertSummaryHelperNotDrawn(marker);
+    }
+
+    @Test
     public void findsTheLabelOfAnOmittedHigherLevelBracket() throws Exception {
         NodeModel root = map.model.getRootNode();
         summary.addExtension(FirstGroupNodeFlag.FIRST_GROUP);
@@ -451,43 +483,56 @@ public class DynamicSvgBrowserTest {
         map.add(root, "second member", false);
         NodeModel secondSummary = map.addSummaryNode(root, "second summary label");
         NodeModel higherSummary = map.addSummaryNode(root, "higher-level summary label");
+        higherSummary.setFolded(true);
         NodeModel higherLabel = higherSummary.getChildAt(0);
         map.attach();
         Path higherLevel = directory.resolve("higher-level-summary.html");
-        DynamicSvgDocument document = map.onEdt(() -> {
-            map.node(higherSummary).setFolded(true);
-            return new ExportDynamicSvg().capture(new MapViewExportCapture(map.view), null);
-        });
+        DynamicSvgDocument document = map.onEdt(() -> new ExportDynamicSvg().capture(new MapViewExportCapture(map.view), null));
         document.write(higherLevel);
 
-        open(higherLevel);
+        openExport(higherLevel);
 
-        assertThat(node(higherLabel).isDisplayed()).isFalse();
+        assertSummaryHelperNotDrawn(higherSummary);
+        assertThat(node(higherLabel).isDisplayed()).isTrue();
+        assertTreeEdgeStartsAtRoot(higherLabel);
         assertThat(summaryBrackets()).extracting(bracket -> bracket.getDomAttribute("data-summary-id"))
                 .containsExactlyInAnyOrder(summary.getID(), secondSummary.getID());
         driver.findElement(By.id("search")).sendKeys("higher-level summary label");
-        assertThat(node(higherLabel).isDisplayed()).isTrue();
+        assertSearchMatch(higherLabel, "1/1 matches");
         assertThat(driver.findElements(summaryBracket(higherSummary))).isEmpty();
-        assertNoPageErrors();
     }
 
     @Test
     public void opensWithoutSummaryBracketsFromOutlineView() throws Exception {
+        NodeModel start = map.addFirstGroupNode(map.model.getRootNode(), "");
+        NodeModel nestedStart = map.addFirstGroupNode(start, "");
+        NodeModel child = map.add(nestedStart, "child of consecutive helpers", false);
+        map.attach();
         map.useOutlineView();
-        map.onEdt(() -> { map.node(summary).setFolded(true); return null; });
+        map.onEdt(() -> {
+            summary.setFolded(true);
+            map.node(summary).setFolded(true);
+            return null;
+        });
         Path outline = directory.resolve("outline.html");
 
         exportCurrentMap(outline);
-        open(outline);
+        openExport(outline);
 
         assertThat(summaryBrackets()).isEmpty();
-        assertThat(node(summaryLabel).isDisplayed()).isFalse();
-        driver.findElement(By.id("search")).sendKeys("summary label");
+        assertSummaryHelperNotDrawn(summary);
         assertThat(node(summaryLabel).isDisplayed()).isTrue();
+        assertTreeEdgeStartsAtRoot(summaryLabel);
+        assertTreeEdgeStartsAtRoot(child);
+        driver.findElement(By.id("search")).sendKeys("summary label");
+        assertSearchMatch(summaryLabel, "1/1 matches");
         driver.findElement(By.id("expand-all")).click();
         assertThat(node(leaf).isDisplayed()).isTrue();
+        assertThat(node(summaryLabel).isDisplayed()).isTrue();
+        assertTreeEdgeStartsAtRoot(summaryLabel);
+        assertTreeEdgeStartsAtRoot(child);
+        assertSummaryHelperNotDrawn(summary);
         assertThat(summaryBrackets()).isEmpty();
-        assertNoPageErrors();
     }
 
     @Test
@@ -570,6 +615,26 @@ public class DynamicSvgBrowserTest {
         previous.click();
         assertThat(status.getText()).isEqualTo(noMatches);
         assertThat(viewport.getDomAttribute("transform")).isEqualTo(before);
+    }
+
+    @Test
+    public void clearsSearchFieldOnReload() throws Exception {
+        Path exported = directory.resolve("search-reload.html");
+        exportCurrentMap(exported);
+        openExport(exported);
+        assertThat(node(leaf).isDisplayed()).isFalse();
+        WebElement search = driver.findElement(By.id("search"));
+        assertThat(search.getDomAttribute("autocomplete")).isEqualTo("off");
+        search.sendKeys("search target");
+        assertSearchMatch(leaf, "1/1 matches");
+
+        driver.navigate().refresh();
+        waitFor().until(browser -> browser.findElement(By.id("status")).getText().contains(" nodes"));
+
+        assertThat(driver.findElement(By.id("search")).getDomProperty("value")).isEmpty();
+        assertThat(driver.findElement(By.id("status")).getText()).doesNotContain("matches");
+        assertThat(driver.findElements(By.cssSelector(".node-highlight[visibility='visible']"))).isEmpty();
+        assertThat(node(leaf).isDisplayed()).isFalse();
     }
 
     @Test
@@ -952,9 +1017,13 @@ public class DynamicSvgBrowserTest {
         html = html.substring(0, script.start(1)) + body + html.substring(script.end(1));
         html = html.replaceFirst("script-src 'sha256-[^']+'", Matcher.quoteReplacement("script-src 'sha256-" + hash + "'"));
         Files.write(file, html.getBytes(StandardCharsets.UTF_8));
+        openExport(file);
+        assertNoPageErrors();
+    }
+
+    private void openExport(Path file) {
         driver.get(file.toUri().toString());
         waitFor().until(browser -> browser.findElement(By.id("status")).getText().contains(" nodes"));
-        assertNoPageErrors();
     }
 
     private void exportCurrentMap(Path file) throws Exception {
@@ -967,6 +1036,48 @@ public class DynamicSvgBrowserTest {
         });
         assertThat(errors).isEmpty();
         assertThat(file).isRegularFile();
+    }
+
+    private void assertSummaryHelperNotDrawn(NodeModel marker) {
+        assertThat(node(marker).findElements(By.cssSelector(".artwork, .toggle"))).isEmpty();
+    }
+
+    private By edgeTo(NodeModel target) {
+        return By.cssSelector("#edges path[data-target-id='" + target.getID() + "']");
+    }
+
+    private void assertEdgeRunsFromBracketToLabel(NodeModel marker, NodeModel label) {
+        assertThat(driver.findElements(edgeTo(marker))).isEmpty();
+        assertThat(driver.findElements(edgeTo(label))).singleElement().satisfies(edge -> {
+            assertThat(edge.getDomAttribute("class")).isEqualTo("summary-edge");
+            assertThat(js("const [edge, bracket, label] = arguments;"
+                    + "const from = bracket.getPointAtLength(bracket.getTotalLength() / 2);"
+                    + "const start = edge.getPointAtLength(0), end = edge.getPointAtLength(edge.getTotalLength());"
+                    + "const pos = label.transform.baseVal.getItem(0).matrix;"
+                    + "const box = label.querySelector('.artwork');"
+                    + "const right = pos.e + Number(box.getAttribute('width'));"
+                    + "const nearX = from.x < pos.e ? pos.e : right;"
+                    + "const centerY = pos.f + Number(box.getAttribute('height')) / 2;"
+                    + "return [Math.hypot(start.x - from.x, start.y - from.y), Math.hypot(end.x - nearX, end.y - centerY)]"
+                    + ".every(offset => offset < 0.01);", edge, driver.findElement(summaryBracket(marker)), node(label)))
+                    .isEqualTo(true);
+        });
+        assertThat(driver.findElements(By.cssSelector("#edges .summary-edge"))).hasSize(4);
+    }
+
+    private void assertTreeEdgeStartsAtRoot(NodeModel target) {
+        assertThat(driver.findElements(edgeTo(target))).singleElement().satisfies(edge -> {
+            assertThat(edge.getDomAttribute("class")).isEqualTo("edge");
+            assertThat(js("const [edge, root, target] = arguments;"
+                    + "const pos = root.transform.baseVal.getItem(0).matrix;"
+                    + "const box = root.querySelector('.artwork');"
+                    + "const left = target.transform.baseVal.getItem(0).matrix.e < pos.e;"
+                    + "const startX = left ? pos.e : pos.e + Number(box.getAttribute('width')) + 26;"
+                    + "const startY = pos.f + Number(box.getAttribute('height')) / 2;"
+                    + "const start = edge.getPointAtLength(0);"
+                    + "return Math.hypot(start.x - startX, start.y - startY) < 0.01;",
+                    edge, node(map.model.getRootNode()), node(target))).isEqualTo(true);
+        });
     }
 
     private List<WebElement> summaryBrackets() {
