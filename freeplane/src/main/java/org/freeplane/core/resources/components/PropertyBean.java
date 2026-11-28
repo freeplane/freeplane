@@ -21,6 +21,7 @@ import java.beans.PropertyChangeEvent;
 import java.beans.PropertyChangeListener;
 import java.util.List;
 import java.util.Objects;
+import java.util.Properties;
 import java.util.Vector;
 
 import javax.swing.JComponent;
@@ -109,6 +110,10 @@ public abstract class PropertyBean extends PropertyAdapter {
 	}
 
 	public abstract void setValue(String value);
+
+    protected String readValueFromPreferencesFile(Properties properties) {
+        return properties.getProperty(getName());
+    }
 
 	@Override
 	public void setEnabled(boolean enabled) {

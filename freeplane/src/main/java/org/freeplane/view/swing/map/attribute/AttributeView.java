@@ -316,6 +316,7 @@ public class AttributeView implements ChangeListener, TableModelListener, IMapCh
 	 */
 	public void update() {
 		if (attributeTableContainer != null) {
+            attributeTable.updateFontResolver();
 			if (attributeTableContainer.isVisible()) {
 				attributeTable.updateAttributeTable();
 			}
