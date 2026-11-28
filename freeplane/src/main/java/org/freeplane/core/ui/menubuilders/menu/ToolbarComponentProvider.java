@@ -3,16 +3,19 @@ package org.freeplane.core.ui.menubuilders.menu;
 import java.awt.Component;
 
 import javax.swing.AbstractButton;
+import javax.swing.Action;
 import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JToolBar.Separator;
+import javax.swing.KeyStroke;
 
 import org.freeplane.api.LengthUnit;
 import org.freeplane.api.Quantity;
 import org.freeplane.core.resources.ResourceController;
 import org.freeplane.core.ui.AFreeplaneAction;
 import org.freeplane.core.ui.components.JAutoToggleButton;
+import org.freeplane.core.ui.menubuilders.action.IAcceleratorMap;
 import org.freeplane.core.ui.menubuilders.generic.Entry;
 import org.freeplane.core.ui.menubuilders.generic.EntryAccessor;
 import org.freeplane.core.ui.menubuilders.generic.ResourceAccessor;
@@ -24,9 +27,20 @@ import org.freeplane.features.icon.factory.IconFactory;
 
 public class ToolbarComponentProvider implements ComponentProvider {
     private final EntryAccessor entryAccessor;
+	private final IAcceleratorMap accelerators;
 
 	public ToolbarComponentProvider(ResourceAccessor resourceAccessor) {
+		this(resourceAccessor, null);
+	}
+
+	public ToolbarComponentProvider(ResourceAccessor resourceAccessor, IAcceleratorMap accelerators) {
 		entryAccessor = new EntryAccessor(resourceAccessor);
+		this.accelerators = accelerators;
+	}
+
+	private KeyStroke acceleratorOf(Action action) {
+		return accelerators != null && action instanceof AFreeplaneAction
+		        ? accelerators.getAccelerator((AFreeplaneAction) action) : null;
 	}
 
 	/* (non-Javadoc)
@@ -72,7 +86,7 @@ public class ToolbarComponentProvider implements ComponentProvider {
 			String iconKey = (String) entry.getAttribute("icon");
 			Icon icon = ResourceController.getResourceController().getIcon(iconKey != null ? iconKey : "arrowDown.icon");
 			String tooltipKey = (String) entry.getAttribute("tooltip");
-			JButtonWithDropdownMenu buttonWithMenu = new JButtonWithDropdownMenu(text, icon);
+			JButtonWithDropdownMenu buttonWithMenu = new JButtonWithDropdownMenu(text, icon, this::acceleratorOf);
 			IconReplacer.replaceByScaledImageIcon(buttonWithMenu);
 			if(textKey != null && ! textKey.isEmpty())
 				TranslatedElement.TEXT.setKey(buttonWithMenu, textKey);
