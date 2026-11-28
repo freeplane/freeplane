@@ -94,7 +94,7 @@ public class FreeplaneSplashModern extends JWindow {
 		final float versionFontSize= 20;
 		final Font numberFont = versionTextFont.deriveFont(versionFontSize);
 		final String number = version.numberToString();
-		final String status = getStatusText(version);
+		final String status = getStatusText(version, numberFont);
 		final Font statusFont = displayableFont(numberFont, status);
 		final String separator = status.isEmpty() ? "" : " ";
 		final int numberWidth = g2.getFontMetrics(numberFont).stringWidth(number + separator);
@@ -114,8 +114,10 @@ public class FreeplaneSplashModern extends JWindow {
 		return new Font(Font.SERIF, Font.PLAIN, preferredFont.getSize());
 	}
 
-	private String getStatusText(final FreeplaneVersion version) {
-		return version.getType().toLowerCase();
+	private String getStatusText(final FreeplaneVersion version, final Font font) {
+		final String status = version.getType();
+		final String lowerCaseStatus = status.toLowerCase();
+		return font.canDisplayUpTo(lowerCaseStatus) == -1 ? lowerCaseStatus : status;
 	}
 
 	@Override
