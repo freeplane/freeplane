@@ -85,6 +85,7 @@ import org.junit.rules.TemporaryFolder;
 import org.mockito.MockedStatic;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
+import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 import org.xml.sax.InputSource;
 
@@ -115,7 +116,7 @@ public class SvgExportFontLayoutTest {
                     NodeModel root = map.model.getRootNode();
                     for (IExportEngine exporter : exporters()) {
                         String extension = extension(exporter);
-                        when(map.resources.getBooleanProperty(ExportVectorGraphic.SVG_EMBED_FONTS)).thenReturn(true);
+                        when(map.resources.getProperty(SvgTextOutput.PROPERTY)).thenReturn(SvgTextOutput.EMBED_FONTS.name());
                         when(map.resources.getProperty(SvgExportText.REPLACEMENT_FONT, "")).thenReturn(replacement.getFamily());
                         root.setUserObject(html);
                         map.attach();
@@ -133,7 +134,7 @@ public class SvgExportFontLayoutTest {
                         assertThat(root.getText()).isEqualTo(originalNodeText);
                         assertThat(label.getHeight()).isEqualTo(originalHeight);
 
-                        when(map.resources.getBooleanProperty(ExportVectorGraphic.SVG_EMBED_FONTS)).thenReturn(false);
+                        when(map.resources.getProperty(SvgTextOutput.PROPERTY)).thenReturn(SvgTextOutput.USE_INSTALLED_FONTS.name());
                         root.setUserObject(referenceHtml);
                         map.attach();
                         map.configureLabel(root, replacement.deriveFont(18f), 112);
@@ -183,7 +184,7 @@ public class SvgExportFontLayoutTest {
                     assertThat(interactive.get(column).doubleValue()).isCloseTo(expected.get(column).doubleValue(), within(1.0));
                 assertThat(interactive).isNotEqualTo(columnWidths(table, TableColumn::getPreferredWidth));
 
-                when(map.resources.getBooleanProperty(ExportVectorGraphic.SVG_EMBED_FONTS)).thenReturn(true);
+                when(map.resources.getProperty(SvgTextOutput.PROPERTY)).thenReturn(SvgTextOutput.EMBED_FONTS.name());
                 when(map.resources.getProperty(SvgExportText.REPLACEMENT_FONT, "")).thenReturn(replacement.getFamily());
                 List<String> errors = new ArrayList<>();
                 try (MockedStatic<FontDetectorFactory> fonts = fontDiscovery(replacementFile);
@@ -224,7 +225,7 @@ public class SvgExportFontLayoutTest {
                 map.placeNode(root, 0, 0, 480, 240);
                 map.placeNode(branch, 10, 70, 280, 60);
                 assertThat(map.view.getNodeView(child)).isNull();
-                when(map.resources.getBooleanProperty(ExportVectorGraphic.SVG_EMBED_FONTS)).thenReturn(true);
+                when(map.resources.getProperty(SvgTextOutput.PROPERTY)).thenReturn(SvgTextOutput.EMBED_FONTS.name());
                 when(map.resources.getProperty(SvgExportText.REPLACEMENT_FONT, "")).thenReturn(replacement.getFamily());
 
                 Path output = destination("folded-attributes", "html");
@@ -310,13 +311,13 @@ public class SvgExportFontLayoutTest {
                             MockedStatic<UITools> dialogs = errorMessages(errors)) {
                         for (IExportEngine exporter : exporters()) {
                             String extension = extension(exporter);
-                            when(map.resources.getBooleanProperty(ExportVectorGraphic.SVG_EMBED_FONTS)).thenReturn(true);
+                            when(map.resources.getProperty(SvgTextOutput.PROPERTY)).thenReturn(SvgTextOutput.EMBED_FONTS.name());
                             when(map.resources.getProperty(SvgExportText.REPLACEMENT_FONT, "")).thenReturn(replacement.getFamily());
                             map.tags(root, location, original, tag);
                             Path output = destination("tag-" + location, extension);
                             exporter.export(Collections.singletonList(root), output.toFile());
 
-                            when(map.resources.getBooleanProperty(ExportVectorGraphic.SVG_EMBED_FONTS)).thenReturn(false);
+                            when(map.resources.getProperty(SvgTextOutput.PROPERTY)).thenReturn(SvgTextOutput.USE_INSTALLED_FONTS.name());
                             map.tags(root, location, replacement.deriveFont(18f), tag);
                             Path reference = destination("reference-tag-" + location, extension);
                             exporter.export(Collections.singletonList(root), reference.toFile());
@@ -381,7 +382,7 @@ public class SvgExportFontLayoutTest {
                 Object connectorViewBeforeExport = map.view.detectView(midpoint);
                 assertThat(connectorViewBeforeExport).isInstanceOf(ConnectorView.class);
 
-                when(map.resources.getBooleanProperty(ExportVectorGraphic.SVG_EMBED_FONTS)).thenReturn(true);
+                when(map.resources.getProperty(SvgTextOutput.PROPERTY)).thenReturn(SvgTextOutput.EMBED_FONTS.name());
                 when(map.resources.getProperty(SvgExportText.REPLACEMENT_FONT, "")).thenReturn(replacement.getFamily());
                 Path staticSvg = destination("labeled-connector", "svg");
                 Path dynamicSvg = destination("labeled-connector", "html");
@@ -397,7 +398,7 @@ public class SvgExportFontLayoutTest {
                 assertThat(DynamicSvgDocumentTest.manifest(read(dynamicSvg)).getAsJsonArray("links")).hasSize(1);
 
                 when(map.links.getLabelFontFamily(connector)).thenReturn(replacement.getFamily());
-                when(map.resources.getBooleanProperty(ExportVectorGraphic.SVG_EMBED_FONTS)).thenReturn(false);
+                when(map.resources.getProperty(SvgTextOutput.PROPERTY)).thenReturn(SvgTextOutput.USE_INSTALLED_FONTS.name());
                 Path reference = destination("reference-connector", "svg");
                 try (MockedStatic<UITools> dialogs = errorMessages(errors)) {
                     new ExportSvg().export(Collections.singletonList(root), reference.toFile());
@@ -432,11 +433,11 @@ public class SvgExportFontLayoutTest {
                         MockedStatic<UITools> dialogs = errorMessages(errors)) {
                     for (IExportEngine exporter : exporters()) {
                         String extension = extension(exporter);
-                        when(map.resources.getBooleanProperty(ExportVectorGraphic.SVG_EMBED_FONTS)).thenReturn(true);
+                        when(map.resources.getProperty(SvgTextOutput.PROPERTY)).thenReturn(SvgTextOutput.EMBED_FONTS.name());
                         Path output = destination("positioned-glyphs", extension);
                         exporter.export(Collections.singletonList(root), output.toFile());
 
-                        when(map.resources.getBooleanProperty(ExportVectorGraphic.SVG_EMBED_FONTS)).thenReturn(false);
+                        when(map.resources.getProperty(SvgTextOutput.PROPERTY)).thenReturn(SvgTextOutput.USE_INSTALLED_FONTS.name());
                         Path reference = destination("reference-positioned-glyphs", extension);
                         exporter.export(Collections.singletonList(root), reference.toFile());
 
@@ -552,7 +553,7 @@ public class SvgExportFontLayoutTest {
                 int changes = map.model.getNumberOfChangesSinceLastSave();
                 IUndoHandler undo = mock(IUndoHandler.class);
                 map.model.addExtension(IUndoHandler.class, undo);
-                when(map.resources.getBooleanProperty(ExportVectorGraphic.SVG_EMBED_FONTS)).thenReturn(true);
+                when(map.resources.getProperty(SvgTextOutput.PROPERTY)).thenReturn(SvgTextOutput.EMBED_FONTS.name());
                 when(map.resources.getProperty(SvgExportText.REPLACEMENT_FONT, "")).thenReturn(replacement.getFamily());
 
                 List<String> errors = new ArrayList<>();
@@ -599,7 +600,7 @@ public class SvgExportFontLayoutTest {
     @Test
     public void leavesDestinationUnchangedWhenTheReplacementIsUnavailable() throws Exception {
         try (DynamicSvgTestMap map = new DynamicSvgTestMap()) {
-            when(map.resources.getBooleanProperty(ExportVectorGraphic.SVG_EMBED_FONTS)).thenReturn(true);
+            when(map.resources.getProperty(SvgTextOutput.PROPERTY)).thenReturn(SvgTextOutput.EMBED_FONTS.name());
             when(map.resources.getProperty(SvgExportText.REPLACEMENT_FONT, "")).thenReturn("Unavailable Family");
             List<String> errors = new ArrayList<>();
             map.onEdt(() -> {
@@ -636,19 +637,22 @@ public class SvgExportFontLayoutTest {
                 List<String> errors = new ArrayList<>();
                 try (MockedStatic<FontDetectorFactory> factory = fontDiscovery();
                         MockedStatic<UITools> dialogs = errorMessages(errors)) {
-                    for (IExportEngine exporter : exporters()) {
-                        String extension = extension(exporter);
-                        Path output = destination("emoji", extension);
-                        glyphPaintings.clear();
+                    for (SvgTextOutput mode : Arrays.asList(SvgTextOutput.EMBED_FONTS, SvgTextOutput.CONVERT_TEXT_TO_SHAPES)) {
+                        when(map.resources.getProperty(SvgTextOutput.PROPERTY)).thenReturn(mode.name());
+                        for (IExportEngine exporter : exporters()) {
+                            String extension = extension(exporter);
+                            Path output = destination("emoji", extension);
+                            glyphPaintings.clear();
 
-                        exporter.export(Collections.singletonList(root), output.toFile());
+                            exporter.export(Collections.singletonList(root), output.toFile());
 
-                        assertThat(errors).isEmpty();
-                        Element artwork = artwork(output, extension);
-                        assertThat(elements(artwork, "use")).isNotEmpty();
-                        assertThat(glyphPaintings).singleElement().satisfies(reference ->
-                                assertThat(elements(artwork, "image")).singleElement().satisfies(image ->
-                                        ExportVectorGraphicTest.assertEmbeddedGlyphMatchesPainting(image, reference)));
+                            assertThat(errors).as("%s export to %s", mode, extension).isEmpty();
+                            Element artwork = artwork(output, extension);
+                            assertThat(elements(artwork, "use")).isNotEmpty();
+                            assertThat(glyphPaintings).singleElement().satisfies(reference ->
+                                    assertThat(elements(artwork, "image")).singleElement().satisfies(image ->
+                                            ExportVectorGraphicTest.assertEmbeddedGlyphMatchesPainting(image, reference)));
+                        }
                     }
                 }
                 return null;
@@ -681,27 +685,29 @@ public class SvgExportFontLayoutTest {
                         });
                         return context;
                     });
-                    for (IExportEngine exporter : exporters()) {
-                        Path existing = destination("existing", extension(exporter));
-                        Path missing = destination("missing", extension(exporter));
-                        Files.write(existing, new byte[]{1, 2, 3});
+                    for (SvgTextOutput mode : Arrays.asList(SvgTextOutput.EMBED_FONTS, SvgTextOutput.CONVERT_TEXT_TO_SHAPES)) {
+                        when(map.resources.getProperty(SvgTextOutput.PROPERTY)).thenReturn(mode.name());
+                        for (IExportEngine exporter : exporters()) {
+                            Path existing = destination("existing", extension(exporter));
+                            Path missing = destination("missing", extension(exporter));
+                            Files.write(existing, new byte[]{1, 2, 3});
 
-                        exporter.export(Collections.singletonList(root), existing.toFile());
-                        exporter.export(Collections.singletonList(root), missing.toFile());
+                            exporter.export(Collections.singletonList(root), existing.toFile());
+                            exporter.export(Collections.singletonList(root), missing.toFile());
 
-                        assertThat(Files.readAllBytes(existing)).containsExactly(1, 2, 3);
-                        assertThat(Files.exists(missing)).isFalse();
+                            assertThat(Files.readAllBytes(existing)).containsExactly(1, 2, 3);
+                            assertThat(Files.exists(missing)).isFalse();
+                        }
                     }
                 }
                 return null;
             });
-            assertThat(encodingAttempts.get()).isEqualTo(4);
-            assertThat(errors).hasSize(4).allSatisfy(error -> assertThat(error).contains(glyph.font.getFontName(), "without an outline"));
+            assertThat(encodingAttempts.get()).isEqualTo(8);
+            assertThat(errors).hasSize(8).allSatisfy(error -> assertThat(error).contains(glyph.font.getFontName(), "without an outline"));
         }
     }
 
     private List<BufferedImage> addPathlessGlyphIcon(DynamicSvgTestMap map, ExportVectorGraphicTest.PathlessGlyph glyph) {
-        when(map.resources.getBooleanProperty(ExportVectorGraphic.SVG_EMBED_FONTS)).thenReturn(true);
         NodeModel root = map.model.getRootNode();
         map.placeNode(root, 0, 0, 280, 90);
         map.node(root).getContent().setSize(280, 90);
@@ -721,12 +727,79 @@ public class SvgExportFontLayoutTest {
     }
 
     @Test
-    public void keepsExistingExportsWhenFontEmbeddingIsDisabled() throws Exception {
+    public void exportsOriginalTextAsShapesWithoutDiscoveringFonts() throws Exception {
+        byte[] bytes = DynamicSvgTestMap.gentiumBytes();
+        Font font = registerTestFont(bytes).deriveFont(18f);
+        URI file = fontFile("gentium.ttf", bytes);
+        assertThat(new SvgExportFonts(Collections.singletonList(file)).findOriginal(font)).isNotNull();
         try (DynamicSvgTestMap map = new DynamicSvgTestMap()) {
-            when(map.resources.getProperty(SvgExportText.REPLACEMENT_FONT, "")).thenReturn("Unavailable Family");
-            map.placeNode(map.model.getRootNode(), 0, 0, 280, 60);
+            NodeModel root = map.model.getRootNode();
+            root.setUserObject("<html>alpha beta alpha <span style='font-family: Monospaced'>alpha beta alpha</span></html>");
             List<String> errors = new ArrayList<>();
             map.onEdt(() -> {
+                map.attach();
+                map.configureLabel(root, font, 105);
+                map.view.setZoom(1.5f);
+                MainView label = map.node(root).getMainView();
+                try (MockedStatic<FontDetectorFactory> fonts = mockStatic(FontDetectorFactory.class);
+                        MockedStatic<UITools> dialogs = errorMessages(errors)) {
+                    when(map.resources.getProperty(SvgExportText.REPLACEMENT_FONT, "")).thenReturn("Unavailable Family");
+                    for (IExportEngine exporter : exporters()) {
+                        String extension = extension(exporter);
+                        List<NodeModel> branches = Collections.singletonList(root);
+                        Path reference = destination("original", extension);
+                        Path output = destination("shapes", extension);
+                        when(map.resources.getProperty(SvgTextOutput.PROPERTY)).thenReturn(SvgTextOutput.USE_INSTALLED_FONTS.name());
+                        exporter.export(branches, reference.toFile());
+                        Rectangle originalBounds = label.getBounds();
+                        Font originalFont = label.getFont();
+                        float originalPreferredWidth = preferredHtmlWidth(label);
+                        when(map.resources.getProperty(SvgTextOutput.PROPERTY)).thenReturn(SvgTextOutput.CONVERT_TEXT_TO_SHAPES.name());
+
+                        exporter.export(branches, output.toFile());
+
+                        assertThat(errors).as("shape export to %s", extension).isEmpty();
+                        Element expected = artwork(reference, extension);
+                        Element actual = artwork(output, extension);
+                        assertThat(textElements(actual)).isEmpty();
+                        assertThat(read(output)).doesNotContain("@font-face", "export-font-0");
+                        assertThat(actual.getAttribute("width")).isEqualTo(expected.getAttribute("width"));
+                        assertThat(actual.getAttribute("height")).isEqualTo(expected.getAttribute("height"));
+                        List<Element> text = textElements(expected);
+                        List<Element> uses = elements(actual, "use");
+                        assertThat(uses).hasSizeGreaterThan(text.size());
+                        List<String> baselines = text.stream().map(element -> element.getAttribute("y"))
+                                .distinct().collect(Collectors.toList());
+                        assertThat(baselines).hasSizeGreaterThan(1);
+                        assertThat(uses.stream().map(element -> element.getAttribute("y")).distinct().collect(Collectors.toList()))
+                                .containsExactlyElementsOf(baselines);
+                        assertThat(uses.get(0).getAttribute("x")).isEqualTo(text.get(0).getAttribute("x"));
+                        assertThat(label.getBounds()).isEqualTo(originalBounds);
+                        assertThat(label.getFont()).isSameAs(originalFont);
+                        assertThat(preferredHtmlWidth(label)).isEqualTo(originalPreferredWidth);
+                        assertThat(map.view.getZoom()).isEqualTo(1.5f);
+                    }
+                    fonts.verifyNoInteractions();
+                }
+                return null;
+            });
+        }
+    }
+
+    @Test
+    public void keepsExistingExportsWhenFontEmbeddingIsDisabled() throws Exception {
+        try (DynamicSvgTestMap map = new DynamicSvgTestMap()) {
+            when(map.resources.getProperty(SvgTextOutput.PROPERTY)).thenReturn(SvgTextOutput.USE_INSTALLED_FONTS.name());
+            when(map.resources.getProperty(SvgExportText.REPLACEMENT_FONT, "")).thenReturn("Unavailable Family");
+            NodeModel model = map.model.getRootNode();
+            model.setUserObject("<html><span style='font-family: Serif'>serif text</span> "
+                    + "<span style='font-family: SansSerif'>sans text</span> "
+                    + "<span style='font-family: Monospaced'>mono text</span></html>");
+            map.placeNode(model, 0, 0, 280, 60);
+            List<String> errors = new ArrayList<>();
+            map.onEdt(() -> {
+                map.attach();
+                map.configureLabel(model, new Font(Font.SANS_SERIF, Font.PLAIN, 14), 280);
                 try (MockedStatic<FontDetectorFactory> files = mockStatic(FontDetectorFactory.class);
                         MockedStatic<UITools> dialogs = errorMessages(errors)) {
                     for (IExportEngine exporter : exporters()) {
@@ -737,7 +810,10 @@ public class SvgExportFontLayoutTest {
 
                         assertThat(errors).isEmpty();
                         Element root = artwork(output, extension);
-                        assertThat(root.getElementsByTagName("text").item(0).getTextContent()).contains("root");
+                        List<Element> text = textElements(root);
+                        assertTextUsesFontFamily(text, "serif text", "serif");
+                        assertTextUsesFontFamily(text, "sans text", "sans-serif");
+                        assertTextUsesFontFamily(text, "mono text", "monospace");
                         assertThat(read(output)).doesNotContain("export-font-0", "export-glyph-0", "@font-face");
                     }
                     files.verifyNoInteractions();
@@ -831,6 +907,26 @@ public class SvgExportFontLayoutTest {
             assertThat(Double.parseDouble(run.getAttribute("x")))
                     .isCloseTo(Double.parseDouble(referenceRun.getAttribute("x")), within(1.0));
         }
+    }
+
+    private void assertTextUsesFontFamily(List<Element> text, String value, String family) {
+        assertThat(text).filteredOn(element -> element.getTextContent().equals(value)).singleElement()
+                .satisfies(element -> assertThat(inheritedFontFamily(element)).as("font family of %s", value).isEqualTo(family));
+    }
+
+    private String inheritedFontFamily(Element element) {
+        for (Node node = element; node instanceof Element; node = node.getParentNode()) {
+            Element ancestor = (Element) node;
+            String attribute = ancestor.getAttribute("font-family");
+            for (String declaration : ancestor.getAttribute("style").split(";")) {
+                String[] property = declaration.split(":", 2);
+                if (property.length == 2 && property[0].trim().equals("font-family"))
+                    return property[1].trim();
+            }
+            if (!attribute.isEmpty())
+                return attribute;
+        }
+        return "";
     }
 
     private List<Element> textElements(Element root) {

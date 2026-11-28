@@ -11,7 +11,9 @@ import java.awt.GradientPaint;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.font.FontRenderContext;
+import java.awt.font.TextLayout;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
@@ -31,6 +33,7 @@ import java.util.regex.Pattern;
 import javax.swing.Icon;
 
 import org.apache.fop.fonts.FontDetectorFactory;
+import org.assertj.core.api.AutoCloseableSoftAssertions;
 import org.freeplane.core.ui.components.UITools;
 import org.freeplane.features.export.mindmapmode.IExportEngine;
 import org.freeplane.features.filter.Filter;
@@ -587,7 +590,7 @@ public class DynamicSvgBrowserTest {
             exportMap.placeNode(first, 20, 60, 280, 60);
             exportMap.placeNode(second, 20, 120, 280, 60);
             exportMap.node(root).getMainView().setFont(font);
-            when(exportMap.resources.getBooleanProperty(ExportVectorGraphic.SVG_EMBED_FONTS)).thenReturn(true);
+            when(exportMap.resources.getProperty(SvgTextOutput.PROPERTY)).thenReturn(SvgTextOutput.EMBED_FONTS.name());
             for (IExportEngine engine : Arrays.asList(new ExportSvg(), new ExportDynamicSvg())) {
                 boolean interactive = engine instanceof ExportDynamicSvg;
                 Path exported = directory.resolve(interactive ? "fonts.html" : "fonts.svg");
@@ -722,6 +725,108 @@ public class DynamicSvgBrowserTest {
         assertThat(node(leaf).findElement(By.cssSelector(".node-highlight")).getDomAttribute("visibility")).isEqualTo("visible");
         assertThat(node(leaf).findElements(By.cssSelector(".artwork use"))).isNotEmpty();
         assertThat(node(leaf).findElements(By.cssSelector(".artwork text"))).isEmpty();
+    }
+
+    @Test
+    public void findsNodesWhenArtworkTextIsDrawnAsShapes() throws Exception {
+        byte[] bytes = DynamicSvgTestMap.gentiumBytes();
+        Font font = Font.createFont(Font.TRUETYPE_FONT, new ByteArrayInputStream(bytes)).deriveFont(18f);
+        Path file = Files.write(directory.resolve("gentium.ttf"), bytes);
+        assertThat(new SvgExportFonts(Collections.singleton(file.toUri())).findOriginal(font)).isNotNull();
+        Path shapedExport = directory.resolve("shapes.html");
+        when(map.resources.getProperty(SvgTextOutput.PROPERTY)).thenReturn(SvgTextOutput.CONVERT_TEXT_TO_SHAPES.name());
+        map.onEdt(() -> {
+            leaf.setUserObject("alpha beta");
+            map.attach();
+            map.configureLabel(leaf, font, 160);
+            return null;
+        });
+        exportCurrentMap(shapedExport);
+        assertThat(DynamicSvgDocumentTest.manifest(new String(Files.readAllBytes(shapedExport), StandardCharsets.UTF_8))
+                .getAsJsonArray("fontFaces")).isEmpty();
+        driver.get(shapedExport.toUri().toString());
+        waitFor().until(browser -> browser.findElement(By.id("status")).getText().contains(" nodes"));
+
+        assertThat(node(leaf).isDisplayed()).isFalse();
+        driver.findElement(By.id("search")).sendKeys("alpha beta");
+
+        assertThat(node(leaf).isDisplayed()).isTrue();
+        assertThat(node(leaf).findElement(By.cssSelector(".node-highlight")).getDomAttribute("visibility")).isEqualTo("visible");
+        assertThat(node(leaf).findElements(By.cssSelector(".artwork use"))).isNotEmpty();
+        assertThat(driver.findElements(By.cssSelector("#nodes .artwork text"))).isEmpty();
+    }
+
+    @Test
+    public void clipsSharedGlyphsInDrawingCoordinates() throws Exception {
+        NodeModel root = map.model.getRootNode();
+        map.onEdt(() -> {
+            map.placeNode(root, 0, 0, 280, 90);
+            map.node(root).getContent().setSize(280, 90);
+            map.node(root).getMainView().setSize(280, 90);
+            map.icon(root, new Icon() {
+                public int getIconWidth() { return 70; }
+                public int getIconHeight() { return 70; }
+
+                @Override
+                public void paintIcon(Component component, Graphics g, int x, int y) {
+                    Graphics2D ink = (Graphics2D) g.create();
+                    try {
+                        ink.translate(x, y);
+                        ink.setColor(Color.MAGENTA);
+                        ink.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 38));
+                        ink.fillRect(0, 0, 1, 1);
+                        ink.translate(3, 15);
+                        float baseline = 44;
+                        Rectangle2D outline = new TextLayout("I", ink.getFont(), ink.getFontRenderContext()).getBounds();
+                        double top = baseline + outline.getCenterY();
+                        ink.clip(new Rectangle2D.Double(0, top, 64, baseline + 4 - top));
+                        ink.drawString("I", 12f, baseline);
+                    } finally {
+                        ink.dispose();
+                    }
+                }
+            });
+            return null;
+        });
+        try (AutoCloseableSoftAssertions checks = new AutoCloseableSoftAssertions()) {
+            for (SvgTextOutput mode : Arrays.asList(SvgTextOutput.CONVERT_TEXT_TO_SHAPES, SvgTextOutput.EMBED_FONTS)) {
+                when(map.resources.getProperty(SvgTextOutput.PROPERTY)).thenReturn(mode.name());
+                for (IExportEngine engine : Arrays.asList(new ExportSvg(), new ExportDynamicSvg())) {
+                    boolean interactive = engine instanceof ExportDynamicSvg;
+                    Path exported = directory.resolve(mode + (interactive ? ".html" : ".svg"));
+                    List<String> errors = new ArrayList<>();
+                    map.onEdt(() -> {
+                        try (MockedStatic<FontDetectorFactory> fonts = SvgExportFontLayoutTest.fontDiscovery();
+                                MockedStatic<UITools> dialogs = SvgExportFontLayoutTest.errorMessages(errors)) {
+                            engine.export(Collections.singletonList(root), exported.toFile());
+                        }
+                        return null;
+                    });
+                    assertThat(errors).isEmpty();
+                    assertThat(exported).isRegularFile();
+                    driver.get(exported.toUri().toString());
+                    if (interactive)
+                        waitFor().until(browser -> browser.findElement(By.id("status")).getText().contains(" nodes"));
+
+                    WebElement glyph = (WebElement) js("return Array.from(document.querySelectorAll('use'))"
+                            + ".find(use => getComputedStyle(use).fill === 'rgb(255, 0, 255)')");
+                    assertThat(glyph).as("shared glyph in %s", exported.getFileName()).isNotNull();
+                    checks.assertThat(js("const glyph = arguments[0];"
+                            + "const href = glyph.getAttributeNS('http://www.w3.org/1999/xlink', 'href');"
+                            + "const outline = document.getElementById(href.slice(1));"
+                            + "const box = glyph.getBBox();"
+                            + "return [0.25, 0.75].map(fraction => {"
+                            + "  const point = new DOMPoint(box.x + box.width / 2, box.y + fraction * box.height);"
+                            + "  const local = new DOMPoint(point.x - glyph.x.baseVal.value, point.y - glyph.y.baseVal.value);"
+                            + "  if (!outline.isPointInFill(local)) return 'outside outline';"
+                            + "  const screen = point.matrixTransform(glyph.getScreenCTM());"
+                            + "  return document.elementsFromPoint(screen.x, screen.y).includes(glyph);"
+                            + "});", glyph))
+                            .as("top and bottom of the glyph in %s (transform %s)", exported.getFileName(), glyph.getDomAttribute("transform"))
+                            .isEqualTo(Arrays.asList(false, true));
+                }
+            }
+        }
     }
 
     private void open(Path file) throws Exception {

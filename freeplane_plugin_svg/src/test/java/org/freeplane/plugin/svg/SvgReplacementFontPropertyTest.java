@@ -2,7 +2,9 @@ package org.freeplane.plugin.svg;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.when;
 
 import java.awt.EventQueue;
 import java.awt.Font;
@@ -31,6 +33,7 @@ import org.apache.fop.fonts.FontDetectorFactory;
 import org.freeplane.core.resources.components.HeadlessPreferences;
 import org.freeplane.core.resources.components.IPropertyControlCreator;
 import org.freeplane.core.resources.components.OptionPanelBuilder;
+import org.freeplane.features.map.NodeModel;
 import org.freeplane.main.application.ApplicationResourceController;
 import org.freeplane.view.swing.map.DynamicSvgTestMap;
 import org.junit.Rule;
@@ -38,8 +41,170 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import org.mockito.MockedStatic;
 
+import com.google.gson.JsonObject;
+
 public class SvgReplacementFontPropertyTest {
     @Rule public TemporaryFolder temporary = new TemporaryFolder();
+
+    @Test
+    public void loadsSvgTextOutputFromSettingsFiles() throws Exception {
+        String legacy = SvgTextOutput.LEGACY_PROPERTY;
+        String current = SvgTextOutput.PROPERTY;
+        String[] files = {legacy + "=true", legacy + "=false",
+                legacy + "=false\n" + current + "=CONVERT_TEXT_TO_SHAPES", current + "=USE_INSTALLED_FONTS", "other=value"};
+        SvgTextOutput[] expected = {SvgTextOutput.EMBED_FONTS, SvgTextOutput.USE_INSTALLED_FONTS,
+                SvgTextOutput.CONVERT_TEXT_TO_SHAPES, SvgTextOutput.USE_INSTALLED_FONTS, SvgTextOutput.CONVERT_TEXT_TO_SHAPES};
+        try (DynamicSvgTestMap map = new DynamicSvgTestMap()) {
+            map.onEdt(() -> {
+                for (int i = 0; i < files.length; i++) {
+                    File directory = temporary.newFolder();
+                    ApplicationResourceController resources = loadResources(map, directory);
+                    SvgTextOutputProperty control = textOutputControl();
+                    HeadlessPreferences preferences = new HeadlessPreferences(control);
+                    ((JComboBox<?>) control.getValueComponent()).setSelectedIndex(SvgTextOutput.CONVERT_TEXT_TO_SHAPES.ordinal());
+
+                    preferences.load(new ByteArrayInputStream(files[i].getBytes(StandardCharsets.ISO_8859_1)));
+
+                    assertThat(control.getValue()).as("loaded %s", files[i]).isEqualTo(expected[i].name());
+                    assertThat(resources.getProperty(current)).isEqualTo(SvgTextOutput.EMBED_FONTS.name());
+                    assertThat(resources.isPropertySetByUser(current)).isFalse();
+                    assertThat(preferences.settings()).containsOnlyKeys(current);
+                    assertThat(preferences.settings().getProperty(current)).isEqualTo(expected[i].name());
+                    preferences.save(resources);
+                    ApplicationResourceController reopened = loadResources(map, directory);
+                    assertThat(reopened.getProperty(current)).isEqualTo(expected[i].name());
+                    assertThat(reopened.isPropertySetByUser(legacy)).isFalse();
+                }
+                return null;
+            });
+        }
+    }
+
+    @Test
+    public void migratesTheSavedEmbeddingChoiceBeforeOpeningPreferences() throws Exception {
+        String[] legacyValues = {"TrUe", "false", null};
+        SvgTextOutput[] expected = {SvgTextOutput.EMBED_FONTS, SvgTextOutput.USE_INSTALLED_FONTS, SvgTextOutput.EMBED_FONTS};
+        try (DynamicSvgTestMap map = new DynamicSvgTestMap()) {
+            map.onEdt(() -> {
+                for (int i = 0; i < legacyValues.length; i++) {
+                    File directory = temporary.newFolder();
+                    String legacy = legacyValues[i];
+                    if (legacy != null)
+                        writeProfile(directory, SvgTextOutput.LEGACY_PROPERTY + "=" + legacy);
+                    ApplicationResourceController resources = loadResources(map, directory);
+                    Path profile = directory.toPath().resolve("auto.properties");
+
+                    map.installExports(new Activator());
+                    map.installExports(new Activator());
+
+                    if (legacy == null)
+                        assertThat(profile).doesNotExist();
+                    else
+                        assertThat(profile).hasContent(SvgTextOutput.LEGACY_PROPERTY + "=" + legacy);
+                    SvgTextOutputProperty control = textOutputControl();
+                    new HeadlessPreferences(control);
+                    assertThat(control.getValue()).isEqualTo(expected[i].name());
+                    assertThat(resources.isPropertySetByUser(SvgTextOutput.LEGACY_PROPERTY)).isFalse();
+                    assertThat(resources.isPropertySetByUser(SvgTextOutput.PROPERTY)).isEqualTo(legacy != null);
+                    resources.saveProperties();
+                    ApplicationResourceController reopened = loadResources(map, directory);
+                    assertThat(reopened.getProperty(SvgTextOutput.PROPERTY)).isEqualTo(expected[i].name());
+                    assertThat(reopened.isPropertySetByUser(SvgTextOutput.PROPERTY)).isEqualTo(legacy != null);
+                    assertThat(reopened.isPropertySetByUser(SvgTextOutput.LEGACY_PROPERTY)).isFalse();
+                }
+                return null;
+            });
+        }
+    }
+
+    @Test
+    public void keepsTheSavedSvgTextOutputWhenTheOldCheckboxIsPresent() throws Exception {
+        try (DynamicSvgTestMap map = new DynamicSvgTestMap()) {
+            map.onEdt(() -> {
+                File directory = temporary.newFolder();
+                writeProfile(directory, SvgTextOutput.LEGACY_PROPERTY + "=true\n"
+                        + SvgTextOutput.PROPERTY + "=CONVERT_TEXT_TO_SHAPES");
+                ApplicationResourceController resources = loadResources(map, directory);
+
+                map.installExports(new Activator());
+                resources.saveProperties();
+
+                ApplicationResourceController reopened = loadResources(map, directory);
+                assertThat(reopened.getProperty(SvgTextOutput.PROPERTY)).isEqualTo("CONVERT_TEXT_TO_SHAPES");
+                assertThat(reopened.isPropertySetByUser(SvgTextOutput.LEGACY_PROPERTY)).isFalse();
+                return null;
+            });
+        }
+    }
+
+    @Test
+    public void savesEachSvgTextOutputWithoutChangingTheReplacement() throws Exception {
+        try (DynamicSvgTestMap map = new DynamicSvgTestMap()) {
+            map.onEdt(() -> {
+                ApplicationResourceController resources = loadResources(map);
+                resources.setProperty(SvgExportText.REPLACEMENT_FONT, "Gentium");
+                resources.saveProperties();
+                IPropertyControlCreator replacement = replacementControlCreator(
+                        CompletableFuture.completedFuture(Collections.singletonList("Gentium")));
+                for (SvgTextOutput choice : SvgTextOutput.values()) {
+                    SvgTextOutputProperty control = textOutputControl();
+                    HeadlessPreferences preferences = new HeadlessPreferences(control);
+                    JComboBox<?> combo = (JComboBox<?>) control.getValueComponent();
+                    assertThat(combo.isEditable()).isFalse();
+                    assertThat(combo.getItemCount()).isEqualTo(3);
+                    assertThat(Arrays.asList(combo.getItemAt(0), combo.getItemAt(1), combo.getItemAt(2)))
+                            .containsExactly("Use installed fonts", "Embed fonts", "Convert text to shapes");
+
+                    combo.setSelectedIndex(choice.ordinal());
+                    assertThat(preferences.save(resources)).isTrue();
+
+                    resources = loadResources(map);
+                    assertThat(resources.getProperty(SvgTextOutput.PROPERTY)).isEqualTo(choice.name());
+                    SvgTextOutputProperty reopened = textOutputControl();
+                    new HeadlessPreferences(reopened);
+                    assertThat(reopened.getValue()).isEqualTo(choice.name());
+                    SvgReplacementFontProperty replacementControl = (SvgReplacementFontProperty) replacement.createControl();
+                    new HeadlessPreferences(replacementControl);
+                    assertThat(replacementControl.getValue()).isEqualTo("Gentium");
+                    assertThat(replacementControl.getValueComponent().isEnabled()).isTrue();
+                }
+                SvgTextOutputProperty control = textOutputControl();
+                HeadlessPreferences preferences = new HeadlessPreferences(control);
+                preferences.resetToDefaults();
+                assertThat(preferences.save(resources)).isTrue();
+                assertThat(loadResources(map).getProperty(SvgTextOutput.PROPERTY)).isEqualTo(SvgTextOutput.EMBED_FONTS.name());
+                return null;
+            });
+        }
+    }
+
+    @Test
+    public void usesInstalledFontsForAnUnknownSvgTextOutput() throws Exception {
+        try (DynamicSvgTestMap map = new DynamicSvgTestMap()) {
+            map.onEdt(() -> {
+                when(map.resources.getProperty(SvgTextOutput.PROPERTY)).thenReturn("unknown");
+                NodeModel root = map.model.getRootNode();
+                map.placeNode(root, 0, 0, 280, 60);
+                SvgTextOutputProperty control = textOutputControl();
+                new HeadlessPreferences(control);
+                Path svg = temporary.newFile("map.svg").toPath();
+                Path html = temporary.newFile("map.html").toPath();
+                try (MockedStatic<FontDetectorFactory> fonts = mockStatic(FontDetectorFactory.class)) {
+                    new ExportSvg().export(Collections.singletonList(root), svg.toFile());
+                    new ExportDynamicSvg().export(Collections.singletonList(root), html.toFile());
+                    fonts.verifyNoInteractions();
+                }
+                assertThat(control.getValue()).isEqualTo(SvgTextOutput.USE_INSTALLED_FONTS.name());
+                assertThat(new String(Files.readAllBytes(svg), StandardCharsets.UTF_8))
+                        .contains("<text").doesNotContain("@font-face");
+                JsonObject manifest = DynamicSvgDocumentTest.manifest(new String(Files.readAllBytes(html), StandardCharsets.UTF_8));
+                assertThat(manifest.getAsJsonArray("fontFaces")).isEmpty();
+                assertThat(manifest.getAsJsonArray("nodes").get(0).getAsJsonObject().get("artwork").getAsString())
+                        .contains("<text");
+                return null;
+            });
+        }
+    }
 
     @Test
     public void savesOneReplacementFontForBothSvgFormats() throws Exception {
@@ -214,10 +379,17 @@ public class SvgReplacementFontPropertyTest {
         }
     }
 
+    private void writeProfile(File directory, String properties) throws Exception {
+        Files.write(directory.toPath().resolve("auto.properties"), properties.getBytes(StandardCharsets.ISO_8859_1));
+    }
+
     private ApplicationResourceController loadResources(DynamicSvgTestMap map) throws Exception {
-        File directory = temporary.getRoot();
+        return loadResources(map, temporary.getRoot());
+    }
+
+    private ApplicationResourceController loadResources(DynamicSvgTestMap map, File directory) throws Exception {
         Properties defaults = new Properties();
-        defaults.setProperty(ExportVectorGraphic.SVG_EMBED_FONTS, "true");
+        defaults.setProperty(SvgTextOutput.PROPERTY, SvgTextOutput.EMBED_FONTS.name());
         defaults.setProperty(SvgExportText.REPLACEMENT_FONT, "");
         Class<?> storeType = Class.forName("org.freeplane.main.application.ApplicationPropertyStore");
         Constructor<?> storeConstructor = storeType.getDeclaredConstructor(Properties.class, File.class, File.class);
@@ -234,24 +406,36 @@ public class SvgReplacementFontPropertyTest {
         return resources;
     }
 
+    private SvgTextOutputProperty textOutputControl() throws Exception {
+        return (SvgTextOutputProperty) ((IPropertyControlCreator) textOutputNode(
+                CompletableFuture.completedFuture(Collections.emptyList())).getUserObject()).createControl();
+    }
+
     private IPropertyControlCreator replacementControlCreator(CompletableFuture<List<String>> families) throws Exception {
+        return (IPropertyControlCreator) textOutputNode(families).getNextSibling().getUserObject();
+    }
+
+    private DefaultMutableTreeNode textOutputNode(CompletableFuture<List<String>> families) throws Exception {
         OptionPanelBuilder options = new OptionPanelBuilder();
         try (InputStream input = getClass().getResourceAsStream("/xml/preferences.xml")) {
             assertThat(input).isNotNull();
             options.load(new InputStreamReader(input, StandardCharsets.UTF_8));
         }
+        SvgTextOutputProperty.register(options);
         SvgReplacementFontProperty.register(options, families);
         Enumeration<?> controls = options.getRoot().preorderEnumeration();
         while (controls.hasMoreElements()) {
             DefaultMutableTreeNode node = (DefaultMutableTreeNode) controls.nextElement();
             Object value = node.getUserObject();
-            if (value instanceof IPropertyControlCreator && ExportVectorGraphic.SVG_EMBED_FONTS.equals(
+            if (value instanceof IPropertyControlCreator && SvgTextOutput.PROPERTY.equals(
                     ((IPropertyControlCreator) value).getPropertyName())) {
+                IPropertyControlCreator pdf = (IPropertyControlCreator) node.getPreviousSibling().getUserObject();
+                assertThat(pdf.getPropertyName()).isEqualTo("org.freeplane.plugin.svg.export.pdf.convert_text_to_shapes");
                 IPropertyControlCreator replacement = (IPropertyControlCreator) node.getNextSibling().getUserObject();
                 assertThat(replacement.getPropertyName()).isEqualTo(SvgExportText.REPLACEMENT_FONT);
-                return replacement;
+                return node;
             }
         }
-        throw new AssertionError("Missing SVG embedding option");
+        throw new AssertionError("Missing SVG text output");
     }
 }

@@ -89,8 +89,8 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
     }
 
     private DynamicSvgDocument capture(MapViewExportCapture capture, SvgExportText exportText, Set<String> omittedSummaryIds) {
-        UnaryOperator<Font> resolver = exportText == null ? null : exportText::resolve;
-        if (exportText != null)
+        UnaryOperator<Font> resolver = exportText == null ? null : exportText.fontResolver();
+        if (exportText != null && exportText.embedsFonts())
             exportText.trackSelectableText();
         DynamicSvgDocument document = capture.capture(resolver, context -> captureArtwork(context, exportText, omittedSummaryIds));
         if (exportText == null) {

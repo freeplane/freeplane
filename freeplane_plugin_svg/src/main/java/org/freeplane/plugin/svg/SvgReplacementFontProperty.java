@@ -41,7 +41,7 @@ final class SvgReplacementFontProperty extends ComboProperty {
     }
 
     static void register(OptionPanelBuilder options, CompletableFuture<List<String>> families) {
-        options.addCreator("Environment/export/" + ExportVectorGraphic.SVG_EMBED_FONTS, new IPropertyControlCreator() {
+        options.addCreator(SvgTextOutputProperty.PATH, new IPropertyControlCreator() {
             @Override
             public String getPropertyName() {
                 return SvgExportText.REPLACEMENT_FONT;

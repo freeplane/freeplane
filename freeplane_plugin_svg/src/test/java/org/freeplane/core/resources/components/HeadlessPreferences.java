@@ -1,5 +1,6 @@
 package org.freeplane.core.resources.components;
 
+import java.io.InputStream;
 import java.lang.reflect.Method;
 import java.util.Properties;
 import java.util.Set;
@@ -20,6 +21,18 @@ public final class HeadlessPreferences {
         panel = new OptionPanel(null, (properties, removals) -> { });
         panelMethod("initControls", DefaultMutableTreeNode.class).invoke(panel, controls);
         panel.setProperties();
+    }
+
+    public void load(InputStream file) throws Exception {
+        panelMethod("loadOptions", InputStream.class).invoke(panel, file);
+    }
+
+    public Properties settings() throws Exception {
+        return (Properties) panelMethod("getOptionProperties").invoke(panel);
+    }
+
+    public void resetToDefaults() throws Exception {
+        panelMethod("resetAllPropertiesToDefaults").invoke(panel);
     }
 
     public boolean save(ResourceController resources) throws Exception {

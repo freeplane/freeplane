@@ -76,7 +76,7 @@ class ExportSvg extends ExportVectorGraphic {
 	}
 
     private SVGGraphics2D capture(MapView view, SvgExportText text) {
-        return new MapViewExportCapture(view).capturePrinting(text::resolve, initialBounds -> {
+        return new MapViewExportCapture(view).capturePrinting(text.fontResolver(), initialBounds -> {
             SVGGraphics2D graphics = createSVGGraphics2D(new Dimension(initialBounds.width, initialBounds.height), text);
             try {
                 view.print(graphics);

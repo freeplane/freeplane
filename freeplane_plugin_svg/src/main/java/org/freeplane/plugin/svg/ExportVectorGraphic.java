@@ -65,8 +65,6 @@ import org.freeplane.plugin.svg.SvgExportFonts.Face;
  */
 abstract class ExportVectorGraphic implements IExportEngine {
 
-    protected static final String SVG_EMBED_FONTS = "org.freeplane.plugin.svg.export.svg.embed_fonts";
-
     private static class SVGExportGraphics2D extends SVGGraphics2D {
         private static final int GLYPH_IMAGE_TILE_SIZE = 128;
         private final SvgExportText exportText;
@@ -75,14 +73,14 @@ abstract class ExportVectorGraphic implements IExportEngine {
         private SVGExportGraphics2D(SVGExportGraphics2D graphics) {
             super(graphics);
             exportText = graphics.exportText;
-            if (exportText != null)
+            if (exportText != null && exportText.embedsFonts())
                 trackTextElements();
         }
 
         private SVGExportGraphics2D(SVGGeneratorContext context, SvgExportText exportText) {
             super(context, false);
             this.exportText = exportText;
-            if (exportText != null)
+            if (exportText != null && exportText.embedsFonts())
                 trackTextElements();
         }
 
@@ -107,11 +105,11 @@ abstract class ExportVectorGraphic implements IExportEngine {
 
         @Override
         public void drawString(String text, float x, float y) {
-            if (exportText == null || forcesShapes()) {
+            if (exportText == null || (exportText.embedsFonts() && forcesShapes())) {
                 withTextMode(() -> super.drawString(text, x, y));
             } else if (!text.isEmpty()) {
                 Font font = getFont();
-                if (exportText.face(font) == null) {
+                if (!exportText.embedsFonts() || exportText.face(font) == null) {
                     new TextLayout(text, font, getFontRenderContext()).draw(this, x, y);
                 } else {
                     super.drawString(text, x, y);
@@ -122,12 +120,16 @@ abstract class ExportVectorGraphic implements IExportEngine {
 
         @Override
         public void drawString(AttributedCharacterIterator text, float x, float y) {
-            if (exportText == null || forcesShapes()) {
+            if (exportText == null || (exportText.embedsFonts() && forcesShapes())) {
                 withTextMode(() -> super.drawString(text, x, y));
                 return;
             }
             if (text.getBeginIndex() == text.getEndIndex())
                 return;
+            if (!exportText.embedsFonts()) {
+                new TextLayout(text, getFontRenderContext()).draw(this, x, y);
+                return;
+            }
             AttributedString attributed = new AttributedString(text);
             AttributedCharacterIterator runs = attributed.getIterator();
             if (usesUnsupportedAttributes(runs)) {
@@ -233,7 +235,24 @@ abstract class ExportVectorGraphic implements IExportEngine {
                 use.setAttribute("x", generatorCtx.doubleString(x + position.getX()));
                 use.setAttribute("y", generatorCtx.doubleString(y + position.getY()));
                 getDOMGroupManager().addElement(use, DOMGroupManager.FILL);
+                wrapClippedGlyph(use);
             }
+        }
+
+        private void wrapClippedGlyph(Element use) {
+            String clip = use.getAttribute(SVGConstants.SVG_CLIP_PATH_ATTRIBUTE);
+            if (clip.isEmpty() || SVGConstants.SVG_NONE_VALUE.equals(clip))
+                return;
+            // On <use>, x and y translate the clip as well as the glyph.
+            Element group = getDOMFactory().createElementNS(SVGConstants.SVG_NAMESPACE_URI, SVGConstants.SVG_G_TAG);
+            group.setAttribute(SVGConstants.SVG_CLIP_PATH_ATTRIBUTE, clip);
+            use.removeAttribute(SVGConstants.SVG_CLIP_PATH_ATTRIBUTE);
+            if (use.hasAttribute(SVGConstants.SVG_TRANSFORM_ATTRIBUTE)) {
+                group.setAttribute(SVGConstants.SVG_TRANSFORM_ATTRIBUTE, use.getAttribute(SVGConstants.SVG_TRANSFORM_ATTRIBUTE));
+                use.removeAttribute(SVGConstants.SVG_TRANSFORM_ATTRIBUTE);
+            }
+            use.getParentNode().replaceChild(group, use);
+            group.appendChild(use);
         }
 
         private void drawGlyphImage(GlyphVector glyphs, int index, float x, float y) {

@@ -15,15 +15,20 @@ import java.awt.GradientPaint;
 import java.awt.Graphics2D;
 import java.awt.GraphicsEnvironment;
 import java.awt.RenderingHints;
+import java.awt.Shape;
 import java.awt.font.GlyphVector;
 import java.awt.font.TextAttribute;
+import java.awt.font.TextLayout;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.Path2D;
 import java.awt.geom.Point2D;
+import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.StringReader;
 import java.io.StringWriter;
 import java.nio.file.Files;
 import java.text.AttributedString;
@@ -34,6 +39,7 @@ import java.util.List;
 
 import javax.imageio.ImageIO;
 
+import org.apache.batik.parser.AWTPathProducer;
 import org.apache.batik.parser.AWTTransformProducer;
 import org.apache.batik.svggen.SVGGraphics2D;
 import org.apache.batik.transcoder.TranscoderInput;
@@ -102,14 +108,89 @@ public class ExportVectorGraphicTest {
         String svg = svg(graphics);
         assertThat(svg).contains("normal text", "attributed text", "child text", "linearGradient", "<path")
                 .doesNotContain("forced shapes");
-        when(resources.getBooleanProperty(ExportVectorGraphic.SVG_EMBED_FONTS)).thenReturn(true);
         assertThat(new ExportSvg().createSVGGraphics2D(new Dimension(1, 1), null)
                 .getGeneratorContext().isEmbeddedFontsOn()).isFalse();
+        when(resources.getProperty(SvgTextOutput.PROPERTY)).thenReturn(SvgTextOutput.CONVERT_TEXT_TO_SHAPES.name());
         assertThat(new ExportPdf().createSVGGraphics2D(new Dimension(1, 1), null)
                 .getGeneratorContext().isEmbeddedFontsOn()).isFalse();
         when(resources.getBooleanProperty("org.freeplane.plugin.svg.export.pdf.convert_text_to_shapes")).thenReturn(true);
         assertThat(new ExportPdf().createSVGGraphics2D(new Dimension(1, 1), null)
                 .getGeneratorContext().isEmbeddedFontsOn()).isTrue();
+    }
+
+    @Test
+    public void convertsPlainAndAttributedTextToSharedGlyphPaths() throws Exception {
+        when(resources.getProperty(SvgTextOutput.PROPERTY)).thenReturn(SvgTextOutput.CONVERT_TEXT_TO_SHAPES.name());
+        SvgExportText export = SvgExportText.fromPreferences(resources);
+        SVGGraphics2D graphics = new ExportSvg().createSVGGraphics2D(new Dimension(200, 140), export);
+        Font font = new Font(Font.SANS_SERIF, Font.PLAIN, 18);
+        graphics.setFont(font);
+        graphics.setColor(Color.BLUE);
+        graphics.setClip(0, 0, 180, 130);
+        TextLayout plainLayout = new TextLayout("AA ", font, graphics.getFontRenderContext());
+        AttributedString attributed = new AttributedString("\u05D0\u05D1");
+        attributed.addAttribute(TextAttribute.FONT, font);
+        attributed.addAttribute(TextAttribute.FOREGROUND, Color.RED);
+        attributed.addAttribute(TextAttribute.BACKGROUND, Color.YELLOW);
+        Graphics2D child = (Graphics2D) graphics.create();
+        child.setRenderingHint(GraphicsHints.FORCE_TEXT_TO_SHAPE, Boolean.TRUE);
+        TextLayout attributedLayout = new TextLayout(attributed.getIterator(), child.getFontRenderContext());
+
+        graphics.drawString("AA ", 12f, 32f);
+        child.drawString(attributed.getIterator(), 17f, 65f);
+        child.dispose();
+
+        Element root = graphics.getRoot();
+        export.addToSvg(root);
+        NodeList uses = root.getElementsByTagName("use");
+        assertThat(uses.getLength()).isEqualTo(4);
+        assertThat(root.getElementsByTagName("text").getLength()).isZero();
+        assertThat(root.getElementsByTagName("style").getLength()).isZero();
+        assertThat(root.getElementsByTagName("image").getLength()).isZero();
+        assertThat(export.glyphPaths.paths()).hasSize(3);
+        Element first = (Element) uses.item(0);
+        Element second = (Element) uses.item(1);
+        assertThat(glyphReference(first)).isEqualTo("#export-glyph-0");
+        assertThat(glyphReference(second)).isEqualTo(glyphReference(first));
+        assertThat(isStyled(first, "fill", "blue")).isTrue();
+        assertThat(isStyled(first, "clip-path", "url(#clipPath1)")).isTrue();
+        assertThat(isStyled((Element) uses.item(2), "fill", "red")).isTrue();
+        NodeList backgrounds = root.getElementsByTagName("rect");
+        assertThat(isStyled((Element) backgrounds.item(backgrounds.getLength() - 1), "fill", "yellow")).isTrue();
+        assertThatOutlineMatches(plainLayout.getOutline(AffineTransform.getTranslateInstance(12f, 32f)),
+                capturedOutline(export, uses, 0, 2));
+        assertThatOutlineMatches(attributedLayout.getOutline(AffineTransform.getTranslateInstance(17f, 65f)),
+                capturedOutline(export, uses, 2, 4));
+    }
+
+    private Shape capturedOutline(SvgExportText export, NodeList uses, int from, int to) throws Exception {
+        List<SvgGlyphPaths.Path> paths = export.glyphPaths.paths();
+        Path2D outline = new Path2D.Double();
+        for (int i = from; i < to; i++) {
+            Element use = (Element) uses.item(i);
+            int glyph = Integer.parseInt(glyphReference(use).substring("#export-glyph-".length()));
+            Shape path = AWTPathProducer.createShape(new StringReader(paths.get(glyph).d), Path2D.WIND_NON_ZERO);
+            AffineTransform placement = AffineTransform.getTranslateInstance(
+                    Double.parseDouble(use.getAttribute("x")), Double.parseDouble(use.getAttribute("y")));
+            outline.append(placement.createTransformedShape(path), false);
+        }
+        return outline;
+    }
+
+    private String glyphReference(Element use) {
+        return use.getAttributeNS("http://www.w3.org/1999/xlink", "href");
+    }
+
+    private void assertThatOutlineMatches(Shape expected, Shape actual) {
+        Rectangle2D bounds = expected.getBounds2D();
+        Rectangle2D captured = actual.getBounds2D();
+        assertThat(captured.getMinX()).isCloseTo(bounds.getMinX(), within(0.001));
+        assertThat(captured.getMinY()).isCloseTo(bounds.getMinY(), within(0.001));
+        assertThat(captured.getMaxX()).isCloseTo(bounds.getMaxX(), within(0.001));
+        assertThat(captured.getMaxY()).isCloseTo(bounds.getMaxY(), within(0.001));
+        for (double y = bounds.getMinY() + 0.25; y < bounds.getMaxY(); y += 0.5)
+            for (double x = bounds.getMinX() + 0.25; x < bounds.getMaxX(); x += 0.5)
+                assertThat(actual.contains(x, y)).as("outline at %s,%s", x, y).isEqualTo(expected.contains(x, y));
     }
 
     @Test

@@ -75,13 +75,16 @@ public class ExportDynamicSvgTest {
         assertThat(engines.keySet()).anyMatch(filter -> filter.getDescription().startsWith("existing HTML"));
         verify(map.exports, org.mockito.Mockito.never()).addBranchExportEngine(any(), any());
         verify(map.mode.getOptionPanelBuilder()).addCreator(
-                eq("Environment/export/" + ExportVectorGraphic.SVG_EMBED_FONTS), any(), eq(IndexedTree.AFTER));
+                eq(SvgTextOutputProperty.AFTER), any(), eq(SvgTextOutput.PROPERTY), eq(IndexedTree.AFTER));
+        verify(map.mode.getOptionPanelBuilder()).addCreator(
+                eq(SvgTextOutputProperty.PATH), any(), eq(IndexedTree.AFTER));
     }
 
     @Test
     public void registersCodeExplorerExportsWithoutItsOwnPreferencesPanel() throws Exception {
         MModeController codeExplorer = mock(MModeController.class);
         when(codeExplorer.getModeName()).thenReturn("CodeExplorer");
+        when(codeExplorer.getController()).thenReturn(map.controller);
         when(codeExplorer.getExtension(ExportController.class)).thenReturn(map.exports);
         when(codeExplorer.getOptionPanelBuilder()).thenReturn(null);
 
@@ -468,24 +471,27 @@ public class ExportDynamicSvgTest {
         map.filter(new Filter(node -> node != excluded, false, false, false, false, Filter.FilteredElement.NODE, null));
         IExportEngine engine = registeredEngine();
         Path output = temporary.getRoot().toPath().resolve("fonts.html");
-        when(map.resources.getBooleanProperty(ExportVectorGraphic.SVG_EMBED_FONTS)).thenReturn(true);
-        map.onEdt(() -> {
-            try (MockedStatic<UITools> dialogs = dialogs(); MockedStatic<FontDetectorFactory> fonts = mockStatic(FontDetectorFactory.class)) {
-                FontDetector detector = mock(FontDetector.class);
-                fonts.when(FontDetectorFactory::createDefault).thenReturn(detector);
-                engine.export(Collections.singletonList(map.model.getRootNode()), output.toFile());
-            }
-            return null;
-        });
-        assertThat(errors).isEmpty();
-        JsonObject manifest = DynamicSvgDocumentTest.manifest(read(output));
-        assertThat(manifest.getAsJsonArray("fontFaces")).isEmpty();
-        assertThat(manifest.getAsJsonArray("glyphPaths")).hasSize(1);
-        JsonObject node = node(manifest, included);
-        assertThat(node.get("searchText").getAsString()).isEqualTo("aaa");
-        assertThat(node.get("artwork").getAsString()).contains("#export-glyph-0").doesNotContain("<text");
-        assertThat(read(output)).doesNotContain("EXCLUDED_Z", excluded.getID());
-        assertThat(warnings).isEmpty();
+        for (SvgTextOutput mode : Arrays.asList(SvgTextOutput.EMBED_FONTS, SvgTextOutput.CONVERT_TEXT_TO_SHAPES)) {
+            when(map.resources.getProperty(SvgTextOutput.PROPERTY)).thenReturn(mode.name());
+            map.onEdt(() -> {
+                try (MockedStatic<UITools> dialogs = dialogs(); MockedStatic<FontDetectorFactory> fonts = mockStatic(FontDetectorFactory.class)) {
+                    FontDetector detector = mock(FontDetector.class);
+                    fonts.when(FontDetectorFactory::createDefault).thenReturn(detector);
+
+                    engine.export(Collections.singletonList(map.model.getRootNode()), output.toFile());
+                }
+                return null;
+            });
+            assertThat(errors).as("%s errors", mode).isEmpty();
+            JsonObject manifest = DynamicSvgDocumentTest.manifest(read(output));
+            assertThat(manifest.getAsJsonArray("fontFaces")).isEmpty();
+            assertThat(manifest.getAsJsonArray("glyphPaths")).hasSize(1);
+            JsonObject node = node(manifest, included);
+            assertThat(node.get("searchText").getAsString()).isEqualTo("aaa");
+            assertThat(node.get("artwork").getAsString()).contains("#export-glyph-0").doesNotContain("<text");
+            assertThat(read(output)).doesNotContain("EXCLUDED_Z", excluded.getID());
+            assertThat(warnings).isEmpty();
+        }
     }
 
     private void export(IExportEngine engine, Path output) throws Exception {

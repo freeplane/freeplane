@@ -10,6 +10,7 @@ import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.UnaryOperator;
 
 import org.apache.batik.util.SVGConstants;
 import org.freeplane.core.resources.ResourceController;
@@ -34,9 +35,14 @@ final class SvgExportText {
     private Map<Face, BitSet> selectableText;
 
     static SvgExportText fromPreferences(ResourceController resources) {
-        if (!resources.getBooleanProperty(ExportVectorGraphic.SVG_EMBED_FONTS))
+        switch (SvgTextOutput.fromPreferences(resources)) {
+        case EMBED_FONTS:
+            return new SvgExportText(SvgExportFonts.discover(), resources.getProperty(REPLACEMENT_FONT, ""));
+        case CONVERT_TEXT_TO_SHAPES:
+            return new SvgExportText(null, "");
+        default:
             return null;
-        return new SvgExportText(SvgExportFonts.discover(), resources.getProperty(REPLACEMENT_FONT, ""));
+        }
     }
 
     SvgExportText(SvgExportFonts fonts, String replacementFamily) {
@@ -44,6 +50,14 @@ final class SvgExportText {
         this.replacementFamily = replacementFamily;
         if (!replacementFamily.isEmpty() && fonts.findReplacement(replacementFamily, Font.PLAIN) == null)
             throw new IllegalArgumentException(TextUtils.format("svg_replacement_font_unavailable", replacementFamily));
+    }
+
+    boolean embedsFonts() {
+        return fonts != null;
+    }
+
+    UnaryOperator<Font> fontResolver() {
+        return embedsFonts() ? this::resolve : null;
     }
 
     Font resolve(Font requested) {

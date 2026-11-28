@@ -2651,6 +2651,539 @@
     - `check_translation`: removing the retired connector message leaves
       the translation files valid.
 
+## Subtask: Export SVG text as shapes without embedding fonts
+
+- **Status:** review
+- **Scope:** Replace "Embed fonts into SVG" with one shared setting for
+  static SVG and Dynamic SVG (HTML):
+  - **Use installed fonts:** Keep the existing embedding-off behavior,
+    including Batik's mapping of Java logical fonts to CSS generic
+    families. Do not use the replacement font or embed font files.
+  - **Embed fonts:** Keep the existing embedding and replacement rules.
+    For Java composite fonts, use the selected replacement before
+    layout if one is selected; with "No replacement", draw the original
+    glyphs as shapes or images. Do not reference a CSS generic family
+    in place of the composite font.
+  - **Convert text to shapes:** Draw all exported text with its original
+    fonts, using shared glyph paths or embedded images for visible
+    glyphs without outlines. Do not embed font files or apply the
+    replacement font. The visible text is not selectable.
+  - Preserve existing saved behavior in user profiles and in older
+    settings files loaded through Preferences: checked becomes
+    **Embed fonts**; unchecked becomes **Use installed fonts**.
+  - Preserve clipping when either SVG format draws text using shared
+    glyph paths, including the glyph fallback in **Embed fonts**.
+- **Motivation:** Preserve the appearance of the original glyphs
+  without distributing font files or depending on the browser's
+  installed fonts. Keep this choice distinct from selectable text
+  that relies on installed fonts.
+- **Scenario:** A map uses a standalone font and a Java composite font.
+  In Preferences → Environment → Export, **SVG text output** applies to
+  both SVG formats. **Use installed fonts** keeps text selectable where
+  it is already exported as text; the browser chooses the fonts.
+  **Embed fonts** keeps the current embedding and replacement behavior.
+  **Convert text to shapes** preserves the original glyphs without
+  font files or selectable text in the artwork. Dynamic SVG (HTML)
+  still finds the node by its original text. When text is drawn as
+  shapes, the same portions of each glyph are visible as in the map.
+  On upgrade or when loading an older settings file, the saved
+  checkbox selects the corresponding choice.
+- **Glossary:**
+  - **SVG text output:** The shared choice of how the two SVG formats
+    represent map text in the exported artwork.
+    - **Use installed fonts** and **Embed fonts** are the existing
+      unchecked and checked behaviors, respectively.
+    - **Convert text to shapes** captures the original glyphs as
+      artwork without embedding font files.
+
+  ```mermaid
+  flowchart LR
+    output[SVG text output] -->|offers| installed[Use installed fonts]
+    output -->|offers| embedded[Embed fonts]
+    output -->|offers| shapes[Convert text to shapes]
+    installed -->|lets the browser render| text[Selectable text]
+    embedded -->|can include| files[Font files]
+    shapes -->|includes the original glyphs as| artwork[Artwork]
+  ```
+
+- **Constraints:** Preserve the original layout in **Convert text to
+  shapes**. Keep Dynamic SVG (HTML) node search and text selection
+  gestures unchanged. Do not change PDF, other export formats, or the
+  timing of replacement font discovery and display. Keep SVG font
+  policy in the SVG plugin. Do not change map text, styles, export
+  scope, or state restoration.
+- **Briefing:** The SVG plugin owns export text and font policy.
+  Preferences uses core's XML controls and application property store.
+  Both SVG exporters paint Swing artwork through Batik; only Dynamic
+  SVG (HTML) adds node search metadata and a viewer.
+- **Research:**
+
+  ```plantuml
+  @startuml
+  actor User
+  participant OptionPanel
+  participant ResourceController
+  participant "ExportSvg / ExportDynamicSvg" as Export
+  participant SvgExportText
+  participant SvgExportFonts
+  participant MapViewExportCapture
+  participant SVGExportGraphics2D
+  User -> OptionPanel : confirm Embed fonts into SVG
+  OptionPanel -> ResourceController : save boolean preference
+  User -> Export : export current map
+  Export -> SvgExportText : fromPreferences(resources)
+  SvgExportText -> ResourceController : read embed_fonts
+  alt enabled
+    SvgExportText -> SvgExportFonts : discover and validate replacement
+    Export -> MapViewExportCapture : capture with export font resolution
+    Export -> SVGExportGraphics2D : paint with SvgExportText
+  else disabled
+    Export -> Export : keep original fonts for layout
+    Export -> SVGExportGraphics2D : paint without SvgExportText
+  end
+  @enduml
+  ```
+
+  ```plantuml
+  @startuml
+  set separator none
+  package "org.freeplane.plugin.svg" {
+    abstract class "ExportVectorGraphic" as Vector {
+      {static} # SVG_EMBED_FONTS: String
+      # createSVGGraphics2D(\nDimension size,\nSvgExportText text\n)\n: SVGGraphics2D
+    }
+    class "ExportVectorGraphic.SVGExportGraphics2D" as Graphics {
+      + drawString(String text, float x, float y): void
+      + drawString(\nAttributedCharacterIterator text,\nfloat x,\nfloat y\n)\n: void
+      + drawGlyphVector(GlyphVector glyphs, float x, float y): void
+    }
+    class "SvgExportText" as Text {
+      {static} ~ fromPreferences(\nResourceController resources\n)\n: SvgExportText
+      ~ resolve(Font requested): Font
+      ~ trackSelectableText(): void
+      ~ addToManifest(JsonObject manifest): void
+      ~ addToSvg(Element root): void
+    }
+    class "SvgReplacementFontProperty" as Replacement {
+      {static} ~ register(OptionPanelBuilder options): void
+    }
+  }
+  Vector *-- Graphics
+  Graphics --> Text : writes embedded faces and shared glyph paths
+  Replacement ..> Vector : anchors the control by the checkbox key
+  @enduml
+  ```
+
+  - With embedding off, Batik 1.19 maps `Dialog` and `SansSerif` to
+    `sans-serif`, `DialogInput` and `Monospaced` to `monospace`, and
+    `Serif` to `serif`. The browser chooses the fonts and can differ
+    from Java's composite font even on the same computer.
+  - With embedding on, font discovery rejects Java logical families.
+    `SvgExportText.resolve` can choose a replacement before layout.
+    `SVGExportGraphics2D` already paints text for a face it cannot
+    embed through `TextLayout`, shares the resulting glyph paths, and
+    captures visible glyphs without outlines as PNG images. This does
+    not require preserving a browser font reference for those glyphs.
+  - The existing `SVGExportGraphics2D.drawGlyphVector` places each
+    shared glyph using `<use>` with `x` and `y`. Batik 1.19 puts the
+    `clip-path` on that element. The clip moves with the glyph in the
+    browser. In the uploaded `Introduction to Quantum Mechanics.html`,
+    Firefox 160.0 hit-tested the bottom of the first title glyph but not
+    three higher points inside its outline and inside the intended clip.
+    The two SVG exporters already share this drawing method. Batik can
+    also put a drawing transform on the `<use>` itself when it differs
+    from the enclosing group's transform.
+  - `MapViewExportCapture` already supports capture with no font
+    resolver and restores the view. Static SVG with embedding on uses
+    its printing entry point at the current zoom. Dynamic SVG (HTML)
+    captures the scoped live node view at zoom 1 and derives search
+    text separately from the node artwork.
+  - `OptionPanelBuilder` uses `preferences.xml` to put the checkbox
+    after the PDF text-to-shapes control. `SvgReplacementFontProperty`
+    uses `addCreator` to insert the replacement font control after
+    the checkbox. Its asynchronous discovery is independent of export
+    and does not depend on the checkbox.
+  - `ApplicationPropertyStore` separates saved values from defaults;
+    `ResourceController.isPropertySetByUser` and `removeUserProperty`
+    can distinguish and remove an old saved preference. The AI plugin
+    already migrates a preference when installing a mode extension.
+    The SVG checkbox currently defaults to `true`. A separate route,
+    **Save** and **Load** in Preferences, stores and loads values by
+    the current control's exact property key. `OptionPanel.loadOptions`
+    owns that lookup; `PropertyBean` has no file-load lookup method.
+  - `SvgReplacementFontPropertyTest` exercises the rendered controls
+    and real property storage. `SvgExportFontLayoutTest` captures both
+    formats and verifies replacement layout, the legacy text output,
+    image fallback, and destination preservation. `DynamicSvgBrowserTest`
+    already verifies loaded fonts, selection and search in local files.
+  - `README.md` links to external documentation and does not describe
+    SVG font preferences. The bundled English user guide discusses
+    HTML and Java Applet export but not SVG font preferences. There is
+    no project glossary or separate living document list.
+- **Analysis:**
+  - Use one shared **SVG text output** setting because the three
+    choices are mutually exclusive.
+  - Apply the replacement font only in **Embed fonts** because an
+    unembedded replacement may not be available to the browser and
+    may change the proportions of the original composite font.
+  - Keep the original composite font's glyphs when **Embed fonts**
+    has **No replacement** so that the browser need not resolve a
+    generic family to render that text.
+  - Retain the saved checkbox behavior on upgrade so that existing
+    profiles do not change font output without a new selection.
+  - Also map the checkbox in older settings files loaded through
+    Preferences so that loading a file saved with font embedding off
+    does not leave **Embed fonts** selected instead.
+  - Keep the clip in drawing coordinates because glyph placement must
+    not clip text that is inside the intended clip. Move any drawing
+    transform Batik puts on the `<use>` with the clip so both retain the
+    original drawing coordinates.
+- **Design:**
+
+  ```plantuml
+  @startuml
+  actor User
+  participant Activator
+  participant SvgTextOutput
+  participant ResourceController
+  participant OptionPanel
+  participant SvgTextOutputProperty
+  Activator -> SvgTextOutput : migrate saved checkbox before registering exporters
+  SvgTextOutput -> ResourceController : store the choice and remove the old key
+  opt Load a settings file
+    User -> OptionPanel : Load
+    OptionPanel -> SvgTextOutputProperty : get the value from the file
+    opt Only the checkbox is present
+      SvgTextOutputProperty -> SvgTextOutput : map the old value
+    end
+    OptionPanel -> SvgTextOutputProperty : select the value if present
+  end
+  User -> OptionPanel : click OK
+  OptionPanel -> ResourceController : store the chosen value
+  @enduml
+  ```
+
+  ```plantuml
+  @startuml
+  actor User
+  participant "ExportSvg / ExportDynamicSvg" as Export
+  participant SvgExportText
+  participant SvgTextOutput
+  participant MapViewExportCapture
+  participant SVGExportGraphics2D
+  User -> Export : export current map
+  Export -> SvgExportText : fromPreferences(resources)
+  SvgExportText -> SvgTextOutput : read SVG text output
+  alt Use installed fonts
+    SvgExportText --> Export : no export text context
+    Export -> SVGExportGraphics2D : keep existing text drawing and font references
+  else Embed fonts
+    SvgExportText --> Export : embedding context with font resolver
+    Export -> MapViewExportCapture : capture with the font resolver before layout
+    Export -> SVGExportGraphics2D : embed eligible text or draw glyph artwork
+  else Convert text to shapes
+    SvgExportText --> Export : artwork context without a font resolver
+    Export -> MapViewExportCapture : capture with the original fonts and layout
+    Export -> SVGExportGraphics2D : draw text with TextLayout
+    SVGExportGraphics2D -> SVGExportGraphics2D : share glyph paths or\ninclude visible glyph images
+  end
+  @enduml
+  ```
+
+  ```plantuml
+  @startuml
+  set separator none
+  package "org.freeplane" {
+    package "core.resources.components" {
+      class "<plain>**±**</plain> OptionPanel" as Preferences
+      abstract class "<plain>**±**</plain> PropertyBean" as Property {
+        # <plain>**+**</plain> readValueFromPreferencesFile(Properties properties): String
+      }
+      class "<plain>**=**</plain> ComboProperty" as Combo
+    }
+    package "plugin.svg" {
+      class "<plain>**±**</plain> Activator" as Activator
+      enum "<plain>**+**</plain> SvgTextOutput" as Output {
+        {field} <plain>**+**</plain> USE_INSTALLED_FONTS
+        {field} <plain>**+**</plain> EMBED_FONTS
+        {field} <plain>**+**</plain> CONVERT_TEXT_TO_SHAPES
+        {static} ~ <plain>**+**</plain> PROPERTY: String
+        {static} ~ <plain>**+**</plain> LEGACY_PROPERTY: String
+        {static} ~ <plain>**+**</plain> fromPreferences(\nResourceController resources\n)\n: SvgTextOutput
+        {static} ~ <plain>**+**</plain> fromLegacyValue(String value): SvgTextOutput
+        {static} ~ <plain>**+**</plain> migratePreference(ResourceController resources): void
+      }
+      class "<plain>**+**</plain> SvgTextOutputProperty" as SvgProperty {
+        {static} ~ <plain>**+**</plain> register(OptionPanelBuilder options): void
+        # <plain>**+**</plain> readValueFromPreferencesFile(Properties properties): String
+      }
+      class "<plain>**±**</plain> SvgReplacementFontProperty" as Replacement {
+        {static} ~ <plain>**±**</plain> register(\nOptionPanelBuilder options,\nCompletableFuture<List<String>> families\n)\n: void
+      }
+    }
+  }
+  Preferences --> Property : reads file values per control
+  Combo --|> Property
+  SvgProperty --|> Combo
+  Replacement --|> Combo
+  Activator --> Output : migrates saved profiles
+  Activator --> SvgProperty : registers the SVG text output control
+  SvgProperty --> Output : maps the old checkbox if needed
+  Replacement ..> Output : anchors the control by PROPERTY
+  @enduml
+  ```
+
+  - `OptionPanel` delegates the **Load** lookup to `PropertyBean`.
+    The default implementation returns the value for the control's
+    current key. Only the SVG text output control overrides it.
+    Core does not know either SVG property key or the mapping.
+
+  ```plantuml
+  @startuml
+  set separator none
+  package "org.freeplane.plugin.svg" {
+    class "<plain>**±**</plain> SvgExportText" as Text {
+      {static} ~ <plain>**±**</plain> fromPreferences(\nResourceController resources\n)\n: SvgExportText
+      ~ <plain>**+**</plain> embedsFonts(): boolean
+      ~ <plain>**+**</plain> fontResolver(): UnaryOperator<Font>
+      ~ <plain>**=**</plain> resolve(Font requested): Font
+      ~ <plain>**=**</plain> trackSelectableText(): void
+      ~ <plain>**=**</plain> addToManifest(JsonObject manifest): void
+      ~ <plain>**=**</plain> addToSvg(Element root): void
+    }
+    abstract class "<plain>**±**</plain> ExportVectorGraphic" as Vector {
+      {static} # <plain>**-**</plain> SVG_EMBED_FONTS: String
+      # <plain>**=**</plain> createSVGGraphics2D(\nDimension size,\nSvgExportText text\n)\n: SVGGraphics2D
+    }
+    class "<plain>**±**</plain> ExportVectorGraphic.SVGExportGraphics2D" as Graphics {
+      + <plain>**±**</plain> drawString(String text, float x, float y): void
+      + <plain>**±**</plain> drawString(\nAttributedCharacterIterator text,\nfloat x,\nfloat y\n)\n: void
+      + <plain>**±**</plain> drawGlyphVector(GlyphVector glyphs, float x, float y): void
+    }
+    class "<plain>**±**</plain> ExportSvg" as Svg
+    class "<plain>**±**</plain> ExportDynamicSvg" as Dynamic
+  }
+  Svg --|> Vector
+  Dynamic --|> Vector
+  Vector *-- Graphics
+  Graphics --> Text : shares glyph capture across child graphics
+  Svg --> Text : obtains the resolver for printing
+  Dynamic --> Text : obtains the resolver and tracks embedded text
+  @enduml
+  ```
+
+  - Remove the checkbox from `preferences.xml`. In Mind Map mode,
+    register a non-editable combo in the same location, immediately
+    after `org.freeplane.plugin.svg.export.pdf.convert_text_to_shapes`.
+    Keep **SVG replacement font** immediately below the combo, with
+    its existing editability, saved value, and asynchronous behavior.
+    The choice applies to the next export after clicking **OK** in
+    Preferences. **Cancel** discards the change. Reset restores the
+    current default, **Embed fonts**. The setting only affects the two
+    SVG exporters.
+  - Persist the enum names as the combo's values under
+    `org.freeplane.plugin.svg.export.svg.text_output`, with the order
+    shown in the class diagram. Set the default to `EMBED_FONTS` in
+    `freeplane.properties`. An unrecognized value uses
+    `USE_INSTALLED_FONTS`, the first combo option, so exporting cannot
+    unexpectedly embed font files. Use these keys in
+    `Resources_en.properties`:
+    - `OptionPanel.org.freeplane.plugin.svg.export.svg.text_output`:
+      `SVG text output`.
+    - `OptionPanel.svg_text_use_installed_fonts`: `Use installed fonts`.
+    - `OptionPanel.svg_text_embed_fonts`: `Embed fonts`.
+    - `OptionPanel.svg_text_convert_text_to_shapes`: `Convert text to shapes`.
+  - Remove the old checkbox key from defaults and translations. Read
+    `org.freeplane.plugin.svg.export.svg.embed_fonts` only during
+    profile migration or when loading a settings file. At SVG
+    extension installation in either Mind Map or Code Explorer, use
+    that mode controller's `ResourceController`.
+    If the old key is explicitly saved and the new key is not, map
+    the old value as the previous checkbox did (`true`, ignoring
+    case, is **Embed fonts**; otherwise **Use installed fonts**). An
+    explicitly saved new value takes precedence. Remove the old user
+    value after migration; normal application saves persist the
+    result. Do not write a new user value when neither key is saved,
+    force a preferences-file write on startup, or consult the old
+    key during export. Repeated installation does not change the result.
+  - **Load** prefers the new key if the file contains both keys. If
+    only the old key is present, apply the same mapping as for profile
+    migration. If neither is present, retain the current selection.
+    Loading changes the pending selection, not the saved profile;
+    **OK** commits it and **Cancel** does not. **Save** writes only the
+    new key for this setting, without modifying the file that was
+    loaded unless the user chooses it as the destination. All other
+    controls keep the same exact-key lookup and behavior.
+  - Only **Embed fonts** discovers faces or validates the replacement
+    during export. It retains original-face eligibility, replacement
+    selection before layout, glyph fallback and Dynamic SVG (HTML)
+    subsetting. **Use installed fonts** passes the existing null
+    `SvgExportText` and keeps the current Batik SVG output.
+  - In **Convert text to shapes**, keep `SvgExportText` only for
+    sharing paths and writing glyph definitions. It has no font
+    catalog, does not read the replacement preference and has no
+    font resolver. Use the existing preserved-state printing entry
+    point for static SVG and the existing scoped capture entry point
+    for Dynamic SVG (HTML), both with no font resolver. Do not change
+    export selection or the map's font settings.
+  - For this choice only, pass nonempty plain or attributed draw
+    strings to `TextLayout.draw` on the current graphics, using the
+    original font or original attributes and current font render
+    context. This keeps layout, paint and placement and sends
+    glyphs through the existing `drawGlyphVector` path even for
+    drawings requesting shapes. Keep glyphs already supplied as
+    glyph vectors, reuse path definitions at their painted positions,
+    and retain the PNG fallback and failure behavior for visible
+    glyphs without outlines. Do not add a path or image for invisible
+    glyphs. Do not rewrite existing images or artwork.
+  - In `SVGExportGraphics2D.drawGlyphVector`, let Batik add and style
+    each glyph's `<use>`. When that element has a clip, move its
+    `clip-path` and any `transform` on it to a `<g>` that wraps the
+    element in the same drawing order. Leave `x`, `y`, and the other
+    styles on the `<use>` so glyph placement and per-glyph opacity do
+    not change. Leave unclipped glyphs and the PNG fallback unchanged.
+    Do this while building the SVG, not by rewriting the exported file.
+  - Static SVG writes shared glyph definitions but no `@font-face`
+    rules in **Convert text to shapes**. Dynamic SVG (HTML) keeps the
+    existing `glyphPaths` array and an empty `fontFaces` array. Node
+    search metadata remains scoped and separate from the painted text.
+    Do not add selectable SVG text to the artwork to support search,
+    change the manifest schema, or change the viewer.
+  - **Living project documents:** None affected
+- **Test specification:**
+  - **Automated tests:**
+    - **=** `org.freeplane.core.resources.components.OptionPanelTest`
+      - **=** `loadedValueCancelsPendingRemoval`: retain the exact-key
+        load behavior for an existing control with a pending reset.
+    - **±** `org.freeplane.plugin.svg.SvgReplacementFontPropertyTest`
+      - **+** `loadsSvgTextOutputFromSettingsFiles`:
+        Send a settings file through the same loader as **Load**.
+        Check old `true`, old `false`, both keys present, current key
+        alone, and neither key. Assert the combo selection, that the
+        profile is unchanged before **OK**, and that applying the
+        change persists it without retaining the old key. Check that
+        settings saved from the panel use only the current key.
+      - **+** `migratesTheSavedEmbeddingChoiceBeforeOpeningPreferences`:
+        Load profiles with checked, unchecked, or no saved checkbox;
+        install the SVG extension and check the rendered combo and
+        stored settings after save and reopen. Repeat installation to
+        verify the old key is removed and a new profile uses the
+        default without requiring a saved value.
+      - **+** `keepsTheSavedSvgTextOutputWhenTheOldCheckboxIsPresent`:
+        Load both keys, install the extension and save again. The
+        new choice wins and the old key is removed.
+      - **+** `savesEachSvgTextOutputWithoutChangingTheReplacement`:
+        Select each choice in the registered combo, apply it through
+        the existing Preferences save path, and reopen. Check the
+        displayed choice and stored value, the unchanged replacement
+        control and saved font, and reset to **Embed fonts**.
+      - **+** `usesInstalledFontsForAnUnknownSvgTextOutput`: an unknown
+        saved value selects the first combo item and both exporters
+        emit text without discovering or embedding fonts.
+      - **±** `savesOneReplacementFontForBothSvgFormats`: use the new
+        preference fixture and control anchor; retain save and clear.
+      - **±** `preservesUnavailableReplacementWhenPreferencesAreSavedUnchanged`:
+        use the new preference fixture; retain the saved-value check.
+      - **±** `opensPreferencesWhileReplacementFontsAreBeingDiscovered`:
+        use the new preference fixture and control anchor; retain the
+        nonblocking discovery and selection checks.
+      - **±** `keepsTheSavedReplacementWhenDiscoveryFails`: use the
+        new preference fixture and control anchor; retain the
+        saved-value check on discovery failure.
+    - **±** `org.freeplane.plugin.svg.ExportVectorGraphicTest`
+      - **+** `convertsPlainAndAttributedTextToSharedGlyphPaths`: paint
+        plain and attributed text, including right-to-left text,
+        through root and child graphics in **Convert text to shapes**.
+        Compare glyph placements and outlines with the original Java
+        layout; repeated glyph outlines share a definition. Verify
+        text/background paint and clipping, no text or font definitions,
+        and no added artwork for spaces.
+      - **±** `retainsExistingVectorTextAndShapeBehavior`: remove the
+        retired checkbox from setup; keep existing forced-shape, SVG
+        installed-font and PDF font and shape assertions.
+    - **±** `org.freeplane.plugin.svg.SvgExportFontLayoutTest`
+      - **+** `exportsOriginalTextAsShapesWithoutDiscoveringFonts`:
+        Export both formats with eligible and logical fonts, wrapped
+        HTML, and a saved but unavailable replacement. Verify no
+        font discovery, font files or text in the exported artwork.
+        Compare original glyph placement, line breaks and node or
+        print bounds with capture using the original fonts. Check
+        restored view layout and zoom after export.
+      - **±** `keepsExistingExportsWhenFontEmbeddingIsDisabled`:
+        exercise **Use installed fonts** and check that both formats
+        retain selectable text and the CSS generic families for serif,
+        sans-serif and monospace. Keep the no-discovery, no-replacement
+        and no-font-data assertions.
+      - **±** `exportsVisibleGlyphsWithoutOutlinesAsEmbeddedImages`:
+        verify image placement in **Embed fonts** and **Convert text
+        to shapes** with a real outline-free glyph where available.
+      - **±** `leavesDestinationUnchangedWhenAGlyphImageCannotBeEncoded`:
+        retain the error and destination checks for that glyph in
+        both **Embed fonts** and **Convert text to shapes**.
+      - **±** `wrapsMixedFontHtmlUsingTheReplacementBeforeCapture`:
+        retain the replacement layout and inline face checks with
+        the three-choice preference in place of the checkbox.
+      - **±** `leavesDestinationUnchangedWhenTheReplacementIsUnavailable`:
+        retain the error and destination checks in **Embed fonts**.
+      - **±** `laysOutAttributeTablesWithTheExportFonts`: retain table
+        layout and paint checks with the new preference.
+      - **±** `usesTheReplacementInAttributeTablesCreatedDuringUnfolding`:
+        retain replacement checks for temporary views in **Embed fonts**.
+      - **±** `measuresTagsWithTheExportFont`: retain tag placement
+        checks with the new preference.
+      - **±** `measuresStaticSvgConnectorLabelsWithTheExportFont`:
+        retain the connector label measurement check with the new
+        preference.
+      - **±** `preservesPositionedGlyphsFromRightToLeftHtml`: retain
+        positioned glyphs with **Use installed fonts** and **Embed
+        fonts**.
+      - **±** `restoresOriginalFontsAndLayoutAfterExport`: retain
+        restoration after success and failure in **Embed fonts**.
+    - **±** `org.freeplane.plugin.svg.ExportDynamicSvgTest`
+      - **±** `registersHtmlExportWithoutReplacingExistingExports`:
+        verify both SVG controls are registered in their new order;
+        retain all existing export registrations.
+      - **±** `registersCodeExplorerExportsWithoutItsOwnPreferencesPanel`:
+        supply the mode's resource controller for profile migration
+        without requiring a Preferences builder.
+      - **±** `sharesPathsForLogicalFontsWithoutExportingExcludedContent`:
+        retain the **Embed fonts** case with **No replacement** and
+        verify the same scope limits in **Convert text to shapes**.
+    - **±** `org.freeplane.plugin.svg.DynamicSvgBrowserTest`
+      - **+** `findsNodesWhenArtworkTextIsDrawnAsShapes`: open the local
+        export with originally embeddable text in **Convert text to
+        shapes**. Search for that text with the viewer's node search;
+        verify it reveals the folded node and the node has shared
+        glyph paths but no SVG text or embedded font faces.
+      - **+** `clipsSharedGlyphsInDrawingCoordinates`: open unmodified
+        local static SVG and Dynamic SVG (HTML) exports with a glyph
+        positioned across the clip boundary with a drawing transform on
+        its `<use>` before the fix. Check that the browser hit-tests the
+        glyph inside the intended clip but not outside it, at points
+        inside its outline. Exercise **Convert text to shapes**
+        and the logical-font glyph fallback in **Embed fonts**. Require
+        this test to reproduce the failure before changing the renderer.
+      - **±** `rendersEmbeddedFontsAndSharedPathsInLocalExports`:
+        use the new saved preference and retain checks for the loaded
+        font, text selection, glyph widths, and no pan during selection
+        in both formats.
+      - **=** `keepsTextAlignedWithNodesInTheSmallerExport`: verify
+        unchanged font subsetting, text selection and geometry in
+        **Embed fonts**.
+  - **Automated checks:**
+    - `check_translation`: the four SVG text output labels and removal
+      of the obsolete checkbox label leave valid translation files.
+- **Implementation notes:**
+  - **Tradeoffs:**
+    - Profile migration uses the writable properties view when the
+      migrated value equals the current default. `setProperty` skips
+      such writes; using it alone would turn an explicitly saved
+      checkbox choice into an implicit default.
+    - Each clipped glyph gets its own group. This preserves the paint
+      order when glyph paths and PNG glyphs are interleaved and leaves
+      opacity on each glyph rather than applying it to a group of
+      glyphs. Unclipped glyphs get no additional markup.
+
 ## Subtask: Embed fonts or share glyph outlines in exported PDF
 
 - **Status:** backlog
