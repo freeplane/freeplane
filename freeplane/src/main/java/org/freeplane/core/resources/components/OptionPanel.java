@@ -330,8 +330,7 @@ class OptionPanel {
 		for (final IPropertyControl control : controls) {
 			if (control instanceof PropertyBean) {
 				final PropertyBean bean = (PropertyBean) control;
-				final String name = bean.getName();
-				final String value = properties.getProperty(name);
+				final String value = bean.readValueFromPreferencesFile(properties);
 				if(value != null) {
 					bean.setValue(value);
 					bean.cancelPendingUserPropertyRemoval();

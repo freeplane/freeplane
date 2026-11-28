@@ -15,19 +15,20 @@
   button { flex: none; cursor: pointer; } button:hover { background: #edf3fc; }
   button:focus-visible, input:focus-visible { outline: 2px solid #175cce; outline-offset: 2px; }
   .icon-button { width: 32px; padding: 0; font-size: 18px; }
-  #toggle-all svg { width: 20px; height: 20px; vertical-align: middle; pointer-events: none; }
+  .icon-button svg { width: 20px; height: 20px; vertical-align: middle; pointer-events: none; }
   input { flex: 1 1 150px; min-width: 100px; width: 190px; max-width: 100%; }
   @media (max-width: 850px) { h1 { flex-basis: 140px; } input { width: 170px; } }
   #status { color: #586779; font-size: 12px; }
   #canvas { display: block; flex: 1; min-height: 0; width: 100%; touch-action: none; cursor: grab; background: #d6e8e8ff; user-select: none; -webkit-user-select: none; }
   #canvas.dragging { cursor: grabbing; }
   #canvas.select-mode, #canvas.select-mode * { user-select: text; -webkit-user-select: text; }
-  #canvas.ctrl-held { cursor: default; }
-  #canvas.ctrl-held .artwork, #canvas.ctrl-held .artwork * { cursor: text; }
+  #canvas.selection-key-held { cursor: default; }
+  #canvas.selection-key-held .artwork, #canvas.selection-key-held .artwork * { cursor: text; }
   .edge { fill: none; stroke: #a2afc0; stroke-width: 1.5; }
   .summary-edge { fill: none; stroke: #62788b; stroke-width: 1.8; }
   .crosslink { fill: none; }
   .artwork { user-select: text; -webkit-user-select: text; }
+  .artwork [font-family^="export-font-"] { font-synthesis: none; }
   .node-link { cursor: pointer; }
   .node-link:focus { outline: none; }
   .node-link:focus-visible .link-hitarea { stroke: #175cce; stroke-width: 3; }
@@ -39,8 +40,12 @@
 <header>
   <h1 title="__MAP_TITLE__">__MAP_TITLE__</h1>
   <nav aria-label="Map controls">
-    <button id="fit" title="Fit map" aria-label="Fit map">Fit</button><button id="toggle-all" class="icon-button" title="Collapse all" aria-label="Collapse all"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 11 L12 6 L17 11 M7 18 L12 13 L17 18"/></svg></button><button id="zoom-out" class="icon-button" title="Zoom out" aria-label="Zoom out">−</button><button id="zoom-in" class="icon-button" title="Zoom in" aria-label="Zoom in">+</button>
-    <input id="search" type="search" aria-label="Search all nodes" placeholder="Search nodes…">
+    <button id="fit" title="Fit map" aria-label="Fit map">Fit</button>
+    <button id="expand-all" class="icon-button" title="Expand all" aria-label="Expand all"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 6 L12 11 L17 6 M7 13 L12 18 L17 13"/></svg></button>
+    <button id="collapse-all" class="icon-button" title="Collapse all" aria-label="Collapse all"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 11 L12 6 L17 11 M7 18 L12 13 L17 18"/></svg></button>
+    <button id="zoom-out" class="icon-button" title="Zoom out" aria-label="Zoom out">−</button><button id="zoom-in" class="icon-button" title="Zoom in" aria-label="Zoom in">+</button>
+    <input id="search" type="search" autocomplete="off" aria-label="Search all nodes" placeholder="Search nodes…">
+    <button id="previous" class="icon-button" title="Previous match" aria-label="Previous match">←</button>
     <button id="next" class="icon-button" title="Next match" aria-label="Next match">→</button><span id="status" role="status" aria-live="polite"></span>
   </nav>
 </header>
@@ -59,32 +64,53 @@
     const fields = (value, names) => { if (!object(value, names.split(' '))) throw new Error('Invalid dynamic SVG schema'); };
     const string = value => typeof value === 'string';
     const point = value => { fields(value, 'x y'); if (!Number.isFinite(value.x) || !Number.isFinite(value.y)) throw new Error('Invalid point'); };
-    fields(data, 'rootId nodes links summaries fontFaces');
-    if (!string(data.rootId) || ![data.nodes, data.links, data.summaries, data.fontFaces].every(Array.isArray)) throw new Error('Invalid manifest');
+    fields(data, 'rootId nodes links summaries fontFaces glyphPaths');
+    if (!string(data.rootId) || ![data.nodes, data.links, data.summaries, data.fontFaces, data.glyphPaths].every(Array.isArray)) throw new Error('Invalid manifest');
     const ids = new Map();
     data.nodes.forEach(n => {
-      fields(n, 'id parentId label searchText width height artwork topOrLeft firstGroup summary alwaysUnfolded collapsed contentVisible linkHref');
+      fields(n, 'id parentId label searchText width height artwork topOrLeft firstGroup summary summaryHelper alwaysUnfolded collapsed contentVisible linkHref');
       if (![n.id, n.label, n.searchText, n.artwork].every(string) || !n.id || ids.has(n.id)
           || !(n.parentId === null || string(n.parentId)) || !(n.linkHref === null || string(n.linkHref))
-          || ![n.topOrLeft, n.firstGroup, n.summary, n.alwaysUnfolded, n.collapsed, n.contentVisible].every(v => typeof v === 'boolean')
+          || ![n.topOrLeft, n.firstGroup, n.summary, n.summaryHelper, n.alwaysUnfolded, n.collapsed, n.contentVisible].every(v => typeof v === 'boolean')
           || ![n.width, n.height].every(v => Number.isFinite(v) && v >= 0)) throw new Error('Invalid node');
+      if (n.summaryHelper && (n.contentVisible || !n.alwaysUnfolded || n.collapsed || !(n.firstGroup || n.summary))) throw new Error('Invalid summary helper');
       if (!n.contentVisible && (n.label || n.searchText || n.artwork || n.linkHref !== null || n.width || n.height)) throw new Error('Hidden node contains content');
       ids.set(n.id, n);
     });
     if (!ids.has(data.rootId)) throw new Error('Missing root');
     data.nodes.forEach(n => { if ((n.parentId === null) !== (n.id === data.rootId) || (n.parentId !== null && !ids.has(n.parentId))) throw new Error('Invalid node parent'); });
+    const connectorPoints = new Map([
+      ['CUBIC_CURVE', ['sourceControl', 'targetControl']],
+      ['LINE', []],
+      ['LINEAR_PATH', ['sourceBend', 'targetBend']]
+    ]);
     data.links.forEach(link => {
       fields(link, 'sourceId targetId resolved geometry');
       if (!ids.get(link.sourceId)?.contentVisible || !ids.get(link.targetId)?.contentVisible) throw new Error('Invalid connector endpoint');
       const style = link.resolved, g = link.geometry;
+      if (style?.shape === 'EDGE_LIKE') {
+        fields(style, 'shape');
+        if (g !== null || link.sourceId === link.targetId) throw new Error('Invalid Simulate edge connector');
+        return;
+      }
       fields(style, 'color alpha shape');
-      fields(g, 'zoom sourceAnchor targetAnchor sourceControl targetControl arrowPolygons strokeWidth strokeDash strokeCap strokeJoin');
-      if (!/^#[0-9a-f]{6}$/i.test(style.color) || !Number.isInteger(style.alpha) || style.alpha < 0 || style.alpha > 255
-          || style.shape !== 'CUBIC_CURVE' || g.zoom !== 1 || !Number.isFinite(g.strokeWidth) || g.strokeWidth <= 0
+      const extraPoints = connectorPoints.get(style.shape);
+      if (!extraPoints) throw new Error('Invalid connector shape');
+      const points = ['sourceAnchor', 'targetAnchor', ...extraPoints];
+      fields(g, 'zoom arrowPolygons strokeWidth strokeDash strokeCap strokeJoin ' + points.join(' '));
+      if (!string(style.color) || !/^#[0-9a-f]{6}$/i.test(style.color)
+          || !Number.isInteger(style.alpha) || style.alpha < 0 || style.alpha > 255
+          || g.zoom !== 1 || !Number.isFinite(g.strokeWidth) || g.strokeWidth <= 0
           || ![0,1,2].includes(g.strokeCap) || ![0,1,2].includes(g.strokeJoin)
           || !Array.isArray(g.strokeDash) || !g.strokeDash.every(v => Number.isFinite(v) && v >= 0) || !Array.isArray(g.arrowPolygons)) throw new Error('Invalid connector');
-      [g.sourceAnchor, g.targetAnchor, g.sourceControl, g.targetControl].forEach(point);
-      g.arrowPolygons.forEach(a => { fields(a, 'end points'); if (!['source','target'].includes(a.end) || !Array.isArray(a.points) || a.points.length < 3) throw new Error('Invalid arrow'); a.points.forEach(point); });
+      points.forEach(name => point(g[name]));
+      const ends = new Set();
+      g.arrowPolygons.forEach(a => {
+        fields(a, 'end points');
+        if (!['source','target'].includes(a.end) || ends.has(a.end) || !Array.isArray(a.points) || a.points.length < 3) throw new Error('Invalid arrow');
+        ends.add(a.end);
+        a.points.forEach(point);
+      });
     });
     data.summaries.forEach(s => {
       fields(s, 'markerId startMarkerId parentId memberIds summaryChildIds');
@@ -92,11 +118,36 @@
           || !ids.get(s.startMarkerId).firstGroup || ![s.memberIds, s.summaryChildIds].every(Array.isArray)
           || !s.memberIds.length || !s.summaryChildIds.length || ![...s.memberIds,...s.summaryChildIds].every(id => ids.has(id))) throw new Error('Invalid summary');
     });
-    data.fontFaces.forEach(f => {
+    data.fontFaces.forEach((f, index) => {
       fields(f, 'family style weight format data');
-      if (!string(f.family) || !['normal','italic'].includes(f.style) || !Number.isInteger(f.weight) || f.weight < 1 || f.weight > 1000
-          || !['truetype','opentype'].includes(f.format) || !string(f.data) || !/^[A-Za-z0-9+/]*={0,2}$/.test(f.data)) throw new Error('Invalid font face');
+      if (f.family !== `export-font-${index}` || !['normal','italic'].includes(f.style) || !Number.isInteger(f.weight) || f.weight < 1 || f.weight > 1000
+          || !['truetype','opentype'].includes(f.format) || !string(f.data) || f.data.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(f.data)) throw new Error('Invalid font face');
     });
+    data.glyphPaths.forEach(path => {
+      fields(path, 'd fillRule');
+      if (!['nonzero', 'evenodd'].includes(path.fillRule) || !string(path.d) || !validPathData(path.d)) throw new Error('Invalid glyph path');
+    });
+  }
+  function validPathData(data) {
+    if (data[0] !== 'M') return false;
+    const coordinate = /-?(?:\d+(?:\.\d+)?|\.\d+)/y;
+    const counts = { M: 2, L: 2, Q: 4, C: 6, Z: 0 };
+    let index = 0;
+    while (index < data.length) {
+      const count = counts[data[index++]];
+      if (count === undefined) return false;
+      for (let i = 0; i < count; i++) {
+        const start = index;
+        while (data[index] === ' ') index++;
+        if (i > 0 && start === index) return false;
+        coordinate.lastIndex = index;
+        const match = coordinate.exec(data);
+        if (!match || !Number.isFinite(Number(match[0]))) return false;
+        index = coordinate.lastIndex;
+      }
+      while (data[index] === ' ') index++;
+    }
+    return true;
   }
   const NS = 'http://www.w3.org/2000/svg';
   const canvas = document.getElementById('canvas'), viewport = document.getElementById('viewport');
@@ -133,10 +184,19 @@
     });
   });
   const collapsibleNodes = nodes.filter(n => n.items.length && !n.alwaysUnfolded);
-  const toggleAll = document.getElementById('toggle-all'), toggleAllIcon = toggleAll.querySelector('path');
   let visibleLinks = 0, fontWarning = '';
   let scale = 1, panX = 30, panY = 30, matches = [], matchIndex = -1, query = '', activeId = null;
   const el = (name, attrs = {}) => { const e = document.createElementNS(NS, name); Object.entries(attrs).forEach(([k,v]) => e.setAttribute(k,v)); return e; };
+  const glyphIds = new Set();
+  if (data.glyphPaths.length) {
+    const defs = el('defs');
+    data.glyphPaths.forEach((path, index) => {
+      const id = `export-glyph-${index}`;
+      glyphIds.add(id);
+      defs.append(el('path', { id, d: path.d, 'fill-rule': path.fillRule }));
+    });
+    canvas.prepend(defs);
+  }
   function artwork(markup, index, width, height) {
     const doc = new DOMParser().parseFromString(markup, 'image/svg+xml');
     if (doc.querySelector('parsererror') || doc.documentElement.localName !== 'svg') throw new Error('Invalid SVG artwork');
@@ -154,7 +214,8 @@
         if (attr.localName === 'id') value = idMap.get(value);
         if (attr.localName === 'href') {
           if (value.startsWith('#') && idMap.has(value.slice(1))) value = '#' + idMap.get(value.slice(1));
-          else if (e.localName !== 'image' || !value.startsWith('data:image/')) { e.removeAttributeNode(attr); continue; }
+          else if (!(e.localName === 'use' && value.startsWith('#') && glyphIds.has(value.slice(1)))
+              && !(e.localName === 'image' && value.startsWith('data:image/'))) { e.removeAttributeNode(attr); continue; }
         }
         if (attr.localName === 'aria-labelledby' || attr.localName === 'aria-describedby') value = value.split(/\s+/).map(id => idMap.get(id) || id).join(' ');
         e.setAttributeNS(attr.namespaceURI, attr.name, value);
@@ -196,12 +257,92 @@
   });
   function transform() { viewport.setAttribute('transform', `translate(${panX},${panY}) scale(${scale})`); }
   function updateStatus() {
-    const expand = collapsibleNodes.some(n => n.collapsed), label = expand ? 'Expand all' : 'Collapse all';
-    toggleAll.setAttribute('title', label); toggleAll.setAttribute('aria-label', label);
-    toggleAllIcon.setAttribute('d', expand ? 'M7 6 L12 11 L17 6 M7 13 L12 18 L17 13' : 'M7 11 L12 6 L17 11 M7 18 L12 13 L17 18');
     const visibleNodes = contentNodes.filter(n => n.visible).length;
     const count = (visible, total) => visible === total ? total : `${visible}/${total}`;
     status.textContent = `${count(visibleNodes, contentNodes.length)} nodes · ${count(visibleLinks, links.length)} links` + (query ? ` · ${matches.length ? `${matchIndex + 1}/${matches.length} matches` : 'No matches'}` : '') + fontWarning;
+  }
+  function edgePath(x1, y1, x2, y2) {
+    const mid = (x1 + x2) / 2;
+    return `M${x1},${y1} C${mid},${y1} ${mid},${y2} ${x2},${y2}`;
+  }
+  function nodeEdgePath(from, to, left) {
+    const x1 = left ? from.x - (from.left ? 26 : 0) : from.x + from.width + 26;
+    const x2 = left ? to.x + to.width : to.x;
+    return edgePath(x1, from.y + from.height / 2, x2, to.y + to.height / 2);
+  }
+  function drawSummaryEdge(summary, target) {
+    const mid = (summary.minY + summary.maxY) / 2;
+    const endX = target.left ? target.x + target.width : target.x;
+    const endY = target.y + target.height / 2;
+    edgeLayer.append(el('path', { class: 'summary-edge', 'data-target-id': target.id,
+      d: `M${summary.bracketX},${mid} L${endX},${endY}` }));
+  }
+  function drawNodeEdge(node, drawnBrackets) {
+    if (!isContent(node) || groupedMarkers.has(node.id)) return;
+    let parent = byId.get(node.parentId);
+    if (!parent?.visible) return;
+    if (parent.summaryHelper) {
+      while (parent?.visible && parent.summaryHelper) {
+        const bracket = drawnBrackets.get(parent.id);
+        if (bracket) {
+          drawSummaryEdge(bracket, node);
+          return;
+        }
+        parent = byId.get(parent.parentId);
+      }
+      if (!parent?.visible || !isContent(parent)) return;
+    } else if (!isContent(parent) && !parent.summary) return;
+    edgeLayer.append(el('path', { class: 'edge', 'data-target-id': node.id, d: nodeEdgePath(parent, node, node.left) }));
+  }
+  function simulateEdgePath(from, to) {
+    if (to.x + to.width < from.x) return nodeEdgePath(from, to, true);
+    if (from.x + from.width < to.x) return nodeEdgePath(from, to, false);
+    return edgePath(from.x + from.width, from.y + from.height / 2, to.x + to.width, to.y + to.height / 2);
+  }
+  function drawConnector(link, from, to) {
+    const style = link.resolved, geometry = link.geometry;
+    const path = el('path', { class: 'crosslink', 'data-source-id': from.id, 'data-target-id': to.id });
+    const title = el('title'); title.textContent = `${from.label} → ${to.label}`; path.append(title);
+    if (style.shape === 'EDGE_LIKE') {
+      path.classList.add('edge');
+      path.setAttribute('d', simulateEdgePath(from, to));
+      linkLayer.append(path);
+      return;
+    }
+    const x1 = from.x + geometry.sourceAnchor.x, y1 = from.y + geometry.sourceAnchor.y;
+    const x2 = to.x + geometry.targetAnchor.x, y2 = to.y + geometry.targetAnchor.y;
+    const start = `M${x1},${y1}`, end = `${x2},${y2}`;
+    let d;
+    switch (style.shape) {
+      case 'CUBIC_CURVE':
+        d = `${start} C${x1 + geometry.sourceControl.x},${y1 + geometry.sourceControl.y} ${x2 + geometry.targetControl.x},${y2 + geometry.targetControl.y} ${end}`;
+        break;
+      case 'LINEAR_PATH':
+        d = `${start} L${x1 + geometry.sourceBend.x},${y1 + geometry.sourceBend.y} L${x2 + geometry.targetBend.x},${y2 + geometry.targetBend.y} L${end}`;
+        break;
+      case 'LINE': d = `${start} L${end}`; break;
+      default: throw new Error('Unsupported native connector capture');
+    }
+    const stroke = {
+      stroke: style.color, 'stroke-width': geometry.strokeWidth, 'stroke-opacity': style.alpha / 255,
+      'stroke-dasharray': geometry.strokeDash.length ? geometry.strokeDash.join(' ') : 'none',
+      'stroke-linecap': ['butt', 'round', 'square'][geometry.strokeCap], 'stroke-linejoin': ['miter', 'round', 'bevel'][geometry.strokeJoin]
+    };
+    for (const [name, value] of Object.entries({ ...stroke, d })) path.setAttribute(name, value);
+    linkLayer.append(path);
+
+    // A line's tangent can rotate after folding moves either endpoint.
+    // Cubic controls and linear-path bends keep their endpoint tangents.
+    const isLine = style.shape === 'LINE';
+    const length = isLine ? Math.hypot(x2 - x1, y2 - y1) : 1;
+    if (length === 0) return;
+    const alongX = isLine ? (x2 - x1) / length : 1, alongY = isLine ? (y2 - y1) / length : 0;
+    geometry.arrowPolygons.forEach(arrow => {
+      const x = arrow.end === 'source' ? x1 : x2, y = arrow.end === 'source' ? y1 : y2;
+      linkLayer.append(el('polygon', { ...stroke, 'data-arrow-end': arrow.end,
+        points: arrow.points.map(p => `${x + p.x * alongX - p.y * alongY},${y + p.x * alongY + p.y * alongX}`).join(' '),
+        fill: style.color, 'fill-opacity': style.alpha / 255 }));
+    });
   }
   function layout() {
     nodes.forEach(n => { n.visible = false; });
@@ -250,52 +391,28 @@
       });
     }
     measure(root); position(root, 0, 0); edgeLayer.replaceChildren(); linkLayer.replaceChildren();
+    const drawnBrackets = new Map();
+    summaries.forEach(summary => {
+      if (summary.members.some(n => n.visible)) drawnBrackets.set(summary.markerId, summary);
+    });
     nodes.filter(n => n.group).forEach(n => {
       n.group.style.display = n.visible ? '' : 'none';
       if (!n.visible) return;
       n.group.setAttribute('transform', `translate(${n.x},${n.y})`);
       n.highlight.setAttribute('visibility', n.id === activeId ? 'visible' : 'hidden');
       if (n.button) { n.sign.textContent = n.collapsed ? '+' : '−'; n.button.setAttribute('aria-expanded', !n.collapsed); n.button.setAttribute('aria-label', `${n.collapsed ? 'Expand' : 'Collapse'} ${n.label}`); }
-      const p = byId.get(n.parentId);
-      if (isContent(n) && p && p.visible && (isContent(p) || p.summary) && !groupedMarkers.has(n.id)) {
-        const x1 = n.left ? p.x - (p.left ? 26 : 0) : p.x + p.width + 26, y1 = p.y + p.height / 2, x2 = n.left ? n.x + n.width : n.x, y2 = n.y + n.height / 2, mid = (x1 + x2) / 2;
-        edgeLayer.append(el('path', { class: 'edge', 'data-target-id': n.id, d: `M${x1},${y1} C${mid},${y1} ${mid},${y2} ${x2},${y2}` }));
-      }
+      drawNodeEdge(n, drawnBrackets);
     });
-    summaries.forEach(s => {
-      if (!s.members.some(n => n.visible)) return;
-      const tick = s.members[0].left ? 12 : -12, x = s.bracketX, mid = (s.minY + s.maxY) / 2;
+    drawnBrackets.forEach(s => {
+      const tick = s.members[0].left ? 12 : -12, x = s.bracketX;
       edgeLayer.append(el('path', { class: 'summary-edge', 'data-summary-id': s.markerId, d: `M${x + tick},${s.minY} H${x} V${s.maxY} H${x + tick}` }));
-      s.labels.filter(n => n.visible).forEach(n => {
-        const endX = n.left ? n.x + n.width : n.x, endY = n.y + n.height / 2;
-        edgeLayer.append(el('path', { class: 'summary-edge', d: `M${x},${mid} L${endX},${endY}` }));
-      });
+      s.labels.filter(n => n.visible && !n.summaryHelper).forEach(n => drawSummaryEdge(s, n));
     });
     visibleLinks = 0;
     links.forEach(link => {
       const from = byId.get(link.sourceId), to = byId.get(link.targetId);
       if (!from?.visible || !to?.visible) return;
-      const style = link.resolved, geometry = link.geometry;
-      if (!style || !geometry || style.shape !== 'CUBIC_CURVE' || geometry.zoom !== 1) throw new Error('Unsupported native connector capture');
-      const x1 = from.x + geometry.sourceAnchor.x, y1 = from.y + geometry.sourceAnchor.y;
-      const x2 = to.x + geometry.targetAnchor.x, y2 = to.y + geometry.targetAnchor.y;
-      const attrs = { class: 'crosslink', 'data-source-id': from.id, 'data-target-id': to.id,
-        stroke: style.color, 'stroke-width': geometry.strokeWidth, 'stroke-opacity': style.alpha / 255,
-        'stroke-dasharray': geometry.strokeDash.length ? geometry.strokeDash.join(' ') : 'none',
-        'stroke-linecap': ['butt', 'round', 'square'][geometry.strokeCap], 'stroke-linejoin': ['miter', 'round', 'bevel'][geometry.strokeJoin],
-        d: `M${x1},${y1} C${x1 + geometry.sourceControl.x},${y1 + geometry.sourceControl.y} ${x2 + geometry.targetControl.x},${y2 + geometry.targetControl.y} ${x2},${y2}` };
-      const path = el('path', attrs);
-      const title = el('title'); title.textContent = `${from.label} → ${to.label}`; path.append(title); linkLayer.append(path);
-      // Native arrow polygons share the captured endpoint tangent. Translating the
-      // anchor and its control vector together keeps that tangent unchanged.
-      geometry.arrowPolygons.forEach(arrow => {
-        const x = arrow.end === 'source' ? x1 : x2, y = arrow.end === 'source' ? y1 : y2;
-        linkLayer.append(el('polygon', { 'data-arrow-end': arrow.end,
-          points: arrow.points.map(p => `${x + p.x},${y + p.y}`).join(' '),
-          fill: style.color, 'fill-opacity': style.alpha / 255, stroke: style.color, 'stroke-opacity': style.alpha / 255,
-          'stroke-width': geometry.strokeWidth, 'stroke-linecap': attrs['stroke-linecap'], 'stroke-linejoin': attrs['stroke-linejoin'],
-          'stroke-dasharray': attrs['stroke-dasharray'] }));
-      });
+      drawConnector(link, from, to);
       visibleLinks++;
     });
     updateStatus();
@@ -313,15 +430,24 @@
     let p = byId.get(n.parentId); while (p) { p.collapsed = false; p = byId.get(p.parentId); } layout();
     const box = size(); panX = box.width / 2 - (n.x + n.width / 2) * scale; panY = box.height / 2 - (n.y + n.height / 2) * scale; transform(); }
   function search(value) { query = String(value).trim().toLocaleLowerCase(); searchInput.value = value; matches = query ? contentNodes.filter(n => n.searchText.toLocaleLowerCase().includes(query)) : []; matchIndex = matches.length ? 0 : -1; showMatch(); return matches.map(n => n.id); }
-  function nextMatch() { if (matches.length) { matchIndex = (matchIndex + 1) % matches.length; showMatch(); } }
-  toggleAll.addEventListener('click', () => {
-    const expand = collapsibleNodes.some(n => n.collapsed);
-    collapsibleNodes.forEach(n => { n.collapsed = !expand && n !== root; });
-    layout(); fit();
-  });
+  function moveMatch(direction) {
+    if (!matches.length) return;
+    matchIndex = (matchIndex + direction + matches.length) % matches.length;
+    showMatch();
+  }
+  function setAllCollapsed(collapsed) {
+    collapsibleNodes.forEach(n => { n.collapsed = collapsed && n !== root; });
+    layout();
+    fit();
+  }
+  document.getElementById('expand-all').addEventListener('click', () => setAllCollapsed(false));
+  document.getElementById('collapse-all').addEventListener('click', () => setAllCollapsed(true));
   document.getElementById('fit').addEventListener('click', fit);
   document.getElementById('zoom-in').addEventListener('click', () => zoom(1.25)); document.getElementById('zoom-out').addEventListener('click', () => zoom(.8));
-  searchInput.addEventListener('input', () => search(searchInput.value)); searchInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); nextMatch(); } }); document.getElementById('next').addEventListener('click', nextMatch);
+  searchInput.addEventListener('input', () => search(searchInput.value));
+  searchInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); moveMatch(1); } });
+  document.getElementById('previous').addEventListener('click', () => moveMatch(-1));
+  document.getElementById('next').addEventListener('click', () => moveMatch(1));
   canvas.addEventListener('wheel', e => {
     e.preventDefault();
     // Normalize line/page deltas (Firefox) to pixels; Chromium already sends pixels.
@@ -334,12 +460,16 @@
     transform();
   }, { passive: false });
   const onLink = t => t.closest('.toggle, .node-link');
+  // On macOS, Control-press can act as a secondary click instead of selecting text.
+  const macOS = navigator.platform.startsWith('Mac');
+  const selectionKey = macOS ? 'Meta' : 'Control';
+  const selectionKeyHeld = e => macOS ? e.metaKey : e.ctrlKey;
   let drag = null, dragMoved = false, suppressClick = false;
   canvas.addEventListener('pointerdown', e => {
     if (e.button !== 0 || e.target.closest('.toggle')) return;
     suppressClick = false;
-    // Ctrl+press: text selection. The click that follows must not open a link.
-    if (e.ctrlKey) { suppressClick = true; canvas.classList.add('select-mode'); return; }
+    // The click that follows text selection must not open a link.
+    if (selectionKeyHeld(e)) { suppressClick = true; canvas.classList.add('select-mode'); return; }
     drag = { x: e.clientX, y: e.clientY, panX, panY }; dragMoved = false;
   });
   window.addEventListener('pointermove', e => {
@@ -350,15 +480,14 @@
   });
   window.addEventListener('pointerup', () => { drag = null; dragMoved = false; canvas.classList.remove('dragging', 'select-mode'); });
   // Stop the browser's native link drag and text selection from taking a plain left-drag.
-  canvas.addEventListener('mousedown', e => { if (e.button === 0 && !e.ctrlKey) e.preventDefault(); });
+  canvas.addEventListener('mousedown', e => { if (e.button === 0 && !selectionKeyHeld(e)) e.preventDefault(); });
   canvas.addEventListener('dragstart', e => { if (onLink(e.target)) e.preventDefault(); });
-  // Cancel the native link action when the click ended a pan or a Ctrl selection. Otherwise let the browser handle the click normally.
+  // Cancel the native link action after a pan or text selection.
   canvas.addEventListener('click', e => { if (suppressClick) { suppressClick = false; e.preventDefault(); } });
-  // Track Ctrl so the cursor can change while it's held.
-  const setCtrlClass = on => canvas.classList.toggle('ctrl-held', on);
-  window.addEventListener('keydown', e => { if (e.key === 'Control') setCtrlClass(true); });
-  window.addEventListener('keyup', e => { if (e.key === 'Control') setCtrlClass(false); });
-  window.addEventListener('blur', () => setCtrlClass(false));
+  const setSelectionKeyHeld = on => canvas.classList.toggle('selection-key-held', on);
+  window.addEventListener('keydown', e => { if (e.key === selectionKey) setSelectionKeyHeld(true); });
+  window.addEventListener('keyup', e => { if (e.key === selectionKey) setSelectionKeyHeld(false); });
+  window.addEventListener('blur', () => setSelectionKeyHeld(false));
 
   async function initialize() {
     await Promise.all(data.fontFaces.map(async face => {
