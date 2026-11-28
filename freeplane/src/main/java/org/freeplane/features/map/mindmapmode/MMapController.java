@@ -990,8 +990,11 @@ public class MMapController extends MapController {
         mapModel.setSaved(saved);
         if (setTitle) {
             final Controller controller = Controller.getCurrentController();
-            mapModel.fireMapChangeEvent(new MapChangeEvent(
-                    this, mapModel, MapChangeEventProperty.MAP_VIEW_TITLE, null, null, false));
+            final MapChangeEvent titleEvent = new MapChangeEvent(
+                    this, mapModel, MapChangeEventProperty.MAP_VIEW_TITLE, null, null, false);
+            mapModel.fireMapChangeEvent(titleEvent);
+            if (saved)
+                fireMapChanged(titleEvent);
             final AFreeplaneAction saveAction = controller.getModeController().getAction("SaveAction");
             if(saveAction != null)
                 saveAction.setEnabled(UserRole.EDITOR);
