@@ -94,8 +94,8 @@ public class SvgReplacementFontPropertyTest {
                     ApplicationResourceController resources = loadResources(map, directory);
                     Path profile = directory.toPath().resolve("auto.properties");
 
-                    map.installExports(new Activator());
-                    map.installExports(new Activator());
+                    SvgPluginTestInstallation.installExports(map);
+                    SvgPluginTestInstallation.installExports(map);
 
                     if (legacy == null)
                         assertThat(profile).doesNotExist();
@@ -126,7 +126,7 @@ public class SvgReplacementFontPropertyTest {
                         + SvgTextOutput.PROPERTY + "=CONVERT_TEXT_TO_SHAPES");
                 ApplicationResourceController resources = loadResources(map, directory);
 
-                map.installExports(new Activator());
+                SvgPluginTestInstallation.installExports(map);
                 resources.saveProperties();
 
                 ApplicationResourceController reopened = loadResources(map, directory);

@@ -167,7 +167,8 @@ public class DynamicSvgBrowserTest {
         directory = temporary.newFolder("source").toPath();
         output = directory.resolve("map.html");
         Files.write(directory.resolve("linked.html"), "<!doctype html><title>Relative link fixture</title>linked".getBytes(StandardCharsets.UTF_8));
-        IExportEngine engine = map.installExports(new Activator()).values().stream().filter(ExportDynamicSvg.class::isInstance).findFirst().get();
+        IExportEngine engine = SvgPluginTestInstallation.installExports(map).values().stream()
+                .filter(ExportDynamicSvg.class::isInstance).findFirst().get();
         map.onEdt(() -> { engine.export(Collections.singletonList(root), output.toFile()); return null; });
         assertThat(Files.exists(output)).isTrue();
         open(output);

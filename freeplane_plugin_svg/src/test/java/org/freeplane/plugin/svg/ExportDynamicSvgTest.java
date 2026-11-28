@@ -27,6 +27,7 @@ import javax.swing.filechooser.FileFilter;
 
 import org.apache.fop.fonts.FontDetector;
 import org.apache.fop.fonts.FontDetectorFactory;
+import org.freeplane.core.resources.components.IPropertyControlCreator;
 import org.freeplane.core.ui.IndexedTree;
 import org.freeplane.core.ui.components.UITools;
 import org.freeplane.features.export.mindmapmode.ExportController;
@@ -49,6 +50,7 @@ import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 
 import com.google.gson.JsonArray;
@@ -66,7 +68,9 @@ public class ExportDynamicSvgTest {
 
     @Test
     public void registersHtmlExportWithoutReplacingExistingExports() throws Exception {
-        Map<FileFilter, IExportEngine> engines = installExports();
+        String replacementFamily = "Test replacement family";
+        Map<FileFilter, IExportEngine> engines =
+                SvgPluginTestInstallation.installExports(map, Collections.singletonList(replacementFamily));
 
         assertThat(engines.values()).anyMatch(ExportDynamicSvg.class::isInstance)
                 .anyMatch(ExportSvg.class::isInstance).anyMatch(ExportPdf.class::isInstance);
@@ -79,8 +83,13 @@ public class ExportDynamicSvgTest {
         verify(map.exports, org.mockito.Mockito.never()).addBranchExportEngine(any(), any());
         verify(map.mode.getOptionPanelBuilder()).addCreator(
                 eq(SvgTextOutputProperty.AFTER), any(), eq(SvgTextOutput.PROPERTY), eq(IndexedTree.AFTER));
+        ArgumentCaptor<IPropertyControlCreator> replacement = ArgumentCaptor.forClass(IPropertyControlCreator.class);
         verify(map.mode.getOptionPanelBuilder()).addCreator(
-                eq(SvgTextOutputProperty.PATH), any(), eq(IndexedTree.AFTER));
+                eq(SvgTextOutputProperty.PATH), replacement.capture(), eq(IndexedTree.AFTER));
+        assertThat(replacement.getValue().getPropertyName()).isEqualTo(SvgExportText.REPLACEMENT_FONT);
+        SvgReplacementFontProperty control = map.onEdt(() ->
+                (SvgReplacementFontProperty) replacement.getValue().createControl());
+        assertThat(control.getPossibleValues()).containsExactly("", replacementFamily);
     }
 
     @Test
@@ -626,11 +635,8 @@ public class ExportDynamicSvgTest {
     }
 
     private IExportEngine registeredEngine() throws Exception {
-        return installExports().values().stream().filter(ExportDynamicSvg.class::isInstance).findFirst().get();
-    }
-
-    private Map<FileFilter, IExportEngine> installExports() throws Exception {
-        return map.installExports(new Activator());
+        return SvgPluginTestInstallation.installExports(map).values().stream()
+                .filter(ExportDynamicSvg.class::isInstance).findFirst().get();
     }
 
     private JsonObject node(JsonObject payload, NodeModel model) {
