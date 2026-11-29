@@ -12,7 +12,9 @@ import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.Point;
 import java.awt.Polygon;
+import java.awt.geom.PathIterator;
 import java.awt.image.BufferedImage;
+import java.util.Arrays;
 
 import org.freeplane.core.ui.components.UITools;
 import org.freeplane.features.link.ConnectorArrows;
@@ -32,6 +34,7 @@ public class ConnectorViewExportTest extends MapViewTitleTestSupport {
     private NodeView source;
     private NodeView target;
     private ConnectorModel connector;
+    private LinkController links;
 
     @Before
     public void prepareConnector() {
@@ -47,7 +50,7 @@ public class ConnectorViewExportTest extends MapViewTitleTestSupport {
         when(mapView.getZoomed(anyInt())).thenAnswer(call -> call.getArgument(0));
         source = endpoint(map.getRootNode(), new Point(10, 20));
         target = endpoint(targetNode, new Point(250, 130));
-        LinkController links = mock(LinkController.class);
+        links = mock(LinkController.class);
         when(mode.getExtension(LinkController.class)).thenReturn(links);
         when(links.getColor(connector)).thenReturn(Color.BLUE);
         when(links.getOpacity(connector)).thenReturn(128);
@@ -73,9 +76,12 @@ public class ConnectorViewExportTest extends MapViewTitleTestSupport {
             paint(capture);
             ConnectorView.ExportGeometry geometry = capture.getExportGeometry();
 
-            assertThat(geometry.curve.getX1()).isEqualTo(10);
-            assertThat(geometry.curve.getY2()).isEqualTo(130);
-            assertThat(geometry.arrows).hasSize(2);
+            PathIterator path = geometry.path.getPathIterator(null);
+            assertSegment(path, PathIterator.SEG_MOVETO, 10, 20);
+            assertSegment(path, PathIterator.SEG_CUBICTO, 70, 40, 320, 100, 250, 130);
+            assertThat(path.isDone()).isTrue();
+            assertThat(arrowTip(geometry.sourceArrow)).isEqualTo(new Point(10, 20));
+            assertThat(arrowTip(geometry.targetArrow)).isEqualTo(new Point(250, 130));
             assertThat(geometry.stroke.getLineWidth()).isEqualTo(3);
             assertThat(geometry.stroke.getDashArray()).containsExactly(
                     4f * UITools.FONT_SCALE_FACTOR, 7f * UITools.FONT_SCALE_FACTOR);
@@ -92,20 +98,66 @@ public class ConnectorViewExportTest extends MapViewTitleTestSupport {
             ConnectorView capture = new ConnectorView(connector, source, end, Color.WHITE, true);
             paint(capture);
             ConnectorView.ExportGeometry original = capture.getExportGeometry();
-            double originalX = original.curve.getX1();
-            Polygon originalArrow = original.arrows.get(0);
-            int originalArrowX = originalArrow.xpoints[0];
+            Point sourceTip = arrowTip(original.sourceArrow);
+            Point targetTip = arrowTip(original.targetArrow);
 
-            original.curve.setCurve(0, 0, 0, 0, 0, 0, 0, 0);
-            originalArrow.translate(123, 456);
+            original.path.reset();
+            original.sourceArrow.translate(123, 456);
+            original.targetArrow.translate(456, 123);
 
             ConnectorView.ExportGeometry next = capture.getExportGeometry();
-            assertThat(next.curve.getX1()).isEqualTo(originalX);
-            assertThat(next.arrows.get(0).xpoints[0]).isEqualTo(originalArrowX);
-            assertThat(next.arrows).hasSize(2);
+            assertSegment(next.path.getPathIterator(null), PathIterator.SEG_MOVETO, 10, 20);
+            assertThat(arrowTip(next.sourceArrow)).isEqualTo(sourceTip);
+            assertThat(arrowTip(next.targetArrow)).isEqualTo(targetTip);
             assertThat(connector.getStartInclination()).isEqualTo(new Point(60, 20));
             assertThat(connector.getEndInclination()).isEqualTo(new Point(70, -30));
         }
+    }
+
+    @Test
+    public void capturesTheFarAnchorOfALineSelfConnector() {
+        when(links.getShape(connector)).thenReturn(ConnectorShape.LINE);
+        ConnectorView capture = new ConnectorView(connector, source, source, Color.WHITE, true);
+
+        paint(capture);
+
+        ConnectorView.ExportGeometry geometry = capture.getExportGeometry();
+        PathIterator path = geometry.path.getPathIterator(null);
+        assertSegment(path, PathIterator.SEG_MOVETO, 10, 20);
+        assertSegment(path, PathIterator.SEG_LINETO, 70, 40);
+        assertThat(path.isDone()).isTrue();
+        assertThat(arrowTip(geometry.sourceArrow)).isEqualTo(new Point(10, 20));
+        assertThat(arrowTip(geometry.targetArrow)).isEqualTo(new Point(70, 40));
+    }
+
+    @Test
+    public void capturesLinearPathBendsAndThePaintedArrowEnd() {
+        when(links.getShape(connector)).thenReturn(ConnectorShape.LINEAR_PATH);
+        connector.setStartInclination(new Point(0, 0));
+        ConnectorView capture = new ConnectorView(connector, source, target, Color.WHITE, true);
+
+        paint(capture);
+
+        ConnectorView.ExportGeometry geometry = capture.getExportGeometry();
+        PathIterator path = geometry.path.getPathIterator(null);
+        assertSegment(path, PathIterator.SEG_MOVETO, 10, 20);
+        assertSegment(path, PathIterator.SEG_LINETO, 10, 20);
+        assertSegment(path, PathIterator.SEG_LINETO, 320, 100);
+        assertSegment(path, PathIterator.SEG_LINETO, 250, 130);
+        assertThat(path.isDone()).isTrue();
+        assertThat(geometry.sourceArrow).isNull();
+        assertThat(arrowTip(geometry.targetArrow)).isEqualTo(new Point(250, 130));
+    }
+
+    private void assertSegment(PathIterator path, int type, double... expected) {
+        double[] coords = new double[6];
+        assertThat(path.currentSegment(coords)).isEqualTo(type);
+        assertThat(Arrays.copyOf(coords, expected.length)).containsExactly(expected);
+        path.next();
+    }
+
+    private static Point arrowTip(Polygon arrow) {
+        return new Point(arrow.xpoints[0], arrow.ypoints[0]);
     }
 
     private NodeView endpoint(NodeModel node, Point point) {
