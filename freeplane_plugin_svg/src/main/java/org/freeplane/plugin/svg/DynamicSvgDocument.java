@@ -2,7 +2,6 @@
 // Adapted from shlomiv/freeplane-interactive-html; see dynamic-svg-NOTICE.txt.
 package org.freeplane.plugin.svg;
 
-import java.awt.Font;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -33,22 +32,18 @@ final class DynamicSvgDocument {
     private static final Pattern TOKEN = Pattern.compile("__MAP_TITLE__|/\\*__MANIFEST__\\*/|__CSP__|__NOTICE__|__LICENSE__");
     final String title;
     final JsonObject manifest;
-    final Map<Font, String> textByFont;
 
-    DynamicSvgDocument(String title, JsonObject manifest, Map<Font, String> textByFont) {
+    DynamicSvgDocument(String title, JsonObject manifest) {
         this.title = title;
         this.manifest = manifest.deepCopy();
-        this.textByFont = new LinkedHashMap<>(textByFont);
     }
 
-    void write(Path destination, DynamicSvgFonts.Embedding embedding) throws IOException {
+    void write(Path destination) throws IOException {
         String template = resource(DynamicSvgDocument.class, "dynamic-svg.html");
-        JsonObject payload = manifest.deepCopy();
-        payload.add("fontFaces", embedding.fontFaces.deepCopy());
-        validate(payload);
+        validate(manifest);
         Map<String, String> values = new LinkedHashMap<>();
         values.put("__MAP_TITLE__", html(title));
-        values.put("/*__MANIFEST__*/", JSON.toJson(payload));
+        values.put("/*__MANIFEST__*/", JSON.toJson(manifest));
         values.put("__NOTICE__", html(resource(DynamicSvgDocument.class, "dynamic-svg-NOTICE.txt")));
         values.put("__LICENSE__", html(resource(ResourceController.class, "/license.txt")));
         values.put("__CSP__", scriptPolicy(template));
@@ -68,24 +63,28 @@ final class DynamicSvgDocument {
     }
 
     private void validate(JsonObject payload) {
-        fields(payload, "rootId nodes links summaries fontFaces");
+        fields(payload, "rootId nodes links summaries fontFaces glyphPaths");
         require(string(payload.get("rootId")), "root ID");
-        for (String name : Arrays.asList("nodes", "links", "summaries", "fontFaces"))
+        for (String name : Arrays.asList("nodes", "links", "summaries", "fontFaces", "glyphPaths"))
             require(payload.get(name).isJsonArray(), name);
         Map<String, JsonObject> nodes = new LinkedHashMap<>();
         for (JsonElement element : payload.getAsJsonArray("nodes")) {
             JsonObject node = element.getAsJsonObject();
-            fields(node, "id parentId label searchText width height artwork topOrLeft firstGroup summary alwaysUnfolded collapsed contentVisible linkHref");
+            fields(node, "id parentId label searchText width height artwork topOrLeft firstGroup summary summaryHelper alwaysUnfolded collapsed contentVisible linkHref");
             for (String name : Arrays.asList("id", "label", "searchText", "artwork"))
                 require(string(node.get(name)), "node " + name);
             for (String name : Arrays.asList("parentId", "linkHref"))
                 require(node.get(name).isJsonNull() || string(node.get(name)), "node " + name);
-            for (String name : Arrays.asList("topOrLeft", "firstGroup", "summary", "alwaysUnfolded", "collapsed", "contentVisible"))
+            for (String name : Arrays.asList("topOrLeft", "firstGroup", "summary", "summaryHelper", "alwaysUnfolded", "collapsed", "contentVisible"))
                 require(node.get(name).isJsonPrimitive() && node.getAsJsonPrimitive(name).isBoolean(), "node " + name);
             require(number(node.get("width")) >= 0 && number(node.get("height")) >= 0, "node dimensions");
             String id = node.get("id").getAsString();
             require(!id.isEmpty() && nodes.put(id, node) == null, "duplicate or empty node ID");
-            if (!node.get("contentVisible").getAsBoolean())
+            boolean contentVisible = node.get("contentVisible").getAsBoolean();
+            if (node.get("summaryHelper").getAsBoolean())
+                require(!contentVisible && node.get("alwaysUnfolded").getAsBoolean() && !node.get("collapsed").getAsBoolean()
+                        && (node.get("firstGroup").getAsBoolean() || node.get("summary").getAsBoolean()), "summary helper");
+            if (!contentVisible)
                 require(node.get("label").getAsString().isEmpty() && node.get("searchText").getAsString().isEmpty()
                         && node.get("artwork").getAsString().isEmpty() && node.get("linkHref").isJsonNull()
                         && number(node.get("width")) == 0 && number(node.get("height")) == 0, "hidden node content");
@@ -107,32 +106,8 @@ final class DynamicSvgDocument {
             connected.addAll(path);
         }
         for (JsonElement element : payload.getAsJsonArray("links")) {
-            JsonObject link = element.getAsJsonObject();
-            fields(link, "sourceId targetId resolved geometry");
-            for (String end : Arrays.asList("sourceId", "targetId")) {
-                require(string(link.get(end)), "connector endpoint");
-                JsonObject node = nodes.get(link.get(end).getAsString());
-                require(node != null && node.get("contentVisible").getAsBoolean(), "connector endpoint");
-            }
-            JsonObject style = link.getAsJsonObject("resolved"), geometry = link.getAsJsonObject("geometry");
-            fields(style, "color alpha shape");
-            require(string(style.get("color")) && style.get("color").getAsString().matches("#[0-9a-fA-F]{6}")
-                    && string(style.get("shape")) && style.get("shape").getAsString().equals("CUBIC_CURVE"), "connector style");
-            integer(style.get("alpha"), 0, 255);
-            fields(geometry, "zoom sourceAnchor targetAnchor sourceControl targetControl arrowPolygons strokeWidth strokeDash strokeCap strokeJoin");
-            require(number(geometry.get("zoom")) == 1 && number(geometry.get("strokeWidth")) > 0, "connector scale/stroke");
-            integer(geometry.get("strokeCap"), 0, 2); integer(geometry.get("strokeJoin"), 0, 2);
-            for (String name : Arrays.asList("sourceAnchor", "targetAnchor", "sourceControl", "targetControl"))
-                point(geometry.getAsJsonObject(name));
-            require(geometry.get("strokeDash").isJsonArray() && geometry.get("arrowPolygons").isJsonArray(), "connector arrays");
-            for (JsonElement length : geometry.getAsJsonArray("strokeDash")) require(number(length) >= 0, "stroke dash");
-            for (JsonElement arrowElement : geometry.getAsJsonArray("arrowPolygons")) {
-                JsonObject arrow = arrowElement.getAsJsonObject();
-                fields(arrow, "end points");
-                require(string(arrow.get("end")) && Arrays.asList("source", "target").contains(arrow.get("end").getAsString())
-                        && arrow.get("points").isJsonArray() && arrow.getAsJsonArray("points").size() >= 3, "arrow");
-                for (JsonElement point : arrow.getAsJsonArray("points")) point(point.getAsJsonObject());
-            }
+            require(element.isJsonObject(), "connector");
+            validateConnector(element.getAsJsonObject(), nodes);
         }
         for (JsonElement element : payload.getAsJsonArray("summaries")) {
             JsonObject summary = element.getAsJsonObject();
@@ -151,14 +126,25 @@ final class DynamicSvgDocument {
                             && nodes.get(id.getAsString()).get("parentId").equals(summary.get(name.equals("memberIds") ? "parentId" : "markerId")), "summary child reference");
             }
         }
+        int fontIndex = 0;
         for (JsonElement element : payload.getAsJsonArray("fontFaces")) {
+            require(element.isJsonObject(), "font face");
             JsonObject face = element.getAsJsonObject();
             fields(face, "family style weight format data");
             for (String name : Arrays.asList("family", "style", "format", "data")) require(string(face.get(name)), "font " + name);
             integer(face.get("weight"), 1, 1000);
-            require(Arrays.asList("normal", "italic").contains(face.get("style").getAsString())
+            String data = face.get("data").getAsString();
+            require(face.get("family").getAsString().equals("export-font-" + fontIndex++)
+                    && Arrays.asList("normal", "italic").contains(face.get("style").getAsString())
                     && Arrays.asList("truetype", "opentype").contains(face.get("format").getAsString())
-                    && face.get("data").getAsString().matches("[A-Za-z0-9+/]*={0,2}"), "font face");
+                    && !data.isEmpty() && data.length() % 4 == 0 && data.matches("[A-Za-z0-9+/]+={0,2}"), "font face");
+        }
+        for (JsonElement element : payload.getAsJsonArray("glyphPaths")) {
+            require(element.isJsonObject(), "glyph path");
+            JsonObject path = element.getAsJsonObject();
+            fields(path, "d fillRule");
+            require(string(path.get("d")) && SvgGlyphPaths.validPathData(path.get("d").getAsString())
+                    && string(path.get("fillRule")) && Arrays.asList("nonzero", "evenodd").contains(path.get("fillRule").getAsString()), "glyph path");
         }
     }
 
@@ -182,12 +168,78 @@ final class DynamicSvgDocument {
         require(number >= minimum && number <= maximum && Math.rint(number) == number, "integer");
     }
 
+    private void validateConnector(JsonObject link, Map<String, JsonObject> nodes) {
+        fields(link, "sourceId targetId resolved geometry");
+        for (String end : Arrays.asList("sourceId", "targetId")) {
+            require(string(link.get(end)), "connector endpoint");
+            JsonObject node = nodes.get(link.get(end).getAsString());
+            require(node != null && node.get("contentVisible").getAsBoolean(), "connector endpoint");
+        }
+        require(link.get("resolved").isJsonObject(), "connector style");
+        JsonObject style = link.getAsJsonObject("resolved");
+        require(style.has("shape") && string(style.get("shape")), "connector shape");
+        String shape = style.get("shape").getAsString();
+        if (shape.equals("EDGE_LIKE")) {
+            fields(style, "shape");
+            require(link.get("geometry").isJsonNull() && !link.get("sourceId").equals(link.get("targetId")),
+                    "Simulate edge requires different endpoints and no captured geometry");
+            return;
+        }
+        fields(style, "color alpha shape");
+        require(string(style.get("color")) && style.get("color").getAsString().matches("#[0-9a-fA-F]{6}"), "connector color");
+        integer(style.get("alpha"), 0, 255);
+        require(link.get("geometry").isJsonObject(), "connector geometry");
+        JsonObject geometry = link.getAsJsonObject("geometry");
+        String[] pathPoints;
+        switch (shape) {
+        case "CUBIC_CURVE":
+            pathPoints = new String[]{"sourceAnchor", "targetAnchor", "sourceControl", "targetControl"};
+            break;
+        case "LINE":
+            pathPoints = new String[]{"sourceAnchor", "targetAnchor"};
+            break;
+        case "LINEAR_PATH":
+            pathPoints = new String[]{"sourceAnchor", "targetAnchor", "sourceBend", "targetBend"};
+            break;
+        default:
+            throw invalid("connector shape");
+        }
+        fields(geometry, "zoom arrowPolygons strokeWidth strokeDash strokeCap strokeJoin " + String.join(" ", pathPoints));
+        require(number(geometry.get("zoom")) == 1 && number(geometry.get("strokeWidth")) > 0, "connector scale/stroke");
+        integer(geometry.get("strokeCap"), 0, 2);
+        integer(geometry.get("strokeJoin"), 0, 2);
+        for (String name : pathPoints) {
+            require(geometry.get(name).isJsonObject(), "connector point");
+            point(geometry.getAsJsonObject(name));
+        }
+        require(geometry.get("strokeDash").isJsonArray() && geometry.get("arrowPolygons").isJsonArray(), "connector arrays");
+        for (JsonElement length : geometry.getAsJsonArray("strokeDash"))
+            require(number(length) >= 0, "stroke dash");
+        Set<String> ends = new HashSet<>();
+        for (JsonElement arrowElement : geometry.getAsJsonArray("arrowPolygons")) {
+            require(arrowElement.isJsonObject(), "arrow");
+            JsonObject arrow = arrowElement.getAsJsonObject();
+            fields(arrow, "end points");
+            require(string(arrow.get("end")) && Arrays.asList("source", "target").contains(arrow.get("end").getAsString())
+                    && ends.add(arrow.get("end").getAsString())
+                    && arrow.get("points").isJsonArray() && arrow.getAsJsonArray("points").size() >= 3, "arrow");
+            for (JsonElement vertex : arrow.getAsJsonArray("points")) {
+                require(vertex.isJsonObject(), "arrow point");
+                point(vertex.getAsJsonObject());
+            }
+        }
+    }
+
     private void point(JsonObject point) {
         fields(point, "x y"); number(point.get("x")); number(point.get("y"));
     }
 
     private void require(boolean valid, String reason) {
-        if (!valid) throw new IllegalStateException("Invalid dynamic SVG manifest: " + reason);
+        if (!valid) throw invalid(reason);
+    }
+
+    private IllegalStateException invalid(String reason) {
+        return new IllegalStateException("Invalid dynamic SVG manifest: " + reason);
     }
 
     private String scriptPolicy(String template) throws IOException {

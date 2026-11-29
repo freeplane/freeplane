@@ -8,7 +8,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.Base64;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Scanner;
@@ -25,6 +24,7 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
+import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
@@ -36,15 +36,16 @@ public class DynamicSvgDocumentTest {
         try (DynamicSvgTestMap map = new DynamicSvgTestMap()) {
             NodeModel child = map.add(map.model.getRootNode(), "alpha \u03b1", false);
             map.attach();
-            DynamicSvgDocument document = map.onEdt(() -> new MapViewExportCapture(map.view).capture(new ExportDynamicSvg()::capture));
+            DynamicSvgDocument document = map.onEdt(() -> new ExportDynamicSvg().capture(new MapViewExportCapture(map.view), null));
             Path output = temporary.getRoot().toPath().resolve("map.html");
             byte[] font = DynamicSvgTestMap.gentiumBytes();
             JsonObject face = new JsonObject();
-            face.addProperty("family", "Gentium"); face.addProperty("style", "normal"); face.addProperty("weight", 400);
+            face.addProperty("family", "export-font-0"); face.addProperty("style", "normal"); face.addProperty("weight", 400);
             face.addProperty("format", "truetype"); face.addProperty("data", Base64.getEncoder().encodeToString(font));
-            com.google.gson.JsonArray faces = new com.google.gson.JsonArray(); faces.add(face);
+            document.manifest.getAsJsonArray("fontFaces").add(face);
+            document.manifest.getAsJsonArray("glyphPaths").add(glyphPath("M0 0 L1 1 Z", "nonzero"));
 
-            document.write(output, new DynamicSvgFonts.Embedding(faces, Collections.emptyList()));
+            document.write(output);
 
             String html = new String(Files.readAllBytes(output), StandardCharsets.UTF_8);
             assertThat(html).contains("alpha \u03b1", "Freeplane Interactive HTML Companion", "GPL-2.0-or-later",
@@ -60,6 +61,7 @@ public class DynamicSvgDocumentTest {
             assertThat(manifest(html).getAsJsonArray("nodes").toString()).contains(child.getID(), "alpha");
             assertThat(Base64.getDecoder().decode(manifest(html).getAsJsonArray("fontFaces").get(0).getAsJsonObject().get("data").getAsString()))
                     .containsExactly(font);
+            assertThat(manifest(html).getAsJsonArray("glyphPaths")).containsExactly(glyphPath("M0 0 L1 1 Z", "nonzero"));
             assertThat(temporary.getRoot().list()).containsExactly("map.html");
             Matcher script = Pattern.compile("<script>([\\s\\S]*?)</script>").matcher(html);
             assertThat(script.find()).isTrue();
@@ -78,10 +80,10 @@ public class DynamicSvgDocumentTest {
             map.hyperlink(custom, "custom-map:open?value=1&next=2");
             map.hyperlink(relative, "documents/linked.html#anchor");
             map.attach();
-            DynamicSvgDocument document = map.onEdt(() -> new MapViewExportCapture(map.view).capture(new ExportDynamicSvg()::capture));
+            DynamicSvgDocument document = map.onEdt(() -> new ExportDynamicSvg().capture(new MapViewExportCapture(map.view), null));
             Path output = temporary.newFile("escaped.html").toPath();
 
-            document.write(output, new DynamicSvgFonts.Embedding(new com.google.gson.JsonArray(), Collections.emptyList()));
+            document.write(output);
 
             String html = new String(Files.readAllBytes(output), StandardCharsets.UTF_8);
             assertThat(html).contains("<title>&lt;title&gt; &amp; &quot;__MAP_TITLE__&quot; /*__MANIFEST__*/</title>")
@@ -105,10 +107,18 @@ public class DynamicSvgDocumentTest {
             NodeModel second = map.add(map.model.getRootNode(), "second", false);
             map.connect(first, second);
             map.attach();
-            DynamicSvgDocument captured = map.onEdt(() -> new MapViewExportCapture(map.view).capture(new ExportDynamicSvg()::capture));
+            DynamicSvgDocument captured = map.onEdt(() -> new ExportDynamicSvg().capture(new MapViewExportCapture(map.view), null));
             Path output = temporary.newFile("preserved.html").toPath();
             Map<String, Consumer<JsonObject>> invalid = new LinkedHashMap<>();
             invalid.put("missing field", payload -> payload.getAsJsonArray("nodes").get(0).getAsJsonObject().remove("artwork"));
+            invalid.put("missing summary helper flag", payload -> payload.getAsJsonArray("nodes").get(0).getAsJsonObject().remove("summaryHelper"));
+            invalid.put("non-boolean summary helper flag", payload -> payload.getAsJsonArray("nodes").get(0).getAsJsonObject().addProperty("summaryHelper", "true"));
+            invalid.put("visible summary helper", payload -> {
+                JsonObject node = payload.getAsJsonArray("nodes").get(0).getAsJsonObject();
+                node.addProperty("firstGroup", true);
+                node.addProperty("alwaysUnfolded", true);
+                node.addProperty("summaryHelper", true);
+            });
             invalid.put("duplicate ID", payload -> payload.getAsJsonArray("nodes").add(payload.getAsJsonArray("nodes").get(0).deepCopy()));
             invalid.put("missing root", payload -> payload.addProperty("rootId", "missing"));
             invalid.put("unknown parent", payload -> payload.getAsJsonArray("nodes").get(1).getAsJsonObject().addProperty("parentId", "missing"));
@@ -120,22 +130,64 @@ public class DynamicSvgDocumentTest {
             invalid.put("non-finite dimensions", payload -> payload.getAsJsonArray("nodes").get(1).getAsJsonObject().addProperty("width", Double.NaN));
             invalid.put("wrong dimension type", payload -> payload.getAsJsonArray("nodes").get(1).getAsJsonObject().addProperty("width", "100"));
             invalid.put("connector endpoint", payload -> payload.getAsJsonArray("links").get(0).getAsJsonObject().addProperty("targetId", "missing"));
-            invalid.put("connector shape", payload -> payload.getAsJsonArray("links").get(0).getAsJsonObject().getAsJsonObject("resolved").addProperty("shape", "LINE"));
-            invalid.put("connector coordinates", payload -> payload.getAsJsonArray("links").get(0).getAsJsonObject().getAsJsonObject("geometry").getAsJsonObject("sourceAnchor").addProperty("x", Double.POSITIVE_INFINITY));
+            invalid.put("unknown connector shape", payload -> firstLink(payload).getAsJsonObject("resolved").addProperty("shape", "UNKNOWN"));
+            invalid.put("Line with Curve controls", payload -> firstLink(payload).getAsJsonObject("resolved").addProperty("shape", "LINE"));
+            invalid.put("Linear path without target bend", payload -> {
+                JsonObject link = firstLink(payload);
+                link.getAsJsonObject("resolved").addProperty("shape", "LINEAR_PATH");
+                JsonObject geometry = link.getAsJsonObject("geometry");
+                geometry.add("sourceBend", geometry.remove("sourceControl"));
+                geometry.remove("targetControl");
+            });
+            invalid.put("Simulate edge with geometry", payload -> firstLink(payload).add("resolved", simulateEdgeStyle()));
+            invalid.put("Simulate edge with identical IDs", payload -> {
+                JsonObject link = firstLink(payload);
+                link.add("targetId", link.get("sourceId"));
+                link.add("resolved", simulateEdgeStyle());
+                link.add("geometry", JsonNull.INSTANCE);
+            });
+            invalid.put("malformed connector point", payload -> firstLink(payload).getAsJsonObject("geometry")
+                    .addProperty("sourceAnchor", 5));
+            invalid.put("non-finite connector coordinate", payload -> firstLink(payload).getAsJsonObject("geometry")
+                    .getAsJsonObject("sourceAnchor").addProperty("x", Double.POSITIVE_INFINITY));
+            invalid.put("glyph coordinates", payload -> payload.getAsJsonArray("glyphPaths").add(glyphPath("M0 Z", "nonzero")));
+            invalid.put("glyph fill rule", payload -> payload.getAsJsonArray("glyphPaths").add(glyphPath("M0 0 L1 1 Z", "inherit")));
+            invalid.put("font ID", payload -> {
+                JsonObject face = new JsonObject();
+                face.addProperty("family", "export-font-1"); face.addProperty("style", "normal");
+                face.addProperty("weight", 400); face.addProperty("format", "truetype"); face.addProperty("data", "AQIDBA==");
+                payload.getAsJsonArray("fontFaces").add(face);
+            });
             for (Map.Entry<String, Consumer<JsonObject>> entry : invalid.entrySet()) {
                 JsonObject payload = captured.manifest.deepCopy();
                 entry.getValue().accept(payload);
-                DynamicSvgDocument document = new DynamicSvgDocument(captured.title, payload, captured.textByFont);
+                DynamicSvgDocument document = new DynamicSvgDocument(captured.title, payload);
                 Files.write(output, new byte[]{1, 2, 3});
 
-                assertThatThrownBy(() -> document.write(output,
-                        new DynamicSvgFonts.Embedding(new com.google.gson.JsonArray(), Collections.emptyList())))
+                assertThatThrownBy(() -> document.write(output))
                         .as(entry.getKey()).isInstanceOf(IllegalStateException.class).hasMessageContaining("Invalid dynamic SVG manifest");
 
                 assertThat(Files.readAllBytes(output)).as(entry.getKey()).containsExactly(1, 2, 3);
                 assertThat(temporary.getRoot().list()).containsExactly("preserved.html");
             }
         }
+    }
+
+    private static JsonObject firstLink(JsonObject payload) {
+        return payload.getAsJsonArray("links").get(0).getAsJsonObject();
+    }
+
+    private static JsonObject simulateEdgeStyle() {
+        JsonObject style = new JsonObject();
+        style.addProperty("shape", "EDGE_LIKE");
+        return style;
+    }
+
+    static JsonObject glyphPath(String d, String fillRule) {
+        JsonObject path = new JsonObject();
+        path.addProperty("d", d);
+        path.addProperty("fillRule", fillRule);
+        return path;
     }
 
     static JsonObject manifest(String html) {

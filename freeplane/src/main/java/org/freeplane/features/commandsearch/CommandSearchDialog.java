@@ -22,8 +22,10 @@ import static org.freeplane.features.commandsearch.SearchItem.normalizeText;
 
 import java.awt.BorderLayout;
 import java.awt.Component;
+import java.awt.Dialog;
 import java.awt.Event;
 import java.awt.Frame;
+import java.awt.Window;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.event.InputEvent;
@@ -67,6 +69,7 @@ import javax.swing.AbstractAction;
 
 import org.freeplane.core.resources.ResourceController;
 import org.freeplane.core.resources.WindowConfigurationStorage;
+import org.freeplane.core.resources.components.PreferencesNavigator;
 import org.freeplane.core.ui.LabelAndMnemonicSetter;
 import org.freeplane.core.ui.components.UITools;
 import org.freeplane.core.util.TextUtils;
@@ -150,6 +153,7 @@ public class CommandSearchDialog extends JDialog
     private final JList<SearchItem> resultList;
     private final JCheckBox closeAfterExecute;
     private final JCheckBox searchWholeWords;
+    private final PreferencesNavigator preferencesNavigator;
 
     private final PreferencesIndexer preferencesIndexer;
     private final MenuStructureIndexer menuStructureIndexer;
@@ -159,10 +163,17 @@ public class CommandSearchDialog extends JDialog
 
     private final ModeController modeController;
 
+    CommandSearchDialog(Frame parent, DefaultComboBoxModel<String> sharedSearchHistory) {
+        this(parent, sharedSearchHistory, null);
+    }
+
     @SuppressWarnings("serial")
-	CommandSearchDialog(Frame parent, DefaultComboBoxModel<String> sharedSearchHistory)
-    {
-        super(parent, TextUtils.getText("CommandSearchAction.text"), false);
+    CommandSearchDialog(Window parent, DefaultComboBoxModel<String> sharedSearchHistory,
+            PreferencesNavigator preferencesNavigator) {
+        super(parent, TextUtils.getText(preferencesNavigator == null
+                ? "CommandSearchAction.text" : "OptionPanel.search_button"), Dialog.ModalityType.MODELESS);
+        this.preferencesNavigator = preferencesNavigator;
+        boolean fromPreferences = preferencesNavigator != null;
 
         controller = Controller.getCurrentController();
         modeController = Controller.getCurrentModeController();
@@ -172,8 +183,8 @@ public class CommandSearchDialog extends JDialog
         setLocationRelativeTo(parent);
 
         preferencesIndexer = new PreferencesIndexer();
-        menuStructureIndexer = new MenuStructureIndexer();
-        iconIndexer = new IconIndexer();
+        menuStructureIndexer = fromPreferences ? null : new MenuStructureIndexer();
+        iconIndexer = fromPreferences ? null : new IconIndexer();
 
         Handler handler = new Handler();
 
@@ -228,66 +239,75 @@ public class CommandSearchDialog extends JDialog
 		UITools.setScrollbarIncrement(resultListScrollPane);
         getContentPane().add(panel);
 
-        JPanel scopePanel = new JPanel();
-        searchPrefs = createScopeButton(Scope.PREFERENCES);
-        searchMenus = createScopeButton(Scope.MENUS);
-        searchMenus.setToolTipText(TextUtils.getRawText(Scope.MENUS.labelName() + ".tooltip"));
-        searchIcons = createScopeButton(Scope.ICONS);
-        scopePanel.add(searchPrefs);
-        scopePanel.add(searchMenus);
-        scopePanel.add(searchIcons);
-        searchWholeWords = new JCheckBox();
-        LabelAndMnemonicSetter.setLabelAndMnemonic(searchWholeWords, TextUtils.getRawText("cmdsearch.searchWholeWords"));
-        searchWholeWords.setSelected(ResourceController.getResourceController().getBooleanProperty("cmdsearch_whole_words"));
-        searchWholeWords.addActionListener(new ActionListener() {
-            @Override
-            public void actionPerformed(ActionEvent actionEvent) {
-                ResourceController.getResourceController().setProperty("cmdsearch_whole_words", searchWholeWords.isSelected());
+        Box whatbox = Box.createVerticalBox();
+        if (fromPreferences) {
+            searchPrefs = null;
+            searchMenus = null;
+            searchIcons = null;
+            closeAfterExecute = null;
+        } else {
+            searchPrefs = createScopeButton(Scope.PREFERENCES);
+            searchMenus = createScopeButton(Scope.MENUS);
+            searchMenus.setToolTipText(TextUtils.getRawText(Scope.MENUS.labelName() + ".tooltip"));
+            searchIcons = createScopeButton(Scope.ICONS);
+            JPanel scopePanel = new JPanel();
+            scopePanel.add(searchPrefs);
+            scopePanel.add(searchMenus);
+            scopePanel.add(searchIcons);
+            scopePanel.setAlignmentX(Component.CENTER_ALIGNMENT);
+            whatbox.add(scopePanel);
+
+            closeAfterExecute = new JCheckBox();
+            LabelAndMnemonicSetter.setLabelAndMnemonic(closeAfterExecute, TextUtils.getRawText("cmdsearch.closeAfterExecute"));
+            closeAfterExecute.setSelected(ResourceController.getResourceController().getBooleanProperty("cmdsearch_close_after_execute"));
+            closeAfterExecute.addActionListener(event -> {
+                ResourceController.getResourceController().setProperty("cmdsearch_close_after_execute", closeAfterExecute.isSelected());
                 updateMatches();
                 input.requestFocusInWindow();
+            });
+            Box optionsBox = Box.createVerticalBox();
+            optionsBox.add(closeAfterExecute);
+            panel.add(optionsBox, BorderLayout.SOUTH);
+        }
+        searchWholeWords = new JCheckBox();
+        LabelAndMnemonicSetter.setLabelAndMnemonic(searchWholeWords, TextUtils.getRawText("cmdsearch.searchWholeWords"));
+        searchWholeWords.setSelected(!fromPreferences
+                && ResourceController.getResourceController().getBooleanProperty("cmdsearch_whole_words"));
+        searchWholeWords.addActionListener(event -> {
+            if (!fromPreferences) {
+                ResourceController.getResourceController().setProperty("cmdsearch_whole_words", searchWholeWords.isSelected());
             }
+            updateMatches();
+            input.requestFocusInWindow();
         });
-
-        Box whatbox = Box.createVerticalBox();
-        scopePanel.setAlignmentX(Component.CENTER_ALIGNMENT);
-        whatbox.add(scopePanel);
         searchWholeWords.setAlignmentX(Component.CENTER_ALIGNMENT);
         whatbox.add(searchWholeWords);
         inputWithHistory.setAlignmentX(Component.CENTER_ALIGNMENT);
         whatbox.add(inputWithHistory);
-        initScopeFromPrefs();
 
         panel.add(whatbox, BorderLayout.NORTH);
         panel.add(resultListScrollPane, BorderLayout.CENTER);
-
-        Box optionsBox = Box.createVerticalBox();
-        closeAfterExecute = new JCheckBox();
-        LabelAndMnemonicSetter.setLabelAndMnemonic(closeAfterExecute, TextUtils.getRawText("cmdsearch.closeAfterExecute"));
-        closeAfterExecute.setSelected(ResourceController.getResourceController().getBooleanProperty("cmdsearch_close_after_execute"));
-        closeAfterExecute.addActionListener(new ActionListener() {
-            @Override
-            public void actionPerformed(ActionEvent actionEvent) {
-                ResourceController.getResourceController().setProperty("cmdsearch_close_after_execute", closeAfterExecute.isSelected());
-                updateMatches();
-                input.requestFocusInWindow();
-            }
-        });
-        optionsBox.add(closeAfterExecute);
-
-        panel.add(optionsBox, BorderLayout.SOUTH);
 
         setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
         input.setColumns(40);
         resultList.setVisibleRowCount(20);
 
-        final WindowConfigurationStorage windowConfigurationStorage = new WindowConfigurationStorage(WINDOW_CONFIG_PROPERTY);
-        windowConfigurationStorage.setBounds(this);
+        if (fromPreferences) {
+            pack();
+            setLocationRelativeTo(parent);
+        } else {
+            new WindowConfigurationStorage(WINDOW_CONFIG_PROPERTY).setBounds(this);
+        }
 		addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosed(WindowEvent e) {
                 MapController mapController = modeController.getMapController();
                 mapController.removeNodeSelectionListener(CommandSearchDialog.this);
                 controller.getMapViewManager().removeMapSelectionListener(CommandSearchDialog.this);
+                if (fromPreferences) {
+                    input.getDocument().removeDocumentListener(CommandSearchDialog.this);
+                    inputWithHistory.setModel(new DefaultComboBoxModel<>());
+                }
             }
         });
 
@@ -361,6 +381,7 @@ public class CommandSearchDialog extends JDialog
     private JCheckBox createScopeButton(Scope scope) {
     	JCheckBox searchPrefs = new JCheckBox();
         LabelAndMnemonicSetter.setLabelAndMnemonic(searchPrefs, TextUtils.getRawText(scope.labelName()));
+        searchPrefs.setSelected(scope.isEnabled());
         searchPrefs.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
@@ -373,13 +394,6 @@ public class CommandSearchDialog extends JDialog
         return searchPrefs;
     }
 
-
-    private void initScopeFromPrefs()
-    {
-        searchMenus.setSelected(Scope.MENUS.isEnabled());
-        searchPrefs.setSelected(Scope.PREFERENCES.isEnabled());
-        searchIcons.setSelected(Scope.ICONS.isEnabled());
-     }
 
 	@Override
 	public void changedUpdate(DocumentEvent e) {
@@ -419,7 +433,9 @@ public class CommandSearchDialog extends JDialog
     {
     	final String searchInput = input.getText();
         String trimmedInput = searchInput.trim();
-        boolean shouldSearchWholeWords =  ResourceController.getResourceController().getBooleanProperty("cmdsearch_whole_words");
+        boolean fromPreferences = preferencesNavigator != null;
+        boolean shouldSearchWholeWords = fromPreferences ? searchWholeWords.isSelected()
+                : ResourceController.getResourceController().getBooleanProperty("cmdsearch_whole_words");
         if(trimmedInput.length() >= 1
         		&& (
         				searchInput.endsWith(" ")
@@ -433,18 +449,15 @@ public class CommandSearchDialog extends JDialog
         	ItemChecker textChecker = new ItemChecker(shouldSearchWholeWords);
 
         	final String[] searchTerms =  normalizeText(trimmedInput).split("\\s+");
-        	if (searchMenus.isSelected())
-        	{
-        		textChecker.findMatchingItems(menuStructureIndexer.getMenuItems(), searchTerms, matches::add);
-        	}
-        	if (searchPrefs.isSelected())
-        	{
-        		textChecker.findMatchingItems(preferencesIndexer.getPrefs(), searchTerms, matches::add);
-        	}
-        	if (searchIcons.isSelected())
-        	{
-        		textChecker.findMatchingItems(iconIndexer.getIconItems(), searchTerms, matches::add);
-        	}
+            if (!fromPreferences && searchMenus.isSelected()) {
+                textChecker.findMatchingItems(menuStructureIndexer.getMenuItems(), searchTerms, matches::add);
+            }
+            if (fromPreferences || searchPrefs.isSelected()) {
+                textChecker.findMatchingItems(preferencesIndexer.getPrefs(), searchTerms, matches::add);
+            }
+            if (!fromPreferences && searchIcons.isSelected()) {
+                textChecker.findMatchingItems(iconIndexer.getIconItems(), searchTerms, matches::add);
+            }
 
         	Collections.sort(matches);
         	int itemLimit = ResourceController.getResourceController().getIntProperty("cmdsearch_item_limit");
@@ -461,6 +474,8 @@ public class CommandSearchDialog extends JDialog
         		if(resultList.getSelectedIndex() == -1)
         			resultList.setSelectedIndex(0);
         	}
+        } else if (fromPreferences) {
+            resultList.setModel(new UpdateableListModel<>(Collections.emptyList()));
         }
     }
 
@@ -490,7 +505,17 @@ public class CommandSearchDialog extends JDialog
     private void executeItem(InputEvent event, int index)
     {
         ListModel<SearchItem> data = resultList.getModel();
-        SearchItem item = (data.getElementAt(index));
+        SearchItem item = data.getElementAt(index);
+
+        if (preferencesNavigator != null) {
+            if (item instanceof PreferencesItem) {
+                PreferencesItem preference = (PreferencesItem) item;
+                addTextToSearchHistory();
+                preferencesNavigator.show(preference.getTabIdentifier(), preference.getPropertyName());
+                dispose();
+            }
+            return;
+        }
 
         addTextToSearchHistory();
 
@@ -533,8 +558,11 @@ public class CommandSearchDialog extends JDialog
     		if (e.getClickCount() == 2)
     		{
     			int index = resultList.locationToIndex(e.getPoint());
+                if (preferencesNavigator != null
+                        && (index < 0 || !resultList.getCellBounds(index, index).contains(e.getPoint()))) {
+                    return;
+                }
     			executeItem(e, index);
-    			return;
     		}
     	}
 
