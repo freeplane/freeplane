@@ -431,7 +431,12 @@ public class ZoomableLabelUI extends BasicLabelUI {
 	public void propertyChange(PropertyChangeEvent e) {
 		ZoomableLabel lbl = ((ZoomableLabel) e.getSource());
 		String propertyName = e.getPropertyName();
-		if (propertyName == "text" || "font" == propertyName || "foreground" == propertyName
+        if (ScaledHTML.FONT_RESOLVER_PROPERTY.equals(propertyName)) {
+            lbl.putClientProperty("preferredLayoutData", null);
+            updateRendererOnPropertyChange(lbl, propertyName);
+            lbl.revalidate();
+            lbl.repaint();
+        } else if (propertyName == "text" || "font" == propertyName || "foreground" == propertyName
 				|| "horizontalAlignment" == propertyName || "componentOrientation" == propertyName
 				|| ("ancestor" == propertyName || "graphicsConfiguration" == propertyName) && e.getNewValue() != null
 				|| ZoomableLabel.CUSTOM_CSS == propertyName)

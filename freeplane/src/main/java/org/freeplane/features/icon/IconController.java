@@ -27,6 +27,7 @@ import java.util.Collections;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
 import org.freeplane.api.HorizontalTextAlignment;
@@ -280,13 +281,21 @@ public class IconController implements IExtension {
         return Collections.emptyMap();
     }
     public List<TagIcon> getTagIcons(NodeModel node) {
+        return getTagIcons(node, UnaryOperator.identity());
+    }
+
+    public List<TagIcon> getTagIcons(NodeModel node, UnaryOperator<Font> fontResolver) {
         final MapStyle mapStyle = modeController.getExtension(MapStyle.class);
         boolean showCategories = mapStyle.showsTagCategories(node.getMap());
-        return getTagIcons(node, showCategories);
-
+        return getTagIcons(node, showCategories, fontResolver);
     }
+
     public List<TagIcon> getTagIcons(NodeModel node, boolean showCategories) {
-        final Font font = getTagFont(node);
+        return getTagIcons(node, showCategories, UnaryOperator.identity());
+    }
+
+    private List<TagIcon> getTagIcons(NodeModel node, boolean showCategories, UnaryOperator<Font> fontResolver) {
+        final Font font = fontResolver.apply(getTagFont(node));
         Color tagBackgroundColor = getTagBackgroundColor(node);
         Color tagTextColor = getTagTextColor(node);
         final TagCategories tagCategories = node.getMap().getIconRegistry().getTagCategories();
