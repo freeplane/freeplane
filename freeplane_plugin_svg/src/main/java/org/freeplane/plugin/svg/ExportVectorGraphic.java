@@ -23,43 +23,79 @@ package org.freeplane.plugin.svg;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Graphics;
+import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
-import java.text.AttributedCharacterIterator;
+import java.awt.Shape;
+import java.awt.font.FontRenderContext;
+import java.awt.font.GlyphVector;
 import java.awt.font.TextAttribute;
-import java.util.function.BiConsumer;
+import java.awt.font.TextHitInfo;
+import java.awt.font.TextLayout;
+import java.awt.geom.AffineTransform;
+import java.awt.geom.NoninvertibleTransformException;
+import java.awt.geom.Point2D;
+import java.awt.image.BufferedImage;
+import java.awt.image.DataBufferInt;
+import java.text.AttributedCharacterIterator;
+import java.text.AttributedString;
+import java.text.Bidi;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 
 import org.apache.batik.dom.GenericDOMImplementation;
+import org.apache.batik.svggen.DOMGroupManager;
 import org.apache.batik.svggen.SVGGeneratorContext;
 import org.apache.batik.svggen.SVGGeneratorContext.GraphicContextDefaults;
 import org.apache.batik.svggen.SVGGraphics2D;
 import org.apache.batik.util.SVGConstants;
 import org.freeplane.core.awt.GraphicsHints;
+import org.freeplane.core.util.TextUtils;
 import org.freeplane.features.export.mindmapmode.IExportEngine;
 import org.freeplane.view.swing.map.MapView;
 import org.w3c.dom.DOMImplementation;
 import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.Node;
+import org.freeplane.plugin.svg.SvgExportFonts.Face;
 
 /**
  * @author foltin
  */
 abstract class ExportVectorGraphic implements IExportEngine {
 
-    protected static final String SVG_EMBED_FONTS = "org.freeplane.plugin.svg.export.svg.embed_fonts";
-
     private static class SVGExportGraphics2D extends SVGGraphics2D {
-        private final BiConsumer<Font, String> textObserver;
-        private boolean suppressObserver;
+        private static final int GLYPH_IMAGE_TILE_SIZE = 128;
+        private final SvgExportText exportText;
+        private Element lastTextElement;
 
         private SVGExportGraphics2D(SVGExportGraphics2D graphics) {
             super(graphics);
-            textObserver = graphics.textObserver;
-            suppressObserver = graphics.suppressObserver;
+            exportText = graphics.exportText;
+            if (exportText != null && exportText.embedsFonts())
+                trackTextElements();
         }
 
-        private SVGExportGraphics2D(SVGGeneratorContext context, BiConsumer<Font, String> textObserver) {
+        private SVGExportGraphics2D(SVGGeneratorContext context, SvgExportText exportText) {
             super(context, false);
-            this.textObserver = textObserver;
+            this.exportText = exportText;
+            if (exportText != null && exportText.embedsFonts())
+                trackTextElements();
+        }
+
+        private void trackTextElements() {
+            getDOMTreeManager().removeGroupManager(getDOMGroupManager());
+            DOMGroupManager manager = new DOMGroupManager(gc, getDOMTreeManager()) {
+                @Override
+                public void addElement(Element element, short method) {
+                    super.addElement(element, method);
+                    if (SVGConstants.SVG_TEXT_TAG.equals(element.getLocalName()))
+                        lastTextElement = element;
+                }
+            };
+            setDOMGroupManager(manager);
+            getDOMTreeManager().addGroupManager(manager);
         }
 
         @Override
@@ -67,49 +103,248 @@ abstract class ExportVectorGraphic implements IExportEngine {
             return new SVGExportGraphics2D(this);
         }
 
-        private boolean observesText() {
-            return textObserver != null && !suppressObserver && !textAsShapes
-                    && getRenderingHint(GraphicsHints.FORCE_TEXT_TO_SHAPE) != Boolean.TRUE;
-        }
-
         @Override
         public void drawString(String text, float x, float y) {
-            if (observesText() && !text.isEmpty())
-                textObserver.accept(getFont(), text);
-            withTextMode(() -> super.drawString(text, x, y));
+            if (exportText == null || (exportText.embedsFonts() && forcesShapes())) {
+                withTextMode(() -> super.drawString(text, x, y));
+            } else if (!text.isEmpty()) {
+                Font font = getFont();
+                if (!exportText.embedsFonts() || exportText.face(font) == null) {
+                    new TextLayout(text, font, getFontRenderContext()).draw(this, x, y);
+                } else {
+                    super.drawString(text, x, y);
+                    applyEmbeddedFace(lastTextElement, font);
+                }
+            }
         }
 
         @Override
         public void drawString(AttributedCharacterIterator text, float x, float y) {
-            if (observesText()) {
-                AttributedCharacterIterator runs = (AttributedCharacterIterator) text.clone();
-                for (int start = runs.getBeginIndex(); start < runs.getEndIndex();) {
-                    runs.setIndex(start);
-                    int end = runs.getRunLimit();
-                    Font font = (Font) runs.getAttribute(TextAttribute.FONT);
-                    if (font == null)
-                        font = getFont().deriveFont(runs.getAttributes());
-                    StringBuilder run = new StringBuilder();
-                    for (int index = start; index < end; index++)
-                        run.append(runs.setIndex(index));
-                    textObserver.accept(font, run.toString());
-                    start = end;
-                }
+            if (exportText == null || (exportText.embedsFonts() && forcesShapes())) {
+                withTextMode(() -> super.drawString(text, x, y));
+                return;
             }
-            withTextMode(() -> super.drawString(text, x, y));
+            if (text.getBeginIndex() == text.getEndIndex())
+                return;
+            if (!exportText.embedsFonts()) {
+                new TextLayout(text, getFontRenderContext()).draw(this, x, y);
+                return;
+            }
+            AttributedString attributed = new AttributedString(text);
+            AttributedCharacterIterator runs = attributed.getIterator();
+            if (usesUnsupportedAttributes(runs)) {
+                new TextLayout(runs, getFontRenderContext()).draw(this, x, y);
+                return;
+            }
+            List<Font> fonts = new ArrayList<>();
+            List<Integer> starts = new ArrayList<>();
+            StringBuilder characters = new StringBuilder();
+            boolean outlines = false;
+            for (int start = runs.getBeginIndex(); start < runs.getEndIndex();) {
+                runs.setIndex(start);
+                Font font = attributedFont(getFont(), runs.getAttributes());
+                fonts.add(font);
+                starts.add(start);
+                outlines |= exportText.face(font) == null;
+                int end = runs.getRunLimit();
+                attributed.addAttribute(TextAttribute.FONT, font, start, end);
+                for (int i = start; i < end; i++)
+                    characters.append(runs.setIndex(i));
+                start = end;
+            }
+            if (!outlines) {
+                paintAttributedText(attributed.getIterator(), fonts, x, y);
+                return;
+            }
+            TextLayout layout = new TextLayout(attributed.getIterator(), getFontRenderContext());
+            char[] chars = characters.toString().toCharArray();
+            if (!layout.isLeftToRight() || Bidi.requiresBidi(chars, 0, chars.length)) {
+                layout.draw(this, x, y);
+                return;
+            }
+            for (int i = 0; i < starts.size(); i++) {
+                int start = starts.get(i);
+                int end = i + 1 < starts.size() ? starts.get(i + 1) : chars.length;
+                float runX = x + layout.getCaretInfo(TextHitInfo.leading(start))[0];
+                AttributedCharacterIterator run = attributed.getIterator(null, start, end);
+                Font font = fonts.get(i);
+                if (exportText.face(font) == null)
+                    new TextLayout(run, getFontRenderContext()).draw(this, runX, y);
+                else
+                    paintAttributedText(run, java.util.Collections.singletonList(font), runX, y);
+            }
+        }
+
+        private static Font attributedFont(Font base, Map<? extends AttributedCharacterIterator.Attribute, ?> attributes) {
+            Font explicit = (Font) attributes.get(TextAttribute.FONT);
+            return explicit == null ? base.deriveFont(attributes) : explicit;
+        }
+
+        private void paintAttributedText(AttributedCharacterIterator text, List<Font> fonts, float x, float y) {
+            Font saved = getFont();
+            // Batik derives every run font from the base font. Honor the explicit FONT it passes into deriveFont.
+            setFont(new Font(saved) {
+                @Override
+                public Font deriveFont(Map<? extends AttributedCharacterIterator.Attribute, ?> attributes) {
+                    return attributedFont(saved, attributes);
+                }
+            });
+            lastTextElement = null;
+            try {
+                super.drawString(text, x, y);
+                Element element = lastTextElement;
+                if (element == null)
+                    return;
+                applyEmbeddedFace(element, fonts.get(0));
+                int index = 0;
+                for (Node child = element.getFirstChild(); child != null; child = child.getNextSibling()) {
+                    if (child instanceof Element)
+                        applyEmbeddedFace((Element) child, fonts.get(index++));
+                }
+            } finally {
+                lastTextElement = null;
+                setFont(saved);
+            }
+        }
+
+        private void applyEmbeddedFace(Element element, Font font) {
+            Face face = exportText.face(font);
+            element.setAttribute("font-family", exportText.embeddedFamily(font));
+            element.setAttribute("font-size", generatorCtx.doubleString(font.getSize2D()));
+            element.setAttribute("font-weight", Integer.toString(face.weight));
+            element.setAttribute("font-style", face.style);
+            exportText.recordSelectableText(face, element);
+        }
+
+        @Override
+        public void drawGlyphVector(GlyphVector glyphs, float x, float y) {
+            if (exportText == null) {
+                super.drawGlyphVector(glyphs, x, y);
+                return;
+            }
+            for (int i = 0; i < glyphs.getNumGlyphs(); i++) {
+                Point2D position = glyphs.getGlyphPosition(i);
+                Shape outline = glyphs.getGlyphOutline(i, -(float) position.getX(), -(float) position.getY());
+                if (outline.getPathIterator(null).isDone()) {
+                    drawGlyphImage(glyphs, i, x, y);
+                    continue;
+                }
+                String id = exportText.glyphPaths.define(outline, generatorCtx);
+                Element use = getDOMFactory().createElementNS(SVGConstants.SVG_NAMESPACE_URI, "use");
+                use.setAttributeNS("http://www.w3.org/1999/xlink", "xlink:href", "#" + id);
+                use.setAttribute("x", generatorCtx.doubleString(x + position.getX()));
+                use.setAttribute("y", generatorCtx.doubleString(y + position.getY()));
+                getDOMGroupManager().addElement(use, DOMGroupManager.FILL);
+                wrapClippedGlyph(use);
+            }
+        }
+
+        private void wrapClippedGlyph(Element use) {
+            String clip = use.getAttribute(SVGConstants.SVG_CLIP_PATH_ATTRIBUTE);
+            if (clip.isEmpty() || SVGConstants.SVG_NONE_VALUE.equals(clip))
+                return;
+            // On <use>, x and y translate the clip as well as the glyph.
+            Element group = getDOMFactory().createElementNS(SVGConstants.SVG_NAMESPACE_URI, SVGConstants.SVG_G_TAG);
+            group.setAttribute(SVGConstants.SVG_CLIP_PATH_ATTRIBUTE, clip);
+            use.removeAttribute(SVGConstants.SVG_CLIP_PATH_ATTRIBUTE);
+            if (use.hasAttribute(SVGConstants.SVG_TRANSFORM_ATTRIBUTE)) {
+                group.setAttribute(SVGConstants.SVG_TRANSFORM_ATTRIBUTE, use.getAttribute(SVGConstants.SVG_TRANSFORM_ATTRIBUTE));
+                use.removeAttribute(SVGConstants.SVG_TRANSFORM_ATTRIBUTE);
+            }
+            use.getParentNode().replaceChild(group, use);
+            group.appendChild(use);
+        }
+
+        private void drawGlyphImage(GlyphVector glyphs, int index, float x, float y) {
+            int code = glyphs.getGlyphCode(index);
+            try {
+                GlyphVector glyph = glyphs.getFont().createGlyphVector(glyphs.getFontRenderContext(), new int[]{code});
+                glyph.setGlyphPosition(0, glyphs.getGlyphPosition(index));
+                glyph.setGlyphTransform(0, glyphs.getGlyphTransform(index));
+                AffineTransform transform = getTransform();
+                FontRenderContext context = getFontRenderContext();
+                FontRenderContext captureContext = new FontRenderContext(transform,
+                        context.getAntiAliasingHint(), context.getFractionalMetricsHint());
+                Rectangle pixelBounds = glyph.getGlyphPixelBounds(0, captureContext, x, y);
+                // macOS color glyphs can paint outside the reported pixel bounds at non-unit scale.
+                AffineTransform fromBaseline = new AffineTransform(transform);
+                fromBaseline.translate(x, y);
+                Rectangle logicalBounds = fromBaseline.createTransformedShape(glyph.getGlyphLogicalBounds(0)).getBounds();
+                Rectangle bounds = pixelBounds.isEmpty() ? logicalBounds : pixelBounds.union(logicalBounds);
+                if (!bounds.isEmpty())
+                    drawGlyphImageTiles(glyph, x, y, transform, bounds);
+            } catch (NoninvertibleTransformException | RuntimeException failure) {
+                throw new IllegalStateException(TextUtils.format("svg_glyph_has_no_outline", glyphs.getFont().getFontName(),
+                        code), failure);
+            }
+        }
+
+        private void drawGlyphImageTiles(GlyphVector glyph, float x, float y, AffineTransform transform, Rectangle bounds)
+                throws NoninvertibleTransformException {
+            SVGGraphics2D images = null;
+            AffineTransform inverse = null;
+            try {
+                for (long dy = 0; dy < bounds.height; dy += GLYPH_IMAGE_TILE_SIZE) {
+                    int height = (int) Math.min(GLYPH_IMAGE_TILE_SIZE, bounds.height - dy);
+                    for (long dx = 0; dx < bounds.width; dx += GLYPH_IMAGE_TILE_SIZE) {
+                        int width = (int) Math.min(GLYPH_IMAGE_TILE_SIZE, bounds.width - dx);
+                        double tileX = (double) bounds.x + dx;
+                        double tileY = (double) bounds.y + dy;
+                        AffineTransform tileTransform = AffineTransform.getTranslateInstance(-tileX, -tileY);
+                        tileTransform.concatenate(transform);
+                        BufferedImage image = paintGlyphImageTile(glyph, x, y, tileTransform, width, height);
+                        if (!hasVisiblePixels(image))
+                            continue;
+                        if (images == null) {
+                            inverse = transform.createInverse();
+                            images = (SVGGraphics2D) create();
+                        }
+                        AffineTransform placement = new AffineTransform(inverse);
+                        placement.translate(tileX, tileY);
+                        images.drawRenderedImage(image, placement);
+                    }
+                }
+            } finally {
+                if (images != null)
+                    images.dispose();
+            }
+        }
+
+        private BufferedImage paintGlyphImageTile(GlyphVector glyph, float x, float y,
+                AffineTransform transform, int width, int height) {
+            BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+            Graphics2D paint = image.createGraphics();
+            try {
+                paint.setRenderingHints(getRenderingHints());
+                paint.setTransform(transform);
+                paint.setPaint(getPaint());
+                paint.drawGlyphVector(glyph, x, y);
+                return image;
+            } finally {
+                paint.dispose();
+            }
+        }
+
+        private boolean hasVisiblePixels(BufferedImage image) {
+            int[] pixels = ((DataBufferInt) image.getRaster().getDataBuffer()).getData();
+            for (int pixel : pixels)
+                if ((pixel >>> 24) != 0)
+                    return true;
+            return false;
+        }
+
+        private boolean forcesShapes() {
+            return getRenderingHint(GraphicsHints.FORCE_TEXT_TO_SHAPE) == Boolean.TRUE;
         }
 
         private void withTextMode(Runnable paint) {
             boolean savedTextAsShapes = textAsShapes;
-            boolean savedSuppression = suppressObserver;
             try {
-                suppressObserver = true;
-                if (getRenderingHint(GraphicsHints.FORCE_TEXT_TO_SHAPE) == Boolean.TRUE)
+                if (forcesShapes())
                     textAsShapes = true;
                 paint.run();
             } finally {
                 textAsShapes = savedTextAsShapes;
-                suppressObserver = savedSuppression;
             }
         }
     }
@@ -127,7 +362,7 @@ abstract class ExportVectorGraphic implements IExportEngine {
         return graphics;
     }
 
-    protected SVGGraphics2D createSVGGraphics2D(Dimension size, BiConsumer<Font, String> textObserver) {
+    protected SVGGraphics2D createSVGGraphics2D(Dimension size, SvgExportText text) {
 	    final DOMImplementation impl = GenericDOMImplementation.getDOMImplementation();
 	    final String namespaceURI = SVGConstants.SVG_NAMESPACE_URI;
 	    final Document domFactory = impl.createDocument(namespaceURI, "svg", null);
@@ -137,7 +372,7 @@ abstract class ExportVectorGraphic implements IExportEngine {
 	    ctx.setGraphicContextDefaults(defaults);
 	    ctx.setExtensionHandler(new GradientExtensionHandler());
 	    ctx.setPrecision(12);
-	    final SVGGraphics2D g2d = new SVGExportGraphics2D(ctx, textObserver);
+	    final SVGGraphics2D g2d = new SVGExportGraphics2D(ctx, text);
 
 	    g2d.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_DEFAULT);
 	    g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_DEFAULT);
