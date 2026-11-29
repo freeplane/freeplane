@@ -1,12 +1,15 @@
 package org.freeplane.view.swing.map;
 
+import java.awt.Font;
 import java.awt.Graphics2D;
+import java.awt.Rectangle;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.function.UnaryOperator;
 
 import javax.swing.SwingUtilities;
 
@@ -26,9 +29,25 @@ public final class MapViewExportCapture {
      * The context and its native views may only be used inside the callback.
      */
     public <T> T capture(Function<ExportContext, T> capture) {
+        return capture(null, capture);
+    }
+
+    public <T> T capture(UnaryOperator<Font> fontResolver, Function<ExportContext, T> capture) {
+        requireEventDispatchThread();
+        return view.withPreservedExportState(fontResolver, () -> capturePreservingFolding(capture));
+    }
+
+    public <T> T capturePrinting(UnaryOperator<Font> fontResolver, Function<Rectangle, T> capture) {
+        requireEventDispatchThread();
+        return view.withPreservedExportState(fontResolver, () -> {
+            view.preparePrintingForExport();
+            return capture.apply(view.getInnerBounds());
+        });
+    }
+
+    private void requireEventDispatchThread() {
         if (!SwingUtilities.isEventDispatchThread())
             throw new IllegalStateException("Export capture requires the Swing event dispatch thread");
-        return view.withPreservedExportState(() -> capturePreservingFolding(capture));
     }
 
     private <T> T capturePreservingFolding(Function<ExportContext, T> capture) {

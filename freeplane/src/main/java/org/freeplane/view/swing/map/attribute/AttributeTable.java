@@ -45,6 +45,7 @@ import java.net.URL;
 import java.util.Arrays;
 import java.util.EventObject;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -81,6 +82,7 @@ import javax.swing.plaf.basic.BasicTextFieldUI;
 import javax.swing.table.JTableHeader;
 import javax.swing.table.TableCellEditor;
 import javax.swing.table.TableCellRenderer;
+import javax.swing.table.TableColumn;
 import javax.swing.table.TableColumnModel;
 import javax.swing.table.TableModel;
 
@@ -205,7 +207,12 @@ class AttributeTable extends JTable implements IColumnWidthChangeListener {
 
 	static private MouseListener componentListener = new HeaderMouseListener();
 	static private ComboBoxModel defaultComboBoxModel = null;
-	static private AttributeTableCellRenderer dtcr = new AttributeTableCellRenderer();
+    private static final AttributeTableCellRenderer SHARED_RENDERER = new AttributeTableCellRenderer();
+    private AttributeTableCellRenderer viewRenderer;
+    private UnaryOperator<Font> fontResolver;
+    private int[] savedColumnWidths;
+    private int[] savedPreferredColumnWidths;
+    private Font originalFont;
 	private static final int EXTRA_HEIGHT = 4;
 	static private CursorUpdater cursorUpdater = new CursorUpdater();
 	private static final int MAX_HEIGHT = 600;
@@ -318,6 +325,7 @@ class AttributeTable extends JTable implements IColumnWidthChangeListener {
 
 	@Override
     public void addNotify() {
+        updateFontResolver();
 	    updateComponentFontAndColors(this);
 	    super.addNotify();
 	    adjustColumnWidthsIfItTableFitsContent();
@@ -656,7 +664,7 @@ class AttributeTable extends JTable implements IColumnWidthChangeListener {
 
 	@Override
 	public TableCellRenderer getCellRenderer(final int row, final int column) {
-		return AttributeTable.dtcr;
+        return viewRenderer == null ? SHARED_RENDERER : viewRenderer;
 	}
 
 	@Override
@@ -960,7 +968,7 @@ class AttributeTable extends JTable implements IColumnWidthChangeListener {
 			for (int col = 0; col < 2; col++) {
 				int maxCellWidth = minimumCellWidth;
 				for (int row = 0; row < rowCount; row++) {
-					comp = AttributeTable.dtcr.getTableCellRendererComponent(this, getValueAt(row, col), false, false, row,
+					comp = getCellRenderer(row, col).getTableCellRendererComponent(this, getValueAt(row, col), false, false, row,
 							col);
 					final Dimension preferredSize = comp.getPreferredSize();
 					int cellWidth = preferredSize.width + preferredSize.height +  EXTRA_HEIGHT + CURSOR_WIDTH + 1;
@@ -1016,13 +1024,44 @@ class AttributeTable extends JTable implements IColumnWidthChangeListener {
 		getParent().getParent().invalidate();
 	}
 
-	void updateAttributeTable() {
-		updateComponentFontAndColors(this);
-		updateGridColor();
-		updateRowHeights();
-		if(! attributeViewFitsContent(attributeView.getMapView()))
-		    updateColumnWidths();
-	}
+    void updateFontResolver() {
+        UnaryOperator<Font> resolver = attributeView.getMapView().fontResolver();
+        if (resolver == fontResolver)
+            return;
+        if (fontResolver == null) {
+            savedColumnWidths = new int[getColumnCount()];
+            savedPreferredColumnWidths = new int[getColumnCount()];
+            for (int index = 0; index < getColumnCount(); index++) {
+                TableColumn column = getColumnModel().getColumn(index);
+                savedColumnWidths[index] = column.getWidth();
+                savedPreferredColumnWidths[index] = column.getPreferredWidth();
+            }
+        } else if (resolver == null) {
+            for (int index = 0; index < getColumnCount(); index++) {
+                TableColumn column = getColumnModel().getColumn(index);
+                column.setPreferredWidth(savedPreferredColumnWidths[index]);
+                column.setWidth(savedColumnWidths[index]);
+            }
+            savedColumnWidths = null;
+            savedPreferredColumnWidths = null;
+        }
+        fontResolver = resolver;
+        viewRenderer = resolver == null ? null : new AttributeTableCellRenderer(resolver);
+    }
+
+    Font originalFont() {
+        return originalFont;
+    }
+
+    void updateAttributeTable() {
+        updateComponentFontAndColors(this);
+        updateGridColor();
+        updateRowHeights();
+        if (!attributeViewFitsContent(attributeView.getMapView()))
+            updateColumnWidths();
+        else if (fontResolver != null)
+            adjustColumnWidths();
+    }
 
 	private void updateGridColor() {
 		final NodeView nodeView = attributeView.getNodeView();
@@ -1078,7 +1117,10 @@ class AttributeTable extends JTable implements IColumnWidthChangeListener {
         final MapStyleModel model = MapStyleModel.getExtension(mapView.getMap());
         final NodeModel attributeStyleNode = model.getStyleNodeSafe(MapStyleModel.ATTRIBUTE_STYLE);
         final Font font = style.getFont(attributeStyleNode, StyleOption.FOR_UNSELECTED_NODE);
-        c.setFont(font.deriveFont(UITools.FONT_SCALE_FACTOR * font.getSize2D()));
+        Font scaledFont = font.deriveFont(UITools.FONT_SCALE_FACTOR * font.getSize2D());
+        if (c == this)
+            originalFont = scaledFont;
+        c.setFont(c == this ? mapView.resolveFont(scaledFont) : scaledFont);
         if(! SwingUtilities.isDescendingFrom(this, nodeView)) {
         	return;
         }
