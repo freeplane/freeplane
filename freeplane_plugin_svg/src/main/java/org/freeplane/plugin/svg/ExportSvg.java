@@ -20,7 +20,6 @@
  */
 package org.freeplane.plugin.svg;
 
-import org.apache.batik.svggen.SVGGeneratorContext;
 import org.apache.batik.svggen.SVGGraphics2D;
 import org.freeplane.core.resources.ResourceController;
 import org.freeplane.core.ui.components.UITools;
@@ -29,8 +28,11 @@ import org.freeplane.features.map.MapModel;
 import org.freeplane.features.map.NodeModel;
 import org.freeplane.features.mode.Controller;
 import org.freeplane.view.swing.map.MapView;
-import org.w3c.dom.Document;
+import org.freeplane.view.swing.map.MapViewExportCapture;
+import org.w3c.dom.Element;
 
+import java.awt.Dimension;
+import java.awt.Rectangle;
 import java.io.BufferedOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -50,13 +52,19 @@ class ExportSvg extends ExportVectorGraphic {
 				return;
 			}
 			Controller.getCurrentController().getViewController().setWaitingCursor(true);
-			final SVGGraphics2D g2d = createSVGGraphics2D(view);
-			try (final FileOutputStream bos = new FileOutputStream(chosenFile)){
-	            final BufferedOutputStream bufStream = new BufferedOutputStream(bos);
-	            final OutputStreamWriter osw = new OutputStreamWriter(bufStream, "UTF-8");
-	            g2d.stream(osw);
-	            osw.flush();
-			}
+            SvgExportText text = SvgExportText.fromPreferences(ResourceController.getResourceController());
+            SVGGraphics2D graphics = text == null ? createSVGGraphics2D(view) : capture(view, text);
+            try {
+                Element root = text == null ? graphics.getRoot()
+                        : graphics.getRoot(graphics.getDOMFactory().getDocumentElement());
+                if (text != null)
+                    text.addToSvg(root);
+                try (OutputStreamWriter output = new OutputStreamWriter(new BufferedOutputStream(new FileOutputStream(chosenFile)), "UTF-8")) {
+                    graphics.stream(root, output);
+                }
+            } finally {
+                graphics.dispose();
+            }
 		}
 		catch (final Exception ex) {
 			org.freeplane.core.util.LogUtils.warn(ex);
@@ -67,12 +75,21 @@ class ExportSvg extends ExportVectorGraphic {
 		}
 	}
 
-	protected SVGGeneratorContext createGeneratorContext(final Document domFactory) {
-		final SVGGeneratorContext ctx = super.createGeneratorContext(domFactory);
-		if(ResourceController.getResourceController().getBooleanProperty(SVG_EMBED_FONTS)) {
-			ctx.setEmbeddedFontsOn(true);
-		}
-		return ctx;
-	}
+    private SVGGraphics2D capture(MapView view, SvgExportText text) {
+        return new MapViewExportCapture(view).capturePrinting(text.fontResolver(), initialBounds -> {
+            SVGGraphics2D graphics = createSVGGraphics2D(new Dimension(initialBounds.width, initialBounds.height), text);
+            try {
+                view.print(graphics);
+                Rectangle bounds = view.getInnerBounds();
+                graphics.setSVGCanvasSize(bounds.getSize());
+                Element root = graphics.getDOMFactory().getDocumentElement();
+                root.setAttribute("viewBox", bounds.x + " " + bounds.y + " " + bounds.width + " " + bounds.height);
+                return graphics;
+            } catch (RuntimeException | Error failure) {
+                graphics.dispose();
+                throw failure;
+            }
+        });
+    }
 
 }
