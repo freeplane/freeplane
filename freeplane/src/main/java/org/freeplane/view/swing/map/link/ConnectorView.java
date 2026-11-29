@@ -33,13 +33,10 @@ import java.awt.geom.AffineTransform;
 import java.awt.geom.CubicCurve2D;
 import java.awt.geom.GeneralPath;
 import java.awt.geom.Line2D;
+import java.awt.geom.Path2D;
 import java.awt.geom.PathIterator;
 import java.awt.geom.Point2D;
 import java.lang.ref.WeakReference;
-import java.util.LinkedList;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
 
 import org.freeplane.core.ui.components.UITools;
 import org.freeplane.core.util.ColorUtils;
@@ -65,7 +62,8 @@ public class ConnectorView extends AConnectorView{
 	private static final int LABEL_GAP = 4;
 	private static final double PRECISION = 2;
 	private Shape arrowLinkCurve;
-	private final List<Polygon> arrows;
+    private Polygon sourceArrow;
+    private Polygon targetArrow;
 	private Rectangle sourceTextRectangle;
 	private Rectangle middleTextRectangle;
 	private Rectangle targetTextRectangle;
@@ -107,7 +105,6 @@ public class ConnectorView extends AConnectorView{
 		else{
 			stroke = UITools.createStroke(width, linkController.getDashArray(connectorModel), BasicStroke.JOIN_ROUND);
 		}
-		 arrows = new LinkedList<>();
 	}
 
 
@@ -122,12 +119,13 @@ public class ConnectorView extends AConnectorView{
 	@Override
 	public boolean detectCollision(final Point p, final boolean selectedOnly) {
 		if (selectedOnly && (source == null || !source.isSelected()) && (target == null || !target.isSelected())
-				|| arrowLinkCurve == null && arrows.isEmpty()) {
+                || arrowLinkCurve == null && sourceArrow == null && targetArrow == null) {
 			return false;
 		}
 		CollisionDetector collisionDetector = new CollisionDetector();
 		return arrowLinkCurve != null && collisionDetector.detectCollision(p, arrowLinkCurve)
-				|| arrows.stream().anyMatch(shape -> collisionDetector.detectCollision(p, shape));
+                || sourceArrow != null && collisionDetector.detectCollision(p, sourceArrow)
+                || targetArrow != null && collisionDetector.detectCollision(p, targetArrow);
 	}
 
 	private Rectangle drawEndPointText(final Graphics2D g, final String text, final Point endPoint, final Point controlPoint) {
@@ -174,23 +172,26 @@ public class ConnectorView extends AConnectorView{
 
     /** Returns a detached copy of geometry produced by native painting. */
     public ExportGeometry getExportGeometry() {
-        if (!(arrowLinkCurve instanceof CubicCurve2D))
-            throw new IllegalStateException("Native connector painting did not produce a cubic curve");
-        return new ExportGeometry((CubicCurve2D) arrowLinkCurve, arrows, stroke);
+        if (arrowLinkCurve == null)
+            throw new IllegalStateException("Native connector painting did not produce a path");
+        return new ExportGeometry(arrowLinkCurve, sourceArrow, targetArrow, stroke);
     }
 
     public static final class ExportGeometry {
-        public final CubicCurve2D curve;
-        public final List<Polygon> arrows;
+        public final Path2D.Double path;
+        public final Polygon sourceArrow;
+        public final Polygon targetArrow;
         public final BasicStroke stroke;
 
-        private ExportGeometry(CubicCurve2D curve, List<Polygon> arrows, BasicStroke stroke) {
-            this.curve = (CubicCurve2D) curve.clone();
-            List<Polygon> copies = new ArrayList<>();
-            for (Polygon arrow : arrows)
-                copies.add(new Polygon(arrow.xpoints, arrow.ypoints, arrow.npoints));
-            this.arrows = Collections.unmodifiableList(copies);
+        private ExportGeometry(Shape path, Polygon sourceArrow, Polygon targetArrow, BasicStroke stroke) {
+            this.path = new Path2D.Double(path);
+            this.sourceArrow = copyArrow(sourceArrow);
+            this.targetArrow = copyArrow(targetArrow);
             this.stroke = stroke;
+        }
+
+        private static Polygon copyArrow(Polygon arrow) {
+            return arrow == null ? null : new Polygon(arrow.xpoints, arrow.ypoints, arrow.npoints);
         }
     }
 
@@ -407,7 +408,8 @@ public class ConnectorView extends AConnectorView{
 		ConnectorShape shape = linkController.getShape(viewedConnector);
         final boolean isLine = ConnectorShape.LINE.equals(shape);
 		arrowLinkCurve = null;
-		arrows.clear();
+        sourceArrow = null;
+        targetArrow = null;
 		if (paintsConnectorLine) {
 		    if (startPoint != null && endPoint != null) {
 		        if(isLine) {
@@ -430,26 +432,16 @@ public class ConnectorView extends AConnectorView{
 		boolean isStartArrowTypeNone = linkController.getArrows(viewedConnector).start.equals(ArrowType.NONE);
 		ArrowDirection startArrowDirection = isStartArrowTypeNone ? ArrowDirection.OUTGOING : ArrowDirection.INCOMING;
 		if (isSourceVisible() && !(paintsConnectorLine && isStartArrowTypeNone)) {
-		    if(isLine && endPoint != null) {
-		        if (selfLink)
-		            paintArrow(g, startPoint2, startPoint, startArrowDirection);
-		        else
-		            paintArrow(g, endPoint, startPoint, startArrowDirection);
-		    }
-		    else
-		        paintArrow(g, startPoint2, startPoint, startArrowDirection);
+            Point from = isLine && endPoint != null && !selfLink ? endPoint : startPoint2;
+            sourceArrow = paintArrow(from, startPoint, g, getZoom() * 10, startArrowDirection);
 		}
 		boolean isEndArrowTypeNone = linkController.getArrows(viewedConnector).end.equals(ArrowType.NONE);
         ArrowDirection endArrowDirection = isEndArrowTypeNone ? ArrowDirection.OUTGOING : ArrowDirection.INCOMING;
 		if (isTargetVisible() && !(paintsConnectorLine && isEndArrowTypeNone)) {
-			if(isLine && startPoint != null) {
-				if (selfLink)
-				    paintArrow(g, startPoint, startPoint2, endArrowDirection);
-				else
-				    paintArrow(g, startPoint, endPoint, endArrowDirection);
-			}
-			else
-			    paintArrow(g, endPoint2, endPoint, endArrowDirection);
+            boolean usesLine = isLine && startPoint != null;
+            Point from = usesLine ? startPoint : endPoint2;
+            Point to = usesLine && selfLink ? startPoint2 : endPoint;
+            targetArrow = paintArrow(from, to, g, getZoom() * 10, endArrowDirection);
 		}
 		if(paintsConnectorLine) {
 			boolean showsControlPoints = showsControlPoints();
@@ -542,12 +534,6 @@ public class ConnectorView extends AConnectorView{
 	    g.fillOval(p.x - hw, p.y - hw, hw*2, hw*2);
     }
 
-    private void paintArrow(final Graphics2D g, Point from, Point to, ArrowDirection direction) {
-        Polygon arrow = paintArrow(from, to, g, getZoom() * 10, direction);
-        if(arrow != null)
-        	arrows.add(arrow);
-    }
-
 	private void drawLabels(final Graphics2D g, Point startPoint, Point startPoint2, Point endPoint2, Point endPoint) {
 	    final String sourceLabel = linkController.getSourceLabel(viewedConnector);
 		final String middleLabel;
@@ -565,7 +551,7 @@ public class ConnectorView extends AConnectorView{
 		final String fontFamily = linkController.getLabelFontFamily(viewedConnector);
         final int fontSize = Math.round (linkController.getLabelFontSize(viewedConnector) * UITools.FONT_SCALE_FACTOR);
         final Font linksFont = new Font(fontFamily, 0, getZoomed(fontSize));
-        g.setFont(linksFont);
+        g.setFont(getMap().resolveFont(linksFont));
 
         Color labelColor = linkController.getLabelColor(viewedConnector);
         if(labelColor != null)
