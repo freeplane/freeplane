@@ -29,7 +29,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import javax.swing.JComboBox;
 import javax.swing.tree.DefaultMutableTreeNode;
 
-import org.apache.fop.fonts.FontDetectorFactory;
 import org.freeplane.core.resources.components.HeadlessPreferences;
 import org.freeplane.core.resources.components.IPropertyControlCreator;
 import org.freeplane.core.resources.components.OptionPanelBuilder;
@@ -189,7 +188,7 @@ public class SvgReplacementFontPropertyTest {
                 new HeadlessPreferences(control);
                 Path svg = temporary.newFile("map.svg").toPath();
                 Path html = temporary.newFile("map.html").toPath();
-                try (MockedStatic<FontDetectorFactory> fonts = mockStatic(FontDetectorFactory.class)) {
+                try (MockedStatic<SvgExportFonts> fonts = mockStatic(SvgExportFonts.class)) {
                     new ExportSvg().export(Collections.singletonList(root), svg.toFile());
                     new ExportDynamicSvg().export(Collections.singletonList(root), html.toFile());
                     fonts.verifyNoInteractions();
@@ -213,7 +212,7 @@ public class SvgReplacementFontPropertyTest {
         Path file = Files.write(temporary.newFile("gentium.ttf").toPath(), bytes);
         try (DynamicSvgTestMap map = new DynamicSvgTestMap()) {
             map.onEdt(() -> {
-                try (MockedStatic<FontDetectorFactory> catalog = SvgExportFontLayoutTest.fontDiscovery(file.toUri())) {
+                try (MockedStatic<SvgExportFonts> catalog = SvgExportFontLayoutTest.fontDiscovery(file.toUri())) {
                     ApplicationResourceController resources = loadResources(map);
                     CompletableFuture<List<String>> families = CompletableFuture.completedFuture(
                             SvgExportFonts.discover().replacementFamilies());

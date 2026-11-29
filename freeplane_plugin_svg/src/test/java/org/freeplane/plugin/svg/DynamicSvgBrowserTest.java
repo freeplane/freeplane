@@ -32,7 +32,6 @@ import java.util.regex.Pattern;
 
 import javax.swing.Icon;
 
-import org.apache.fop.fonts.FontDetectorFactory;
 import org.assertj.core.api.AutoCloseableSoftAssertions;
 import org.freeplane.core.ui.components.UITools;
 import org.freeplane.features.export.mindmapmode.IExportEngine;
@@ -709,7 +708,7 @@ public class DynamicSvgBrowserTest {
         map.node(map.model.getRootNode()).getMainView().setFont(font);
         Path file = temporary.newFile("gentium.ttf").toPath();
         Files.write(file, bytes);
-        SvgExportText text = new SvgExportText(new SvgExportFonts(Collections.singleton(file.toUri())), "");
+        SvgExportText text = new SvgExportText(new SvgExportFonts(Collections.singleton(file.toUri()), Collections.singleton(font)), "");
         DynamicSvgDocument document = map.onEdt(() -> new ExportDynamicSvg().capture(new MapViewExportCapture(map.view), text));
         JsonObject face = document.manifest.getAsJsonArray("fontFaces").get(0).getAsJsonObject();
         document.write(output);
@@ -775,7 +774,7 @@ public class DynamicSvgBrowserTest {
                 Path exported = directory.resolve(interactive ? "fonts.html" : "fonts.svg");
                 List<String> errors = new ArrayList<>();
                 exportMap.onEdt(() -> {
-                    try (MockedStatic<FontDetectorFactory> fonts = SvgExportFontLayoutTest.fontDiscovery(file.toUri());
+                    try (MockedStatic<SvgExportFonts> fonts = SvgExportFontLayoutTest.fontDiscovery(file.toUri());
                             MockedStatic<UITools> dialogs = SvgExportFontLayoutTest.errorMessages(errors)) {
                         engine.export(Collections.singletonList(root), exported.toFile());
                     }
@@ -832,7 +831,7 @@ public class DynamicSvgBrowserTest {
             DynamicSvgDocument subset = exportMap.onEdt(() -> {
                 exportMap.attach();
                 exportMap.configureLabel(root, font, 180);
-                SvgExportText text = new SvgExportText(new SvgExportFonts(Collections.singleton(file.toUri())), font.getFamily());
+                SvgExportText text = new SvgExportText(new SvgExportFonts(Collections.singleton(file.toUri()), Collections.singleton(font)), font.getFamily());
                 return new ExportDynamicSvg().capture(new MapViewExportCapture(exportMap.view), text);
             });
             JsonObject subsetFace = subset.manifest.getAsJsonArray("fontFaces").get(0).getAsJsonObject();
@@ -892,7 +891,7 @@ public class DynamicSvgBrowserTest {
     public void findsOutlinedNodeByItsOriginalText() throws Exception {
         leaf.setUserObject("<html>Status: \u0645\u0631\u062d\u0628\u0627</html>");
         map.attach();
-        SvgExportText text = new SvgExportText(new SvgExportFonts(Collections.emptyList()), "");
+        SvgExportText text = new SvgExportText(new SvgExportFonts(Collections.emptyList(), Collections.emptyList()), "");
         DynamicSvgDocument document = map.onEdt(() -> new ExportDynamicSvg().capture(new MapViewExportCapture(map.view), text));
         document.write(output);
         open(output);
@@ -911,7 +910,7 @@ public class DynamicSvgBrowserTest {
         byte[] bytes = DynamicSvgTestMap.gentiumBytes();
         Font font = Font.createFont(Font.TRUETYPE_FONT, new ByteArrayInputStream(bytes)).deriveFont(18f);
         Path file = Files.write(directory.resolve("gentium.ttf"), bytes);
-        assertThat(new SvgExportFonts(Collections.singleton(file.toUri())).findOriginal(font)).isNotNull();
+        assertThat(new SvgExportFonts(Collections.singleton(file.toUri()), Collections.singleton(font)).findOriginal(font)).isNotNull();
         Path shapedExport = directory.resolve("shapes.html");
         when(map.resources.getProperty(SvgTextOutput.PROPERTY)).thenReturn(SvgTextOutput.CONVERT_TEXT_TO_SHAPES.name());
         map.onEdt(() -> {
@@ -975,7 +974,7 @@ public class DynamicSvgBrowserTest {
                     Path exported = directory.resolve(mode + (interactive ? ".html" : ".svg"));
                     List<String> errors = new ArrayList<>();
                     map.onEdt(() -> {
-                        try (MockedStatic<FontDetectorFactory> fonts = SvgExportFontLayoutTest.fontDiscovery();
+                        try (MockedStatic<SvgExportFonts> fonts = SvgExportFontLayoutTest.fontDiscovery();
                                 MockedStatic<UITools> dialogs = SvgExportFontLayoutTest.errorMessages(errors)) {
                             engine.export(Collections.singletonList(root), exported.toFile());
                         }

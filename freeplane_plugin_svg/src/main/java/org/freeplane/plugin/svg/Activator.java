@@ -20,6 +20,7 @@ public class Activator implements BundleActivator {
 	 * @see org.osgi.framework.BundleActivator#start(org.osgi.framework.BundleContext)
 	 */
 	public void start(final BundleContext context) throws Exception {
+		SvgExportFonts.configureLogging();
 		registerMindMapModeExtension(context);
 	}
 

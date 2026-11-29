@@ -25,8 +25,6 @@ import javax.swing.Icon;
 import javax.swing.JOptionPane;
 import javax.swing.filechooser.FileFilter;
 
-import org.apache.fop.fonts.FontDetector;
-import org.apache.fop.fonts.FontDetectorFactory;
 import org.freeplane.core.resources.components.IPropertyControlCreator;
 import org.freeplane.core.ui.IndexedTree;
 import org.freeplane.core.ui.components.UITools;
@@ -574,10 +572,8 @@ public class ExportDynamicSvgTest {
         for (SvgTextOutput mode : Arrays.asList(SvgTextOutput.EMBED_FONTS, SvgTextOutput.CONVERT_TEXT_TO_SHAPES)) {
             when(map.resources.getProperty(SvgTextOutput.PROPERTY)).thenReturn(mode.name());
             map.onEdt(() -> {
-                try (MockedStatic<UITools> dialogs = dialogs(); MockedStatic<FontDetectorFactory> fonts = mockStatic(FontDetectorFactory.class)) {
-                    FontDetector detector = mock(FontDetector.class);
-                    fonts.when(FontDetectorFactory::createDefault).thenReturn(detector);
-
+                try (MockedStatic<UITools> dialogs = dialogs();
+                        MockedStatic<SvgExportFonts> fonts = SvgExportFontLayoutTest.fontDiscovery()) {
                     engine.export(Collections.singletonList(map.model.getRootNode()), output.toFile());
                 }
                 return null;
