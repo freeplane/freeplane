@@ -197,8 +197,9 @@ public class ExportVectorGraphicTest {
     public void capturesEmbeddedFontsAcrossChildGraphics() throws Exception {
         byte[] bytes = DynamicSvgTestMap.gentiumBytes();
         Font font = Font.createFont(Font.TRUETYPE_FONT, new ByteArrayInputStream(bytes)).deriveFont(12f);
-        SvgExportText export = new SvgExportText(new SvgExportFonts(Collections.singleton(
-                Files.write(temporary.newFile("gentium.ttf").toPath(), bytes).toUri())), "");
+        SvgExportFonts fonts = new SvgExportFonts(Collections.singleton(
+                Files.write(temporary.newFile("gentium.ttf").toPath(), bytes).toUri()), Collections.singleton(font));
+        SvgExportText export = new SvgExportText(fonts, "");
         SVGGraphics2D graphics = new ExportSvg().createSVGGraphics2D(new Dimension(300, 120), export);
         graphics.setFont(export.resolve(font));
         graphics.drawString("alpha", 3f, 15f);
@@ -231,7 +232,7 @@ public class ExportVectorGraphicTest {
 
     @Test
     public void sharesGlyphPathsWithoutChangingPlacements() throws Exception {
-        SvgExportText export = new SvgExportText(new SvgExportFonts(Collections.emptyList()), "");
+        SvgExportText export = new SvgExportText(new SvgExportFonts(Collections.emptyList(), Collections.emptyList()), "");
         SVGGraphics2D graphics = new ExportSvg().createSVGGraphics2D(new Dimension(300, 120), export);
         graphics.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
         graphics.setClip(0, 0, 100, 100);
@@ -262,7 +263,7 @@ public class ExportVectorGraphicTest {
 
     @Test
     public void keepsSpacesWithoutAddingPaths() {
-        SvgExportText export = new SvgExportText(new SvgExportFonts(Collections.emptyList()), "");
+        SvgExportText export = new SvgExportText(new SvgExportFonts(Collections.emptyList(), Collections.emptyList()), "");
         SVGGraphics2D graphics = new ExportSvg().createSVGGraphics2D(new Dimension(300, 120), export);
         graphics.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
         GlyphVector glyphs = graphics.getFont().createGlyphVector(graphics.getFontRenderContext(), " A");
@@ -282,7 +283,7 @@ public class ExportVectorGraphicTest {
     public void preservesVisibleGlyphsWithoutOutlinesAsImages() throws Exception {
         PathlessGlyph glyph = findPathlessGlyph();
         assumeTrue("BLOCKED: No Java font paints the test emoji without an outline on this runtime", glyph != null);
-        SvgExportText export = new SvgExportText(new SvgExportFonts(Collections.emptyList()), "");
+        SvgExportText export = new SvgExportText(new SvgExportFonts(Collections.emptyList(), Collections.emptyList()), "");
         int width = 160;
         int height = 120;
         SVGGraphics2D graphics = new ExportSvg().createSVGGraphics2D(new Dimension(width, height), export);

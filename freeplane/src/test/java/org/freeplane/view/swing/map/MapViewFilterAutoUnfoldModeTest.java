@@ -421,13 +421,13 @@ public class MapViewFilterAutoUnfoldModeTest {
         }
 
         private void selectNodes(NodeModel... nodes) throws Exception {
-            NodeView[] selectionViews = new NodeView[nodes.length];
-            for (int i = 0; i < nodes.length; i++) {
-                selectionViews[i] = viewFor(nodes[i]);
-            }
-            mapView.replaceSelection(selectionViews);
-            mapView.fireSelectionChanged();
-            mapView.updateSelectionDrivenFolding();
+            EventQueue.invokeAndWait(() -> {
+                NodeView[] selectionViews = new NodeView[nodes.length];
+                for (int i = 0; i < nodes.length; i++) {
+                    selectionViews[i] = viewFor(nodes[i]);
+                }
+                mapView.replaceSelection(selectionViews);
+            });
             flushSwingEvents();
         }
     }

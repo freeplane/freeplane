@@ -2592,6 +2592,10 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
 		return new Point(x, y);
 	}
 
+	public boolean paintsConnectorsBehindNodes() {
+		return paintConnectorsBehind;
+	}
+
 	@Override
 	protected void paintChildren(final Graphics g) {
 	    final PaintingMode paintModes[];

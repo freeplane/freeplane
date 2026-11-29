@@ -26,6 +26,7 @@ import java.awt.Graphics2D;
 import java.awt.Insets;
 import java.awt.Point;
 import java.awt.Rectangle;
+import java.awt.Shape;
 
 import org.freeplane.features.map.MapController;
 import org.freeplane.features.nodestyle.NodeGeometryModel;
@@ -72,6 +73,10 @@ abstract class MainViewPainter{
     Point getBottomPoint() {
         return new Point(mainView.getWidth()/2, mainView.getHeight());
     }
+
+	Shape getPaintedShape() {
+		return new Rectangle(0, 0, mainView.getWidth(), mainView.getHeight());
+	}
 
 	abstract NodeGeometryModel getShapeConfiguration();
 
