@@ -5,22 +5,26 @@ package org.freeplane.plugin.svg;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Dimension;
+import java.awt.Font;
 import java.awt.Graphics2D;
 import java.awt.Point;
 import java.awt.Polygon;
-import java.awt.geom.CubicCurve2D;
+import java.awt.geom.PathIterator;
+import java.awt.geom.Point2D;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.StringWriter;
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
-import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 
+import javax.swing.JComponent;
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 
@@ -39,14 +43,18 @@ import org.freeplane.features.link.LinkController;
 import org.freeplane.features.link.NodeLinkModel;
 import org.freeplane.features.link.NodeLinks;
 import org.freeplane.features.map.AlwaysUnfoldedNode;
+import org.freeplane.features.map.EncryptionModel;
 import org.freeplane.features.map.NodeModel;
+import org.freeplane.features.map.SummaryLevels;
 import org.freeplane.features.map.SummaryNode;
 import org.freeplane.features.mode.Controller;
+import org.freeplane.features.styles.MapViewLayout;
 import org.freeplane.features.text.DetailModel;
 import org.freeplane.features.text.TextController;
 import org.freeplane.view.swing.map.MapView;
 import org.freeplane.view.swing.map.MapViewExportCapture;
 import org.freeplane.view.swing.map.NodeView;
+import org.freeplane.view.swing.map.ZoomableLabel;
 import org.freeplane.view.swing.map.link.ConnectorView;
 
 import com.google.gson.JsonArray;
@@ -62,38 +70,66 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
         MapView view = (MapView) controller.getMapViewManager().getMapViewComponent();
         if (view == null)
             return;
+        Set<String> omittedSummaryIds = new LinkedHashSet<>();
         try {
             controller.getViewController().setWaitingCursor(true);
-            DynamicSvgDocument document = new MapViewExportCapture(view).capture(this::capture);
-            boolean embedsFonts = ResourceController.getResourceController().getBooleanProperty(SVG_EMBED_FONTS);
-            DynamicSvgFonts.Embedding embedding = new DynamicSvgFonts().embed(document.textByFont, embedsFonts);
-            document.write(chosenFile.toPath(), embedding);
-            if (!embedding.warnings.isEmpty())
-                UITools.informationMessage(view,
-                        TextUtils.format("dynamic_svg_font_embedding_incomplete", String.join("\n", embedding.warnings)),
-                        TextUtils.getText("export_dynamic_svg_text"), JOptionPane.WARNING_MESSAGE);
+            SvgExportText text = SvgExportText.fromPreferences(ResourceController.getResourceController());
+            DynamicSvgDocument document = capture(new MapViewExportCapture(view), text, omittedSummaryIds);
+            document.write(chosenFile.toPath());
         } catch (Exception failure) {
             UITools.errorMessage(TextUtils.format("dynamic_svg_export_failed", failure.getLocalizedMessage()));
+            return;
         } finally {
             controller.getViewController().setWaitingCursor(false);
         }
+        if (!omittedSummaryIds.isEmpty())
+            UITools.showMessage(TextUtils.format("dynamic_svg_omitted_summary_brackets", String.join(", ", omittedSummaryIds)),
+                    JOptionPane.WARNING_MESSAGE);
     }
 
-    DynamicSvgDocument capture(MapViewExportCapture.ExportContext context) {
+    DynamicSvgDocument capture(MapViewExportCapture capture, SvgExportText exportText) {
+        return capture(capture, exportText, new LinkedHashSet<>());
+    }
+
+    private DynamicSvgDocument capture(MapViewExportCapture capture, SvgExportText exportText, Set<String> omittedSummaryIds) {
+        UnaryOperator<Font> resolver = exportText == null ? null : exportText.fontResolver();
+        if (exportText != null && exportText.embedsFonts())
+            exportText.trackSelectableText();
+        DynamicSvgDocument document = capture.capture(resolver, context -> captureArtwork(context, exportText, omittedSummaryIds));
+        if (exportText == null) {
+            document.manifest.add("fontFaces", new JsonArray());
+            document.manifest.add("glyphPaths", new JsonArray());
+        } else {
+            exportText.addToManifest(document.manifest);
+        }
+        return document;
+    }
+
+    private DynamicSvgDocument captureArtwork(MapViewExportCapture.ExportContext context, SvgExportText exportText,
+            Set<String> omittedSummaryIds) {
         MapView view = context.root.getMap();
         List<NodeView> nodes = new ArrayList<>(context.nodes);
         Map<NodeModel, String> ids = exportIds(nodes);
         Map<NodeModel, NodeView> content = new IdentityHashMap<>();
-        for (NodeView node : nodes)
-            if (node.isContentVisible())
-                content.put(node.getNode(), node);
-        JsonArray summaries = captureSummaries(context, nodes, ids);
-        Set<String> requiredMarkers = new HashSet<>();
-        summaries.forEach(summary -> requiredMarkers.add(summary.getAsJsonObject().get("startMarkerId").getAsString()));
-        nodes.removeIf(node -> node != context.root && node.isFirstGroupNode() && !node.isContentVisible()
-                && node.getChildrenViews().isEmpty() && !requiredMarkers.contains(ids.get(node.getNode())));
-        List<ConnectorModel> connectors = connectors(view, nodes, content, ids);
-        Map<java.awt.Font, String> textByFont = new LinkedHashMap<>();
+        Set<NodeModel> emptySummaryHelpers = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (NodeView node : nodes) {
+            NodeModel model = node.getNode();
+            if (isEmptySummaryHelper(model))
+                emptySummaryHelpers.add(model);
+            else if (node.isContentVisible())
+                content.put(model, node);
+        }
+        JsonArray summaries = view.getLayoutType() == MapViewLayout.OUTLINE ? new JsonArray()
+                : captureSummaries(context.root.getNode(), nodes, ids, content.keySet(), omittedSummaryIds);
+        Set<String> requiredSummaryNodeIds = new HashSet<>();
+        summaries.forEach(summary -> {
+            JsonObject group = summary.getAsJsonObject();
+            requiredSummaryNodeIds.add(group.get("startMarkerId").getAsString());
+            group.getAsJsonArray("summaryChildIds").forEach(child -> requiredSummaryNodeIds.add(child.getAsString()));
+        });
+        nodes.removeIf(node -> node != context.root && node.isFirstGroupNode() && !content.containsKey(node.getNode())
+                && node.getChildrenViews().isEmpty() && !requiredSummaryNodeIds.contains(ids.get(node.getNode())));
+        List<ConnectorModel> connectors = connectors(view, nodes, content);
         JsonArray records = new JsonArray();
         TextController text = TextController.getController(view.getModeController());
         for (NodeView node : nodes) {
@@ -105,20 +141,21 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
             boolean visible = content.containsKey(model);
             String label = visible ? plain(text, model) : "";
             record.addProperty("label", label);
-            String details = visible ? DetailModel.getDetailText(model) : null;
-            record.addProperty("searchText", visible ? label + (details == null ? "" : "\n" + HtmlUtils.htmlToPlain(details)) : "");
+            record.addProperty("searchText", visible ? searchText(node, label) : "");
             int width = visible ? node.getContent().getWidth() + 6 : 0;
             int height = visible ? node.getContent().getHeight() + 6 : 0;
             if (visible && (width <= 6 || height <= 6))
                 throw new IllegalStateException("Native node artwork has no layout: " + ids.get(model));
             record.addProperty("width", width);
             record.addProperty("height", height);
-            record.addProperty("artwork", visible ? artwork(context, node, width, height, textByFont) : "");
+            record.addProperty("artwork", visible ? artwork(context, node, width, height, exportText) : "");
             record.addProperty("topOrLeft", node.isTopOrLeft());
             record.addProperty("firstGroup", node.isFirstGroupNode());
             record.addProperty("summary", node.isSummary());
-            record.addProperty("alwaysUnfolded", AlwaysUnfoldedNode.isAlwaysUnfolded(model));
-            record.addProperty("collapsed", context.initialFolding.get(model));
+            boolean emptySummaryHelper = emptySummaryHelpers.contains(model);
+            record.addProperty("summaryHelper", emptySummaryHelper);
+            record.addProperty("alwaysUnfolded", emptySummaryHelper || AlwaysUnfoldedNode.isAlwaysUnfolded(model));
+            record.addProperty("collapsed", !emptySummaryHelper && context.initialFolding.get(model));
             record.addProperty("contentVisible", visible);
             record.addProperty("linkHref", visible ? NodeLinks.getLinkAsString(model) : null);
             records.add(record);
@@ -131,14 +168,33 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
         manifest.add("nodes", records);
         manifest.add("links", links);
         manifest.add("summaries", summaries);
-        manifest.add("fontFaces", new JsonArray());
         String title = content.containsKey(context.root.getNode()) ? plain(text, context.root.getNode()) : "";
-        return new DynamicSvgDocument(title.isEmpty() ? "Mind map" : title, manifest, textByFont);
+        return new DynamicSvgDocument(title.isEmpty() ? "Mind map" : title, manifest);
+    }
+
+    private boolean isEmptySummaryHelper(NodeModel node) {
+        // Match SummaryNode.isHidden's text and marker checks without depending on the saved fold.
+        if (!(SummaryNode.isFirstGroupNode(node) || SummaryNode.isSummaryNode(node) && node.hasChildren())
+                || !node.getText().isEmpty())
+            return false;
+        EncryptionModel encryption = EncryptionModel.getModel(node);
+        return encryption == null || encryption.isAccessible();
     }
 
     private String plain(TextController controller, NodeModel node) {
         String value = controller.getPlainTransformedTextWithoutNodeNumber(node);
         return value == null ? "" : value;
+    }
+
+    private String searchText(NodeView node, String label) {
+        DetailModel details = DetailModel.getDetail(node.getNode());
+        if (details == null || details.isHidden())
+            return label;
+        JComponent detailView = node.getContent(NodeView.DETAIL_VIEWER_POSITION);
+        if (!(detailView instanceof ZoomableLabel) || !detailView.isVisible())
+            return label;
+        String detailText = HtmlUtils.htmlToPlain(((ZoomableLabel) detailView).getText());
+        return detailText == null || detailText.isEmpty() ? label : label + "\n" + detailText;
     }
 
     private Map<NodeModel, String> exportIds(List<NodeView> nodes) {
@@ -163,9 +219,8 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
     }
 
     private String artwork(MapViewExportCapture.ExportContext context, NodeView node, int width, int height,
-            Map<java.awt.Font, String> textByFont) {
-        SVGGraphics2D graphics = createSVGGraphics2D(new Dimension(width, height),
-                (font, run) -> textByFont.merge(font, run, String::concat));
+            SvgExportText exportText) {
+        SVGGraphics2D graphics = createSVGGraphics2D(new Dimension(width, height), exportText);
         try {
             graphics.setClip(0, 0, width, height);
             graphics.translate(3, 3);
@@ -173,7 +228,7 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
             graphics.setColor(node.getMainView().getForeground());
             context.paintNode(node, graphics);
             StringWriter writer = new StringWriter();
-            graphics.stream(writer, true);
+            graphics.stream(writer, exportText == null);
             return writer.toString();
         } catch (org.apache.batik.svggen.SVGGraphics2DIOException failure) {
             throw new IllegalStateException("Could not capture native node artwork", failure);
@@ -182,24 +237,17 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
         }
     }
 
-    private List<ConnectorModel> connectors(MapView view, List<NodeView> nodes,
-            Map<NodeModel, NodeView> content, Map<NodeModel, String> ids) {
+    private List<ConnectorModel> connectors(MapView view, List<NodeView> nodes, Map<NodeModel, NodeView> content) {
         List<ConnectorModel> result = new ArrayList<>();
-        LinkController links = LinkController.getController(view.getModeController());
         Filter filter = view.getFilter();
         for (NodeView node : nodes)
             for (NodeLinkModel link : NodeLinks.getLinks(node.getNode())) {
                 if (!(link instanceof ConnectorModel))
                     continue;
                 ConnectorModel connector = (ConnectorModel) link;
-                if (!content.containsKey(connector.getSource()) || !content.containsKey(connector.getTarget())
-                        || filter != null && !filter.isVisible(connector))
-                    continue;
-                ConnectorShape shape = links.getShape(connector);
-                if (shape != ConnectorShape.CUBIC_CURVE)
-                    throw new IllegalArgumentException(TextUtils.format("dynamic_svg_unsupported_connector",
-                            ids.get(connector.getSource()), ids.get(connector.getTarget()), shape));
-                result.add(connector);
+                if (content.containsKey(connector.getSource()) && content.containsKey(connector.getTarget())
+                        && (filter == null || filter.isVisible(connector)))
+                    result.add(connector);
             }
         return result;
     }
@@ -207,6 +255,31 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
     private JsonObject captureConnector(MapView view, ConnectorModel model,
             Map<NodeModel, NodeView> content, Map<NodeModel, String> ids) {
         NodeView source = content.get(model.getSource()), target = content.get(model.getTarget());
+        LinkController links = LinkController.getController(view.getModeController());
+        ConnectorShape shape = links.getShape(model);
+        if (shape == ConnectorShape.EDGE_LIKE && source == target)
+            shape = ConnectorShape.CUBIC_CURVE;
+
+        String sourceId = ids.get(model.getSource());
+        JsonObject result = new JsonObject(), resolved = new JsonObject();
+        result.addProperty("sourceId", sourceId);
+        result.addProperty("targetId", ids.get(model.getTarget()));
+        result.add("resolved", resolved);
+        resolved.addProperty("shape", shape.name());
+        if (shape == ConnectorShape.EDGE_LIKE) {
+            result.add("geometry", JsonNull.INSTANCE);
+        } else {
+            Color color = links.getColor(model);
+            resolved.addProperty("color", String.format(java.util.Locale.ROOT, "#%02x%02x%02x",
+                    color.getRed(), color.getGreen(), color.getBlue()));
+            resolved.addProperty("alpha", links.getOpacity(model));
+            result.add("geometry", captureConnectorGeometry(view, model, source, target, shape, sourceId));
+        }
+        return result;
+    }
+
+    private JsonObject captureConnectorGeometry(MapView view, ConnectorModel model, NodeView source, NodeView target,
+            ConnectorShape shape, String sourceId) {
         ConnectorView nativeView = new ConnectorView(model, source, target, view.getBackground(), true);
         Graphics2D graphics = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB).createGraphics();
         try {
@@ -215,55 +288,81 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
             graphics.dispose();
         }
         ConnectorView.ExportGeometry geometry = nativeView.getExportGeometry();
-        CubicCurve2D curve = geometry.curve;
+        Point2D.Double[] path = connectorPath(geometry.path.getPathIterator(null), shape);
+        Point2D.Double start = path[0], end = path[path.length - 1];
         Point sourceOrigin = SwingUtilities.convertPoint(source.getContent(), 0, 0, view);
         Point targetOrigin = SwingUtilities.convertPoint(target.getContent(), 0, 0, view);
         JsonObject captured = new JsonObject();
         captured.addProperty("zoom", 1);
-        captured.add("sourceAnchor", point(curve.getX1() - sourceOrigin.x + 3, curve.getY1() - sourceOrigin.y + 3));
-        captured.add("targetAnchor", point(curve.getX2() - targetOrigin.x + 3, curve.getY2() - targetOrigin.y + 3));
-        captured.add("sourceControl", point(curve.getCtrlX1() - curve.getX1(), curve.getCtrlY1() - curve.getY1()));
-        captured.add("targetControl", point(curve.getCtrlX2() - curve.getX2(), curve.getCtrlY2() - curve.getY2()));
-        LinkController links = LinkController.getController(view.getModeController());
-        ConnectorArrows arrows = links.getArrows(model);
-        List<String> ends = new ArrayList<>();
-        if (arrows.start != ArrowType.NONE) ends.add("source");
-        if (arrows.end != ArrowType.NONE) ends.add("target");
-        if (ends.size() != geometry.arrows.size())
-            throw new IllegalStateException("Incomplete native connector arrows: " + ids.get(model.getSource()));
-        JsonArray polygons = new JsonArray();
-        for (int index = 0; index < ends.size(); index++) {
-            boolean atSource = ends.get(index).equals("source");
-            Polygon polygon = geometry.arrows.get(index);
-            JsonArray points = new JsonArray();
-            for (int vertex = 0; vertex < polygon.npoints; vertex++)
-                points.add(point(polygon.xpoints[vertex] - (atSource ? curve.getX1() : curve.getX2()),
-                        polygon.ypoints[vertex] - (atSource ? curve.getY1() : curve.getY2())));
-            JsonObject arrow = new JsonObject();
-            arrow.addProperty("end", ends.get(index));
-            arrow.add("points", points);
-            polygons.add(arrow);
+        captured.add("sourceAnchor", point(start.x - sourceOrigin.x + 3, start.y - sourceOrigin.y + 3));
+        captured.add("targetAnchor", point(end.x - targetOrigin.x + 3, end.y - targetOrigin.y + 3));
+        if (shape == ConnectorShape.CUBIC_CURVE) {
+            captured.add("sourceControl", point(path[1].x - start.x, path[1].y - start.y));
+            captured.add("targetControl", point(path[2].x - end.x, path[2].y - end.y));
+            ConnectorArrows arrows = LinkController.getController(view.getModeController()).getArrows(model);
+            if ((arrows.start == ArrowType.NONE) != (geometry.sourceArrow == null)
+                    || (arrows.end == ArrowType.NONE) != (geometry.targetArrow == null))
+                throw new IllegalStateException("Incomplete native connector arrows: " + sourceId);
+        } else if (shape == ConnectorShape.LINEAR_PATH) {
+            captured.add("sourceBend", point(path[1].x - start.x, path[1].y - start.y));
+            captured.add("targetBend", point(path[2].x - end.x, path[2].y - end.y));
         }
+
+        double length = shape == ConnectorShape.LINE ? start.distance(end) : 0;
+        double alongX = length == 0 ? 1 : (end.x - start.x) / length;
+        double alongY = length == 0 ? 0 : (end.y - start.y) / length;
+        JsonArray polygons = new JsonArray();
+        addArrow(polygons, geometry.sourceArrow, "source", start, alongX, alongY);
+        addArrow(polygons, geometry.targetArrow, "target", end, alongX, alongY);
         captured.add("arrowPolygons", polygons);
+
         BasicStroke stroke = geometry.stroke;
         captured.addProperty("strokeWidth", stroke.getLineWidth());
         captured.addProperty("strokeCap", stroke.getEndCap());
         captured.addProperty("strokeJoin", stroke.getLineJoin());
         JsonArray dash = new JsonArray();
         if (stroke.getDashArray() != null)
-            for (float length : stroke.getDashArray()) dash.add(length);
+            for (float lengthInStroke : stroke.getDashArray()) dash.add(lengthInStroke);
         captured.add("strokeDash", dash);
-        JsonObject resolved = new JsonObject();
-        Color color = links.getColor(model);
-        resolved.addProperty("color", String.format(java.util.Locale.ROOT, "#%02x%02x%02x", color.getRed(), color.getGreen(), color.getBlue()));
-        resolved.addProperty("alpha", links.getOpacity(model));
-        resolved.addProperty("shape", ConnectorShape.CUBIC_CURVE.name());
-        JsonObject result = new JsonObject();
-        result.addProperty("sourceId", ids.get(model.getSource()));
-        result.addProperty("targetId", ids.get(model.getTarget()));
-        result.add("resolved", resolved);
-        result.add("geometry", captured);
-        return result;
+        return captured;
+    }
+
+    private static Point2D.Double[] connectorPath(PathIterator path, ConnectorShape shape) {
+        Point2D.Double[] points = new Point2D.Double[shape == ConnectorShape.LINE ? 2 : 4];
+        double[] coordinates = new double[6];
+        readSegment(path, PathIterator.SEG_MOVETO, coordinates, points, 0, 1);
+        if (shape == ConnectorShape.CUBIC_CURVE) {
+            readSegment(path, PathIterator.SEG_CUBICTO, coordinates, points, 1, 3);
+        } else {
+            for (int i = 1; i < points.length; i++)
+                readSegment(path, PathIterator.SEG_LINETO, coordinates, points, i, 1);
+        }
+        if (!path.isDone())
+            throw new IllegalStateException("Unexpected native connector path segment");
+        return points;
+    }
+
+    private static void readSegment(PathIterator path, int type, double[] coordinates,
+            Point2D.Double[] points, int offset, int count) {
+        if (path.isDone() || path.currentSegment(coordinates) != type)
+            throw new IllegalStateException("Unexpected native connector path segment");
+        for (int i = 0; i < count; i++)
+            points[offset + i] = new Point2D.Double(coordinates[2 * i], coordinates[2 * i + 1]);
+        path.next();
+    }
+
+    private void addArrow(JsonArray polygons, Polygon polygon, String end, Point2D.Double anchor, double alongX, double alongY) {
+        if (polygon == null)
+            return;
+        JsonArray points = new JsonArray();
+        for (int vertex = 0; vertex < polygon.npoints; vertex++) {
+            double dx = polygon.xpoints[vertex] - anchor.x, dy = polygon.ypoints[vertex] - anchor.y;
+            points.add(point(dx * alongX + dy * alongY, dy * alongX - dx * alongY));
+        }
+        JsonObject arrow = new JsonObject();
+        arrow.addProperty("end", end);
+        arrow.add("points", points);
+        polygons.add(arrow);
     }
 
     private JsonObject point(double x, double y) {
@@ -275,53 +374,67 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
         return point;
     }
 
-    private JsonArray captureSummaries(MapViewExportCapture.ExportContext context, List<NodeView> nodes, Map<NodeModel, String> ids) {
+    private JsonArray captureSummaries(NodeModel root, List<NodeView> nodes, Map<NodeModel, String> ids,
+            Set<NodeModel> content, Set<String> omittedSummaryIds) {
         JsonArray result = new JsonArray();
-        NodeModel root = context.root.getNode();
         for (NodeView parent : nodes) {
-            Map<Boolean, List<Integer>> starts = new HashMap<>();
-            starts.put(false, new ArrayList<>());
-            starts.put(true, new ArrayList<>());
-            List<NodeModel> children = parent.getNode().getChildren();
+            NodeModel parentNode = parent.getNode();
+            List<NodeModel> children = parentNode.getChildren();
+            if (children.stream().noneMatch(child -> SummaryNode.isSummaryNode(child) && ids.containsKey(child)))
+                continue;
+            SummaryLevels levels = new SummaryLevels(root, parentNode);
+            int[] lastChildBySide = {-1, -1};
+            int[] lastSummaryBySide = {-1, -1};
             for (int index = 0; index < children.size(); index++) {
-                NodeModel child = children.get(index);
-                List<Integer> sideStarts = starts.get(child.isTopOrLeft(root));
-                if (SummaryNode.isFirstGroupNode(child)) sideStarts.add(index);
-                if (!SummaryNode.isSummaryNode(child)) continue;
-                Integer start = sideStarts.isEmpty() ? null : sideStarts.remove(sideStarts.size() - 1);
-                if (!ids.containsKey(child)) continue;
-                if (start == null || !sideStarts.isEmpty() || SummaryNode.getSummaryLevel(root, child) > 1)
-                    throw unsupportedSummary(ids.get(child));
-                for (NodeModel ancestor = parent.getNode(); ancestor != root; ancestor = ancestor.getParentNode())
-                    if (SummaryNode.isSummaryNode(ancestor)) throw unsupportedSummary(ids.get(child));
-                JsonArray members = new JsonArray();
-                for (NodeModel member : children.subList(start + 1, index))
-                    if (ids.containsKey(member) && member.isTopOrLeft(root) == child.isTopOrLeft(root)
-                            && !SummaryNode.isFirstGroupNode(member) && !SummaryNode.isSummaryNode(member))
-                        members.add(ids.get(member));
+                NodeModel marker = children.get(index);
+                int side = marker.isTopOrLeft(root) ? 0 : 1;
+                int previousChild = lastChildBySide[side];
+                lastChildBySide[side] = index;
+                if (!SummaryNode.isSummaryNode(marker))
+                    continue;
+                int previousSummary = lastSummaryBySide[side];
+                lastSummaryBySide[side] = index;
+                int level = levels.summaryLevels[index];
+                if (level == 0 || !ids.containsKey(marker))
+                    continue;
                 JsonArray labels = new JsonArray();
-                child.getChildren().stream().filter(ids::containsKey).forEach(label -> labels.add(ids.get(label)));
-                if (members.isEmpty() || labels.isEmpty()) continue;
-                NodeModel marker = children.get(start);
-                if (!ids.containsKey(marker)) throw unsupportedSummary(ids.get(child));
+                marker.getChildren().stream().filter(ids::containsKey).forEach(label -> labels.add(ids.get(label)));
+                if (labels.isEmpty())
+                    continue;
+                List<NodeModel> members = new ArrayList<>(levels.summarizedNodes(marker));
+                members.removeIf(member -> !ids.containsKey(member));
+                Collections.reverse(members);
+                NodeModel start = level == 1 ? firstGroupNode(levels, children, previousChild, previousSummary) : null;
+                boolean startRetained = start != null && ids.containsKey(start);
+                if (startRetained && (content.contains(start) || start.getChildren().stream().anyMatch(ids::containsKey)))
+                    members.add(0, start);
+                if (members.isEmpty())
+                    continue;
+                if (!startRetained) {
+                    omittedSummaryIds.add(ids.get(marker));
+                    continue;
+                }
+                JsonArray memberIds = new JsonArray();
+                members.forEach(member -> memberIds.add(ids.get(member)));
                 JsonObject summary = new JsonObject();
-                summary.addProperty("markerId", ids.get(child));
-                summary.addProperty("startMarkerId", ids.get(marker));
-                summary.addProperty("parentId", ids.get(parent.getNode()));
-                summary.add("memberIds", members);
+                summary.addProperty("markerId", ids.get(marker));
+                summary.addProperty("startMarkerId", ids.get(start));
+                summary.addProperty("parentId", ids.get(parentNode));
+                summary.add("memberIds", memberIds);
                 summary.add("summaryChildIds", labels);
                 result.add(summary);
             }
-            for (Map.Entry<Boolean, List<Integer>> side : starts.entrySet())
-                for (int start : side.getValue())
-                    if (children.subList(start + 1, children.size()).stream().anyMatch(child -> ids.containsKey(child)
-                            && child.isTopOrLeft(root) == side.getKey() && !SummaryNode.isFirstGroupNode(child)))
-                        throw unsupportedSummary(ids.get(parent.getNode()));
         }
         return result;
     }
 
-    private IllegalArgumentException unsupportedSummary(String id) {
-        return new IllegalArgumentException(TextUtils.format("dynamic_svg_unsupported_summary", id));
+    private NodeModel firstGroupNode(SummaryLevels levels, List<NodeModel> children, int previousChild, int previousSummary) {
+        if (previousChild <= previousSummary || levels.summaryLevels[previousChild] != 0)
+            return null;
+        int startIndex = levels.findGroupBeginNodeIndex(previousChild);
+        if (startIndex <= previousSummary || startIndex > previousChild)
+            return null;
+        NodeModel start = children.get(startIndex);
+        return SummaryNode.isFirstGroupNode(start) && !SummaryNode.isSummaryNode(start) ? start : null;
     }
 }

@@ -99,9 +99,9 @@ public class ScaledEditorKit extends HTMLEditorKit {
 
 	public Document createDefaultDocument(JLabel c) {
 		StyleSheet defaultstyles = getStyleSheet();
-		StyleSheet ss = new ScaledStyleSheet();
+		StyleSheet ss = new ScaledStyleSheet(ScaledHTML.fontResolver(c), true);
 		ss.addStyleSheet(defaultstyles);
-		Font font = c.getFont();
+		Font font = ScaledHTML.originalFont(c);
 		Color foreground = c.getForeground();
 		StyleSheet ownStyles = new StyleSheet();
 		ownStyles.addRule(new StringBuffer("body {").append(new CssRuleBuilder()

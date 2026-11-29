@@ -509,7 +509,7 @@ public class MainView extends ZoomableLabel {
 
     public void updateFont(final NodeView node) {
         final Font font = NodeStyleController.getController(node.getMap().getModeController()).getFont(node.getNode(), node.getStyleOption());
-        setFont(UITools.scale(font));
+        setViewFont(UITools.scale(font));
 	}
 
 	void updateIcons(final NodeView nodeView) {
@@ -544,7 +544,7 @@ public class MainView extends ZoomableLabel {
 		}
 		if(TagLocation.BESIDE_NODES == map.getTagLocation()
 				&& (MapView.showsTagsOnMinimizedNodes() || ! nodeView.isShortened())) {
-		    for (final TagIcon icon : iconController.getTagIcons(node)) {
+		    for (final TagIcon icon : iconController.getTagIcons(node, nodeView.getMap()::resolveFont)) {
 		        iconImages.addTag(icon);
 		    }
 		}
