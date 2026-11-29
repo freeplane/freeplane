@@ -493,7 +493,7 @@
     await Promise.all(data.fontFaces.map(async face => {
       try {
         const mime = face.format === 'opentype' ? 'font/otf' : 'font/ttf';
-        const font = new FontFace(JSON.stringify(face.family), `url("data:${mime};base64,${face.data}")`, {style: face.style, weight: String(face.weight)});
+        const font = new FontFace(face.family, `url("data:${mime};base64,${face.data}")`, {style: face.style, weight: String(face.weight)});
         await font.load(); document.fonts.add(font);
       } catch {
         fontWarning = ' · Font embedding incomplete; recipient-machine fonts are in use';
