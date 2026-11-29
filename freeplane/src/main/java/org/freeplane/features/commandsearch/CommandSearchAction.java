@@ -17,19 +17,23 @@
  */
 package org.freeplane.features.commandsearch;
 
+import java.awt.Window;
 import java.awt.event.ActionEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.util.Objects;
 
 import javax.swing.DefaultComboBoxModel;
 
+import org.freeplane.core.resources.components.PreferencesNavigator;
 import org.freeplane.core.ui.AFreeplaneAction;
 import org.freeplane.core.ui.components.UITools;
 
 public class CommandSearchAction extends AFreeplaneAction {
     private static final long serialVersionUID = 1L;
-    static final String KEY = "CommandSearchAction";
+    public static final String KEY = "CommandSearchAction";
     private CommandSearchDialog commandSearchDialog;
+    private CommandSearchDialog preferencesSearchDialog;
     private DefaultComboBoxModel<String> sharedSearchHistory;
 
     @SuppressWarnings("serial")
@@ -65,6 +69,28 @@ public class CommandSearchAction extends AFreeplaneAction {
             createDialog();
         else
             commandSearchDialog.toFront();
+    }
+
+    public void showForPreferences(Window owner, PreferencesNavigator preferencesNavigator) {
+        Objects.requireNonNull(owner);
+        Objects.requireNonNull(preferencesNavigator);
+        if (preferencesSearchDialog != null) {
+            if (preferencesSearchDialog.isDisplayable() && preferencesSearchDialog.getOwner() == owner) {
+                preferencesSearchDialog.toFront();
+                return;
+            }
+            preferencesSearchDialog.dispose();
+        }
+        final CommandSearchDialog dialog = new CommandSearchDialog(owner, sharedSearchHistory, preferencesNavigator);
+        preferencesSearchDialog = dialog;
+        dialog.addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosed(WindowEvent e) {
+                if (preferencesSearchDialog == dialog) {
+                    preferencesSearchDialog = null;
+                }
+            }
+        });
     }
 
     private void createDialog() {
