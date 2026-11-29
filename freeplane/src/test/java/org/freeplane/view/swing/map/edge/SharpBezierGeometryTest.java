@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.awt.geom.GeneralPath;
 import java.awt.geom.Point2D;
+import java.awt.geom.Rectangle2D;
 
 import org.junit.Test;
 
@@ -11,8 +12,7 @@ public class SharpBezierGeometryTest {
 	private static SharpBezierGeometry geometry(float startX, float startY, float endX, float endY, float startHalf,
 	                                            float endHalf) {
 		final Point2D.Float start = new Point2D.Float(startX, startY);
-		return new SharpBezierGeometry(start, new Point2D.Float(endX, endY), -1, 0, startHalf, endHalf, 12f, 1000f,
-		    1000f);
+		return new SharpBezierGeometry(start, new Point2D.Float(endX, endY), -1, 0, startHalf, endHalf, 12f, null);
 	}
 
 	private static int thicknessAt(GeneralPath shape, float x, float fromY, float toY) {
@@ -71,8 +71,9 @@ public class SharpBezierGeometryTest {
 	@Test
 	public void baseStaysInsideSourceNode() {
 		final Point2D.Float start = new Point2D.Float(0, 0);
+		final Rectangle2D sourceShape = new Rectangle2D.Float(-30, -10, 60, 20);
 		final GeneralPath shape = new SharpBezierGeometry(start, new Point2D.Float(300, 300), -1, 0, 40f, 0.5f, 12f,
-		    30f, 10f).shape();
+				sourceShape).shape();
 
 		assertThat(shape.getBounds2D().getMinX()).isGreaterThanOrEqualTo(-30.5);
 		assertThat(shape.getBounds2D().getMinY()).isGreaterThanOrEqualTo(-10.5);

@@ -5,6 +5,7 @@ import java.awt.Color;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Point;
+import java.awt.Rectangle;
 import java.awt.Stroke;
 
 import org.freeplane.core.ui.components.UITools;
@@ -61,6 +62,12 @@ abstract class ShapedPainter extends MainViewPainter {
 		paintNodeShape(g);
 		g.setColor(oldColor);
 		g.setStroke(oldStroke);
+	}
+
+	Rectangle borderBounds() {
+		final int borderWidth = mainView.getPaintedBorderWidth();
+		return new Rectangle(borderWidth / 2, borderWidth / 2,
+				mainView.getWidth() - borderWidth, mainView.getHeight() - borderWidth);
 	}
 
 	abstract void paintNodeShape(final Graphics2D g);

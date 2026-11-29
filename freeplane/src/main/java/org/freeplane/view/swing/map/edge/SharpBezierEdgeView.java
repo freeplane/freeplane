@@ -19,14 +19,13 @@
  */
 package org.freeplane.view.swing.map.edge;
 
+import java.awt.BasicStroke;
 import java.awt.Component;
 import java.awt.Graphics2D;
 import java.awt.Point;
 import java.awt.Stroke;
-import java.awt.geom.GeneralPath;
-import java.awt.geom.Point2D;
 
-import org.freeplane.view.swing.map.MainView;
+import org.freeplane.core.ui.components.UITools;
 import org.freeplane.view.swing.map.NodeView;
 import org.freeplane.view.swing.map.link.CollisionDetector;
 
@@ -37,45 +36,33 @@ public class SharpBezierEdgeView extends SharpEdgeView {
 	private static final float XCTRL = 12;
 	private SharpBezierGeometry geometry;
 
-	public SharpBezierEdgeView(NodeView source, NodeView target, Component paintedComponent, boolean highlightsAscendantEdge) {
-	    super(source, target, paintedComponent, highlightsAscendantEdge);
-    }
-
-	@Override
-	protected void createStart() {
-		super.createStart();
-		final MainView mainView = getSource().getMainView();
-		start = shapeStart = new Point(mainView.getWidth() / 2, mainView.getHeight() / 2);
+	SharpBezierEdgeView(NodeView source, NodeView target, Component paintedComponent,
+			boolean highlightsAscendantEdge, boolean startsAtNodeCenter) {
+		super(source, target, paintedComponent, highlightsAscendantEdge, startsAtNodeCenter);
 	}
 
 	@Override
 	public Stroke getStroke() {
-		return getStroke(0);
+		return UITools.createStroke(SharpEdgeBase.OUTLINE_STROKE, getDash(), BasicStroke.JOIN_ROUND);
 	}
 
 	@Override
 	protected void draw(final Graphics2D g) {
-		final GeneralPath graph = update().shape();
-		g.fill(graph);
-		g.draw(graph);
+		paintShape(g, update().shape(), true);
 	}
 
 	private SharpBezierGeometry update() {
-		final float zoom = getMap().getZoom();
 		final int[] endDirection = SharpEdgeBase.direction(getEndConnectorLocation());
-		final float startHalfWidth = getMap().getZoomed(getWidth() + 1);
-		final float endHalfWidth = SharpEdgeBase.endHalfWidth(getTarget().getMainView().getPaintedBorderWidth());
-		final MainView sourceView = getSource().getMainView();
-		final Point2D.Float overlappedEnd = new Point2D.Float(end.x - endDirection[0] * SharpEdgeBase.END_OVERLAP,
-		    end.y - endDirection[1] * SharpEdgeBase.END_OVERLAP);
-		geometry = new SharpBezierGeometry(new Point2D.Float(start.x, start.y), overlappedEnd,
-		    endDirection[0], endDirection[1], startHalfWidth, endHalfWidth, zoom * XCTRL,
-		    sourceView.getWidth() / 2f, sourceView.getHeight() / 2f);
+		final float endHalfWidth = SharpEdgeBase.endHalfWidth(targetBorderWidth());
+		geometry = new SharpBezierGeometry(startPoint(), endPoint(), endDirection[0], endDirection[1],
+				startHalfWidth(), endHalfWidth, getMap().getZoom() * XCTRL, sourceShape());
 		return geometry;
 	}
 
 	@Override
 	public boolean detectCollision(final Point p) {
+		if (isClippedAtSource(p))
+			return false;
 		final SharpBezierGeometry current = geometry != null ? geometry : update();
 		return new CollisionDetector().detectCollision(p, current.centerLine());
 	}

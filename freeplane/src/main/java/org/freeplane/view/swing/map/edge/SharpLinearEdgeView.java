@@ -23,9 +23,8 @@ import java.awt.Component;
 import java.awt.Graphics2D;
 import java.awt.Point;
 import java.awt.Stroke;
-import java.awt.geom.Point2D;
+import java.awt.geom.Path2D;
 
-import org.freeplane.view.swing.map.MainView;
 import org.freeplane.view.swing.map.NodeView;
 import org.freeplane.view.swing.map.link.CollisionDetector;
 
@@ -33,15 +32,9 @@ import org.freeplane.view.swing.map.link.CollisionDetector;
  * This class represents a sharp Edge of a MindMap.
  */
 public class SharpLinearEdgeView extends SharpEdgeView {
-	public SharpLinearEdgeView(NodeView source, NodeView target, Component paintedComponent, boolean highlightsAscendantEdge) {
-	    super(source, target, paintedComponent, highlightsAscendantEdge);
-    }
-
-	@Override
-	protected void createStart() {
-		super.createStart();
-		final MainView mainView = getSource().getMainView();
-		start = shapeStart = new Point(mainView.getWidth() / 2, mainView.getHeight() / 2);
+	SharpLinearEdgeView(NodeView source, NodeView target, Component paintedComponent,
+			boolean highlightsAscendantEdge, boolean startsAtNodeCenter) {
+		super(source, target, paintedComponent, highlightsAscendantEdge, startsAtNodeCenter);
 	}
 
 	@Override
@@ -51,22 +44,20 @@ public class SharpLinearEdgeView extends SharpEdgeView {
 
 	@Override
 	protected void draw(final Graphics2D g) {
-		g.fill(geometry().shape());
+		paintShape(g, geometry().shape(), false);
 	}
 
 	@Override
 	public boolean detectCollision(final Point p) {
-		return new CollisionDetector().detectCollision(p, geometry().shape());
+		if (isClippedAtSource(p))
+			return false;
+		final Path2D shape = geometry().shape();
+		return shape.contains(p) || new CollisionDetector().detectCollision(p, shape);
 	}
 
 	private SharpLinearGeometry geometry() {
-		final MainView sourceView = getSource().getMainView();
 		final int[] endDirection = SharpEdgeBase.direction(getEndConnectorLocation());
-		final Point2D.Float overlappedEnd = new Point2D.Float(end.x - endDirection[0] * SharpEdgeBase.END_OVERLAP,
-		    end.y - endDirection[1] * SharpEdgeBase.END_OVERLAP);
-		final float endHalfWidth = SharpEdgeBase.endHalfWidth(getTarget().getMainView().getPaintedBorderWidth());
-		return new SharpLinearGeometry(new Point2D.Float(start.x, start.y), overlappedEnd, endDirection[0],
-		    endDirection[1], getMap().getZoomed(getWidth() + 1), endHalfWidth, sourceView.getWidth() / 2f,
-		    sourceView.getHeight() / 2f);
+		return new SharpLinearGeometry(startPoint(), endPoint(), endDirection[0], endDirection[1],
+				startHalfWidth(), targetBorderWidth() / 2, sourceShape());
 	}
 }

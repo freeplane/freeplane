@@ -1,5 +1,6 @@
 package org.freeplane.view.swing.map.edge;
 
+import java.awt.Shape;
 import java.awt.geom.GeneralPath;
 import java.awt.geom.Path2D;
 import java.awt.geom.Point2D;
@@ -12,32 +13,21 @@ class SharpBezierGeometry {
 	private final Point2D.Float end;
 	private final int endDirectionX;
 	private final int endDirectionY;
-	private final float startHalfWidth;
+	private final Point2D.Float startOffset;
 	private final float endHalfWidth;
 	private final float minimumControlDistance;
-	private final float startNormalX;
-	private final float startNormalY;
 	private final float endNormalX;
 	private final float endNormalY;
 
 	SharpBezierGeometry(Point2D.Float start, Point2D.Float end, int endDirectionX, int endDirectionY,
-	                    float startHalfWidth, float endHalfWidth, float minimumControlDistance, float nodeHalfWidth,
-	                    float nodeHalfHeight) {
+			float startHalfWidth, float endHalfWidth, float minimumControlDistance, Shape sourceShape) {
 		this.start = start;
 		this.end = end;
 		this.endDirectionX = endDirectionX;
 		this.endDirectionY = endDirectionY;
 		this.endHalfWidth = endHalfWidth;
 		this.minimumControlDistance = minimumControlDistance;
-		final float chordX = end.x - start.x;
-		final float chordY = end.y - start.y;
-		final float chord = (float) Math.hypot(chordX, chordY);
-		final float directionX = chord == 0 ? 1 : chordX / chord;
-		final float directionY = chord == 0 ? 0 : chordY / chord;
-		this.startNormalX = -directionY;
-		this.startNormalY = directionX;
-		this.startHalfWidth = SharpEdgeBase.clampedHalfWidth(startHalfWidth, startNormalX, startNormalY, nodeHalfWidth,
-		    nodeHalfHeight);
+		this.startOffset = SharpEdgeBase.startOffset(start, end, startHalfWidth, sourceShape, SharpEdgeBase.OUTLINE_STROKE / 2);
 		this.endNormalX = endDirectionY;
 		this.endNormalY = -endDirectionX;
 	}
@@ -48,7 +38,8 @@ class SharpBezierGeometry {
 		final GeneralPath path = new GeneralPath();
 		path.moveTo(minus.from.x, minus.from.y);
 		path.curveTo(minus.control1.x, minus.control1.y, minus.control2.x, minus.control2.y, minus.to.x, minus.to.y);
-		path.lineTo(plus.to.x, plus.to.y);
+		SharpEdgeBase.appendEnd(path, minus.to.x, minus.to.y, plus.to.x, plus.to.y,
+				endDirectionX, endDirectionY, SharpEdgeBase.END_OVERLAP);
 		path.curveTo(plus.control2.x, plus.control2.y, plus.control1.x, plus.control1.y, plus.from.x, plus.from.y);
 		path.closePath();
 		return path;
@@ -64,8 +55,7 @@ class SharpBezierGeometry {
 	}
 
 	private Border border(int side) {
-		final Point2D.Float from = new Point2D.Float(start.x + side * startNormalX * startHalfWidth,
-		    start.y + side * startNormalY * startHalfWidth);
+		final Point2D.Float from = new Point2D.Float(start.x + side * startOffset.x, start.y + side * startOffset.y);
 		final Point2D.Float to = new Point2D.Float(end.x + side * endNormalX * endHalfWidth,
 		    end.y + side * endNormalY * endHalfWidth);
 		final float length = (float) Math.hypot(to.x - from.x, to.y - from.y);
