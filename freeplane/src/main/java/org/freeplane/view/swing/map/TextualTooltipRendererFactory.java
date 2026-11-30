@@ -11,7 +11,6 @@ import java.security.AccessControlException;
 
 import javax.swing.JComponent;
 import javax.swing.JEditorPane;
-import javax.swing.JViewport;
 import javax.swing.ScrollPaneConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.text.html.HTMLDocument;
@@ -26,17 +25,8 @@ import org.freeplane.core.util.LogUtils;
 import org.freeplane.features.map.NodeModel;
 
 class TextualTooltipRendererFactory {
-	private static class TipPane extends JEditorPane {
-		private static final long serialVersionUID = 1L;
-		int contentWidth = Integer.MAX_VALUE;
-
-		@Override
-		public boolean getScrollableTracksViewportWidth() {
-			return getParent() instanceof JViewport && ((JViewport) getParent()).getWidth() >= contentWidth;
-		}
-	}
-
-	final private TipPane tip;
+	final private JEditorPane tip;
+	final private TooltipContentPane content;
 	private int maximumWidth;
 	private final String contentType;
 	private final JRestrictedSizeScrollPane scrollPane;
@@ -53,7 +43,8 @@ class TextualTooltipRendererFactory {
 		this.contentType = contentType;
 		this.baseUrl = baseUrl;
 		this.component = component;
-		tip  = new TipPane();
+		tip  = new JEditorPane();
+		content = new TooltipContentPane(tip);
 		tip.setContentType(contentType);
 		tip.putClientProperty(JEditorPane.HONOR_DISPLAY_PROPERTIES, honorDisplayProperties);
 		if(contentType.equals(FreeplaneTooltip.TEXT_HTML)) {
@@ -73,7 +64,7 @@ class TextualTooltipRendererFactory {
 		tip.addMouseListener(linkOpener);
 		tip.addMouseMotionListener(linkOpener);
 
-		scrollPane = new JRestrictedSizeScrollPane(tip, false);
+		scrollPane = new JRestrictedSizeScrollPane(content, false);
 		scrollPane.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED);
 		scrollPane.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_ALWAYS);
 		final int scrollBarWidth = scrollPane.getVerticalScrollBar().getPreferredSize().width;
@@ -144,27 +135,11 @@ class TextualTooltipRendererFactory {
 		tip.setPreferredSize(null);
 		tip.setText(tipText);
 		((HTMLDocument)tip.getDocument()).setBase(baseUrl);
-		Dimension preferredSize = tip.getPreferredSize();
-		if (preferredSize.width > maximumWidth && contentType.equals(FreeplaneTooltip.TEXT_HTML)) {
-			final HTMLDocument document = (HTMLDocument) tip.getDocument();
-			document.getStyleSheet().addRule("body { width: " + maximumWidth  + "}");
-			// bad hack: call "setEditable" only to update view
-			tip.setEditable(true);
-			tip.setEditable(false);
-			preferredSize = tip.getPreferredSize();
-			if (preferredSize.width > maximumWidth) {
-
-			}
-		}
-		tip.setSize(preferredSize);
-		preferredSize = tip.getPreferredSize();
-		textWidth = preferredSize.width;
-		final int contentRight = ViewExtent.rightEdge(tip, preferredSize);
-		if (contentRight > preferredSize.width)
-			preferredSize = new Dimension(contentRight, preferredSize.height);
-		tip.contentWidth = preferredSize.width;
-		tip.setPreferredSize(preferredSize);
-
+		final TooltipContentLayout.Result layout = TooltipContentLayout.fit(tip, maximumWidth,
+		    contentType.equals(FreeplaneTooltip.TEXT_HTML));
+		textWidth = layout.textWidth;
+		tip.setPreferredSize(layout.size);
+		content.setContentSize(layout.size);
 	}
 
 	JComponent getTooltipRenderer() {
