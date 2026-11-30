@@ -53,10 +53,12 @@ import org.freeplane.view.swing.ui.DefaultMapMouseListener;
 
 /** */
 public class MMapMouseListener extends DefaultMapMouseListener{
-    ConnectorView connectorView = null;
+	private ConnectorView connectorView;
 	private ConnectorEnd draggedControlPoint;
 	private Point connectorOldEndPoint;
 	private Point connectorOldStartPoint;
+	private Point initialControlPointInclination;
+	private boolean connectorDragCancelled;
 
 	/**
 	 *
@@ -65,7 +67,12 @@ public class MMapMouseListener extends DefaultMapMouseListener{
 		super();
 	}
 
+	@Override
 	public void mouseDragged(final MouseEvent e) {
+		if (connectorDragCancelled) {
+			e.consume();
+			return;
+		}
 		final MapView mapView = (MapView) e.getComponent();
 		if (connectorView == null || !mapView.getLayoutType().equals(MapViewLayout.MAP)) {
 			super.mouseDragged(e);
@@ -113,18 +120,17 @@ public class MMapMouseListener extends DefaultMapMouseListener{
 	}
 
 	private void dragControlPoint(final MouseEvent e, final MapView mapView, ConnectorModel connector) {
-		initializeMissingInclinations(connector);
 		final boolean dragsSource = draggedControlPoint == ConnectorEnd.SOURCE;
 		final NodeView nodeView = mapView.getNodeView(dragsSource ? connector.getSource() : connector.getTarget());
 		if (nodeView == null)
 			return;
-		final Point oldInclination = dragsSource ? connectorOldStartPoint : connectorOldEndPoint;
 		final Point currentInclination = dragsSource ? connector.getStartInclination() : connector.getEndInclination();
 		final ConnectorTangent tangent = new ConnectorTangent(contentBounds(mapView, nodeView), mapView.getZoom(), nodeView.isTopOrLeft())
 				.snappingAngle(e.isShiftDown());
 		if (Compat.isCtrlEvent(e))
-			tangent.keepingLengthOf(oldInclination != null ? oldInclination : currentInclination);
-		final Point inclination = tangent.inclinationWithHandleAt(e.getPoint(), currentInclination);
+			tangent.keepingLengthOf(initialControlPointInclination);
+		final Point inclination = tangent.inclinationWithHandleAt(e.getPoint(),
+				currentInclination != null ? currentInclination : initialControlPointInclination);
 		if (dragsSource)
 			connector.setStartInclination(inclination);
 		else
@@ -167,46 +173,77 @@ public class MMapMouseListener extends DefaultMapMouseListener{
 		final ConnectorView controlPointOwner = mapView.getLayoutType().equals(MapViewLayout.MAP)
 				? mapView.detectConnectorControlPoint(e.getPoint()) : null;
 		if (controlPointOwner != null) {
-			connectorView = controlPointOwner;
-			draggedControlPoint = controlPointOwner.controlPointAt(e.getPoint());
-			connectorOldStartPoint = connectorView.getConnector().getStartInclination();
-			connectorOldEndPoint = connectorView.getConnector().getEndInclination();
+			startConnectorDrag(controlPointOwner, controlPointOwner.controlPointAt(e.getPoint()));
 			return;
 		}
-		final Object object = mapView.detectView(e.getPoint());
-		if (object instanceof ConnectorView) {
-			connectorView = ((ConnectorView) object);
-			ConnectorModel connector = connectorView.getConnector();
-			final ConnectorShape shape = linkController().getShape(connector);
-			if (ConnectorShape.EDGE_LIKE.equals(shape)) {
-				return;
+		if (originX != -1) {
+			final Object object = e.getClickCount() == 2
+					? mapView.detectSelectedConnector(e.getPoint()) : mapView.detectView(e.getPoint());
+			if (object instanceof ConnectorView) {
+				final ConnectorView view = (ConnectorView) object;
+				if (!ConnectorShape.EDGE_LIKE.equals(linkController().getShape(view.getConnector()))) {
+					startConnectorDrag(view, null);
+					view.enableControlPoints();
+					SelectedConnectorListener.install(mapView, this::cancelConnectorDrag);
+					return;
+				}
 			}
-			connectorOldStartPoint = connector.getStartInclination();
-			connectorOldEndPoint = connector.getEndInclination();
-			connectorView.enableControlPoints();
-			SelectedConnectorListener.install(mapView);
-			mapView.repaintVisible();
 		}
-		else if (ConnectorView.disableControlPoints(mapView))
-			mapView.repaintVisible();
+		ConnectorView.disableControlPoints(mapView);
 	}
 
+	private void startConnectorDrag(ConnectorView view, ConnectorEnd end) {
+		connectorView = view;
+		draggedControlPoint = end;
+		final ConnectorModel connector = view.getConnector();
+		connectorOldStartPoint = connector.getStartInclination();
+		connectorOldEndPoint = connector.getEndInclination();
+		if (end != null) {
+			final boolean dragsSource = end == ConnectorEnd.SOURCE;
+			initialControlPointInclination = dragsSource ? connectorOldStartPoint : connectorOldEndPoint;
+			if (initialControlPointInclination == null) {
+				final InclinationRecommender recommender = new InclinationRecommender(linkController(), view);
+				initialControlPointInclination = dragsSource ? recommender.calcStartInclination() : recommender.calcEndInclination();
+			}
+		}
+	}
+
+	private void restoreConnectorInclinations(ConnectorModel connector) {
+		if (draggedControlPoint != ConnectorEnd.TARGET)
+			connector.setStartInclination(connectorOldStartPoint);
+		if (draggedControlPoint != ConnectorEnd.SOURCE)
+			connector.setEndInclination(connectorOldEndPoint);
+	}
+
+	private void clearConnectorDrag() {
+		connectorView = null;
+		draggedControlPoint = null;
+		initialControlPointInclination = null;
+	}
+
+	private void cancelConnectorDrag() {
+		if (connectorView != null) {
+			restoreConnectorInclinations(connectorView.getConnector());
+			clearConnectorDrag();
+			connectorDragCancelled = true;
+		}
+	}
+
+	@Override
 	public void mouseReleased(final MouseEvent e) {
 		super.mouseReleased(e);
+		connectorDragCancelled = false;
 		if (connectorView != null) {
-		    ConnectorModel connector = connectorView.getConnector();
+			final ConnectorModel connector = connectorView.getConnector();
 			final Point connectorNewStartPoint = connector.getStartInclination();
 			final Point connectorNewEndPoint = connector.getEndInclination();
-			connector.setStartInclination(connectorOldStartPoint);
-			connector.setEndInclination(connectorOldEndPoint);
-			if (! Objects.equals(connectorNewStartPoint, connectorOldStartPoint)
-					|| ! Objects.equals(connectorNewEndPoint, connectorOldEndPoint))
-				linkController().setArrowLinkEndPoints(connector,
-					connectorNewStartPoint, connectorNewEndPoint);
-			final MapView mapView = (MapView) e.getComponent();
-			mapView.repaintVisible();
-			connectorView = null;
-			draggedControlPoint = null;
+			if (!Objects.equals(connectorNewStartPoint, connectorOldStartPoint)
+					|| !Objects.equals(connectorNewEndPoint, connectorOldEndPoint)) {
+				restoreConnectorInclinations(connector);
+				linkController().setArrowLinkEndPoints(connector, connectorNewStartPoint, connectorNewEndPoint);
+			}
+			clearConnectorDrag();
+			((MapView) e.getComponent()).repaintVisible();
 		}
 	}
 
@@ -250,10 +287,9 @@ public class MMapMouseListener extends DefaultMapMouseListener{
 
 	private boolean revealOtherEnd(MouseEvent e) {
 		final MapView mapView = (MapView) e.getComponent();
-		final Object object = mapView.detectView(e.getPoint());
-		if (!(object instanceof ConnectorView))
+		final ConnectorView view = mapView.detectSelectedConnector(e.getPoint());
+		if (view == null)
 			return false;
-		final ConnectorView view = (ConnectorView) object;
 		final ConnectorEnd end = view.endToRevealFrom(e.getPoint());
 		if (end == null)
 			return false;

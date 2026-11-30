@@ -443,34 +443,34 @@ public class ConnectorView extends AConnectorView{
             Point to = usesLine && selfLink ? startPoint2 : endPoint;
             targetArrow = paintArrow(from, to, g, getZoom() * 10, endArrowDirection);
 		}
-		if(paintsConnectorLine) {
-			boolean showsControlPoints = showsControlPoints();
-            if (showsControlPoints) {
-				g.setColor(connectorColor);
-				g.setStroke(new BasicStroke(stroke.getLineWidth(), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND, 0, DOTTED_DASH, 0));
-			}
-			if (showsControlPoints || !isSourceVisible() || !isTargetVisible()) {
-				if (startPoint != null) {
-					g.drawLine(startPoint.x, startPoint.y, startPoint2.x, startPoint2.y);
-					drawCircle(g, startPoint2, source.getZoomedFoldingMarkHalfSize());
-					if (showsControlPoints) {
-						startHandle = startPoint2;
-						handleRadius = source.getZoomedFoldingMarkHalfSize();
-					}
-					if (arrowLinkCurve == null) {
-						arrowLinkCurve = createLine(startPoint, startPoint2);
-					}
+		startHandle = null;
+		endHandle = null;
+		final boolean showsControlPoints = showsControlPoints();
+		if (showsControlPoints) {
+			g.setColor(connectorColor);
+			g.setStroke(new BasicStroke(stroke.getLineWidth(), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND, 0, DOTTED_DASH, 0));
+		}
+		if (showsControlPoints || paintsConnectorLine && (!isSourceVisible() || !isTargetVisible())) {
+			if (startPoint != null) {
+				g.drawLine(startPoint.x, startPoint.y, startPoint2.x, startPoint2.y);
+				drawCircle(g, startPoint2, source.getZoomedFoldingMarkHalfSize());
+				if (showsControlPoints) {
+					startHandle = startPoint2;
+					handleRadius = source.getZoomedFoldingMarkHalfSize();
 				}
-				if (endPoint != null && !(selfLink && isLine)) {
-					g.drawLine(endPoint.x, endPoint.y, endPoint2.x, endPoint2.y);
-					drawCircle(g, endPoint2, target.getZoomedFoldingMarkHalfSize());
-					if (showsControlPoints) {
-						endHandle = endPoint2;
-						handleRadius = target.getZoomedFoldingMarkHalfSize();
-					}
-					if (arrowLinkCurve == null) {
-						arrowLinkCurve = createLine(endPoint, endPoint2);
-					}
+				if (paintsConnectorLine && arrowLinkCurve == null) {
+					arrowLinkCurve = createLine(startPoint, startPoint2);
+				}
+			}
+			if (endPoint != null && !(selfLink && isLine)) {
+				g.drawLine(endPoint.x, endPoint.y, endPoint2.x, endPoint2.y);
+				drawCircle(g, endPoint2, target.getZoomedFoldingMarkHalfSize());
+				if (showsControlPoints) {
+					endHandle = endPoint2;
+					handleRadius = target.getZoomedFoldingMarkHalfSize();
+				}
+				if (paintsConnectorLine && arrowLinkCurve == null) {
+					arrowLinkCurve = createLine(endPoint, endPoint2);
 				}
 			}
 		}
