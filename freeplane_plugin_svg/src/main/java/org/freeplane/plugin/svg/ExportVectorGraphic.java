@@ -106,18 +106,37 @@ abstract class ExportVectorGraphic implements IExportEngine {
         @Override
         public void drawString(String text, float x, float y) {
             if (exportText == null || (exportText.embedsFonts() && forcesShapes())) {
-                withTextMode(() -> super.drawString(text, x, y));
+                if (!text.isEmpty()) {
+                    Font font = getFont();
+                    if (hasDecorations(font)) {
+                        drawStringWithDecorations(font, text, x, y);
+                    } else {
+                        withTextMode(() -> super.drawString(text, x, y));
+                    }
+                } else {
+                    withTextMode(() -> super.drawString(text, x, y));
+                }
             } else if (!text.isEmpty()) {
                 Font font = getFont();
                 if (!exportText.embedsFonts() || exportText.face(font) == null) {
                     new TextLayout(text, font, getFontRenderContext()).draw(this, x, y);
                 } else {
-                    AttributedString attributed = new AttributedString(text);
-                    copyDecorations(attributed, text.length(), font);
-                    attributed.addAttribute(TextAttribute.FONT, font);
-                    drawString(attributed.getIterator(), x, y);
+                    drawStringWithDecorations(font, text, x, y);
                 }
             }
+        }
+
+        private static boolean hasDecorations(Font font) {
+            Map<? extends AttributedCharacterIterator.Attribute, ?> attributes = font.getAttributes();
+            return attributes.get(TextAttribute.UNDERLINE) != null
+                    || attributes.get(TextAttribute.STRIKETHROUGH) != null;
+        }
+
+        private void drawStringWithDecorations(Font font, String text, float x, float y) {
+            AttributedString attributed = new AttributedString(text);
+            copyDecorations(attributed, text.length(), font);
+            attributed.addAttribute(TextAttribute.FONT, font);
+            withTextMode(() -> super.drawString(attributed.getIterator(), x, y));
         }
 
         @Override
