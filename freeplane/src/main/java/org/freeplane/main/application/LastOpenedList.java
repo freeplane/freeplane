@@ -282,6 +282,10 @@ public class LastOpenedList implements IMapViewChangeListener, IMapChangeListene
 
 	@Override
 	public void mapChanged(final MapChangeEvent event) {
+		if (IMapViewManager.MapChangeEventProperty.MAP_VIEW_TITLE.equals(event.getProperty())) {
+			registerSavedMap(event.getMap());
+			return;
+		}
 		if (!event.getProperty().equals(UrlManager.MAP_URL)) {
 			return;
 		}
@@ -289,10 +293,37 @@ public class LastOpenedList implements IMapViewChangeListener, IMapChangeListene
 		if (after != null) {
 			final String fileAfter = after.getFile();
 			if (fileAfter != null) {
-				final String restorable = getRestorable(new File(fileAfter));
-				updateList(event.getMap(), restorable);
+				final File archive = new File(fileAfter);
+				updateList(event.getMap(), getRestorable(archive));
+				removeConvertedMap((URL) event.getOldValue(), archive);
 			}
 		}
+	}
+
+	private void removeConvertedMap(final URL before, final File archive) {
+		if (before == null || before.getFile() == null)
+			return;
+		final File original = new File(before.getFile());
+		if (!ArchiveConversion.isConversion(original, archive))
+			return;
+		final RecentFile converted = findRecentFileByRestorable(getRestorable(original));
+		if (converted != null) {
+			lastOpenedList.remove(converted);
+			updateMenus();
+		}
+	}
+
+	private void registerSavedMap(final MapModel map) {
+		if (map == null || !map.isSaved())
+			return;
+		final String restorable = getRestoreable(map);
+		if (restorable == null)
+			return;
+		final List<String> restorables = new ArrayList<String>();
+		for (RecentFile recentFile : lastOpenedList)
+			restorables.add(recentFile.restorable);
+		if (!RecentFilesHead.isAlreadyFirst(restorables, restorable))
+			updateList(map, restorable);
 	}
 
     public void open(final RecentFile recentFile) throws FileNotFoundException, MalformedURLException, IOException,

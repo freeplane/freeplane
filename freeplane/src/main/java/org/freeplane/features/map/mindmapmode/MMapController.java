@@ -102,6 +102,7 @@ import org.freeplane.features.text.mindmapmode.MTextController;
 import org.freeplane.features.ui.IMapViewManager;
 import org.freeplane.features.ui.IMapViewManager.MapChangeEventProperty;
 import org.freeplane.features.ui.ViewController;
+import org.freeplane.features.url.UrlManager;
 import org.freeplane.features.url.NodeAndMapReference;
 import org.freeplane.features.url.mindmapmode.MFileManager;
 import org.freeplane.features.url.mindmapmode.MFileManager.AlternativeFileMode;
@@ -989,8 +990,11 @@ public class MMapController extends MapController {
         mapModel.setSaved(saved);
         if (setTitle) {
             final Controller controller = Controller.getCurrentController();
-            mapModel.fireMapChangeEvent(new MapChangeEvent(
-                    this, mapModel, MapChangeEventProperty.MAP_VIEW_TITLE, null, null, false));
+            final MapChangeEvent titleEvent = new MapChangeEvent(
+                    this, mapModel, MapChangeEventProperty.MAP_VIEW_TITLE, null, null, false);
+            mapModel.fireMapChangeEvent(titleEvent);
+            if (saved)
+                fireMapChanged(titleEvent);
             final AFreeplaneAction saveAction = controller.getModeController().getAction("SaveAction");
             if(saveAction != null)
                 saveAction.setEnabled(UserRole.EDITOR);
@@ -1096,7 +1100,7 @@ public class MMapController extends MapController {
         try {
             final URL endUrl = localFile.toURL();
             try {
-                if (endUrl.getFile().endsWith(".mm")) {
+                if (UrlManager.isFreeplaneMapName(endUrl.getFile())) {
                     Controller.getCurrentController().selectMode(MModeController.MODENAME);
                     openDocumentationMap(endUrl);
                     if(nodeAndMapReference.hasNodeReference())

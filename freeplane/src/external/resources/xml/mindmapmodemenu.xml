@@ -20,7 +20,7 @@
 		<Entry name="CopyAction" row = "1" weight = "1"/>
 		<Entry usedBy="EDITOR" >
 			<Entry name="PasteAction" row = "1" weight = "1"/>
-			<Entry builder="dropdownMenu" text = "edit.tooltip" width = "3" row="2">
+			<Entry builder="dropdownMenu" text = "edit.tooltip" width = "2" row="2">
 				<Entry name="CopySingleAction" />
 				<Entry name="CopyIDAction" />
 				<Entry name="CopyNodeURIAction" />
@@ -30,6 +30,15 @@
 				<Entry name="MoveAction" />
 				<Entry name="CloneAction"/>
 				<Entry name="DeleteAction"/>
+			</Entry>
+			<Entry builder="dropdownMenu" text = "" tooltip = "paste_image.tooltip" width = "1" row="2">
+				<Entry name="PasteImageAsNodeAction" />
+				<Entry name="PasteImageAsDetailsAction" />
+				<Entry name="PasteImageAsNoteAction" />
+				<Entry name="PasteImageAsExtensionAction" />
+				<Entry name="PasteImageAsLinkedFileAction" />
+				<Entry builder="separator" />
+				<Entry name="ScreenCaptureAction" />
 			</Entry>
 			<Entry builder="separator" />
 			<Entry name="NewChildAction" icon="NewChildToolbar.icon" row="1" weight = "1"/>
@@ -91,6 +100,7 @@
 			<Entry name="SaveAsAction" accelerator="control shift S" />
 			<Entry name="SaveAll" />
 			<Entry name="RevertAction"/>
+			<Entry name="EmbedImagesAction" usedBy = "EDITOR" />
 			<Entry builder="separator"  />
 			<Entry name="OpenAction" accelerator="control O" />
 			<Entry name="OpenURLMapAction" />
@@ -194,6 +204,15 @@
 			<Entry usedBy="EDITOR">
 				<Entry name="PasteAction" accelerator="control V" />
 				<Entry name="SelectedPasteAction" accelerator="control shift V"/>
+				<Entry name="menu_pasteImage">
+					<Entry name="PasteImageAsNodeAction" />
+					<Entry name="PasteImageAsDetailsAction" />
+					<Entry name="PasteImageAsNoteAction" />
+					<Entry name="PasteImageAsExtensionAction" />
+					<Entry name="PasteImageAsLinkedFileAction" />
+					<Entry builder="separator" />
+					<Entry name="ScreenCaptureAction" accelerator="control shift I" />
+				</Entry>
 				<Entry name="PasteAttributes" />
 				<Entry name="DeleteAction" accelerator="DELETE" />
 				<Entry name="MoveAction" />
