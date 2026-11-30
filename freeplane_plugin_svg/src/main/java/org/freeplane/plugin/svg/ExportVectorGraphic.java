@@ -112,8 +112,10 @@ abstract class ExportVectorGraphic implements IExportEngine {
                 if (!exportText.embedsFonts() || exportText.face(font) == null) {
                     new TextLayout(text, font, getFontRenderContext()).draw(this, x, y);
                 } else {
-                    super.drawString(text, x, y);
-                    applyEmbeddedFace(lastTextElement, font);
+                    AttributedString attributed = new AttributedString(text);
+                    copyDecorations(attributed, text.length(), font);
+                    attributed.addAttribute(TextAttribute.FONT, font);
+                    drawString(attributed.getIterator(), x, y);
                 }
             }
         }
@@ -178,6 +180,20 @@ abstract class ExportVectorGraphic implements IExportEngine {
         private static Font attributedFont(Font base, Map<? extends AttributedCharacterIterator.Attribute, ?> attributes) {
             Font explicit = (Font) attributes.get(TextAttribute.FONT);
             return explicit == null ? base.deriveFont(attributes) : explicit;
+        }
+
+        private static void copyDecorations(AttributedString attributed, int length, Font font) {
+            Map<? extends AttributedCharacterIterator.Attribute, ?> attributes = font.getAttributes();
+            copyIfPresent(attributed, attributes, TextAttribute.UNDERLINE, length);
+            copyIfPresent(attributed, attributes, TextAttribute.STRIKETHROUGH, length);
+        }
+
+        private static void copyIfPresent(AttributedString attributed,
+                Map<? extends AttributedCharacterIterator.Attribute, ?> attributes,
+                AttributedCharacterIterator.Attribute key, int length) {
+            Object value = attributes.get(key);
+            if (value != null)
+                attributed.addAttribute(key, value, 0, length);
         }
 
         private void paintAttributedText(AttributedCharacterIterator text, List<Font> fonts, float x, float y) {
