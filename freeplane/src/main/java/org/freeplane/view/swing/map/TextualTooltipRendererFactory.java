@@ -43,7 +43,7 @@ class TextualTooltipRendererFactory {
 		this.contentType = contentType;
 		this.baseUrl = baseUrl;
 		this.component = component;
-		tip  = new JEditorPane();
+		tip  = new TooltipEditorPane();
 		content = new TooltipContentPane(tip);
 		tip.setContentType(contentType);
 		tip.putClientProperty(JEditorPane.HONOR_DISPLAY_PROPERTIES, honorDisplayProperties);

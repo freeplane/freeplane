@@ -25,15 +25,7 @@ class TooltipContentLayout {
 		tip.setSize(preferredSize);
 		preferredSize = tip.getPreferredSize();
 		final int textWidth = preferredSize.width;
-		int contentRight = ViewExtent.rightEdge(tip, preferredSize);
-		if (contentRight > maximumWidth && html) {
-			restrictBodyWidth(tip, contentRight);
-			tip.setSize(0, 0);
-			preferredSize = tip.getPreferredSize();
-			tip.setSize(preferredSize);
-			preferredSize = tip.getPreferredSize();
-			contentRight = ViewExtent.rightEdge(tip, preferredSize);
-		}
+		final int contentRight = ViewExtent.rightEdge(tip, preferredSize);
 		if (contentRight > preferredSize.width)
 			preferredSize = new Dimension(contentRight, preferredSize.height);
 		return new Result(textWidth, preferredSize);

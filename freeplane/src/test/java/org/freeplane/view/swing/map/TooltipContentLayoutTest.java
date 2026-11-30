@@ -73,26 +73,33 @@ public class TooltipContentLayoutTest {
 	public void showsTheRightPartOfAnImageWiderThanTheTooltip() throws IOException {
 		final int imageWidth = 2400;
 		final int blueStart = imageWidth / 2;
-		final BufferedImage painted = paintScrolledToTheRight(imageWidth, blueStart);
+		final BufferedImage painted = paintScrolledToTheRight(tipShowingImage(imageWidth, blueStart, false));
+		assertTrue(countColor(painted, BLUE, HEIGHT / 4) > VIEWPORT_WIDTH - 100);
+	}
+
+	@Test
+	public void showsTheRightPartOfAnImageInsideABlockNarrowerThanTheImage() throws IOException {
+		final int imageWidth = 2400;
+		final int blueStart = imageWidth / 2;
+		final BufferedImage painted = paintScrolledToTheRight(tipShowingImage(imageWidth, blueStart, true));
 		assertTrue(countColor(painted, BLUE, HEIGHT / 4) > VIEWPORT_WIDTH - 100);
 	}
 
 	@Test
 	public void sizesTheContentToTheWidestImage() throws IOException {
-		final JEditorPane tip = tipShowingImage(2400, 1200);
+		final JEditorPane tip = tipShowingImage(2400, 1200, false);
 		final TooltipContentLayout.Result result = TooltipContentLayout.fit(tip, VIEWPORT_WIDTH, true);
 		assertTrue(result.size.width >= 2400);
 	}
 
 	@Test
 	public void keepsTheTextWidthWhenTheContentFits() throws IOException {
-		final JEditorPane tip = tipShowingImage(500, 250);
+		final JEditorPane tip = tipShowingImage(500, 250, false);
 		final TooltipContentLayout.Result result = TooltipContentLayout.fit(tip, VIEWPORT_WIDTH, true);
 		assertTrue(result.size.width < VIEWPORT_WIDTH);
 	}
 
-	private BufferedImage paintScrolledToTheRight(int imageWidth, int blueStart) throws IOException {
-		final JEditorPane tip = tipShowingImage(imageWidth, blueStart);
+	private BufferedImage paintScrolledToTheRight(JEditorPane tip) throws IOException {
 		final TooltipContentPane content = new TooltipContentPane(tip);
 		final JScrollPane scrollPane = new JScrollPane(content);
 		scrollPane.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED);
@@ -104,10 +111,12 @@ public class TooltipContentLayoutTest {
 		final JViewport viewport = scrollPane.getViewport();
 		scrollPane.doLayout();
 		viewport.doLayout();
+		content.doLayout();
 		final int rightEnd = Math.max(0, result.size.width - viewport.getWidth());
 		viewport.setViewPosition(new Point(rightEnd, 0));
 		scrollPane.doLayout();
 		viewport.doLayout();
+		content.doLayout();
 		viewport.setViewPosition(new Point(rightEnd, 0));
 		final BufferedImage image = new BufferedImage(POPUP_WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB);
 		final Graphics2D graphics = image.createGraphics();
@@ -118,7 +127,7 @@ public class TooltipContentLayoutTest {
 		return image;
 	}
 
-	private JEditorPane tipShowingImage(int imageWidth, int blueStart) throws IOException {
+	private JEditorPane tipShowingImage(int imageWidth, int blueStart, boolean inFixedWidthBlock) throws IOException {
 		final BufferedImage image = new BufferedImage(imageWidth, 200, BufferedImage.TYPE_INT_RGB);
 		final Graphics2D graphics = image.createGraphics();
 		graphics.setColor(Color.RED);
@@ -128,11 +137,13 @@ public class TooltipContentLayoutTest {
 		graphics.dispose();
 		final File file = folder.newFile();
 		ImageIO.write(image, "png", file);
-		final JEditorPane tip = new JEditorPane();
+		final JEditorPane tip = new TooltipEditorPane();
 		tip.setContentType("text/html");
 		tip.setEditorKit(new SynchronousImagesKit());
 		tip.setEditable(false);
-		tip.setText("<html><body><img src=\"" + file.toURI() + "\"></body></html>");
+		final String imageTag = "<img src=\"" + file.toURI() + "\">";
+		final String content = inFixedWidthBlock ? "<div style=\"width: 400px;\"><p>" + imageTag + "</p></div>" : imageTag;
+		tip.setText("<html><body>" + content + "</body></html>");
 		((HTMLDocument) tip.getDocument()).setBase(file.getParentFile().toURI().toURL());
 		return tip;
 	}
