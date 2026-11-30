@@ -6,17 +6,7 @@ import javax.swing.JEditorPane;
 import javax.swing.text.html.HTMLDocument;
 
 class TooltipContentLayout {
-	static class Result {
-		final int textWidth;
-		final Dimension size;
-
-		Result(int textWidth, Dimension size) {
-			this.textWidth = textWidth;
-			this.size = size;
-		}
-	}
-
-	static Result fit(JEditorPane tip, int maximumWidth, boolean html) {
+	static Dimension fit(JEditorPane tip, int maximumWidth, boolean html) {
 		Dimension preferredSize = tip.getPreferredSize();
 		if (preferredSize.width > maximumWidth && html) {
 			restrictBodyWidth(tip, maximumWidth);
@@ -24,11 +14,10 @@ class TooltipContentLayout {
 		}
 		tip.setSize(preferredSize);
 		preferredSize = tip.getPreferredSize();
-		final int textWidth = preferredSize.width;
 		final int contentRight = ViewExtent.rightEdge(tip, preferredSize);
 		if (contentRight > preferredSize.width)
 			preferredSize = new Dimension(contentRight, preferredSize.height);
-		return new Result(textWidth, preferredSize);
+		return preferredSize;
 	}
 
 	private static void restrictBodyWidth(JEditorPane tip, int width) {

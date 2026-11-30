@@ -34,15 +34,15 @@ class TextualTooltipRendererFactory {
 	private final URL baseUrl;
 	private static final int TEXT_MARGIN = 4;
 	private static final int TOOLTIP_FRAME_WIDTH = 8;
-	private static final int MAXIMUM_NARROWING_ATTEMPTS = 5;
-	private String lastTipText;
-	private int textWidth;
+	private final String originalTipText;
+	private Dimension contentSize;
 	TextualTooltipRendererFactory(
 	        String contentType, URL baseUrl, String tipText, JComponent component,
 	        ComponentOrientation componentOrientation, Dimension tooltipSize, boolean honorDisplayProperties){
 		this.contentType = contentType;
 		this.baseUrl = baseUrl;
 		this.component = component;
+		this.originalTipText = tipText;
 		tip  = new TooltipEditorPane();
 		content = new TooltipContentPane(tip);
 		tip.setContentType(contentType);
@@ -95,23 +95,17 @@ class TextualTooltipRendererFactory {
 		final int scrollBarWidth = scrollPane.getVerticalScrollBar().getPreferredSize().width;
 		maximumWidth = Math.max(1, width - scrollBarWidth - TOOLTIP_FRAME_WIDTH);
 		scrollPane.setMaximumSize(new Dimension(width, scrollPane.getMaximumSize().height));
-		final String originalTipText = lastTipText;
 		final int targetWidth = maximumWidth - TEXT_MARGIN;
-		if (textWidth > targetWidth) {
-			int styleWidth = targetWidth;
-			for (int attempt = 0; attempt < MAXIMUM_NARROWING_ATTEMPTS; attempt++) {
-				setTipText(TooltipTextWidth.narrowedTo(originalTipText, styleWidth));
-				if (textWidth <= targetWidth || styleWidth <= 1)
-					break;
-				styleWidth = Math.max(1, styleWidth * targetWidth / textWidth - 1);
-			}
-		}
-		else
-			setTipText(originalTipText);
+		setTipText(originalTipText);
+		final int currentWidth = TooltipTextWidth.pixelWidth(originalTipText);
+		if (currentWidth == TooltipTextWidth.NO_WIDTH)
+			return;
+		final int wrapperWidth = TooltipTextWidth.wrapperWidth(currentWidth, contentSize.width, targetWidth);
+		if (wrapperWidth != currentWidth)
+			setTipText(TooltipTextWidth.withWidth(originalTipText, wrapperWidth));
 	}
 
     private void setTipText(String tipText) {
-		lastTipText = tipText;
 		try{
         	setTipTextUnsafe(tipText);
         }
@@ -135,11 +129,9 @@ class TextualTooltipRendererFactory {
 		tip.setPreferredSize(null);
 		tip.setText(tipText);
 		((HTMLDocument)tip.getDocument()).setBase(baseUrl);
-		final TooltipContentLayout.Result layout = TooltipContentLayout.fit(tip, maximumWidth,
-		    contentType.equals(FreeplaneTooltip.TEXT_HTML));
-		textWidth = layout.textWidth;
-		tip.setPreferredSize(layout.size);
-		content.setContentSize(layout.size);
+		contentSize = TooltipContentLayout.fit(tip, maximumWidth, contentType.equals(FreeplaneTooltip.TEXT_HTML));
+		tip.setPreferredSize(contentSize);
+		content.setContentSize(contentSize);
 	}
 
 	JComponent getTooltipRenderer() {

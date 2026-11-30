@@ -3,6 +3,7 @@ package org.freeplane.view.swing.map;
 import static org.junit.Assert.assertTrue;
 
 import java.awt.Color;
+import java.awt.Dimension;
 import java.awt.Graphics2D;
 import java.awt.Point;
 import java.awt.image.BufferedImage;
@@ -88,15 +89,15 @@ public class TooltipContentLayoutTest {
 	@Test
 	public void sizesTheContentToTheWidestImage() throws IOException {
 		final JEditorPane tip = tipShowingImage(2400, 1200, false);
-		final TooltipContentLayout.Result result = TooltipContentLayout.fit(tip, VIEWPORT_WIDTH, true);
-		assertTrue(result.size.width >= 2400);
+		final Dimension size = TooltipContentLayout.fit(tip, VIEWPORT_WIDTH, true);
+		assertTrue(size.width >= 2400);
 	}
 
 	@Test
 	public void keepsTheTextWidthWhenTheContentFits() throws IOException {
 		final JEditorPane tip = tipShowingImage(500, 250, false);
-		final TooltipContentLayout.Result result = TooltipContentLayout.fit(tip, VIEWPORT_WIDTH, true);
-		assertTrue(result.size.width < VIEWPORT_WIDTH);
+		final Dimension size = TooltipContentLayout.fit(tip, VIEWPORT_WIDTH, true);
+		assertTrue(size.width < VIEWPORT_WIDTH);
 	}
 
 	private BufferedImage paintScrolledToTheRight(JEditorPane tip) throws IOException {
@@ -104,15 +105,15 @@ public class TooltipContentLayoutTest {
 		final JScrollPane scrollPane = new JScrollPane(content);
 		scrollPane.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED);
 		scrollPane.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_ALWAYS);
-		final TooltipContentLayout.Result result = TooltipContentLayout.fit(tip, VIEWPORT_WIDTH - 8, true);
-		tip.setPreferredSize(result.size);
-		content.setContentSize(result.size);
+		final Dimension size = TooltipContentLayout.fit(tip, VIEWPORT_WIDTH - 8, true);
+		tip.setPreferredSize(size);
+		content.setContentSize(size);
 		scrollPane.setSize(POPUP_WIDTH, HEIGHT);
 		final JViewport viewport = scrollPane.getViewport();
 		scrollPane.doLayout();
 		viewport.doLayout();
 		content.doLayout();
-		final int rightEnd = Math.max(0, result.size.width - viewport.getWidth());
+		final int rightEnd = Math.max(0, size.width - viewport.getWidth());
 		viewport.setViewPosition(new Point(rightEnd, 0));
 		scrollPane.doLayout();
 		viewport.doLayout();
