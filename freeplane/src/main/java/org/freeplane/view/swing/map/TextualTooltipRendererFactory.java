@@ -82,7 +82,7 @@ class TextualTooltipRendererFactory {
             }
 
 		});
-		setTipText(tipText);
+		layoutText();
 
 	}
 
@@ -95,6 +95,10 @@ class TextualTooltipRendererFactory {
 		final int scrollBarWidth = scrollPane.getVerticalScrollBar().getPreferredSize().width;
 		maximumWidth = Math.max(1, width - scrollBarWidth - TOOLTIP_FRAME_WIDTH);
 		scrollPane.setMaximumSize(new Dimension(width, scrollPane.getMaximumSize().height));
+		layoutText();
+	}
+
+	private void layoutText() {
 		final int targetWidth = maximumWidth - TEXT_MARGIN;
 		setTipText(originalTipText);
 		final int currentWidth = TooltipTextWidth.pixelWidth(originalTipText);
