@@ -28,7 +28,6 @@ import java.awt.Point;
 import java.awt.Polygon;
 import java.awt.Rectangle;
 import java.awt.Shape;
-import java.awt.Stroke;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.CubicCurve2D;
 import java.awt.geom.GeneralPath;
@@ -58,7 +57,6 @@ public class ConnectorView extends AConnectorView{
     private static final String CONNECTOR_VIEW_SHOWS_CONTROL_POINTS = "connectorView.showsControlPoints";
 	private static final int NORMAL_LENGTH = 50;
 	private static final float[] DOTTED_DASH = new float[] { 4, 7};
-	static final Stroke DEF_STROKE = new BasicStroke(1);
 	private static final int LABEL_GAP = 4;
 	private static final double PRECISION = 2;
 	private Shape arrowLinkCurve;
@@ -530,7 +528,6 @@ public class ConnectorView extends AConnectorView{
 	}
 
 	private void drawCircle(Graphics2D g, Point p, int hw) {
-	    g.setStroke(DEF_STROKE);
 	    g.fillOval(p.x - hw, p.y - hw, hw*2, hw*2);
     }
 
