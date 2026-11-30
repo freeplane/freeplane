@@ -136,7 +136,7 @@ abstract class ExportVectorGraphic implements IExportEngine {
             AttributedString attributed = new AttributedString(text);
             copyDecorations(attributed, text.length(), font);
             attributed.addAttribute(TextAttribute.FONT, font);
-            withTextMode(() -> super.drawString(attributed.getIterator(), x, y));
+            drawString(attributed.getIterator(), x, y);
         }
 
         @Override
