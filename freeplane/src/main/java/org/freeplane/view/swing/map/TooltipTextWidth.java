@@ -5,7 +5,7 @@ import java.util.regex.Pattern;
 
 class TooltipTextWidth {
 	private static final Pattern WIDTH = Pattern.compile("(?<![\\w-])width\\s*:\\s*([0-9.]+)\\s*(pt|px)\\s*;");
-	private static final double PIXELS_PER_POINT = 96.0 / 72.0;
+	private static final double SWING_UNITS_PER_CSS_PIXEL = 1.3;
 	static final int NO_WIDTH = -1;
 	private static final int CONTENT_MARGIN = 8;
 
@@ -14,12 +14,12 @@ class TooltipTextWidth {
 		if (!matcher.find())
 			return NO_WIDTH;
 		final double value = Double.parseDouble(matcher.group(1));
-		return (int) Math.round("pt".equals(matcher.group(2)) ? value * PIXELS_PER_POINT : value);
+		return (int) Math.round("px".equals(matcher.group(2)) ? value * SWING_UNITS_PER_CSS_PIXEL : value);
 	}
 
 	static String withWidth(String html, int widthInPixels) {
 		final Matcher matcher = WIDTH.matcher(html);
-		return matcher.find() ? matcher.replaceFirst("width: " + widthInPixels + "px;") : html;
+		return matcher.find() ? matcher.replaceFirst("width: " + widthInPixels + "pt;") : html;
 	}
 
 	static int wrapperWidth(int currentWidth, int contentWidth, int availableWidth) {
