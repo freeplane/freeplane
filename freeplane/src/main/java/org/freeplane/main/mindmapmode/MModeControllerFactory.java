@@ -46,6 +46,7 @@ import org.freeplane.core.ui.SetAcceleratorOnNextClickAction;
 import org.freeplane.core.ui.commandtonode.NewNodeLinkedToMenuItemOnNextClickAction;
 import org.freeplane.core.ui.components.FButtonBar;
 import org.freeplane.core.ui.components.FreeplaneToolBar;
+import org.freeplane.core.ui.components.TabbedPanelSelectionMemory;
 import org.freeplane.core.ui.components.UITools;
 import org.freeplane.core.ui.components.resizer.CollapseableBoxBuilder;
 import org.freeplane.core.ui.components.resizer.JResizer.Direction;
@@ -335,6 +336,10 @@ public class MModeControllerFactory {
 		userInputListenerFactory.addToolBar("/status", ViewController.BOTTOM, frameController
 		    .getStatusBar());
 		final JTabbedPane formattingPanel = UITools.getFreeplaneTabbedPanel();
+		final ResourceController panelResourceController = ResourceController.getResourceController();
+		TabbedPanelSelectionMemory.install(formattingPanel,
+		    () -> panelResourceController.getProperty("formatPanelSelectedTab", ""),
+		    tab -> panelResourceController.setProperty("formatPanelSelectedTab", tab));
 		Box resisableTabs = new CollapseableBoxBuilder("styleScrollPaneVisible").createBox(formattingPanel, Direction.RIGHT);
 		userInputListenerFactory.addToolBar("/format", ViewController.RIGHT, resisableTabs);
 		final JRootPane rootPane = ((RootPaneContainer)frameController.getMenuComponent()).getRootPane();
