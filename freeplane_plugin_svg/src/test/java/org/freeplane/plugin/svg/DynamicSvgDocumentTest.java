@@ -32,7 +32,7 @@ public class DynamicSvgDocumentTest {
     @Rule public TemporaryFolder temporary = new TemporaryFolder();
 
     @Test
-    public void writesOneSelfContainedUtf8HtmlFile() throws Exception {
+    public void writesOneSelfContainedUtf8HtmlFileFromCrlfTemplate() throws Exception {
         try (DynamicSvgTestMap map = new DynamicSvgTestMap()) {
             NodeModel child = map.add(map.model.getRootNode(), "alpha \u03b1", false);
             map.attach();
@@ -44,8 +44,12 @@ public class DynamicSvgDocumentTest {
             face.addProperty("format", "truetype"); face.addProperty("data", Base64.getEncoder().encodeToString(font));
             document.manifest.getAsJsonArray("fontFaces").add(face);
             document.manifest.getAsJsonArray("glyphPaths").add(glyphPath("M0 0 L1 1 Z", "nonzero"));
+            String template;
+            try (Scanner bundledTemplate = new Scanner(DynamicSvgDocument.class.getResourceAsStream("dynamic-svg.html"), "UTF-8")) {
+                template = bundledTemplate.useDelimiter("\\A").next().replaceAll("\\r?\\n", "\r\n");
+            }
 
-            document.write(output);
+            document.write(output, template);
 
             String html = new String(Files.readAllBytes(output), StandardCharsets.UTF_8);
             assertThat(html).contains("alpha \u03b1", "Freeplane Interactive HTML Companion", "GPL-2.0-or-later",
@@ -65,8 +69,9 @@ public class DynamicSvgDocumentTest {
             assertThat(temporary.getRoot().list()).containsExactly("map.html");
             Matcher script = Pattern.compile("<script>([\\s\\S]*?)</script>").matcher(html);
             assertThat(script.find()).isTrue();
+            String browserScript = script.group(1).replace("\r\n", "\n").replace('\r', '\n');
             String hash = Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256")
-                    .digest(script.group(1).getBytes(StandardCharsets.UTF_8)));
+                    .digest(browserScript.getBytes(StandardCharsets.UTF_8)));
             assertThat(html).contains("script-src 'sha256-" + hash + "'", "default-src 'none'", "font-src data:");
         }
     }

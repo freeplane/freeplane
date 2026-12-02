@@ -39,7 +39,12 @@ final class DynamicSvgDocument {
     }
 
     void write(Path destination) throws IOException {
-        String template = resource(DynamicSvgDocument.class, "dynamic-svg.html");
+        write(destination, resource(DynamicSvgDocument.class, "dynamic-svg.html"));
+    }
+
+    void write(Path destination, String template) throws IOException {
+        // Match the HTML parser's line ending normalization before hashing the inline script.
+        template = template.replace("\r\n", "\n").replace('\r', '\n');
         validate(manifest);
         Map<String, String> values = new LinkedHashMap<>();
         values.put("__MAP_TITLE__", html(title));
