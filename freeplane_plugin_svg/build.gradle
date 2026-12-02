@@ -12,6 +12,7 @@ dependencies {
 	lib ('org.apache.xmlgraphics:fop-events:2.11') {transitive = false}
 	lib ('org.apache.pdfbox:fontbox:3.0.3') {transitive = false}
 	lib ('org.apache.pdfbox:pdfbox-io:3.0.3') {transitive = false}
+    lib 'org.slf4j:slf4j-nop:2.1.0-alpha1'
 }
 
 test {
