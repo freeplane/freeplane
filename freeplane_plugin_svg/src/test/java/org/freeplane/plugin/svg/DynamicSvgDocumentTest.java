@@ -38,8 +38,8 @@ public class DynamicSvgDocumentTest {
         try (DynamicSvgTestMap map = new DynamicSvgTestMap()) {
             NodeModel child = map.add(map.model.getRootNode(), "alpha \u03b1", false);
             map.attach();
-            DynamicSvgDocument document = map.onEdt(() -> new ExportDynamicSvg().capture(new MapViewExportCapture(map.view), null));
             Path output = temporary.getRoot().toPath().resolve("map.html");
+            DynamicSvgDocument document = map.onEdt(() -> new ExportDynamicSvg().capture(new MapViewExportCapture(map.view), null, output));
             byte[] font = DynamicSvgTestMap.gentiumBytes();
             JsonObject face = new JsonObject();
             face.addProperty("family", "export-font-0"); face.addProperty("style", "normal"); face.addProperty("weight", 400);
@@ -89,8 +89,8 @@ public class DynamicSvgDocumentTest {
             map.hyperlink(custom, "custom-map:open?value=1&next=2");
             map.hyperlink(relative, "documents/linked.html#anchor");
             map.attach();
-            DynamicSvgDocument document = map.onEdt(() -> new ExportDynamicSvg().capture(new MapViewExportCapture(map.view), null));
             Path output = temporary.newFile("escaped.html").toPath();
+            DynamicSvgDocument document = map.onEdt(() -> new ExportDynamicSvg().capture(new MapViewExportCapture(map.view), null, output));
 
             document.write(output);
 
@@ -120,8 +120,8 @@ public class DynamicSvgDocumentTest {
             map.hyperlink(first, "linked.html");
             map.hyperlink(second, "other.html");
             map.attach();
-            DynamicSvgDocument captured = map.onEdt(() -> new ExportDynamicSvg().capture(new MapViewExportCapture(map.view), null));
             Path output = temporary.newFile("preserved.html").toPath();
+            DynamicSvgDocument captured = map.onEdt(() -> new ExportDynamicSvg().capture(new MapViewExportCapture(map.view), null, output));
             Map<String, Consumer<JsonObject>> invalid = new LinkedHashMap<>();
             invalid.put("missing field", payload -> payload.getAsJsonArray("nodes").get(0).getAsJsonObject().remove("artwork"));
             invalid.put("missing note position", payload -> payload.remove("notePanelPosition"));

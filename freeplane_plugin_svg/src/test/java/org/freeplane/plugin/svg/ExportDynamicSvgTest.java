@@ -21,6 +21,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -36,6 +37,7 @@ import org.freeplane.features.export.mindmapmode.IExportEngine;
 import org.freeplane.features.filter.Filter;
 import org.freeplane.features.link.ConnectorModel;
 import org.freeplane.features.link.ConnectorShape;
+import org.freeplane.features.link.NodeLinks;
 import org.freeplane.features.map.FirstGroupNodeFlag;
 import org.freeplane.features.map.NodeModel;
 import org.freeplane.features.map.NodeModel.Side;
@@ -46,6 +48,7 @@ import org.freeplane.features.styles.MapViewLayout;
 import org.freeplane.features.text.DetailModel;
 import org.freeplane.features.text.TextController;
 import org.freeplane.features.text.TransformationException;
+import org.freeplane.features.url.FreeplaneUriConverter;
 import org.freeplane.view.swing.map.DynamicSvgTestMap;
 import org.freeplane.view.swing.map.NodeView;
 import org.freeplane.view.swing.map.ZoomableLabel;
@@ -310,6 +313,89 @@ public class ExportDynamicSvgTest {
             assertThat(node(payload, withoutBounds).get("linkIconBounds").isJsonNull()).as(withoutBounds.getText()).isTrue();
         assertThat(node(payload, withoutIcon).get("linkHref").getAsString()).isEqualTo("linked.html");
         assertThat(node(payload, hidden).get("contentVisible").getAsBoolean()).isFalse();
+    }
+
+    @Test
+    public void rewritesLinksToOtherLocalMaps() throws Exception {
+        Path directory = temporary.getRoot().toPath();
+        map.model.setURL(directory.resolve("maps/Source.mm").toUri().toURL());
+        Path output = Files.createDirectory(directory.resolve("exports")).resolve("Source.html");
+        Path otherMap = directory.resolve("maps/Other #map.mm");
+        String absoluteMapUri = otherMap.toUri().toString();
+        String suffix = "?value=one%26two#%49D_42";
+        String freeplaneLink = new FreeplaneUriConverter().freeplaneUriForFile(absoluteMapUri + suffix);
+        String relativeExport = "../maps/Other%20%23map.html";
+        Map<String, String> destinations = new LinkedHashMap<>();
+        destinations.put("other.mm", "other.html");
+        destinations.put("../details/Task%20list.MM?version=1#ID_42", "../details/Task%20list.html?version=1#ID_42");
+        destinations.put(absoluteMapUri, relativeExport);
+        destinations.put(absoluteMapUri + "#ID_42", relativeExport + "#ID_42");
+        destinations.put(otherMap.toUri().getRawPath() + "#ID_42", relativeExport + "#ID_42");
+        destinations.put(freeplaneLink, relativeExport + suffix);
+        Map<String, NodeModel> linked = addLinkedNodes(destinations.keySet());
+        map.attach();
+
+        export(registeredEngine(), output);
+
+        JsonObject manifest = DynamicSvgDocumentTest.manifest(read(output));
+        destinations.forEach((original, expected) -> {
+            NodeModel source = linked.get(original);
+            assertThat(node(manifest, source).get("linkHref").getAsString()).as(original).isEqualTo(expected);
+            assertThat(NodeLinks.getLinkAsString(source)).isEqualTo(original);
+        });
+    }
+
+    @Test
+    public void keepsAbsoluteHtmlLinkWhenRelativePathIsUnavailable() throws Exception {
+        String suffix = "?view=compact#ID_42";
+        String otherMap = "file://map-server.test/share/Other%20map.mm" + suffix;
+        String freeplaneLink = new FreeplaneUriConverter().freeplaneUriForFile(otherMap);
+        Map<String, NodeModel> linked = addLinkedNodes(Arrays.asList(otherMap, freeplaneLink));
+        map.attach();
+        Path output = temporary.getRoot().toPath().resolve("map.html");
+
+        export(registeredEngine(), output);
+
+        JsonObject manifest = DynamicSvgDocumentTest.manifest(read(output));
+        linked.forEach((original, source) ->
+                assertThat(node(manifest, source).get("linkHref").getAsString())
+                        .as(original).isEqualTo("file://map-server.test/share/Other%20map.html" + suffix));
+    }
+
+    @Test
+    public void keepsOtherLinkDestinationsUnchanged() throws Exception {
+        Path directory = temporary.getRoot().toPath();
+        Path sourceMap = directory.resolve("Current map.mm");
+        map.model.setURL(sourceMap.toUri().toURL());
+        NodeModel target = map.add(map.model.getRootNode(), "same-map target", false);
+        String fragment = "#" + target.getID();
+        FreeplaneUriConverter freeplane = new FreeplaneUriConverter();
+        Map<String, NodeModel> linked = addLinkedNodes(Arrays.asList(
+                fragment, "nested/../Current%20map.mm" + fragment, sourceMap.toUri() + fragment,
+                freeplane.freeplaneUriForFile(sourceMap.toUri() + fragment),
+                "http://example.test/other.mm", "https://example.test/other.mm" + fragment,
+                "//example.test/other.mm", "custom://host/other.mm", "custom:other.mm",
+                "freeplane:/other.mm", "freeplane:/%20//",
+                freeplane.freeplaneUriForFile(directory.resolve("readme.txt").toUri().toString()),
+                "notes.mm/readme.txt?download=other.mm#other.mm"));
+        map.attach();
+        Path output = directory.resolve("exported.html");
+
+        export(registeredEngine(), output);
+
+        JsonObject manifest = DynamicSvgDocumentTest.manifest(read(output));
+        linked.forEach((original, source) ->
+                assertThat(node(manifest, source).get("linkHref").getAsString()).as(original).isEqualTo(original));
+    }
+
+    private Map<String, NodeModel> addLinkedNodes(Iterable<String> links) {
+        Map<String, NodeModel> linked = new LinkedHashMap<>();
+        for (String href : links) {
+            NodeModel source = map.add(map.model.getRootNode(), "linked node", false);
+            map.hyperlink(source, href);
+            linked.put(href, source);
+        }
+        return linked;
     }
 
     @Test

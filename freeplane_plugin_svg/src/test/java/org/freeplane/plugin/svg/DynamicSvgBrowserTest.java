@@ -18,6 +18,7 @@ import java.awt.geom.AffineTransform;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -52,6 +53,7 @@ import org.freeplane.features.note.mindmapmode.MNoteController;
 import org.freeplane.features.text.DetailModel;
 import org.freeplane.features.text.IContentTransformer;
 import org.freeplane.features.text.TextController;
+import org.freeplane.features.url.FreeplaneUriConverter;
 import org.freeplane.plugin.latex.LatexRenderer;
 import org.freeplane.plugin.markdown.MarkdownRenderer;
 import org.freeplane.view.swing.map.DynamicSvgTestMap;
@@ -500,7 +502,7 @@ public class DynamicSvgBrowserTest {
         NodeModel higherLabel = higherSummary.getChildAt(0);
         map.attach();
         Path higherLevel = directory.resolve("higher-level-summary.html");
-        DynamicSvgDocument document = map.onEdt(() -> new ExportDynamicSvg().capture(new MapViewExportCapture(map.view), null));
+        DynamicSvgDocument document = map.onEdt(() -> new ExportDynamicSvg().capture(new MapViewExportCapture(map.view), null, higherLevel));
         document.write(higherLevel);
 
         openExport(higherLevel);
@@ -782,6 +784,78 @@ public class DynamicSvgBrowserTest {
         driver.switchTo().window(driver.getWindowHandles().stream().filter(handle -> !handle.equals(originalWindow)).findFirst().get());
         assertThat(driver.getCurrentUrl()).isEqualTo(moved.resolve("linked.html").toUri().toString());
         assertThat(driver.getTitle()).isEqualTo("Relative link fixture");
+    }
+
+    @Test
+    public void opensTargetNodeInAnotherExport() throws Exception {
+        Path targetDirectory = Files.createDirectory(directory.resolve("details"));
+        Path targetMapFile = targetDirectory.resolve("Task list.mm");
+        Path targetExport = targetDirectory.resolve("Task list.html");
+        NodeModel target;
+        try (DynamicSvgTestMap targetMap = new DynamicSvgTestMap()) {
+            targetMap.model.setURL(targetMapFile.toUri().toURL());
+            NodeModel branch = targetMap.add(targetMap.model.getRootNode(), "folded branch", true);
+            target = targetMap.add(branch, "linked target", false);
+            note(target, "plain", "Note on the linked target");
+            targetMap.attach();
+            exportMap(targetMap, targetExport);
+        }
+        capturePageErrors(targetExport);
+        Path sourceDirectory = Files.createDirectory(directory.resolve("plan"));
+        map.model.setURL(sourceDirectory.resolve("map.mm").toUri().toURL());
+        String fragment = "#" + target.getID();
+        map.hyperlink(relative, "../details/Task%20list.mm" + fragment);
+        map.hyperlink(custom, new FreeplaneUriConverter().freeplaneUriForFile(targetMapFile.toUri() + fragment));
+        Path sourceExport = sourceDirectory.resolve("linked-maps.html");
+        exportCurrentMap(sourceExport);
+        Path moved = Files.move(directory, directory.resolveSibling("moved-exports"));
+        Path movedTarget = moved.resolve(directory.relativize(targetExport));
+        open(moved.resolve(directory.relativize(sourceExport)));
+        NodeModel sourceRoot = map.model.getRootNode();
+        clickNode(sourceRoot);
+        String sourceWindow = driver.getWindowHandle();
+
+        for (NodeModel linked : Arrays.asList(relative, custom)) {
+            WebElement anchor = node(linked).findElement(By.cssSelector("a.node-link"));
+            assertThat(anchor.getDomAttribute("href")).isEqualTo("../details/Task%20list.html" + fragment);
+            clickLink(anchor);
+
+            waitFor().until(browser -> browser.getWindowHandles().size() == 2);
+            assertSelected(sourceRoot);
+            driver.switchTo().window(driver.getWindowHandles().stream()
+                    .filter(handle -> !handle.equals(sourceWindow)).findFirst().get());
+            waitFor().until(browser -> browser.findElement(By.id("status")).getText().contains(" nodes"));
+            URI destination = URI.create(driver.getCurrentUrl());
+            assertThat(destination.getScheme()).isEqualTo("file");
+            assertThat(destination.getPath()).isEqualTo(movedTarget.toUri().getPath());
+            assertThat(destination.getFragment()).isEqualTo(target.getID());
+            assertThat(node(target).isDisplayed()).isTrue();
+            assertSelected(target);
+            assertCentered(target);
+            assertNoteSizeSelected(0);
+            chooseNoteSize(25);
+            assertThat(noteContent().getText()).isEqualTo("Note on the linked target");
+            assertNoPageErrors();
+            driver.close();
+            driver.switchTo().window(sourceWindow);
+        }
+    }
+
+    @Test
+    public void keepsInitialViewWhenLinkedNodeIsNotExported() {
+        String initialFit = driver.findElement(By.id("viewport")).getDomAttribute("transform");
+        String url = output.toUri().toString();
+
+        for (String fragment : Arrays.asList("#" + hidden.getID(), "#missing-node", "#at(parent)")) {
+            driver.get("about:blank");
+            driver.get(url + fragment);
+
+            waitFor().until(browser -> browser.findElement(By.id("status")).getText().contains(" nodes"));
+            assertThat(node(leaf).isDisplayed()).as(fragment).isFalse();
+            assertThat(visibleHighlights()).as(fragment).isEmpty();
+            assertThat(driver.findElement(By.id("viewport")).getDomAttribute("transform")).as(fragment).isEqualTo(initialFit);
+            assertNoPageErrors();
+        }
     }
 
     @Test
@@ -1167,7 +1241,7 @@ public class DynamicSvgBrowserTest {
         Path file = temporary.newFile("gentium.ttf").toPath();
         Files.write(file, bytes);
         SvgExportText text = new SvgExportText(new SvgExportFonts(Collections.singleton(file.toUri()), Collections.singleton(font)), "");
-        DynamicSvgDocument document = map.onEdt(() -> new ExportDynamicSvg().capture(new MapViewExportCapture(map.view), text));
+        DynamicSvgDocument document = map.onEdt(() -> new ExportDynamicSvg().capture(new MapViewExportCapture(map.view), text, output));
         JsonObject face = document.manifest.getAsJsonArray("fontFaces").get(0).getAsJsonObject();
         document.write(output);
         open(output);
@@ -1184,7 +1258,7 @@ public class DynamicSvgBrowserTest {
 
     @Test
     public void keepsArtworkReferencesLocalAndMapScriptsInactive() throws Exception {
-        DynamicSvgDocument document = map.onEdt(() -> new ExportDynamicSvg().capture(new MapViewExportCapture(map.view), null));
+        DynamicSvgDocument document = map.onEdt(() -> new ExportDynamicSvg().capture(new MapViewExportCapture(map.view), null, output));
         document.manifest.getAsJsonArray("glyphPaths").add(DynamicSvgDocumentTest.glyphPath("M0 0 L8 0 L8 8 Z", "nonzero"));
         document.manifest.getAsJsonArray("nodes").forEach(record -> {
             JsonObject node = record.getAsJsonObject();
@@ -1283,6 +1357,7 @@ public class DynamicSvgBrowserTest {
         byte[] fullFont = DynamicSvgTestMap.gentiumBytes();
         Font font = Font.createFont(Font.TRUETYPE_FONT, new ByteArrayInputStream(fullFont)).deriveFont(20f);
         Path file = Files.write(temporary.newFile("layout-gentium.ttf").toPath(), fullFont);
+        Path smaller = directory.resolve("subset-font.html");
         try (DynamicSvgTestMap exportMap = new DynamicSvgTestMap()) {
             NodeModel root = exportMap.model.getRootNode();
             root.setUserObject("<html>alpha beta<br>beta alpha</html>");
@@ -1290,7 +1365,7 @@ public class DynamicSvgBrowserTest {
                 exportMap.attach();
                 exportMap.configureLabel(root, font, 180);
                 SvgExportText text = new SvgExportText(new SvgExportFonts(Collections.singleton(file.toUri()), Collections.singleton(font)), font.getFamily());
-                return new ExportDynamicSvg().capture(new MapViewExportCapture(exportMap.view), text);
+                return new ExportDynamicSvg().capture(new MapViewExportCapture(exportMap.view), text, smaller);
             });
             JsonObject subsetFace = subset.manifest.getAsJsonArray("fontFaces").get(0).getAsJsonObject();
             assertThat(Base64.getDecoder().decode(subsetFace.get("data").getAsString()).length)
@@ -1299,7 +1374,6 @@ public class DynamicSvgBrowserTest {
             original.manifest.getAsJsonArray("fontFaces").get(0).getAsJsonObject()
                     .addProperty("data", Base64.getEncoder().encodeToString(fullFont));
             Path full = directory.resolve("full-font.html");
-            Path smaller = directory.resolve("subset-font.html");
             original.write(full);
             subset.write(smaller);
             assertThat(Files.size(smaller)).isLessThan(Files.size(full));
@@ -1350,7 +1424,7 @@ public class DynamicSvgBrowserTest {
         leaf.setUserObject("<html>Status: \u0645\u0631\u062d\u0628\u0627</html>");
         map.attach();
         SvgExportText text = new SvgExportText(new SvgExportFonts(Collections.emptyList(), Collections.emptyList()), "");
-        DynamicSvgDocument document = map.onEdt(() -> new ExportDynamicSvg().capture(new MapViewExportCapture(map.view), text));
+        DynamicSvgDocument document = map.onEdt(() -> new ExportDynamicSvg().capture(new MapViewExportCapture(map.view), text, output));
         document.write(output);
         open(output);
 
@@ -1550,6 +1624,10 @@ public class DynamicSvgBrowserTest {
     }
 
     private void exportCurrentMap(Path file) throws Exception {
+        exportMap(map, file);
+    }
+
+    private void exportMap(DynamicSvgTestMap map, Path file) throws Exception {
         List<String> errors = new ArrayList<>();
         map.onEdt(() -> {
             try (MockedStatic<UITools> dialogs = SvgExportFontLayoutTest.errorMessages(errors)) {

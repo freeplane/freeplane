@@ -594,6 +594,13 @@
     if (!matches.length) { selectNode(null); updateStatus(); return; }
     reveal(matches[matchIndex]);
   }
+  function nodeAtFragment(fragment) {
+    if (!fragment || fragment === '#') return null;
+    let id = fragment.slice(1);
+    try { id = decodeURIComponent(id); } catch {}
+    const node = byId.get(id);
+    return node?.contentVisible ? node : null;
+  }
   function reveal(n) {
     selectNode(n);
     let p = byId.get(n.parentId); while (p) { p.collapsed = false; p = byId.get(p.parentId); } layout();
@@ -667,12 +674,8 @@
     const node = byId.get(e.target.closest('[data-node-id]')?.dataset.nodeId);
     if (!node?.contentVisible) { selectNode(null); return; }
     if (e.target.closest('a.node-link')) {
-      if (node.linkHref.startsWith('#')) {
-        let id = node.linkHref.slice(1);
-        try { id = decodeURIComponent(id); } catch {}
-        const target = byId.get(id);
-        if (target?.contentVisible) { e.preventDefault(); reveal(target); }
-      }
+      const target = node.linkHref.startsWith('#') ? nodeAtFragment(node.linkHref) : null;
+      if (target) { e.preventDefault(); reveal(target); }
       return;
     }
     selectNode(node);
@@ -694,6 +697,8 @@
     }));
     await document.fonts.ready;
     layout(); fit();
+    const target = nodeAtFragment(window.location.hash);
+    if (target) reveal(target);
   }
   initialize().catch(error => { status.textContent = 'Dynamic SVG viewer failed: ' + error.message; });
 })();
