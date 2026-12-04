@@ -11,10 +11,12 @@ import java.awt.Point;
 import java.awt.Polygon;
 import java.awt.geom.PathIterator;
 import java.awt.geom.Point2D;
+import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.StringWriter;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -24,7 +26,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.UnaryOperator;
 
+import javax.swing.Icon;
 import javax.swing.JComponent;
+import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 
@@ -32,6 +36,7 @@ import org.apache.batik.svggen.SVGGraphics2D;
 import org.freeplane.core.resources.ResourceController;
 import org.freeplane.core.ui.components.UITools;
 import org.freeplane.core.util.HtmlUtils;
+import org.freeplane.core.util.LogUtils;
 import org.freeplane.core.util.TextUtils;
 import org.freeplane.features.export.mindmapmode.ExportController;
 import org.freeplane.features.filter.Filter;
@@ -48,9 +53,11 @@ import org.freeplane.features.map.NodeModel;
 import org.freeplane.features.map.SummaryLevels;
 import org.freeplane.features.map.SummaryNode;
 import org.freeplane.features.mode.Controller;
+import org.freeplane.features.note.NoteModel;
 import org.freeplane.features.styles.MapViewLayout;
 import org.freeplane.features.text.DetailModel;
 import org.freeplane.features.text.TextController;
+import org.freeplane.features.text.TransformationException;
 import org.freeplane.view.swing.map.MapView;
 import org.freeplane.view.swing.map.MapViewExportCapture;
 import org.freeplane.view.swing.map.NodeView;
@@ -58,6 +65,7 @@ import org.freeplane.view.swing.map.ZoomableLabel;
 import org.freeplane.view.swing.map.link.ConnectorView;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 
@@ -132,6 +140,14 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
         List<ConnectorModel> connectors = connectors(view, nodes, content);
         JsonArray records = new JsonArray();
         TextController text = TextController.getController(view.getModeController());
+        JLabel noteView = new JLabel();
+        noteView.setSize(Math.max(5, view.getVisibleRect().width), 1);
+        Font noteFont = view.getNoteFont();
+        if (noteFont != null)
+            noteView.setFont(noteFont);
+        Color noteForeground = view.getNoteForeground();
+        if (noteForeground != null)
+            noteView.setForeground(noteForeground);
         for (NodeView node : nodes) {
             NodeModel model = node.getNode();
             JsonObject record = new JsonObject();
@@ -148,7 +164,13 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
                 throw new IllegalStateException("Native node artwork has no layout: " + ids.get(model));
             record.addProperty("width", width);
             record.addProperty("height", height);
-            record.addProperty("artwork", visible ? artwork(context, node, width, height, exportText) : "");
+            String linkHref = visible ? NodeLinks.getLinkAsString(model) : null;
+            if (visible)
+                captureArtwork(record, context, node, new Dimension(width, height), exportText, linkHref);
+            else {
+                record.addProperty("artwork", "");
+                record.add("linkIconBounds", JsonNull.INSTANCE);
+            }
             record.addProperty("topOrLeft", node.isTopOrLeft());
             record.addProperty("firstGroup", node.isFirstGroupNode());
             record.addProperty("summary", node.isSummary());
@@ -157,7 +179,8 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
             record.addProperty("alwaysUnfolded", emptySummaryHelper || AlwaysUnfoldedNode.isAlwaysUnfolded(model));
             record.addProperty("collapsed", !emptySummaryHelper && context.initialFolding.get(model));
             record.addProperty("contentVisible", visible);
-            record.addProperty("linkHref", visible ? NodeLinks.getLinkAsString(model) : null);
+            record.addProperty("linkHref", linkHref);
+            captureNote(record, model, visible, text, noteView);
             records.add(record);
         }
         JsonArray links = new JsonArray();
@@ -168,6 +191,9 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
         manifest.add("nodes", records);
         manifest.add("links", links);
         manifest.add("summaries", summaries);
+        String notePosition = ResourceController.getResourceController().getProperty("note_location");
+        manifest.addProperty("notePanelPosition", Arrays.asList("top", "left", "right", "bottom").contains(notePosition)
+                ? notePosition : "bottom");
         String title = content.containsKey(context.root.getNode()) ? plain(text, context.root.getNode()) : "";
         return new DynamicSvgDocument(title.isEmpty() ? "Mind map" : title, manifest);
     }
@@ -184,6 +210,30 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
     private String plain(TextController controller, NodeModel node) {
         String value = controller.getPlainTransformedTextWithoutNodeNumber(node);
         return value == null ? "" : value;
+    }
+
+    private void captureNote(JsonObject record, NodeModel model, boolean visible, TextController text, JLabel noteView) {
+        String html = null;
+        String imageText = null;
+        NoteModel note = visible ? NoteModel.getNote(model) : null;
+        String source = note == null ? null : note.getText();
+        if (source != null && !source.trim().isEmpty()) {
+            try {
+                Object content = text.getTransformedObject(model, note, source, noteView);
+                Icon icon = text.getIcon(content);
+                html = HtmlUtils.objectToHtml(icon != null ? icon : content);
+                if (icon != null) {
+                    String plainSource = HtmlUtils.htmlToPlain(source);
+                    if (!plainSource.trim().isEmpty())
+                        imageText = plainSource;
+                }
+            } catch (TransformationException | RuntimeException failure) {
+                LogUtils.warn(failure.getMessage());
+                html = HtmlUtils.objectToHtml(TextUtils.format("MainView.errorUpdateText", source, failure.getLocalizedMessage()));
+            }
+        }
+        record.addProperty("noteHtml", html == null || html.trim().isEmpty() ? null : html);
+        record.addProperty("noteImageText", imageText);
     }
 
     private String searchText(NodeView node, String label) {
@@ -218,23 +268,38 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
         return ids;
     }
 
-    private String artwork(MapViewExportCapture.ExportContext context, NodeView node, int width, int height,
-            SvgExportText exportText) {
-        SVGGraphics2D graphics = createSVGGraphics2D(new Dimension(width, height), exportText);
+    private void captureArtwork(JsonObject record, MapViewExportCapture.ExportContext context, NodeView node,
+            Dimension size, SvgExportText exportText, String linkHref) {
+        SVGGraphics2D graphics = createSVGGraphics2D(size, exportText);
         try {
-            graphics.setClip(0, 0, width, height);
+            graphics.setClip(0, 0, size.width, size.height);
             graphics.translate(3, 3);
             graphics.setFont(node.getMainView().getFont());
             graphics.setColor(node.getMainView().getForeground());
-            context.paintNode(node, graphics);
+            Rectangle2D iconBounds = context.paintNode(node, graphics);
+            record.add("linkIconBounds", linkHref == null || linkHref.isEmpty() ? JsonNull.INSTANCE : linkIconBounds(iconBounds, size));
             StringWriter writer = new StringWriter();
             graphics.stream(writer, exportText == null);
-            return writer.toString();
+            record.addProperty("artwork", writer.toString());
         } catch (org.apache.batik.svggen.SVGGraphics2DIOException failure) {
             throw new IllegalStateException("Could not capture native node artwork", failure);
         } finally {
             graphics.dispose();
         }
+    }
+
+    private JsonElement linkIconBounds(Rectangle2D painted, Dimension size) {
+        if (painted == null)
+            return JsonNull.INSTANCE;
+        Rectangle2D bounds = painted.createIntersection(new Rectangle2D.Double(0, 0, size.width, size.height));
+        if (bounds.isEmpty())
+            return JsonNull.INSTANCE;
+        JsonObject result = new JsonObject();
+        result.addProperty("x", bounds.getX());
+        result.addProperty("y", bounds.getY());
+        result.addProperty("width", bounds.getWidth());
+        result.addProperty("height", bounds.getHeight());
+        return result;
     }
 
     private List<ConnectorModel> connectors(MapView view, List<NodeView> nodes, Map<NodeModel, NodeView> content) {

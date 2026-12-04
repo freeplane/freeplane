@@ -1065,7 +1065,7 @@ public class LinkController extends SelectionController implements IExtension {
 	                final IconRegistry iconRegistry = node.getMap().getIconRegistry();
                     iconRegistry.addIcon(icon);
                     final Quantity<LengthUnit> iconHeight = IconController.getController().getIconSize(node, option);
-                    iconImages.addIcon(icon, iconHeight);
+                    iconImages.addLinkIcon(icon, iconHeight);
 	            }
 	        }
 	    } catch (Exception e) {

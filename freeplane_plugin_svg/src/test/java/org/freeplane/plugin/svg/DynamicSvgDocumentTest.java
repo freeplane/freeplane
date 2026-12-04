@@ -18,6 +18,7 @@ import java.util.regex.Pattern;
 import org.apache.commons.lang.StringEscapeUtils;
 import org.freeplane.core.resources.ResourceController;
 import org.freeplane.features.map.NodeModel;
+import org.freeplane.features.note.NoteModel;
 import org.freeplane.view.swing.map.DynamicSvgTestMap;
 import org.freeplane.view.swing.map.MapViewExportCapture;
 import org.junit.Rule;
@@ -27,6 +28,7 @@ import org.junit.rules.TemporaryFolder;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 
 public class DynamicSvgDocumentTest {
     @Rule public TemporaryFolder temporary = new TemporaryFolder();
@@ -82,6 +84,8 @@ public class DynamicSvgDocumentTest {
             map.model.getRootNode().setUserObject("<title> & \"__MAP_TITLE__\" /*__MANIFEST__*/");
             NodeModel custom = map.add(map.model.getRootNode(), "</script><script>window.mapScriptRan=true</script> \u03b1", false);
             NodeModel relative = map.add(map.model.getRootNode(), "relative", false);
+            String note = "<html><body></script><script>window.noteScriptRan=true</script></body></html>";
+            custom.addExtension(new NoteModel("html", note, null));
             map.hyperlink(custom, "custom-map:open?value=1&next=2");
             map.hyperlink(relative, "documents/linked.html#anchor");
             map.attach();
@@ -92,8 +96,10 @@ public class DynamicSvgDocumentTest {
 
             String html = new String(Files.readAllBytes(output), StandardCharsets.UTF_8);
             assertThat(html).contains("<title>&lt;title&gt; &amp; &quot;__MAP_TITLE__&quot; /*__MANIFEST__*/</title>")
-                    .doesNotContain("</script><script>window.mapScriptRan");
+                    .doesNotContain("</script><script>window.mapScriptRan", "</script><script>window.noteScriptRan");
             JsonObject payload = manifest(html);
+            assertThat(payload.getAsJsonArray("nodes").asList()).anySatisfy(node ->
+                    assertThat(node.getAsJsonObject().get("noteHtml")).isEqualTo(new JsonPrimitive(note)));
             assertThat(payload.getAsJsonArray("nodes").asList()).anySatisfy(node ->
                     assertThat(node.getAsJsonObject().get("linkHref").isJsonNull() ? null
                             : node.getAsJsonObject().get("linkHref").getAsString()).isEqualTo("custom-map:open?value=1&next=2"));
@@ -111,11 +117,40 @@ public class DynamicSvgDocumentTest {
             NodeModel first = map.add(map.model.getRootNode(), "first", false);
             NodeModel second = map.add(map.model.getRootNode(), "second", false);
             map.connect(first, second);
+            map.hyperlink(first, "linked.html");
+            map.hyperlink(second, "other.html");
             map.attach();
             DynamicSvgDocument captured = map.onEdt(() -> new ExportDynamicSvg().capture(new MapViewExportCapture(map.view), null));
             Path output = temporary.newFile("preserved.html").toPath();
             Map<String, Consumer<JsonObject>> invalid = new LinkedHashMap<>();
             invalid.put("missing field", payload -> payload.getAsJsonArray("nodes").get(0).getAsJsonObject().remove("artwork"));
+            invalid.put("missing note position", payload -> payload.remove("notePanelPosition"));
+            invalid.put("invalid note position", payload -> payload.addProperty("notePanelPosition", "middle"));
+            invalid.put("missing link icon bounds", payload -> payload.getAsJsonArray("nodes").get(1).getAsJsonObject().remove("linkIconBounds"));
+            invalid.put("malformed link icon bounds", payload -> payload.getAsJsonArray("nodes").get(1).getAsJsonObject().addProperty("linkIconBounds", true));
+            invalid.put("link icon outside artwork", payload -> payload.getAsJsonArray("nodes").get(1).getAsJsonObject()
+                    .add("linkIconBounds", linkIconBounds(1_000_000)));
+            invalid.put("link icon bounds on an unlinked node", payload -> payload.getAsJsonArray("nodes").get(0).getAsJsonObject()
+                    .add("linkIconBounds", linkIconBounds(2)));
+            invalid.put("link icon bounds on a hidden node", payload -> {
+                JsonObject hidden = payload.getAsJsonArray("nodes").get(2).getAsJsonObject();
+                hidden.addProperty("contentVisible", false);
+                hidden.add("linkIconBounds", linkIconBounds(2));
+            });
+            invalid.put("missing note field", payload -> payload.getAsJsonArray("nodes").get(0).getAsJsonObject().remove("noteHtml"));
+            invalid.put("wrong note type", payload -> payload.getAsJsonArray("nodes").get(0).getAsJsonObject().addProperty("noteHtml", 42));
+            invalid.put("empty note", payload -> payload.getAsJsonArray("nodes").get(0).getAsJsonObject().addProperty("noteHtml", ""));
+            invalid.put("note image text without HTML", payload -> payload.getAsJsonArray("nodes").get(0).getAsJsonObject().addProperty("noteImageText", "formula"));
+            invalid.put("note on a hidden node", payload -> {
+                JsonObject hidden = payload.getAsJsonArray("nodes").get(0).getAsJsonObject();
+                hidden.addProperty("contentVisible", false);
+                hidden.addProperty("label", "");
+                hidden.addProperty("searchText", "");
+                hidden.addProperty("artwork", "");
+                hidden.addProperty("width", 0);
+                hidden.addProperty("height", 0);
+                hidden.addProperty("noteHtml", "<p>Hidden note</p>");
+            });
             invalid.put("missing summary helper flag", payload -> payload.getAsJsonArray("nodes").get(0).getAsJsonObject().remove("summaryHelper"));
             invalid.put("non-boolean summary helper flag", payload -> payload.getAsJsonArray("nodes").get(0).getAsJsonObject().addProperty("summaryHelper", "true"));
             invalid.put("visible summary helper", payload -> {
@@ -176,6 +211,15 @@ public class DynamicSvgDocumentTest {
                 assertThat(temporary.getRoot().list()).containsExactly("preserved.html");
             }
         }
+    }
+
+    static JsonObject linkIconBounds(int x) {
+        JsonObject bounds = new JsonObject();
+        bounds.addProperty("x", x);
+        bounds.addProperty("y", 2);
+        bounds.addProperty("width", 10);
+        bounds.addProperty("height", 10);
+        return bounds;
     }
 
     private static JsonObject firstLink(JsonObject payload) {

@@ -1,6 +1,7 @@
 package org.freeplane.plugin.svg;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -9,8 +10,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.awt.Component;
+import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Point;
+import java.awt.geom.Rectangle2D;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
@@ -38,8 +41,11 @@ import org.freeplane.features.map.NodeModel;
 import org.freeplane.features.map.NodeModel.Side;
 import org.freeplane.features.map.SummaryNodeFlag;
 import org.freeplane.features.mode.mindmapmode.MModeController;
+import org.freeplane.features.note.NoteModel;
 import org.freeplane.features.styles.MapViewLayout;
 import org.freeplane.features.text.DetailModel;
+import org.freeplane.features.text.TextController;
+import org.freeplane.features.text.TransformationException;
 import org.freeplane.view.swing.map.DynamicSvgTestMap;
 import org.freeplane.view.swing.map.NodeView;
 import org.freeplane.view.swing.map.ZoomableLabel;
@@ -179,6 +185,131 @@ public class ExportDynamicSvgTest {
             assertThat(record.get("artwork").getAsString()).contains(target.getText());
         }
         assertThat(html).doesNotContain(hiddenDetails, invisibleDetails);
+    }
+
+    @Test
+    public void exportsNotesWithoutChangingShowNotesInMap() throws Exception {
+        NodeModel branch = map.add(map.model.getRootNode(), "folded branch", true);
+        NodeModel leaf = map.add(branch, "note owner", false);
+        Font font = new Font(Font.SANS_SERIF, Font.PLAIN, 12);
+        String note = "<html><body><b>Inline note marker</b></body></html>";
+        map.attach();
+        map.onEdt(() -> { map.detailsAndNotes(leaf, font, "Details", null, note); return null; });
+        IExportEngine engine = registeredEngine();
+
+        Path off = temporary.getRoot().toPath().resolve("notes-off.html");
+        export(engine, off);
+
+        JsonObject offLeaf = node(DynamicSvgDocumentTest.manifest(read(off)), leaf);
+        assertThat(offLeaf.get("noteHtml").getAsString()).contains("<b>Inline note marker</b>");
+        assertThat(offLeaf.get("artwork").getAsString()).doesNotContain("Inline note marker");
+        assertThat(map.node(branch).isFolded()).isTrue();
+        assertThat(map.view.getNoteFont()).isNull();
+
+        map.onEdt(() -> { map.detailsAndNotes(leaf, font, "Details", font, note); return null; });
+        Path on = temporary.getRoot().toPath().resolve("notes-on.html");
+        export(engine, on);
+
+        assertThat(errors).isEmpty();
+        JsonObject onLeaf = node(DynamicSvgDocumentTest.manifest(read(on)), leaf);
+        assertThat(onLeaf.get("noteHtml")).isEqualTo(offLeaf.get("noteHtml"));
+        assertThat(onLeaf.get("artwork").getAsString()).contains("Inline note marker");
+        assertThat(map.node(branch).isFolded()).isTrue();
+        assertThat(map.view.getNoteFont()).isEqualTo(font);
+    }
+
+    @Test
+    public void omitsNotesOutsideTheExportScope() throws Exception {
+        NodeModel hidden = map.add(map.model.getRootNode(), "hidden parent", false);
+        NodeModel included = map.add(hidden, "included child", false);
+        NodeModel excluded = map.add(hidden, "excluded child", false);
+        hidden.addExtension(new NoteModel("plain", "Private parent note", null));
+        excluded.addExtension(new NoteModel("plain", "Private excluded note", null));
+        included.addExtension(new NoteModel("plain", "   ", null));
+        map.attach();
+        map.filter(new Filter(node -> node == included, false, false, false, false, Filter.FilteredElement.NODE, null));
+        Path output = temporary.getRoot().toPath().resolve("scoped-notes.html");
+
+        export(registeredEngine(), output);
+
+        assertThat(errors).isEmpty();
+        String html = read(output);
+        assertThat(html).doesNotContain("Private parent note", "Private excluded note");
+        JsonObject payload = DynamicSvgDocumentTest.manifest(html);
+        assertThat(node(payload, hidden).get("contentVisible").getAsBoolean()).isFalse();
+        assertThat(node(payload, hidden).get("noteHtml").isJsonNull()).isTrue();
+        assertThat(node(payload, included).get("noteHtml").isJsonNull()).isTrue();
+        assertThat(node(payload, included).get("noteImageText").isJsonNull()).isTrue();
+    }
+
+    @Test
+    public void reportsNoteRenderingErrorsWithoutFailingTheExport() throws Exception {
+        NodeModel failing = map.add(map.model.getRootNode(), "note owner", false);
+        NodeModel sibling = map.add(map.model.getRootNode(), "other node", false);
+        NoteModel note = new NoteModel("plain", "example note", null);
+        failing.addExtension(note);
+        TextController text = map.mode.getExtension(TextController.class);
+        when(text.getTransformedObject(eq(failing), eq(note), eq("example note"), any()))
+                .thenThrow(new TransformationException(new IllegalArgumentException("Invalid note formula")));
+        map.attach();
+        Path output = temporary.getRoot().toPath().resolve("note-error.html");
+
+        export(registeredEngine(), output);
+
+        assertThat(errors).isEmpty();
+        JsonObject payload = DynamicSvgDocumentTest.manifest(read(output));
+        assertThat(node(payload, failing).get("noteHtml").getAsString()).contains("Invalid note formula");
+        assertThat(node(payload, sibling).get("label").getAsString()).isEqualTo("other node");
+    }
+
+    @Test
+    public void exportsTheCurrentNotePanelPosition() throws Exception {
+        IExportEngine engine = registeredEngine();
+        Path output = temporary.getRoot().toPath().resolve("note-position.html");
+
+        for (String position : Arrays.asList("top", "left", "right", "bottom", null, "unsupported")) {
+            when(map.resources.getProperty("note_location")).thenReturn(position);
+
+            export(engine, output);
+
+            assertThat(errors).isEmpty();
+            String expected = position == null || "unsupported".equals(position) ? "bottom" : position;
+            assertThat(DynamicSvgDocumentTest.manifest(read(output)).get("notePanelPosition").getAsString())
+                    .as("export for note_location=%s", position).isEqualTo(expected);
+        }
+    }
+
+    @Test
+    public void exportsPaintedLinkIconBounds() throws Exception {
+        NodeModel root = map.model.getRootNode();
+        NodeModel withIcon = map.add(root, "linked with icon", false);
+        NodeModel withoutIcon = map.add(root, "linked without icon", false);
+        NodeModel hidden = map.add(root, "filtered linked ancestor", false);
+        NodeModel visibleDescendant = map.add(hidden, "visible descendant", false);
+        for (NodeModel linked : Arrays.asList(withIcon, withoutIcon, hidden))
+            map.hyperlink(linked, "linked.html");
+        map.attach();
+        map.filter(new Filter(node -> node != hidden, false, false, false, false, Filter.FilteredElement.NODE, null));
+        Rectangle2D painted = map.onEdt(() -> {
+            map.linkIcon(hidden);
+            return map.linkIcon(withIcon);
+        });
+        Path output = temporary.getRoot().toPath().resolve("link-icons.html");
+
+        export(registeredEngine(), output);
+
+        assertThat(errors).isEmpty();
+        JsonObject payload = DynamicSvgDocumentTest.manifest(read(output));
+        JsonObject bounds = node(payload, withIcon).getAsJsonObject("linkIconBounds");
+        assertThat(painted.isEmpty()).isFalse();
+        assertThat(bounds.get("x").getAsDouble()).isCloseTo(painted.getX(), within(0.001));
+        assertThat(bounds.get("y").getAsDouble()).isCloseTo(painted.getY(), within(0.001));
+        assertThat(bounds.get("width").getAsDouble()).isCloseTo(painted.getWidth(), within(0.001));
+        assertThat(bounds.get("height").getAsDouble()).isCloseTo(painted.getHeight(), within(0.001));
+        for (NodeModel withoutBounds : Arrays.asList(root, withoutIcon, hidden, visibleDescendant))
+            assertThat(node(payload, withoutBounds).get("linkIconBounds").isJsonNull()).as(withoutBounds.getText()).isTrue();
+        assertThat(node(payload, withoutIcon).get("linkHref").getAsString()).isEqualTo("linked.html");
+        assertThat(node(payload, hidden).get("contentVisible").getAsBoolean()).isFalse();
     }
 
     @Test

@@ -21,9 +21,14 @@ package org.freeplane.core.ui.components;
 
 import java.awt.Component;
 import java.awt.Graphics;
+import java.awt.Graphics2D;
 import java.awt.Point;
 import java.awt.Rectangle;
+import java.awt.Shape;
+import java.awt.geom.Area;
+import java.awt.geom.Rectangle2D;
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.List;
 import java.util.Objects;
 
@@ -44,6 +49,8 @@ public class MultipleImageIcon implements Icon {
 	final private List<NamedIcon> mUIIcons = new ArrayList<>();
 	final private List<TagIcon> mTags = new ArrayList<>();
 	private int horizontalAlignment = SwingConstants.LEFT;
+    private BitSet linkIconIndexes;
+    private Rectangle2D capturedLinkIconBounds;
 
 	public MultipleImageIcon() {
 	}
@@ -75,8 +82,36 @@ public class MultipleImageIcon implements Icon {
         final Quantity<LengthUnit> iconHeight = IconController.getController().getIconSize(node, option);
         final IconFactory iconFactory = IconFactory.getInstance();
         final Icon scaledIcon = iconFactory.canScaleIcon(icon) ? iconFactory.getScaledIcon(icon, iconHeight) : icon;
-        iconRow.addIcon(scaledIcon);
-        mUIIcons.add(null);
+        addIcon(scaledIcon);
+        markLinkIcon();
+    }
+
+    public void addLinkIcon(NamedIcon icon, Quantity<LengthUnit> height) {
+        addIcon(icon, height);
+        markLinkIcon();
+    }
+
+    private void markLinkIcon() {
+        if (linkIconIndexes == null)
+            linkIconIndexes = new BitSet();
+        linkIconIndexes.set(iconRow.getImageCount() - 1);
+    }
+
+    /** Returns the painted link icon bounds in the graphics destination coordinates. */
+    public Rectangle2D captureLinkIconBounds(Runnable paint) {
+        if (linkIconIndexes == null) {
+            paint.run();
+            return null;
+        }
+        Rectangle2D previous = capturedLinkIconBounds;
+        Rectangle2D bounds = new Rectangle2D.Double();
+        capturedLinkIconBounds = bounds;
+        try {
+            paint.run();
+            return bounds.isEmpty() ? null : bounds;
+        } finally {
+            capturedLinkIconBounds = previous;
+        }
     }
 
     public void addIcon(Icon icon) {
@@ -130,6 +165,8 @@ public class MultipleImageIcon implements Icon {
 	        else if (horizontalAlignment == SwingConstants.RIGHT)
 	        	myX +=iconWidth - graphicalIconWidth;
 	        iconRow.paintIcon(c, g, myX, y);
+            if (capturedLinkIconBounds != null && g instanceof Graphics2D)
+                captureLinkIconBounds((Graphics2D) g, myX, y);
 	    }
 	    int graphicalIconHeight = getGraphicalIconHeight();
 	    int myY = graphicalIconHeight == 0 ? y : y + graphicalIconHeight;
@@ -143,6 +180,26 @@ public class MultipleImageIcon implements Icon {
 	        myY += icon.getIconHeight();
 	    }
 	}
+
+    private void captureLinkIconBounds(Graphics2D graphics, int x, int y) {
+        Area painted = new Area();
+        for (int i = 0; i < linkIconIndexes.length(); i++) {
+            Icon icon = iconRow.getIcon(i);
+            if (linkIconIndexes.get(i))
+                painted.add(new Area(new Rectangle(x, y, icon.getIconWidth(), icon.getIconHeight())));
+            x += icon.getIconWidth();
+        }
+        Shape clip = graphics.getClip();
+        if (clip != null)
+            painted.intersect(new Area(clip));
+        Rectangle2D bounds = graphics.getTransform().createTransformedShape(painted).getBounds2D();
+        if (!bounds.isEmpty()) {
+            if (capturedLinkIconBounds.isEmpty())
+                capturedLinkIconBounds.setRect(bounds);
+            else
+                Rectangle2D.union(capturedLinkIconBounds, bounds, capturedLinkIconBounds);
+        }
+    }
 
 	public NamedIcon getUIIconAt(Point coordinate){
 		if(! iconRow.containsIcons() || coordinate.x < 0 || coordinate.y < 0 || coordinate.y >= getGraphicalIconHeight())

@@ -3,6 +3,8 @@ dependencies {
 
     lib 'com.google.code.gson:gson:2.13.2'
     testImplementation 'org.seleniumhq.selenium:selenium-java:4.38.0'
+    testImplementation project(':freeplane_plugin_latex')
+    testImplementation project(':freeplane_plugin_markdown')
 
 	lib 'org.apache.xmlgraphics:batik-transcoder:1.19'
 	lib 'org.apache.xmlgraphics:batik-swing:1.19'

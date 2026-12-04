@@ -19,9 +19,12 @@ import java.awt.Container;
 import java.awt.Dimension;
 import java.awt.EventQueue;
 import java.awt.Font;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
 import java.awt.KeyboardFocusManager;
 import java.awt.Point;
 import java.awt.event.MouseAdapter;
+import java.awt.geom.Rectangle2D;
 import java.beans.PropertyChangeListener;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -58,6 +61,7 @@ import org.freeplane.core.ui.ActionAcceleratorManager;
 import org.freeplane.core.ui.CaseSensitiveFileNameExtensionFilter;
 import org.freeplane.core.ui.IMouseListener;
 import org.freeplane.core.ui.IUserInputListenerFactory;
+import org.freeplane.core.ui.components.MultipleImageIcon;
 import org.freeplane.core.util.Compat;
 import org.freeplane.core.util.Hyperlink;
 import org.freeplane.core.util.ObjectRule;
@@ -72,6 +76,7 @@ import org.freeplane.features.filter.FilterController;
 import org.freeplane.features.highlight.HighlightController;
 import org.freeplane.features.icon.IconController;
 import org.freeplane.features.icon.IconRegistry;
+import org.freeplane.features.icon.NamedIcon;
 import org.freeplane.features.icon.Tag;
 import org.freeplane.features.icon.TagCategories;
 import org.freeplane.features.icon.TagReference;
@@ -170,6 +175,8 @@ public final class DynamicSvgTestMap implements AutoCloseable {
         when(maps.isFolded(any(NodeModel.class))).thenAnswer(call -> ((NodeModel) call.getArgument(0)).isFolded());
         TextController text = mock(TextController.class);
         when(mode.getExtension(TextController.class)).thenReturn(text);
+        when(text.getTransformedObject(any(), any(), any(), any())).thenAnswer(call -> call.getArgument(2));
+        when(text.getIcon(any())).thenCallRealMethod();
         when(text.getPlainTransformedTextWithoutNodeNumber(any(NodeModel.class))).thenAnswer(call -> call.getArgument(0).toString());
         LayoutController layout = mock(LayoutController.class);
         when(mode.getExtension(LayoutController.class)).thenReturn(layout);
@@ -353,13 +360,38 @@ public final class DynamicSvgTestMap implements AutoCloseable {
         this.noteFont = noteFont;
         node.putExtension(new DetailModel("html", details, details, false));
         node.putExtension(new NoteModel("html", note, note));
-        TextController text = mode.getExtension(TextController.class);
-        when(text.getTransformedObject(any(), any(), any(), any())).thenAnswer(call -> call.getArgument(2));
         nativeView(node).showsDetailsAndNotes = true;
         nativeView(node).update();
     }
 
     public void icon(NodeModel node, Icon icon) { nativeView(node).getMainView().setIcon(icon); }
+
+    public Rectangle2D linkIcon(NodeModel node) {
+        Rectangle2D paintedBounds = new Rectangle2D.Double();
+        MultipleImageIcon icons = new MultipleImageIcon();
+        icons.addIcon(solidIcon(Color.ORANGE, 16, null));
+        NamedIcon linkIcon = mock(NamedIcon.class);
+        when(linkIcon.getIcon(any())).thenReturn(solidIcon(Color.BLUE, 12, paintedBounds));
+        icons.addLinkIcon(linkIcon, new Quantity<>(12, LengthUnit.pt));
+        icon(node, icons);
+        return paintedBounds;
+    }
+
+    private Icon solidIcon(Color color, int size, Rectangle2D paintedBounds) {
+        return new Icon() {
+            public int getIconWidth() { return size; }
+            public int getIconHeight() { return size; }
+            public void paintIcon(Component component, Graphics graphics, int x, int y) {
+                if (paintedBounds != null)
+                    paintedBounds.setRect(((Graphics2D) graphics).getTransform()
+                            .createTransformedShape(new Rectangle2D.Double(x, y, size, size)).getBounds2D());
+                Color previous = graphics.getColor();
+                graphics.setColor(color);
+                graphics.fillRect(x, y, size, size);
+                graphics.setColor(previous);
+            }
+        };
+    }
 
     public <T> T onEdt(Callable<T> action) throws Exception {
         FutureTask<T> result = new FutureTask<>(action);

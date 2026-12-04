@@ -2,6 +2,8 @@ package org.freeplane.plugin.svg;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.awt.Color;
@@ -30,9 +32,12 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import javax.imageio.ImageIO;
 import javax.swing.Icon;
 
 import org.assertj.core.api.AutoCloseableSoftAssertions;
+import org.freeplane.api.LengthUnit;
+import org.freeplane.api.Quantity;
 import org.freeplane.core.ui.components.UITools;
 import org.freeplane.features.export.mindmapmode.IExportEngine;
 import org.freeplane.features.filter.Filter;
@@ -41,7 +46,14 @@ import org.freeplane.features.map.FirstGroupNodeFlag;
 import org.freeplane.features.map.NodeModel;
 import org.freeplane.features.map.NodeModel.Side;
 import org.freeplane.features.map.SummaryNodeFlag;
+import org.freeplane.features.note.NoteController;
+import org.freeplane.features.note.NoteModel;
+import org.freeplane.features.note.mindmapmode.MNoteController;
 import org.freeplane.features.text.DetailModel;
+import org.freeplane.features.text.IContentTransformer;
+import org.freeplane.features.text.TextController;
+import org.freeplane.plugin.latex.LatexRenderer;
+import org.freeplane.plugin.markdown.MarkdownRenderer;
 import org.freeplane.view.swing.map.DynamicSvgTestMap;
 import org.freeplane.view.swing.map.MapViewExportCapture;
 import org.junit.After;
@@ -74,6 +86,7 @@ import org.openqa.selenium.safari.SafariDriver;
 import org.openqa.selenium.safari.SafariDriverService;
 import org.openqa.selenium.support.ui.WebDriverWait;
 
+import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 
 @RunWith(Parameterized.class)
@@ -619,6 +632,7 @@ public class DynamicSvgBrowserTest {
 
     @Test
     public void clearsSearchFieldOnReload() throws Exception {
+        note(leaf, "plain", "Note before reloading");
         Path exported = directory.resolve("search-reload.html");
         exportCurrentMap(exported);
         openExport(exported);
@@ -627,6 +641,8 @@ public class DynamicSvgBrowserTest {
         assertThat(search.getDomAttribute("autocomplete")).isEqualTo("off");
         search.sendKeys("search target");
         assertSearchMatch(leaf, "1/1 matches");
+        chooseNoteSize(50);
+        assertThat(noteContent().getText()).isEqualTo("Note before reloading");
 
         driver.navigate().refresh();
         waitFor().until(browser -> browser.findElement(By.id("status")).getText().contains(" nodes"));
@@ -635,29 +651,121 @@ public class DynamicSvgBrowserTest {
         assertThat(driver.findElement(By.id("status")).getText()).doesNotContain("matches");
         assertThat(driver.findElements(By.cssSelector(".node-highlight[visibility='visible']"))).isEmpty();
         assertThat(node(leaf).isDisplayed()).isFalse();
+        assertThat(notePanel().isDisplayed()).isFalse();
+        driver.findElement(By.id("search")).sendKeys("search target");
+        assertSearchMatch(leaf, "1/1 matches");
+        assertNoteSizeSelected(0);
+        assertThat(noteContent().isDisplayed()).isFalse();
     }
 
     @Test
-    public void internalLinksRevealAndCenterTargets() {
+    public void internalLinksRevealAndCenterTargets() throws Exception {
+        note(leaf, "plain", "Note from the target node");
+        loadNotes("link-note.html");
         clickLink(node(internal).findElement(By.cssSelector("a.node-link")));
         assertThat(node(leaf).isDisplayed()).isTrue();
         assertCentered(leaf);
         assertThat(driver.getWindowHandles()).hasSize(1);
+        assertSelected(leaf);
+        chooseNoteSize(50);
+        assertThat(noteContent().getText()).isEqualTo("Note from the target node");
         assertThat(js("return document.getElementById('canvas').classList.contains('dragging')")).isEqualTo(false);
         assertNoPageErrors();
     }
 
     @Test
-    public void preservesBrowserNavigationForOtherLinks() {
-        for (NodeModel link : Arrays.asList(custom, outside)) {
-            WebElement anchor = node(link).findElement(By.cssSelector("a.node-link"));
-            String href = anchor.getDomAttribute("href");
-            assertThat(href).isEqualTo(org.freeplane.features.link.NodeLinks.getLinkAsString(link));
-            js("window.navigationWasPrevented=null; arguments[0].addEventListener('click', e => { window.navigationWasPrevented=e.defaultPrevented; e.preventDefault(); });", anchor);
-            clickLink(anchor);
-            assertThat(js("return window.navigationWasPrevented")).isEqualTo(false);
+    public void selectsLinkedNodesWithoutFollowingLinks() throws Exception {
+        note(internal, "plain", "Note on a same-map link");
+        note(relative, "plain", "Note on a link outside the export");
+        loadNotes("select-linked-nodes.html");
+        String location = driver.getCurrentUrl();
+
+        clickNode(internal);
+        assertSelected(internal);
+        chooseNoteSize(25);
+        assertThat(noteContent().getText()).isEqualTo("Note on a same-map link");
+        clickNode(internal);
+        assertSelected(internal);
+        assertThat(node(leaf).isDisplayed()).isFalse();
+
+        driver.findElement(By.id("fit")).click();
+        clickNode(relative);
+        clickNode(relative);
+        assertSelected(relative);
+        assertThat(noteContent().getText()).isEqualTo("Note on a link outside the export");
+        assertThat(driver.getWindowHandles()).hasSize(1);
+        assertThat(driver.getCurrentUrl()).isEqualTo(location);
+        assertNoPageErrors();
+    }
+
+    @Test
+    public void usesPaintedLinkIconsAndAddsOnlyMissingIcons() throws Exception {
+        map.hyperlink(parent, "#" + summaryMember.getID());
+        Rectangle2D painted = map.onEdt(() -> map.linkIcon(parent));
+        loadNotes("painted-link-icon.html");
+        WebElement paintedLink = node(parent).findElement(By.cssSelector("a.node-link"));
+        WebElement hitarea = paintedLink.findElement(By.cssSelector(".link-hitarea"));
+        assertThat(node(parent).findElements(By.cssSelector("a.node-link"))).hasSize(1);
+        assertThat(paintedLink.findElements(By.tagName("svg"))).isEmpty();
+        assertThat(Double.parseDouble(hitarea.getDomAttribute("x"))).isCloseTo(painted.getX(), within(0.001));
+        assertThat(Double.parseDouble(hitarea.getDomAttribute("width"))).isCloseTo(painted.getWidth(), within(0.001));
+
+        int hitWidth = hitarea.getSize().width;
+        new Actions(driver).moveToElement(hitarea, -hitWidth / 2 - Math.max(2, hitWidth / 4), 0).click().perform();
+        assertSelected(parent);
+        node(parent).findElement(By.cssSelector(".toggle circle")).click();
+        assertThat(node(leaf).isDisplayed()).isTrue();
+        assertSelected(parent);
+        assertThat(driver.getWindowHandles()).hasSize(1);
+
+        assertThat(js("arguments[0].focus(); return document.activeElement === arguments[0];", paintedLink)).isEqualTo(true);
+        new Actions(driver).sendKeys(Keys.ENTER).perform();
+        assertSelected(summaryMember);
+        assertCentered(summaryMember);
+
+        driver.findElement(By.id("fit")).click();
+        WebElement addedLink = node(relative).findElement(By.cssSelector("a.node-link"));
+        assertThat(addedLink.findElements(By.tagName("svg"))).hasSize(1);
+        assertThat(js("return arguments[0].getBoundingClientRect().right <= arguments[1].getBoundingClientRect().left;",
+                node(relative).findElement(By.cssSelector(".artwork")), addedLink.findElement(By.cssSelector(".link-hitarea")))).isEqualTo(true);
+        clickLink(addedLink);
+        waitFor().until(browser -> browser.getWindowHandles().size() == 2);
+        assertNoPageErrors();
+    }
+
+    @Test
+    public void preservesBrowserNavigationForOtherLinks() throws Exception {
+        NodeModel root = map.model.getRootNode();
+        note(root, "plain", "Note on the selected node");
+        note(custom, "plain", "Note on the custom link node");
+        note(outside, "plain", "Note on the out-of-scope link node");
+        loadNotes("browser-navigation.html");
+        List<NodeModel> browserLinks = Arrays.asList(custom, outside);
+
+        for (NodeModel link : browserLinks) {
+            assertLinkAllowsBrowserNavigation(link);
+            assertThat(visibleHighlights()).isEmpty();
+            assertThat(notePanel().isDisplayed()).isFalse();
+        }
+
+        clickNode(root);
+        chooseNoteSize(25);
+        driver.findElement(By.id("fit")).click();
+        for (NodeModel link : browserLinks) {
+            assertLinkAllowsBrowserNavigation(link);
+            assertSelected(root);
+            assertNoteSizeSelected(25);
+            assertThat(noteContent().getText()).isEqualTo("Note on the selected node");
         }
         assertNoPageErrors();
+    }
+
+    private void assertLinkAllowsBrowserNavigation(NodeModel link) {
+        WebElement anchor = node(link).findElement(By.cssSelector("a.node-link"));
+        assertThat(anchor.getDomAttribute("href")).isEqualTo(org.freeplane.features.link.NodeLinks.getLinkAsString(link));
+        js("window.navigationWasPrevented=null; document.addEventListener('click', e => { window.navigationWasPrevented=e.defaultPrevented; e.preventDefault(); }, { once: true });");
+        clickLink(anchor);
+        assertThat(js("return window.navigationWasPrevented")).isEqualTo(false);
     }
 
     @Test
@@ -670,9 +778,359 @@ public class DynamicSvgBrowserTest {
         assertThat(anchor.getDomAttribute("href")).isEqualTo("linked.html");
         clickLink(anchor);
         waitFor().until(browser -> browser.getWindowHandles().size() == 2);
+        assertThat(visibleHighlights()).isEmpty();
         driver.switchTo().window(driver.getWindowHandles().stream().filter(handle -> !handle.equals(originalWindow)).findFirst().get());
         assertThat(driver.getCurrentUrl()).isEqualTo(moved.resolve("linked.html").toUri().toString());
         assertThat(driver.getTitle()).isEqualTo("Relative link fixture");
+    }
+
+    @Test
+    public void placesTheNotePanelUsingTheExportedPosition() throws Exception {
+        NodeModel root = map.model.getRootNode();
+        note(root, "plain", "Note retained on resize");
+        for (String position : Arrays.asList("top", "left", "right", "bottom")) {
+            when(map.resources.getProperty("note_location")).thenReturn(position);
+            resizeViewport(1200);
+            loadNotes("note-" + position + ".html");
+            clickNode(root);
+            chooseNoteSize(50);
+            assertNotePosition(position);
+            assertNoteShare(50, isSidePosition(position));
+
+            resizeViewport(850);
+
+            assertNotePosition(isSidePosition(position) ? "bottom" : position);
+            assertNoteShare(50, false);
+            assertThat(noteContent().getText()).isEqualTo("Note retained on resize");
+            assertSelected(root);
+            resizeViewport(1200);
+            assertNotePosition(position);
+            assertNoteShare(50, isSidePosition(position));
+            assertNoteSizeSelected(50);
+            assertThat(noteContent().getText()).isEqualTo("Note retained on resize");
+            assertNoPageErrors();
+        }
+    }
+
+    @Test
+    public void sizesTheNotePanelWithoutUsingNoteContent() throws Exception {
+        NodeModel root = map.model.getRootNode();
+        note(root, "plain", "Short note");
+        note(summaryMember, "html", "<html><body>" + String.join("", Collections.nCopies(100, "<p>Long note line</p>")) + "</body></html>");
+        resizeViewport(1200);
+        for (String position : Arrays.asList("bottom", "left")) {
+            when(map.resources.getProperty("note_location")).thenReturn(position);
+            loadNotes("note-size-" + position + ".html");
+            WebElement canvas = driver.findElement(By.id("canvas"));
+            boolean horizontal = isSidePosition(position);
+            clickNode(root);
+            WebElement heading = notePanel().findElement(By.tagName("h2"));
+            assertThat(heading.getText()).isEqualTo("Notes");
+            assertNoteSizeSelected(0);
+            assertThat(noteContent().isDisplayed()).isFalse();
+            assertNotePosition(position);
+            Number closedShare = noteShare(horizontal);
+            assertThat(closedShare.doubleValue()).isBetween(0.0, 0.25);
+            for (int percent : Arrays.asList(25, 50, 75)) {
+                chooseNoteSize(percent);
+                assertNoteShare(percent, horizontal);
+                assertNotePosition(position);
+            }
+            chooseNoteSize(50);
+            driver.findElement(By.id("fit")).click();
+            clickNode(summaryMember);
+            assertThat(noteContent().getText()).startsWith("Long note line");
+            assertNoteShare(50, horizontal);
+            int headingY = heading.getLocation().getY();
+            org.openqa.selenium.Rectangle mapBounds = canvas.getRect();
+            noteContent().sendKeys(Keys.END);
+            waitFor().until(browser -> ((Number) js("return arguments[0].scrollTop;", noteContent())).doubleValue() > 0);
+            assertThat(heading.getLocation().getY()).isEqualTo(headingY);
+            assertThat(canvas.getRect()).isEqualTo(mapBounds);
+
+            String fitted = driver.findElement(By.id("viewport")).getDomAttribute("transform");
+            chooseNoteSize(100);
+            assertNoteShare(100, horizontal);
+            assertThat(canvas.isDisplayed()).isFalse();
+            assertThat(js("arguments[0].focus(); return document.activeElement === arguments[0];",
+                    canvas.findElement(By.cssSelector("a.node-link")))).isEqualTo(false);
+            driver.findElement(By.id("fit")).click();
+            assertThat(driver.findElement(By.id("viewport")).getDomAttribute("transform")).isEqualTo(fitted);
+            chooseNoteSize(50);
+            assertThat(canvas.isDisplayed()).isTrue();
+            assertNoteShare(50, horizontal);
+            chooseNoteSize(0);
+            assertThat(noteContent().isDisplayed()).isFalse();
+            assertThat(noteShare(horizontal)).isEqualTo(closedShare);
+            assertNoPageErrors();
+        }
+    }
+
+    @Test
+    public void updatesTheNotePanelWhenNodesAreClicked() throws Exception {
+        NodeModel root = map.model.getRootNode();
+        note(root, "html", "<html><body><p><strong>First note</strong></p></body></html>");
+        note(summaryMember, "html", "<html><body><p><em>Second note</em></p></body></html>");
+        loadNotes("click-notes.html");
+        assertThat(notePanel().isDisplayed()).isFalse();
+        WebElement viewport = driver.findElement(By.id("viewport"));
+        String transform = viewport.getDomAttribute("transform");
+
+        clickNode(root);
+
+        assertSelected(root);
+        assertThat(viewport.getDomAttribute("transform")).isEqualTo(transform);
+        assertNoteSizeSelected(0);
+        chooseNoteSize(50);
+        assertThat(noteContent().findElement(By.tagName("strong")).getText()).isEqualTo("First note");
+        emptyMapSpace().click().perform();
+        assertThat(visibleHighlights()).isEmpty();
+        assertNoteSizeSelected(50);
+        assertThat(noteContent().getText()).isEqualTo("First note");
+
+        chooseNoteSize(0);
+        clickNode(summaryMember);
+        assertNoteSizeSelected(0);
+        assertThat(noteContent().isDisplayed()).isFalse();
+        chooseNoteSize(50);
+        assertThat(noteContent().findElement(By.tagName("em")).getText()).isEqualTo("Second note");
+        driver.findElement(By.id("fit")).click();
+        clickNode(parent);
+        assertSelected(parent);
+        assertThat(notePanel().isDisplayed()).isFalse();
+        clickNode(root);
+        assertNoteSizeSelected(50);
+        assertThat(noteContent().getText()).isEqualTo("First note");
+        assertNoPageErrors();
+    }
+
+    @Test
+    public void leavesSelectionUnchangedWhenPanningOrFolding() throws Exception {
+        NodeModel root = map.model.getRootNode();
+        note(root, "plain", "Keep this note");
+        loadNotes("pan-with-note.html");
+        clickNode(root);
+        chooseNoteSize(50);
+        String before = driver.findElement(By.id("viewport")).getDomAttribute("transform");
+
+        emptyMapSpace().clickAndHold().moveByOffset(30, 20).release().perform();
+        assertThat(driver.findElement(By.id("viewport")).getDomAttribute("transform")).isNotEqualTo(before);
+        driver.findElement(By.id("fit")).click();
+        node(parent).findElement(By.cssSelector(".toggle circle")).click();
+        assertThat(node(leaf).isDisplayed()).isTrue();
+        driver.findElement(By.id("fit")).click();
+        Keys key = ((HasCapabilities) driver).getCapabilities().getPlatformName().is(Platform.MAC)
+                ? Keys.COMMAND : Keys.CONTROL;
+        new Actions(driver).keyDown(key).moveToElement(node(leaf).findElement(By.cssSelector(".artwork")))
+                .click().keyUp(key).perform();
+
+        assertSelected(root);
+        assertThat(noteContent().getText()).isEqualTo("Keep this note");
+        assertNoPageErrors();
+    }
+
+    @Test
+    public void searchSelectsNodesAndUpdatesTheirNotes() throws Exception {
+        NodeModel root = map.model.getRootNode();
+        note(root, "plain", "Quartz phrase from the root");
+        note(leaf, "html", "<html><body><p>Quartz<br>phrase from the leaf</p></body></html>");
+        note(summaryMember, "plain", "Different note");
+        loadNotes("search-notes.html");
+        WebElement search = driver.findElement(By.id("search"));
+        assertThat(node(leaf).isDisplayed()).isFalse();
+
+        search.sendKeys("quartz phrase");
+        assertSearchMatch(root, "1/2 matches");
+        driver.findElement(By.id("next")).click();
+        assertSearchMatch(leaf, "2/2 matches");
+        assertNoteSizeSelected(0);
+        assertThat(noteContent().isDisplayed()).isFalse();
+        chooseNoteSize(50);
+        assertThat(noteContent().getText()).contains("from the leaf");
+        search.clear();
+        search.sendKeys("member");
+        assertSearchMatch(summaryMember, "1/1 matches");
+        assertThat(noteContent().getText()).isEqualTo("Different note");
+
+        chooseNoteSize(100);
+        search.clear();
+        search.sendKeys("from the leaf");
+        assertSelected(leaf);
+        assertThat(driver.findElement(By.id("canvas")).isDisplayed()).isFalse();
+        assertThat(noteContent().getText()).contains("from the leaf");
+        chooseNoteSize(50);
+        assertSearchMatch(leaf, "1/1 matches");
+
+        clearSearchWithBackspace(search);
+        assertThat(visibleHighlights()).isEmpty();
+        assertNoteSizeSelected(50);
+        assertThat(noteContent().getText()).contains("from the leaf");
+
+        search.sendKeys("quartz phrase");
+        assertSearchMatch(root, "1/2 matches");
+        WebElement viewport = driver.findElement(By.id("viewport"));
+        String before = viewport.getDomAttribute("transform");
+        chooseNoteSize(100);
+        driver.findElement(By.id("next")).click();
+        assertSelected(leaf);
+        clearSearchWithBackspace(search);
+        chooseNoteSize(50);
+        assertThat(visibleHighlights()).isEmpty();
+        assertThat(noteContent().getText()).contains("from the leaf");
+        assertThat(viewport.getDomAttribute("transform")).isEqualTo(before);
+        assertNoPageErrors();
+    }
+
+    @Test
+    public void rendersMarkdownAndLatexNotesInALocalExport() throws Exception {
+        NodeModel root = map.model.getRootNode();
+        note(root, "markdown", "**Bold Markdown**");
+        String latex = "$x^{17} + y$";
+        note(parent, "latex", latex);
+        when(map.resources.getLengthQuantityProperty("latex_interline_spacing")).thenReturn(new Quantity<>(2, LengthUnit.pt));
+        MNoteController noteController = mock(MNoteController.class);
+        when(map.mode.getExtension(NoteController.class)).thenReturn(noteController);
+        when(noteController.getNoteContentType(any())).thenAnswer(call -> NoteModel.getNoteContentType(call.getArgument(0)));
+        TextController text = map.mode.getExtension(TextController.class);
+        List<IContentTransformer> transformers = Arrays.asList(new LatexRenderer(), new MarkdownRenderer());
+        when(text.getTransformedObject(any(), any(), any(), any())).thenAnswer(call -> {
+            Object content = call.getArgument(2);
+            for (IContentTransformer transformer : transformers)
+                content = transformer.transformContent(call.getArgument(0), call.getArgument(1), content,
+                        text, IContentTransformer.Mode.VIEW, call.getArgument(3));
+            return content;
+        });
+        loadNotes("markdown-latex-notes.html");
+        assertThat(driver.getCurrentUrl()).startsWith("file:");
+        clickNode(root);
+        chooseNoteSize(50);
+        assertThat(noteContent().findElement(By.tagName("strong")).getText()).isEqualTo("Bold Markdown");
+
+        driver.findElement(By.id("search")).sendKeys("x^{17}");
+
+        assertSearchMatch(parent, "1/1 matches");
+        WebElement formula = noteContent().findElement(By.tagName("img"));
+        assertThat(formula.getDomAttribute("alt")).isEqualTo(latex);
+        waitFor().until(browser -> ((Number) js("return arguments[0].naturalWidth", formula)).intValue() > 0);
+        String src = formula.getDomAttribute("src"), prefix = "data:image/png;base64,";
+        assertThat(src).startsWith(prefix);
+        BufferedImage image = ImageIO.read(new ByteArrayInputStream(Base64.getDecoder().decode(src.substring(prefix.length()))));
+        assertThat(image).isNotNull();
+        assertThat(image.getWidth()).isPositive();
+        assertThat(image.getHeight()).isPositive();
+        int[] pixels = image.getRGB(0, 0, image.getWidth(), image.getHeight(), null, 0, image.getWidth());
+        assertThat(Arrays.stream(pixels).anyMatch(pixel -> (pixel >>> 24) > 0)).isTrue();
+        assertNoPageErrors();
+    }
+
+    @Test
+    public void omitsTheNotePanelWhenNoExportedNodeHasANote() throws Exception {
+        note(hidden, "plain", "Note outside the filter");
+        loadNotes("no-exported-notes.html");
+
+        assertThat(driver.findElements(By.id("note-panel"))).isEmpty();
+        driver.findElement(By.id("search")).sendKeys("Note outside the filter");
+        assertThat(driver.findElement(By.id("status")).getText()).contains("No matches");
+        assertNoPageErrors();
+    }
+
+    @Test
+    public void keepsNoteMarkupReadOnly() throws Exception {
+        NodeModel root = map.model.getRootNode();
+        note(root, "html", "<html><body><p><strong>Formatted note</strong>"
+                + " <a href='linked.html'>Ordinary link</a>"
+                + " <a href='javascript:window.noteScriptRan=true'>Disallowed link</a></p>"
+                + "<script>window.noteScriptRan=true</script><form><input value='Editable'></form>"
+                + "<img src='https://example.invalid/external.png' alt='External image' onerror='window.noteScriptRan=true'>"
+                + "</body></html>");
+        loadNotes("read-only-note.html");
+        clickNode(root);
+        chooseNoteSize(50);
+
+        WebElement note = noteContent();
+        assertThat(note.findElement(By.tagName("strong")).getText()).isEqualTo("Formatted note");
+        assertThat(note.findElement(By.cssSelector("a[href]")).getDomAttribute("href")).isEqualTo("linked.html");
+        assertThat(note.findElements(By.cssSelector("script, form, input, img, [onerror], [href^='javascript:']"))).isEmpty();
+        assertThat(note.getText()).contains("External image", "Disallowed link");
+        assertThat(js("return Boolean(window.noteScriptRan)")).isEqualTo(false);
+        assertNoPageErrors();
+    }
+
+    @Test
+    public void rejectsInvalidNoteFieldsInTheBrowser() throws Exception {
+        Path valid = directory.resolve("valid-note-payload.html");
+        exportCurrentMap(valid);
+        String html = new String(Files.readAllBytes(valid), StandardCharsets.UTF_8);
+        JsonObject payload = DynamicSvgDocumentTest.manifest(html);
+        for (String error : Arrays.asList("hidden note", "wrong type", "invalid position")) {
+            JsonObject invalid = payload.deepCopy();
+            JsonObject hiddenNode = manifestNode(invalid, hidden);
+            String expected;
+            if (error.equals("hidden note")) {
+                hiddenNode.addProperty("noteHtml", "<p>Hidden note</p>");
+                expected = "Hidden node contains content";
+            } else if (error.equals("wrong type")) {
+                hiddenNode.addProperty("noteHtml", true);
+                expected = "Invalid note fields";
+            } else {
+                invalid.addProperty("notePanelPosition", "middle");
+                expected = "Invalid note panel position";
+            }
+            assertManifestRejected(html, invalid, error, expected);
+        }
+    }
+
+    @Test
+    public void rejectsInvalidLinkIconBoundsInTheBrowser() throws Exception {
+        String html = new String(Files.readAllBytes(output), StandardCharsets.UTF_8);
+        JsonObject payload = DynamicSvgDocumentTest.manifest(html);
+        for (String error : Arrays.asList("missing bounds", "malformed bounds", "bounds outside artwork", "bounds on unlinked node", "bounds on hidden node")) {
+            JsonObject invalid = payload.deepCopy();
+            JsonObject linked = manifestNode(invalid, internal);
+            String expected = "Invalid link icon bounds";
+            switch (error) {
+            case "missing bounds":
+                linked.remove("linkIconBounds");
+                expected = "Invalid dynamic SVG schema";
+                break;
+            case "malformed bounds":
+                linked.addProperty("linkIconBounds", true);
+                expected = "Invalid dynamic SVG schema";
+                break;
+            case "bounds outside artwork":
+                linked.add("linkIconBounds", DynamicSvgDocumentTest.linkIconBounds(1_000_000));
+                break;
+            case "bounds on unlinked node":
+                manifestNode(invalid, parent).add("linkIconBounds", DynamicSvgDocumentTest.linkIconBounds(2));
+                break;
+            case "bounds on hidden node":
+                manifestNode(invalid, hidden).add("linkIconBounds", DynamicSvgDocumentTest.linkIconBounds(2));
+                break;
+            default:
+                throw new AssertionError(error);
+            }
+            assertManifestRejected(html, invalid, error, expected);
+        }
+    }
+
+    private JsonObject manifestNode(JsonObject payload, NodeModel node) {
+        return payload.getAsJsonArray("nodes").asList().stream().map(n -> n.getAsJsonObject())
+                .filter(n -> n.get("id").getAsString().equals(node.getID())).findFirst().get();
+    }
+
+    private void assertManifestRejected(String html, JsonObject invalid, String name, String expected) throws Exception {
+        Matcher manifest = Pattern.compile("(?s)<script id=\"manifest\" type=\"application/json\">(.*?)</script>").matcher(html);
+        assertThat(manifest.find()).isTrue();
+        String json = new GsonBuilder().serializeNulls().create().toJson(invalid);
+        Path file = directory.resolve(name.replace(' ', '-') + ".html");
+        Files.write(file, (html.substring(0, manifest.start(1)) + json + html.substring(manifest.end(1)))
+                .getBytes(StandardCharsets.UTF_8));
+        capturePageErrors(file);
+
+        driver.get(file.toUri().toString());
+
+        waitFor().until(browser -> (Boolean) js("return window.testPageErrors.some(e => e.includes(arguments[0]))", expected));
+        assertThat(driver.findElements(By.cssSelector("[data-node-id], #note-panel"))).isEmpty();
     }
 
     private void clickLink(WebElement anchor) {
@@ -1007,7 +1465,74 @@ public class DynamicSvgBrowserTest {
         }
     }
 
+    private void note(NodeModel node, String type, String content) {
+        node.putExtension(new NoteModel(type, content, null));
+    }
+
+    private void loadNotes(String fileName) throws Exception {
+        Path file = directory.resolve(fileName);
+        exportCurrentMap(file);
+        open(file);
+    }
+
+    private WebElement notePanel() { return driver.findElement(By.id("note-panel")); }
+    private WebElement noteContent() { return driver.findElement(By.id("note-content")); }
+    private void chooseNoteSize(int percent) {
+        WebElement button = notePanel().findElement(By.cssSelector("button[aria-label='" + percent + "%']"));
+        assertThat(button.getDomAttribute("title")).isEqualTo(percent + "%");
+        assertThat(button.getAccessibleName()).isEqualTo(percent + "%");
+        button.click();
+        assertNoteSizeSelected(percent);
+    }
+
+    private void assertNoteSizeSelected(int percent) {
+        List<WebElement> pressed = notePanel().findElements(By.cssSelector("button[aria-pressed='true']"));
+        assertThat(pressed).hasSize(1);
+        assertThat(pressed.get(0).getAccessibleName()).isEqualTo(percent + "%");
+    }
+
+    private boolean isSidePosition(String position) { return position.equals("left") || position.equals("right"); }
+
+    private Number noteShare(boolean horizontal) {
+        return (Number) js("const dimension = arguments[1] ? 'width' : 'height';"
+                + "return arguments[0].getBoundingClientRect()[dimension] / arguments[0].parentElement.getBoundingClientRect()[dimension];",
+                notePanel(), horizontal);
+    }
+
+    private void assertNoteShare(int percent, boolean horizontal) {
+        assertThat(noteShare(horizontal).doubleValue()).isCloseTo(percent / 100.0, within(0.002));
+    }
+
+    private void clickNode(NodeModel model) {
+        new Actions(driver).moveToElement(node(model).findElement(By.cssSelector(".artwork"))).click().perform();
+    }
+
+    private Actions emptyMapSpace() {
+        WebElement canvas = driver.findElement(By.id("canvas"));
+        return new Actions(driver).moveToElement(canvas, -canvas.getSize().width / 2 + 10, -canvas.getSize().height / 2 + 10);
+    }
+
+    private void resizeViewport(int width) {
+        int currentViewport = ((Number) js("return window.innerWidth")).intValue();
+        int chromeWidth = driver.manage().window().getSize().width - currentViewport;
+        driver.manage().window().setSize(new org.openqa.selenium.Dimension(width + chromeWidth, 900));
+        waitFor().until(browser -> ((Number) js("return window.innerWidth")).intValue() == width);
+    }
+
+    private void assertNotePosition(String position) {
+        assertThat(js("const panel = arguments[0].getBoundingClientRect(), map = document.querySelector('#canvas').getBoundingClientRect();"
+                + "return panel.bottom <= map.top ? 'top' : panel.top >= map.bottom ? 'bottom' : "
+                + "panel.right <= map.left ? 'left' : panel.left >= map.right ? 'right' : 'overlap';", notePanel()))
+                .isEqualTo(position);
+    }
+
     private void open(Path file) throws Exception {
+        capturePageErrors(file);
+        openExport(file);
+        assertNoPageErrors();
+    }
+
+    private void capturePageErrors(Path file) throws Exception {
         // Test-only error capture; the production viewer has no test API.
         String html = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
         Matcher script = Pattern.compile("<script>([\\s\\S]*?)</script>").matcher(html);
@@ -1017,8 +1542,6 @@ public class DynamicSvgBrowserTest {
         html = html.substring(0, script.start(1)) + body + html.substring(script.end(1));
         html = html.replaceFirst("script-src 'sha256-[^']+'", Matcher.quoteReplacement("script-src 'sha256-" + hash + "'"));
         Files.write(file, html.getBytes(StandardCharsets.UTF_8));
-        openExport(file);
-        assertNoPageErrors();
     }
 
     private void openExport(Path file) {
@@ -1117,12 +1640,25 @@ public class DynamicSvgBrowserTest {
         assertThat(viewport.getDomAttribute("transform")).isEqualTo(transform);
     }
 
+    private void clearSearchWithBackspace(WebElement search) {
+        js("arguments[0].focus(); arguments[0].select();", search);
+        new Actions(driver).sendKeys(Keys.BACK_SPACE).perform();
+        assertThat(search.getDomProperty("value")).isEmpty();
+    }
+
     private void assertSearchMatch(NodeModel match, String status) {
         assertThat(driver.findElement(By.id("status")).getText()).contains(" · " + status);
         assertThat(node(match).isDisplayed()).isTrue();
-        assertThat(driver.findElements(By.cssSelector(".node-highlight[visibility='visible']")))
-                .containsExactly(node(match).findElement(By.cssSelector(".node-highlight")));
+        assertSelected(match);
         assertCentered(match);
+    }
+
+    private List<WebElement> visibleHighlights() {
+        return driver.findElements(By.cssSelector(".node-highlight[visibility='visible']"));
+    }
+
+    private void assertSelected(NodeModel match) {
+        assertThat(visibleHighlights()).containsExactly(node(match).findElement(By.cssSelector(".node-highlight")));
     }
 
     private void assertCentered(NodeModel node) {
