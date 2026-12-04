@@ -62,6 +62,8 @@ import java.util.TreeSet;
 import java.util.Vector;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 
 import javax.swing.JComponent;
 import javax.swing.JOptionPane;
@@ -80,6 +82,7 @@ import org.freeplane.core.resources.IFreeplanePropertyListener;
 import org.freeplane.core.resources.ResourceController;
 import org.freeplane.core.ui.AntiAliasingConfigurator;
 import org.freeplane.core.ui.IUserInputListenerFactory;
+import org.freeplane.core.ui.SelectableAction;
 import org.freeplane.core.ui.components.UITools;
 import org.freeplane.core.util.ColorUtils;
 import org.freeplane.core.util.LogUtils;
@@ -87,6 +90,7 @@ import org.freeplane.core.util.SupplierRule;
 import org.freeplane.features.attribute.AttributeController;
 import org.freeplane.features.attribute.ModelessAttributeController;
 import org.freeplane.features.bookmarks.mindmapmode.BookmarksController;
+import org.freeplane.features.bookmarks.mindmapmode.MapBookmarks;
 import org.freeplane.features.edge.EdgeColorsConfigurationFactory;
 import org.freeplane.features.edge.EdgeController;
 import org.freeplane.features.filter.Filter;
@@ -112,7 +116,9 @@ import org.freeplane.features.map.MapChangeEvent;
 import org.freeplane.features.map.MapController;
 import org.freeplane.features.map.MapModel;
 import org.freeplane.features.map.NodeChangeEvent;
+import org.freeplane.features.map.NodeDeletionEvent;
 import org.freeplane.features.map.NodeModel;
+import org.freeplane.features.map.NodeMoveEvent;
 import org.freeplane.features.map.NodeRelativePath;
 import org.freeplane.features.map.NodeSubtrees;
 import org.freeplane.features.map.SummaryNode;
@@ -137,6 +143,8 @@ import org.freeplane.view.swing.map.NodeView.PreferredChild;
 import org.freeplane.view.swing.map.link.ConnectorView;
 import org.freeplane.view.swing.map.link.EdgeLinkView;
 import org.freeplane.view.swing.map.link.ILinkView;
+import org.freeplane.view.swing.ui.MapDisplayNameResolver;
+import org.freeplane.view.swing.ui.MapDisplayNameSource;
 
 /**
  * This class represents the view of a whole MindMap (in analogy to class
@@ -980,6 +988,16 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
         createPropertyChangeListener();
     }
 
+    public static final String TITLE_REFRESH_PROPERTY = "mapViewTitleRefresh";
+
+    public void refreshTitle() {
+        firePropertyChange(TITLE_REFRESH_PROPERTY, null, null);
+    }
+
+    public void notifySelectionChanged() {
+        firePropertyChange(SelectableAction.SELECTION_PROPERTY, null, Boolean.valueOf(isSelected()));
+    }
+
     public MapView(final MapModel viewedMap, final ModeController modeController) {
         super();
         setOpaque(false);
@@ -1038,6 +1056,16 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
         return currentSearchRoot;
     }
 
+    private Supplier<String> customizedTabNameSupplier;
+
+    public String getCustomizedTabName() {
+        return customizedTabNameSupplier != null ? customizedTabNameSupplier.get() : null;
+    }
+
+    public void setCustomizedTabNameSupplier(Supplier<String> nameSupplier) {
+        customizedTabNameSupplier = nameSupplier;
+    }
+
     public void setMap(final MapModel viewedMap) {
     	final MapModel lastViewedMap = this.viewedMap;
         if(lastViewedMap != null)
@@ -1066,7 +1094,7 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
         filter = Filter.createTransparentFilter();
         clearSelectionDrivenFolding();
         if(lastViewedMap != viewedMap) {
-            selectAsTheOnlyOneSelected(getRoot());
+            selectAsTheOnlyOneSelected(getRoot(), isSelected());
 			modeController.getMapController().fireMapChanged(new MapChangeEvent(this, viewedMap, MapView.class, null, this, false));
 		}
 
@@ -1189,6 +1217,8 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
 		MapView.propertyChangeListener = new IFreeplanePropertyListener() {
 			@Override
 			public void propertyChanged(final String propertyName, final String newValue, final String oldValue) {
+                if (isTitlePreference(propertyName))
+                    return;
 				if (propertyName.equals("printonwhitebackground")) {
 					MapView.printOnWhiteBackground = TreeXmlReader.xmlToBoolean(newValue);
 					return;
@@ -1726,6 +1756,12 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
 	@Override
 	public void mapChanged(final MapChangeEvent event) {
 		final Object property = event.getProperty();
+        if (property.equals(IMapViewManager.MapChangeEventProperty.MAP_VIEW_TITLE)
+                || property.equals(MapBookmarks.class)
+                || property.equals(UrlManager.MAP_URL)
+                || property.equals(IMapViewManager.MapChangeEventProperty.MAP_VIEW_ROOT) && event.getSource() == this) {
+            refreshTitle();
+        }
         if (property.equals(ToggleUnfoldMatchingBranchesAction.class)) {
             updateFilterNodeFolding();
             return;
@@ -2835,24 +2871,142 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
 		}
     }
 
-	/**
-	 * Call preparePrinting() before printing and endPrinting() after printing
-	 * to minimize calculation efforts
-	 */
-	public void preparePrinting() {
-		paintingPurpose = PaintingPurpose.PRINTING;
-		if (!isPreparedForPrinting) {
-			isPreparedForPrinting = true;
-			updatePrintedNodes();
-			fitMap = FitMap.valueOf();
-			if (backgroundComponent != null && fitMap == FitMap.BACKGROUND) {
-				boundingRectangle = getBackgroundImageInnerBounds();
-			}
-			else {
-				boundingRectangle = getInnerBounds();
-			}
-		}
-	}
+    private UnaryOperator<Font> fontResolver;
+
+    public UnaryOperator<Font> fontResolver() {
+        return fontResolver;
+    }
+
+    public Font resolveFont(Font font) {
+        return fontResolver == null ? font : fontResolver.apply(font);
+    }
+
+    <T> T withPreservedExportState(Supplier<T> operation) {
+        return withPreservedExportState(null, operation);
+    }
+
+    <T> T withPreservedExportState(UnaryOperator<Font> resolver, Supplier<T> operation) {
+        return mapScroller.withPreservedState(() -> nodeViewFolder.withPreservedState(
+                () -> filterNodeViewFolder.withPreservedState(() -> preserveExportState(resolver, operation))));
+    }
+
+    private <T> T preserveExportState(UnaryOperator<Font> resolver, Supplier<T> operation) {
+        UnaryOperator<Font> savedResolver = fontResolver;
+        Vector<ILinkView> savedArrowLinkViews = arrowLinkViews;
+        String savedShowConnectors = showConnectors;
+        boolean savedHideSingleEndConnectors = hideSingleEndConnectors;
+        boolean savedPaintConnectorsBehind = paintConnectorsBehind;
+        float savedZoom = zoom;
+        PaintingPurpose savedPurpose = paintingPurpose;
+        PaintingMode savedMode = paintingMode;
+        boolean savedPrepared = isPreparedForPrinting;
+        boolean savedScrollsAfterLayout = scrollsViewAfterLayout;
+        boolean savedSelectedsValid = selectedsValid;
+        FitMap savedFitMap = fitMap;
+        Rectangle savedPrintingBounds = boundingRectangle == null ? null : new Rectangle(boundingRectangle);
+        Rectangle savedBounds = getBounds();
+        JViewport viewport = getParent() instanceof JViewport ? (JViewport) getParent() : null;
+        Point savedPosition = viewport == null ? null : viewport.getViewPosition();
+        SelectionDrivenFoldingState savedFoldingState = selectionDrivenFoldingState;
+        Set<NodeModel> savedSelectionUnfold = new LinkedHashSet<>(selectionUnfoldNodeModels);
+        Set<NodeModel> savedPendingUnfold = new LinkedHashSet<>(pendingSelectionUnfoldNodeModels);
+        try {
+            selectedsValid = true;
+            scrollsViewAfterLayout = false;
+            fontResolver = resolver;
+            return operation.get();
+        } finally {
+            fontResolver = savedResolver;
+            try {
+                setZoom(savedZoom);
+                paintingPurpose = savedPurpose;
+                isPreparedForPrinting = savedPrepared;
+                updateAllNodeViews();
+                layoutForExport();
+            } finally {
+                zoom = savedZoom;
+                paintingPurpose = savedPurpose;
+                paintingMode = savedMode;
+                isPreparedForPrinting = savedPrepared;
+                fitMap = savedFitMap;
+                arrowLinkViews = savedArrowLinkViews;
+                showConnectors = savedShowConnectors;
+                hideSingleEndConnectors = savedHideSingleEndConnectors;
+                paintConnectorsBehind = savedPaintConnectorsBehind;
+                boundingRectangle = savedPrintingBounds;
+                setBounds(savedBounds);
+                if (viewport != null)
+                    viewport.setViewPosition(savedPosition);
+                selectionDrivenFoldingState = savedFoldingState;
+                selectionUnfoldNodeModels.clear();
+                selectionUnfoldNodeModels.addAll(savedSelectionUnfold);
+                pendingSelectionUnfoldNodeModels.clear();
+                pendingSelectionUnfoldNodeModels.addAll(savedPendingUnfold);
+                selectedsValid = savedSelectedsValid;
+                scrollsViewAfterLayout = savedScrollsAfterLayout;
+            }
+        }
+    }
+
+    void prepareForExport() {
+        setZoom(1f);
+        paintingPurpose = PaintingPurpose.PRINTING;
+        isPreparedForPrinting = true;
+        updateAllNodeViews();
+        layoutForExport();
+    }
+
+    private void layoutForExport() {
+        scrollsViewAfterLayout = false;
+        synchronized (getTreeLock()) {
+            validateTree();
+        }
+        scrollsViewAfterLayout = false;
+    }
+
+    void paintNodeForExport(NodeView node, Graphics2D graphics) {
+        if (!node.isContentVisible())
+            return;
+        PaintingMode savedMode = paintingMode;
+        try {
+            paintingMode = node.isSelected() ? PaintingMode.SELECTED_NODES : PaintingMode.NODES;
+            node.getContent().paint(graphics);
+        } finally {
+            paintingMode = savedMode;
+        }
+    }
+
+    /**
+     * Call preparePrinting() before printing and endPrinting() after printing
+     * to minimize calculation efforts.
+     */
+    public void preparePrinting() {
+        preparePrinting(false);
+    }
+
+    void preparePrintingForExport() {
+        isPreparedForPrinting = false;
+        preparePrinting(true);
+    }
+
+    private void preparePrinting(boolean refreshAllNodes) {
+        paintingPurpose = PaintingPurpose.PRINTING;
+        if (!isPreparedForPrinting) {
+            isPreparedForPrinting = true;
+            if (refreshAllNodes) {
+                updateAllNodeViews();
+                layoutForExport();
+            } else {
+                updatePrintedNodes();
+            }
+            fitMap = FitMap.valueOf();
+            if (backgroundComponent != null && fitMap == FitMap.BACKGROUND) {
+                boundingRectangle = getBackgroundImageInnerBounds();
+            } else {
+                boundingRectangle = getInnerBounds();
+            }
+        }
+    }
 
 	private void updatePrintedNodes() {
 		if (zoom == 1f) {
@@ -3170,8 +3324,37 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
 			parent.repaint();
 	}
 
+    @Override
+    public void onNodeDeleted(NodeDeletionEvent event) {
+        refreshAncestorTitle();
+    }
+
+    @Override
+    public void onNodeInserted(NodeModel parent, NodeModel child, int newIndex) {
+        refreshAncestorTitle();
+    }
+
+    @Override
+    public void onNodeMoved(NodeMoveEvent event) {
+        refreshAncestorTitle();
+    }
+
+    private void refreshAncestorTitle() {
+        if (ResourceController.getResourceController().getEnumProperty(
+                MapDisplayNameResolver.MAP_DISPLAY_NAME_SOURCE_PROPERTY,
+                MapDisplayNameSource.FILE_NAME) != MapDisplayNameSource.FILE_NAME)
+            refreshTitle();
+    }
+
+    private static boolean isTitlePreference(String propertyName) {
+        return MapDisplayNameResolver.MAP_DISPLAY_NAME_SOURCE_PROPERTY.equals(propertyName)
+                || MapDisplayNameResolver.MAP_DISPLAY_NAME_MAX_LENGTH_PROPERTY.equals(propertyName);
+    }
+
 	@Override
 	public void propertyChanged(final String propertyName, final String newValue, final String oldValue) {
+        if (isTitlePreference(propertyName))
+            refreshTitle();
 		if(propertyName.equals(TextController.MARK_TRANSFORMED_TEXT))
 			UITools.repaintAll(getRoot());
 	}
