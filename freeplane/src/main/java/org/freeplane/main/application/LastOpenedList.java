@@ -331,9 +331,24 @@ public class LastOpenedList implements IMapViewChangeListener, IMapChangeListene
 		        lastOpenedList.remove(recentFile);
 		        updateMenus();
 		    });
+		selectPreviouslySelectedMap();
 		String lastMode = ResourceController.getResourceController().getProperty(LAST_MODE);
 		if(lastMode != null && ! lastMode.equals( Controller.getCurrentModeController().getModeName()))
 		    Controller.getCurrentController().selectMode(lastMode);
+	}
+
+	private void selectPreviouslySelectedMap() {
+		if (mapSelectedOnStart == null)
+			return;
+		final File file = fileOf(mapSelectedOnStart);
+		if (file == null)
+			return;
+		try {
+			tryToChangeToMapView(Compat.fileToUrl(file));
+		}
+		catch (MalformedURLException exception) {
+			LogUtils.warn(exception);
+		}
 	}
 
 	private void placeWithoutFailing(final Consumer<File> afterReopened, final RecentFile recentFile) {
