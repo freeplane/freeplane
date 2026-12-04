@@ -28,6 +28,11 @@
 - JUnit 4, AssertJ, Mockito. Name tests `*Test` or behavior-style (e.g., `RuleReferenceShould`).
 - Add `-PTestLoggingFull` for verbose failures
 
+### Test scope
+- For a minor change, run the smallest relevant test set using the project’s test runner. For Gradle tests, use `--tests` to select the affected tests. Do not run the entire module or repository test suite automatically.
+- At the Spec Loop review checkpoint, this rule waives the requirement to rerun tests that cover only unchanged behavior. Tests covering changed behavior are still required. If a focused run cannot verify the change, state what remains unverified and ask before expanding the run.
+- Report which tests ran. Do not report earlier results as a fresh run or skipped tests as passed.
+
 ## Translations & i18n
 - Files: `freeplane/src/editor/resources/translations/Resources_*.properties`, `freeplane/src/viewer/resources/translations/Resources_en.properties`.
 - Encoding: ISO-8859-1 with `\uXXXX` escapes. Convert using `native2ascii`.
