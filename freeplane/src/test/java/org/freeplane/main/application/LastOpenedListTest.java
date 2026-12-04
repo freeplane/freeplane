@@ -2,6 +2,7 @@ package org.freeplane.main.application;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.inOrder;
@@ -15,11 +16,14 @@ import java.awt.Component;
 import java.io.File;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.net.URL;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import org.freeplane.core.resources.ResourceController;
 import org.freeplane.core.ui.IUserInputListenerFactory;
@@ -83,6 +87,20 @@ public class LastOpenedListTest {
     @After
     public void tearDown() {
         Controller.setCurrentController(previousController);
+    }
+
+    @Test
+    public void reopensNetworkMapThatWasNotSelectedWhenFreeplaneClosed() throws Exception {
+        final File selectedMap = new File("selected.mm").getAbsoluteFile();
+        final File networkMap = new File("//localhost/freeplane-test/network.mm");
+        final URL savedNetworkUrl = new URL("file://localhost/freeplane-test/network.mm");
+        final LastOpenedList subject = lastOpenedList(selectedMap, networkMap);
+        final List<File> reopened = new ArrayList<>();
+        when(mapViewManager.tryToChangeToMapView(any(URL.class))).thenReturn(true);
+
+        subject.openLastMapOnStart(Collections.singletonList(savedNetworkUrl), reopened::add);
+
+        assertEquals(Arrays.asList(networkMap, selectedMap), reopened);
     }
 
     @Test
@@ -232,6 +250,14 @@ public class LastOpenedListTest {
         assertEquals("ID_SELECTED_A2", recentFileA.lastVisitedNodeId);
         assertEquals("ID_ROOT_A2", recentFileA.lastRootNodeId);
         assertEquals(Arrays.asList("ID_H2"), recentFileA.lastRootHistoryNodeIds);
+    }
+
+    private LastOpenedList lastOpenedList(File... files) {
+        final List<String> entries = Arrays.stream(files)
+                .map(file -> MModeController.MODENAME + ":" + file.getAbsolutePath())
+                .collect(Collectors.toList());
+        properties.put("lastOpened_1.0.20", ConfigurationUtils.encodeListValue(entries, true));
+        return new LastOpenedList();
     }
 
     @SuppressWarnings("unchecked")

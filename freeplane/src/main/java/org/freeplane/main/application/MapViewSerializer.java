@@ -33,6 +33,7 @@ import java.util.Map;
 
 import javax.swing.JPanel;
 
+import org.freeplane.core.util.Compat;
 import org.freeplane.core.util.LogUtils;
 import org.freeplane.features.map.DocuMapAttribute;
 import org.freeplane.features.map.MapController;
@@ -127,7 +128,9 @@ class MapViewSerializer implements ViewSerializer {
             return newViewToBeRemoved();
         notRestoredMapUrls.add(mapUrl);
         LogUtils.warn("Could not restore the map view for " + mapUrl, cause);
-        final File file = new File(mapUrl.getFile());
+        final File file = Compat.urlToFile(mapUrl);
+        if (file == null)
+            return newViewToBeRemoved();
         final View placeholder = new View(file.getName(), null, new JPanel());
         placeholders.put(file, placeholder);
         return placeholder;

@@ -347,8 +347,11 @@ public class LastOpenedList implements IMapViewChangeListener, IMapChangeListene
 
 	private List<RecentFile> notRestoredMaps(final List<URL> notRestoredMapUrls) {
 		final List<File> notRestoredFiles = new ArrayList<File>();
-		for (URL url : notRestoredMapUrls)
-			notRestoredFiles.add(new File(url.getFile()));
+		for (URL url : notRestoredMapUrls) {
+			final File file = Compat.urlToFile(url);
+			if (file != null)
+				notRestoredFiles.add(file);
+		}
 		return NotRestoredMaps.toReopen(new ArrayList<RecentFile>(lastOpenedList), this::fileOf, notRestoredFiles,
 		    mapSelectedOnStart);
 	}
