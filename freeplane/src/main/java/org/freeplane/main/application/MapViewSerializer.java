@@ -56,7 +56,7 @@ class MapViewSerializer implements ViewSerializer {
     private Collection<View> viewsToBeRemoved = new ArrayList<View>();
     private List<View> restoredViews = new ArrayList<>();
     private List<URL> notRestoredMapUrls = new ArrayList<>();
-    private final Map<File, View> placeholders = new HashMap<>();
+    private final Map<File, List<View>> placeholders = new HashMap<>();
 
 	public void writeView(View view, ObjectOutputStream out) throws IOException {
     	if(view.isDisplayable()) {
@@ -132,17 +132,25 @@ class MapViewSerializer implements ViewSerializer {
         if (file == null)
             return newViewToBeRemoved();
         final View placeholder = new View(file.getName(), null, new JPanel());
-        placeholders.put(file, placeholder);
+        placeholders.computeIfAbsent(file, key -> new ArrayList<>()).add(placeholder);
         return placeholder;
     }
 
     View takePlaceholder(File file) {
-        return placeholders.remove(file);
+        final List<View> filePlaceholders = placeholders.get(file);
+        if (filePlaceholders == null)
+            return null;
+        final View placeholder = filePlaceholders.remove(filePlaceholders.size() - 1);
+        if (filePlaceholders.isEmpty())
+            placeholders.remove(file);
+        return placeholder;
     }
 
     void closePlaceholders() {
-        for (View placeholder : placeholders.values())
-            placeholder.close();
+        for (List<View> filePlaceholders : placeholders.values()) {
+            for (View placeholder : filePlaceholders)
+                placeholder.close();
+        }
         placeholders.clear();
     }
 
