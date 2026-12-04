@@ -2,30 +2,48 @@ package org.freeplane.main.application;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.awt.Color;
 import java.awt.Component;
 import java.io.File;
+import java.io.FileNotFoundException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.net.URL;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
 
+import javax.swing.JOptionPane;
+import javax.swing.JTextArea;
+
+import org.freeplane.core.resources.ResourceBundles;
 import org.freeplane.core.resources.ResourceController;
 import org.freeplane.core.ui.IUserInputListenerFactory;
+import org.freeplane.core.ui.components.UITools;
+import org.freeplane.core.util.Compat;
 import org.freeplane.core.util.ConfigurationUtils;
 import org.freeplane.features.filter.Filter;
 import org.freeplane.features.map.IMapSelection;
+import org.freeplane.features.map.MapController;
 import org.freeplane.features.map.MapModel;
 import org.freeplane.features.map.NodeModel;
 import org.freeplane.features.mode.Controller;
@@ -38,6 +56,7 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.mockito.InOrder;
+import org.mockito.MockedStatic;
 
 public class LastOpenedListTest {
     private Controller previousController;
@@ -46,6 +65,7 @@ public class LastOpenedListTest {
     private ModeController modeController;
     private IUserInputListenerFactory userInputListenerFactory;
     private IMapViewManager mapViewManager;
+    private MapController mapController;
     private Map<String, String> properties;
 
     @Before
@@ -56,6 +76,7 @@ public class LastOpenedListTest {
         modeController = mock(ModeController.class);
         userInputListenerFactory = mock(IUserInputListenerFactory.class);
         mapViewManager = mock(IMapViewManager.class);
+        mapController = mock(MapController.class);
         properties = new HashMap<>();
 
         when(controller.getResourceController()).thenReturn(resourceController);
@@ -63,6 +84,7 @@ public class LastOpenedListTest {
         when(controller.getMapViewManager()).thenReturn(mapViewManager);
         when(modeController.getUserInputListenerFactory()).thenReturn(userInputListenerFactory);
         when(modeController.getModeName()).thenReturn(MModeController.MODENAME);
+        when(modeController.getMapController()).thenReturn(mapController);
         when(resourceController.getProperty(anyString())).thenAnswer(invocation -> properties.getOrDefault(invocation.getArgument(0), ""));
         when(resourceController.getProperty(anyString(), anyString())).thenAnswer(invocation ->
             properties.getOrDefault(invocation.getArgument(0), invocation.getArgument(1)));
@@ -83,6 +105,65 @@ public class LastOpenedListTest {
     @After
     public void tearDown() {
         Controller.setCurrentController(previousController);
+    }
+
+    @Test
+    public void reopensNetworkMapThatWasNotSelectedWhenFreeplaneClosed() throws Exception {
+        final File selectedMap = new File("selected.mm").getAbsoluteFile();
+        final File networkMap = new File("//localhost/freeplane-test/network.mm");
+        final URL savedNetworkUrl = new URL("file://localhost/freeplane-test/network.mm");
+        final LastOpenedList subject = lastOpenedList(selectedMap, networkMap);
+        final List<File> reopened = new ArrayList<>();
+        when(mapViewManager.tryToChangeToMapView(any(URL.class))).thenReturn(true);
+
+        subject.openLastMapOnStart(Collections.singletonList(savedNetworkUrl), reopened::add);
+
+        assertEquals(Arrays.asList(networkMap, selectedMap), reopened);
+    }
+
+    @Test
+    public void reselectsLastSelectedMapAfterRetryingAnotherMap() throws Exception {
+        final File selectedMap = new File("selected.mm").getAbsoluteFile();
+        final File unavailableMap = new File("unavailable.mm").getAbsoluteFile();
+        final URL selectedUrl = Compat.fileToUrl(selectedMap);
+        final URL unavailableUrl = Compat.fileToUrl(unavailableMap);
+        final LastOpenedList subject = lastOpenedList(selectedMap, unavailableMap);
+        final AtomicReference<URL> selection = new AtomicReference<>();
+        when(mapViewManager.tryToChangeToMapView(selectedUrl)).thenAnswer(call -> {
+            selection.set(selectedUrl);
+            return true;
+        });
+        when(mapViewManager.tryToChangeToMapView(unavailableUrl)).thenReturn(false);
+        doThrow(new FileNotFoundException()).doAnswer(call -> {
+            selection.set(unavailableUrl);
+            return null;
+        }).when(mapController).openMap(unavailableUrl);
+
+        openLastMapOnStartWithDialogChoice(subject, unavailableUrl, 0);
+
+        assertEquals(selectedUrl, selection.get());
+        verify(mapController, times(2)).openMap(unavailableUrl);
+    }
+
+    @Test
+    public void doesNotRetryLastSelectedMapAfterKeep() throws Exception {
+        final File unavailableMap = new File("selected.mm").getAbsoluteFile();
+        final File availableMap = new File("other.mm").getAbsoluteFile();
+        final URL unavailableUrl = Compat.fileToUrl(unavailableMap);
+        final URL availableUrl = Compat.fileToUrl(availableMap);
+        final LastOpenedList subject = lastOpenedList(unavailableMap, availableMap);
+        final AtomicReference<URL> selection = new AtomicReference<>();
+        when(mapViewManager.tryToChangeToMapView(unavailableUrl)).thenReturn(false);
+        when(mapViewManager.tryToChangeToMapView(availableUrl)).thenAnswer(call -> {
+            selection.set(availableUrl);
+            return true;
+        });
+        doThrow(new FileNotFoundException()).when(mapController).openMap(unavailableUrl);
+
+        openLastMapOnStartWithDialogChoice(subject, availableUrl, 2);
+
+        assertEquals(availableUrl, selection.get());
+        verify(mapController).openMap(unavailableUrl);
     }
 
     @Test
@@ -232,6 +313,31 @@ public class LastOpenedListTest {
         assertEquals("ID_SELECTED_A2", recentFileA.lastVisitedNodeId);
         assertEquals("ID_ROOT_A2", recentFileA.lastRootNodeId);
         assertEquals(Arrays.asList("ID_H2"), recentFileA.lastRootHistoryNodeIds);
+    }
+
+    private void openLastMapOnStartWithDialogChoice(LastOpenedList subject, URL notRestoredUrl, int option) {
+        final ResourceBundles texts = mock(ResourceBundles.class);
+        when(resourceController.getResources()).thenReturn(texts);
+        when(texts.getResourceString(anyString())).thenAnswer(call -> call.getArgument(0));
+        try (MockedStatic<UITools> ui = mockStatic(UITools.class);
+                MockedStatic<JOptionPane> dialogs = mockStatic(JOptionPane.class)) {
+            final MockedStatic.Verification showDialog = () -> JOptionPane.showOptionDialog(isNull(),
+                    any(JTextArea.class), eq("Freeplane"), eq(JOptionPane.DEFAULT_OPTION),
+                    eq(JOptionPane.WARNING_MESSAGE), isNull(), any(Object[].class), any());
+            dialogs.when(showDialog).thenReturn(option);
+
+            subject.openLastMapOnStart(Collections.singletonList(notRestoredUrl), file -> {});
+
+            dialogs.verify(showDialog);
+        }
+    }
+
+    private LastOpenedList lastOpenedList(File... files) {
+        final List<String> entries = Arrays.stream(files)
+                .map(file -> MModeController.MODENAME + ":" + file.getAbsolutePath())
+                .collect(Collectors.toList());
+        properties.put("lastOpened_1.0.20", ConfigurationUtils.encodeListValue(entries, true));
+        return new LastOpenedList();
     }
 
     @SuppressWarnings("unchecked")
