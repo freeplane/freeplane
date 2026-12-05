@@ -319,7 +319,7 @@
       - **±** `limitsPaintedBorderWidth`: keep its upper- and lower-bound assertions.
 
 ## Subtask: Preserve local Edge line type and child gaps not defined by the assigned style
-- **Status:** backlog
+- **Status:** review
 - **Scope:** Fix the existing removal of overriding local formatting
   during style assignment. Clear a local Edge line type or child gap
   only when the assigned style directly defines that property. Apply the
