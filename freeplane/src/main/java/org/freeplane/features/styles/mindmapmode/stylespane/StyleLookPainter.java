@@ -15,7 +15,6 @@ import java.awt.geom.RoundRectangle2D;
 import org.freeplane.features.nodestyle.NodeStyleShape;
 
 public class StyleLookPainter {
-	static final float DEFAULT_BORDER_WIDTH = 1.5f;
 	private static final float MAX_BORDER_WIDTH = 8f;
 
 	static float paintedBorderWidth(StyleLook look) {
@@ -52,8 +51,7 @@ public class StyleLookPainter {
 	}
 
 	public static Font fontFor(StyleLook look, Font base) {
-		final int style = (look.bold ? Font.BOLD : 0) | (look.italic ? Font.ITALIC : 0);
-		return new Font(look.fontFamily != null ? look.fontFamily : base.getFamily(), style, base.getSize());
+		return new Font(look.font.getFamily(), look.font.getStyle(), base.getSize());
 	}
 
 	public static void paintBackground(Graphics2D g, StyleLook look, int x, int y, int width, int height) {

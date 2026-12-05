@@ -29,6 +29,7 @@ import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 import org.freeplane.core.extension.IExtension;
 import org.freeplane.core.io.IAttributeHandler;
@@ -67,7 +68,21 @@ import org.freeplane.features.styles.ConditionalStyleModel.Item;
 public class LogicalStyleController implements IExtension {
 // 	final private ModeController modeController;
 
-	public static enum StyleOption{FOR_SELECTED_NODE, FOR_UNSELECTED_NODE, STYLES_ONLY}
+	public static enum StyleOption{FOR_SELECTED_NODE, FOR_UNSELECTED_NODE, STYLES_ONLY, FOR_PREVIEW}
+
+	private static final class PreviewStyles {
+		final NodeModel node;
+		final IStyle style;
+		final List<IStyle> order;
+
+		PreviewStyles(NodeModel node, IStyle style, Collection<IStyle> order) {
+			this.node = node;
+			this.style = style;
+			this.order = Collections.unmodifiableList(new ArrayList<>(order));
+		}
+	}
+
+	private final ThreadLocal<PreviewStyles> previewStyles = new ThreadLocal<>();
 
     private static final int STYLE_TOOLTIP = 0;
 	private WeakReference<NodeModel> cachedNode;
@@ -83,7 +98,10 @@ public class LogicalStyleController implements IExtension {
 		addStyleGetter(IPropertyHandler.NODE, new IPropertyHandler<Collection<IStyle>, NodeModel>() {
 			public Collection<IStyle> getProperty(NodeModel node, LogicalStyleController.StyleOption option, Collection<IStyle> currentValue) {
 				final MapStyleModel styleModel = MapStyleModel.getExtension(node.getMap());
-				add(node, styleModel, currentValue, new StyleNode(node));
+				if (option == StyleOption.FOR_PREVIEW)
+					addConditionalStyles(node, styleModel, currentValue, node);
+				else
+					add(node, styleModel, currentValue, new StyleNode(node));
 				return currentValue;
 			}
 		});
@@ -150,13 +168,18 @@ public class LogicalStyleController implements IExtension {
 					add(node, styleModel, currentValue, style);
 				}
 			}
-			final ConditionalStyleModel conditionalStyleModel = styleNode.getExtension(ConditionalStyleModel.class);
-			if(conditionalStyleModel == null)
-				return;
+			addConditionalStyles(node, styleModel, currentValue, styleNode);
+    }
+
+	private void addConditionalStyles(NodeModel node, MapStyleModel styleModel, Collection<IStyle> currentValue,
+	                                 NodeModel styleNode) {
+		final ConditionalStyleModel conditionalStyleModel = styleNode.getExtension(ConditionalStyleModel.class);
+		if (conditionalStyleModel != null) {
 			Collection<IStyle> styles = conditionalStyleModel.getStyles(node);
 			cachedNode = null;
 			addAll(node, styleModel, currentValue, styles);
-    }
+		}
+	}
 
 	private void registerChangeListener() {
 		ModeController modeController = Controller.getCurrentModeController();
@@ -324,6 +347,12 @@ public class LogicalStyleController implements IExtension {
 	 * @return an unmodifiable list of styles in the order they are applied
 	 */
 	public List<IStyle>  getStyles(final NodeModel node, StyleOption option) {
+		if (option == StyleOption.FOR_PREVIEW) {
+			final PreviewStyles preview = previewStyles.get();
+			if (preview != null && preview.node == node)
+				return preview.order;
+			option = StyleOption.FOR_UNSELECTED_NODE;
+		}
 		if(cachedNode == null || !node.equals(cachedNode.get())) {
 		    cachedStyles = null;
 		    cachedNode = null;
@@ -337,6 +366,33 @@ public class LogicalStyleController implements IExtension {
 		return option == StyleOption.FOR_SELECTED_NODE ? cachedStylesForSelectedNode :
 		    option == StyleOption.FOR_UNSELECTED_NODE ? cachedStyles :
 		        cachedStylesForSelectedNode.subList(2, cachedStylesForSelectedNode.size())    ;
+	}
+
+	public <T> T withStylesForPreview(NodeModel node, IStyle style, Supplier<T> read) {
+		final MapStyleModel styleModel = MapStyleModel.getExtension(node.getMap());
+		final Collection<IStyle> order = new LinkedHashSet<>();
+		order.add(style);
+		order.add(new StyleNode(node));
+		final NodeModel styleNode = styleModel.getStyleNode(style);
+		if (styleNode != null)
+			addConditionalStyles(node, styleModel, order, styleNode);
+		final Collection<IStyle> previewOrder = styleHandlers.getProperty(node, StyleOption.FOR_PREVIEW, order);
+		final PreviewStyles previous = previewStyles.get();
+		previewStyles.set(new PreviewStyles(node, style, previewOrder));
+		try {
+			return read.get();
+		}
+		finally {
+			if (previous == null)
+				previewStyles.remove();
+			else
+				previewStyles.set(previous);
+		}
+	}
+
+	public boolean isPreviewedStyle(NodeModel node, IStyle style) {
+		final PreviewStyles preview = previewStyles.get();
+		return preview != null && preview.node == node && preview.style.equals(style);
 	}
 
 	public void moveConditionalStyleDown(final ConditionalStyleModel conditionalStyleModel, int index) {

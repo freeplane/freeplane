@@ -12,26 +12,17 @@ public class StyleLook implements ButtonLook {
 	public final Color background;
 	public final Color foreground;
 	public final Color border;
-	public final String fontFamily;
-	public final boolean bold;
-	public final boolean italic;
+	public final Font font;
 	public final NodeStyleShape shape;
 	public final StyleEdge edge;
 	public final float borderWidth;
 
-	public StyleLook(Color background, Color foreground, Color border, String fontFamily, boolean bold,
-	                 boolean italic, NodeStyleShape shape) {
-		this(background, foreground, border, fontFamily, bold, italic, shape, null, StyleLookPainter.DEFAULT_BORDER_WIDTH);
-	}
-
-	public StyleLook(Color background, Color foreground, Color border, String fontFamily, boolean bold,
-	                 boolean italic, NodeStyleShape shape, StyleEdge edge, float borderWidth) {
+	public StyleLook(Color background, Color foreground, Color border, Font font, NodeStyleShape shape,
+	                 StyleEdge edge, float borderWidth) {
 		this.background = background;
 		this.foreground = foreground;
 		this.border = border;
-		this.fontFamily = fontFamily;
-		this.bold = bold;
-		this.italic = italic;
+		this.font = font;
 		this.shape = shape;
 		this.edge = edge;
 		this.borderWidth = borderWidth;

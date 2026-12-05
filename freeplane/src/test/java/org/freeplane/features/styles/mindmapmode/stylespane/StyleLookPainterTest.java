@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.Graphics2D;
+import java.awt.font.TextAttribute;
+import java.util.Collections;
 import java.awt.image.BufferedImage;
 
 import org.freeplane.features.nodestyle.NodeStyleShape;
@@ -12,7 +14,7 @@ import org.junit.Test;
 
 public class StyleLookPainterTest {
 	private static StyleLook look(NodeStyleShape shape, Color background, Color border) {
-		return new StyleLook(background, Color.BLACK, border, "Serif", true, false, shape);
+		return new StyleLook(background, Color.BLACK, border, new Font(Font.SERIF, Font.BOLD, 24), shape, null, 1.5f);
 	}
 
 	private static BufferedImage paint(StyleLook look) {
@@ -70,11 +72,18 @@ public class StyleLookPainterTest {
 
 	@Test
 	public void derivesFontFromStyleKeepingBaseSize() {
-		final Font font = StyleLookPainter.fontFor(look(NodeStyleShape.bubble, null, null), new Font("SansSerif", Font.PLAIN, 13));
+		final Font styled = new Font(Font.SERIF, Font.BOLD, 24)
+		    .deriveFont(Collections.singletonMap(TextAttribute.UNDERLINE, TextAttribute.UNDERLINE_ON))
+		    .deriveFont(Collections.singletonMap(TextAttribute.STRIKETHROUGH, TextAttribute.STRIKETHROUGH_ON));
+		final StyleLook look = new StyleLook(null, Color.BLACK, null, styled, NodeStyleShape.bubble, null, 1.5f);
+		final Font font = StyleLookPainter.fontFor(look, new Font(Font.SANS_SERIF, Font.PLAIN, 13));
 
 		assertThat(font.isBold()).isTrue();
 		assertThat(font.isItalic()).isFalse();
 		assertThat(font.getSize()).isEqualTo(13);
+		assertThat(font.getFamily()).isEqualTo(Font.SERIF);
+		assertThat(font.getAttributes().get(TextAttribute.UNDERLINE)).isNull();
+		assertThat(font.getAttributes().get(TextAttribute.STRIKETHROUGH)).isNull();
 	}
 
 	@Test
@@ -85,7 +94,7 @@ public class StyleLookPainterTest {
 
 	@Test
 	public void forkUnderlineFollowsBorderWidth() {
-		final StyleLook thick = new StyleLook(null, Color.BLACK, Color.BLUE, "Serif", false, false, NodeStyleShape.fork,
+		final StyleLook thick = new StyleLook(null, Color.BLACK, Color.BLUE, new Font(Font.SERIF, Font.PLAIN, 12), NodeStyleShape.fork,
 		    null, 5f);
 		final BufferedImage image = paint(thick);
 
@@ -96,9 +105,9 @@ public class StyleLookPainterTest {
 
 	@Test
 	public void limitsPaintedBorderWidth() {
-		final StyleLook huge = new StyleLook(null, Color.BLACK, Color.BLUE, "Serif", false, false, NodeStyleShape.fork,
+		final StyleLook huge = new StyleLook(null, Color.BLACK, Color.BLUE, new Font(Font.SERIF, Font.PLAIN, 12), NodeStyleShape.fork,
 		    null, 50f);
-		final StyleLook thin = new StyleLook(null, Color.BLACK, Color.BLUE, "Serif", false, false, NodeStyleShape.fork,
+		final StyleLook thin = new StyleLook(null, Color.BLACK, Color.BLUE, new Font(Font.SERIF, Font.PLAIN, 12), NodeStyleShape.fork,
 		    null, 0f);
 
 		assertThat(StyleLookPainter.paintedBorderWidth(huge)).isEqualTo(8f);

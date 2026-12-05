@@ -344,6 +344,8 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 	}
 
 	private void refreshLooks() {
+		list.setCellRenderer(new StyleRow());
+		list.revalidate();
 		list.repaint();
 		SwingUtilities.invokeLater(this::scrollToCurrentStyle);
 	}
@@ -370,6 +372,7 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 
 	@Override
 	public void onDeselect(NodeModel node) {
+		refreshLooks();
 	}
 
 	@Override
@@ -427,6 +430,7 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 		private String header;
 		private boolean blank;
 		private IStyle style;
+		private StyleLook look;
 		private boolean current;
 		private int modifications;
 		private Target hovered;
@@ -437,12 +441,13 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 			header = value.isHeader() ? value.header : null;
 			blank = value.isBlank();
 			style = value.style;
+			look = null;
 			current = false;
 			modifications = 0;
 			hovered = null;
 			if (style != null) {
-				final IMapSelection selection = Controller.getCurrentController().getSelection();
-				final NodeModel node = selection == null ? null : selection.getSelected();
+				final NodeModel node = selectedNode();
+				look = lookReader.readPreview(Controller.getCurrentController().getMap(), style, node);
 				current = node != null && style.equals(LogicalStyleController.getController().getFirstStyle(node));
 				if (current)
 					modifications = LocalModificationTracker.countFor(node);
@@ -453,7 +458,7 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 
 		@Override
 		public Dimension getPreferredSize() {
-			final FontMetrics metrics = getFontMetrics(getFont());
+			final FontMetrics metrics = getFontMetrics(styleFont());
 			if (blank)
 				return new Dimension(100, metrics.getHeight());
 			if (header != null)
@@ -506,17 +511,18 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 			g.drawRect(2, 2, getWidth() - 5, getHeight() - 5);
 		}
 
+		private Font styleFont() {
+			return look == null ? list.getFont() : look.font;
+		}
+
 		private void paintStyle(Graphics2D g, StyleRowLayout layout) {
 			final Rectangle bounds = layout.style;
-			final MapModel map = Controller.getCurrentController().getMap();
-			final StyleLook look = lookReader.read(map, style);
-			final Font font = look == null ? list.getFont() : StyleLookPainter.fontFor(look, list.getFont());
 			if (look != null)
 				StyleEdgePainter.paint(g, look.edge, look.shape, layout.edge.x, layout.edge.width, 0, getHeight(), bounds.y,
 				    bounds.height, StyleLookPainter.paintedBorderWidth(look));
 			if (look != null)
 				StyleLookPainter.paintBackground(g, look, bounds.x, bounds.y, bounds.width, bounds.height);
-			g.setFont(font);
+			g.setFont(styleFont());
 			g.setColor(look != null && look.foreground != null ? look.foreground : list.getForeground());
 			final FontMetrics metrics = g.getFontMetrics();
 			final int textX = bounds.x + (look == null ? 8 : StyleLookPainter.textInset(look.shape, bounds.height));
