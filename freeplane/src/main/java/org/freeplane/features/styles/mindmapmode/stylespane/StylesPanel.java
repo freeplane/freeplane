@@ -260,17 +260,20 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 		final JMenuItem updateTemplate = new JMenuItem(
 		    TextUtils.format("styles_panel.update_template", style.toString()),
 		    ResourceController.getResourceController().getIcon("/images/stylePaneUpdate.svg"));
+		updateTemplate.setToolTipText(TextUtils.format("styles_panel.update_template.tooltip", style.toString()));
 		updateTemplate.addActionListener(e -> updateAssociatedTemplateWithStyle(style));
 		menu.add(updateTemplate);
 		menu.addSeparator();
 		final JMenuItem update = new JMenuItem(TextUtils.format("styles_panel.update_style", style.toString()),
 		    ResourceController.getResourceController().getIcon("/images/stylePaneUpdate.svg"));
+		update.setToolTipText(TextUtils.format("styles_panel.update_style.tooltip", style.toString()));
 		update.setEnabled(node != null);
 		update.addActionListener(e -> updateStyleFromSelectedNode(style, false));
 		menu.add(update);
 		final JMenuItem updateWithTemplate = new JMenuItem(
 		    TextUtils.format("styles_panel.update_style_and_template", style.toString()),
 		    ResourceController.getResourceController().getIcon("/images/stylePaneUpdate.svg"));
+		updateWithTemplate.setToolTipText(TextUtils.format("styles_panel.update_style_and_template.tooltip", style.toString()));
 		updateWithTemplate.setEnabled(node != null);
 		updateWithTemplate.addActionListener(e -> updateStyleFromSelectedNode(style, true));
 		menu.add(updateWithTemplate);
@@ -344,7 +347,9 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 			return;
 		final String messageKey = alsoUpdateAssociatedTemplate ? "styles_panel.confirm_update_template"
 		        : "styles_panel.confirm_update";
-		final String message = TextUtils.format(messageKey, style.toString(), node.toString());
+		String message = TextUtils.format(messageKey, style.toString(), node.toString());
+		if (style.equals(LogicalStyleController.getController().getFirstStyle(node)))
+			message += "\n\n" + TextUtils.getText("styles_panel.confirm_clear_local_formatting");
 		final int answer = JOptionPane.showConfirmDialog(UITools.getCurrentFrame(), message,
 		    TextUtils.getText("styles_panel.update_title"), JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
 		if (answer == JOptionPane.YES_OPTION)

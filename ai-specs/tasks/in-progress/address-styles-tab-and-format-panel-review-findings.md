@@ -935,7 +935,7 @@
         row's menu; select nodes matching the row's style.
 
 ## Subtask: Clarify the labels for style and template updates
-- **Status:** backlog
+- **Status:** review
 - **Scope:** Use these menu labels and tooltips in the Styles tab:
   - **Update style « {0} »** — tooltip: Update style « {0} » from the
     selected node's local formatting.
