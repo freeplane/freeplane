@@ -24,16 +24,6 @@ import org.freeplane.features.styles.MapStyle;
 import org.freeplane.features.styles.MapStyleModel;
 
 public class StyleLookReader {
-	public StyleLook read(MapModel map, IStyle style) {
-		final NodeModel styleNode = styleNode(map, style);
-		if (styleNode == null)
-			return null;
-		final ModeController modeController = Controller.getCurrentModeController();
-		final StyleOption option = StyleOption.FOR_UNSELECTED_NODE;
-		return read(modeController, styleNode, option,
-		    NodeStyleController.getController(modeController).getBackgroundColor(styleNode, option));
-	}
-
 	public StyleLook readPreview(MapModel map, IStyle style, NodeModel node) {
 		final NodeModel styleNode = styleNode(map, style);
 		if (styleNode == null)
@@ -44,15 +34,14 @@ public class StyleLookReader {
 		if (node == null) {
 			final CloudModel cloud = CloudModel.getModel(styleNode);
 			final Color cloudBackground = over(cloud == null ? null : cloud.getColor(), mapBackground);
-			return read(modeController, styleNode, option,
-			    over(NodeStyleModel.getBackgroundColor(styleNode), cloudBackground));
+			return read(modeController, styleNode, over(NodeStyleModel.getBackgroundColor(styleNode), cloudBackground));
 		}
 		final CloudController clouds = CloudController.getController(modeController);
 		final Color ancestorBackground = ancestorBackground(clouds, node, mapBackground);
 		return LogicalStyleController.getController(modeController).withStylesForPreview(node, style, () -> {
 			final Color cloudBackground = over(clouds.getColor(node, option), ancestorBackground);
 			final NodeStyleController nodeStyles = NodeStyleController.getController(modeController);
-			return read(modeController, node, option, over(nodeStyles.getBackgroundColor(node, option), cloudBackground));
+			return read(modeController, node, over(nodeStyles.getBackgroundColor(node, option), cloudBackground));
 		});
 	}
 
@@ -80,7 +69,8 @@ public class StyleLookReader {
 		return color.getAlpha() == 255 ? color : ColorUtils.blendColors(color, background);
 	}
 
-	private StyleLook read(ModeController modeController, NodeModel node, StyleOption option, Color background) {
+	private StyleLook read(ModeController modeController, NodeModel node, Color background) {
+		final StyleOption option = StyleOption.FOR_PREVIEW;
 		final NodeStyleController nodeStyles = NodeStyleController.getController(modeController);
 		final Font font = nodeStyles.getFont(node, option);
 		final EdgeController edges = EdgeController.getController(modeController);
@@ -93,7 +83,7 @@ public class StyleLookReader {
 		final StyleEdge edge = new StyleEdge(edgeColor, edges.getWidth(node, option), edges.getDash(node, option),
 		    edges.getStyle(node, option));
 		final float borderWidth = nodeStyles.getBorderWidthMatchesEdgeWidth(node, option)
-		        ? edge.width * (option == StyleOption.FOR_PREVIEW ? UITools.FONT_SCALE_FACTOR : 1f)
+		        ? edge.width * UITools.FONT_SCALE_FACTOR
 		        : (float) nodeStyles.getBorderWidth(node, option).toBaseUnits();
 		return new StyleLook(background, nodeStyles.getColor(node, option), border, font, shape, edge, borderWidth);
 	}

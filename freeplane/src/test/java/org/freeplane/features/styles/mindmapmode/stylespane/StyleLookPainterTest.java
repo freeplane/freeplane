@@ -5,8 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.Graphics2D;
-import java.awt.font.TextAttribute;
-import java.util.Collections;
 import java.awt.image.BufferedImage;
 
 import org.freeplane.features.nodestyle.NodeStyleShape;
@@ -68,22 +66,6 @@ public class StyleLookPainterTest {
 		final BufferedImage image = paint(look(NodeStyleShape.bubble, null, null));
 
 		assertThat(image.getRGB(50, 15) >>> 24).isZero();
-	}
-
-	@Test
-	public void derivesFontFromStyleKeepingBaseSize() {
-		final Font styled = new Font(Font.SERIF, Font.BOLD, 24)
-		    .deriveFont(Collections.singletonMap(TextAttribute.UNDERLINE, TextAttribute.UNDERLINE_ON))
-		    .deriveFont(Collections.singletonMap(TextAttribute.STRIKETHROUGH, TextAttribute.STRIKETHROUGH_ON));
-		final StyleLook look = new StyleLook(null, Color.BLACK, null, styled, NodeStyleShape.bubble, null, 1.5f);
-		final Font font = StyleLookPainter.fontFor(look, new Font(Font.SANS_SERIF, Font.PLAIN, 13));
-
-		assertThat(font.isBold()).isTrue();
-		assertThat(font.isItalic()).isFalse();
-		assertThat(font.getSize()).isEqualTo(13);
-		assertThat(font.getFamily()).isEqualTo(Font.SERIF);
-		assertThat(font.getAttributes().get(TextAttribute.UNDERLINE)).isNull();
-		assertThat(font.getAttributes().get(TextAttribute.STRIKETHROUGH)).isNull();
 	}
 
 	@Test

@@ -2,7 +2,6 @@ package org.freeplane.features.styles.mindmapmode.stylespane;
 
 import java.awt.BasicStroke;
 import java.awt.Color;
-import java.awt.Font;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.Shape;
@@ -48,10 +47,6 @@ public class StyleLookPainter {
 		default:
 			return Math.round(8 * scale);
 		}
-	}
-
-	public static Font fontFor(StyleLook look, Font base) {
-		return new Font(look.font.getFamily(), look.font.getStyle(), base.getSize());
 	}
 
 	public static void paintBackground(Graphics2D g, StyleLook look, int x, int y, int width, int height, float scale) {

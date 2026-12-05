@@ -21,12 +21,8 @@ package org.freeplane.core.ui.components;
 
 import static org.freeplane.core.ui.svgicons.FreeplaneIconFactory.toImageIcon;
 
-import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
-import java.awt.Font;
-import java.awt.Graphics;
-import java.awt.Graphics2D;
 import java.awt.KeyEventDispatcher;
 import java.awt.KeyboardFocusManager;
 import java.awt.Window;
@@ -88,10 +84,6 @@ public class FButtonBar extends JComponent implements IAcceleratorChangeListener
 		onModifierChange();
 	}
 
-	public void repaintButtons() {
-		repaint();
-	}
-
 	@Override
 	public void acceleratorChanged(final AFreeplaneAction action, final KeyStroke oldStroke, final KeyStroke newStroke) {
 		final int oldButtonNumber = oldStroke != null ? oldStroke.getKeyCode() - KeyEvent.VK_F1 : -1;
@@ -112,7 +104,6 @@ public class FButtonBar extends JComponent implements IAcceleratorChangeListener
 			button.setText(text);
 			button.setToolTipText(text);
 			button.setAction(action);
-			button.setContentAreaFilled(!(action instanceof ButtonLookProvider));
 			button.setEnabled(action.isEnabled());
 		}
 	}
@@ -121,7 +112,6 @@ public class FButtonBar extends JComponent implements IAcceleratorChangeListener
     private void assignSetAcceleratorOnNextClickAction(final JButton button, final KeyStroke ks) {
         final Action setAcceleratorAction = new SetFKeyAcceleratorOnNextClickAction(ks);
         button.setAction(setAcceleratorAction);
-        button.setContentAreaFilled(true);
         button.setEnabled(setAcceleratorAction.isEnabled());
         final String text = TextUtils.getText("f_button_unassigned");
         button.setText(text);
@@ -158,31 +148,6 @@ public class FButtonBar extends JComponent implements IAcceleratorChangeListener
 
 		@Override
 		protected void configurePropertiesFromAction(final Action a) {
-		}
-
-		private ButtonLook look() {
-			final Action action = getAction();
-			return action instanceof ButtonLookProvider ? ((ButtonLookProvider) action).currentButtonLook() : null;
-		}
-
-		@Override
-		public Color getForeground() {
-			final ButtonLook look = look();
-			return look != null && look.foreground() != null ? look.foreground() : super.getForeground();
-		}
-
-		@Override
-		public Font getFont() {
-			final ButtonLook look = look();
-			return look != null ? look.deriveFont(super.getFont()) : super.getFont();
-		}
-
-		@Override
-		protected void paintComponent(final Graphics g) {
-			final ButtonLook look = look();
-			if (look != null)
-				look.paintBackground((Graphics2D) g, 0, 0, getWidth(), getHeight());
-			super.paintComponent(g);
 		}
 	}
 
