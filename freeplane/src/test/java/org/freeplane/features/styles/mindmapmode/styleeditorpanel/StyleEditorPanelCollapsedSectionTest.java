@@ -1,6 +1,7 @@
 package org.freeplane.features.styles.mindmapmode.styleeditorpanel;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -21,6 +22,7 @@ import org.freeplane.core.resources.ResourceController;
 import org.freeplane.core.resources.components.CollapsibleSections;
 import org.freeplane.features.edge.EdgeModel;
 import org.freeplane.features.map.INodeSelectionListener;
+import org.freeplane.features.map.MapController;
 import org.freeplane.features.map.NodeModel;
 import org.freeplane.features.mode.Controller;
 import org.freeplane.features.styles.mindmapmode.styleeditorpanel.StyleEditorPanel.StyleEditorPanelSize;
@@ -118,9 +120,11 @@ public class StyleEditorPanelCollapsedSectionTest {
         final StyleEditorPanel panel = new StyleEditorPanel(fixture.mode, null, false);
         panel.controlGroups = new ControlGroup[] {new GroupSeparator(EDGE_SECTION),
             new EdgeDashControlGroup(), new EdgeColorControlGroup()};
+        final MapController maps = fixture.mode.getMapController();
+        clearInvocations(maps);
         panel.addNotify();
         final ArgumentCaptor<INodeSelectionListener> listener = ArgumentCaptor.forClass(INodeSelectionListener.class);
-        verify(fixture.mode.getMapController()).addNodeSelectionListener(listener.capture());
+        verify(maps).addNodeSelectionListener(listener.capture());
         listener.getValue().onSelect(primary);
         final Container form = (Container) panel.getComponent(0);
         final JLabel header = findLabel(form);

@@ -32,7 +32,6 @@ import org.freeplane.features.nodestyle.NodeStyleController;
 import org.freeplane.features.nodestyle.mindmapmode.MNodeStyleController;
 import org.freeplane.features.styles.LogicalStyleController;
 import org.freeplane.features.styles.mindmapmode.MLogicalStyleController;
-import org.freeplane.features.ui.IMapViewManager;
 import org.freeplane.features.ui.ViewController;
 
 public final class StyleAssignmentTestFixture extends StylePreviewTestFixture {
@@ -41,9 +40,7 @@ public final class StyleAssignmentTestFixture extends StylePreviewTestFixture {
 
     public StyleAssignmentTestFixture() {
         final Controller controller = Controller.getCurrentController();
-        final IMapViewManager mapViews = mock(IMapViewManager.class);
         final ViewController view = mock(ViewController.class);
-        when(controller.getMapViewManager()).thenReturn(mapViews);
         when(controller.getViewController()).thenReturn(view);
         when(view.isDispatchThread()).thenAnswer(call -> SwingUtilities.isEventDispatchThread());
         doAnswer(call -> {

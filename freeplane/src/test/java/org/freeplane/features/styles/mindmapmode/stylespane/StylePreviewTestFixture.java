@@ -34,6 +34,7 @@ import org.freeplane.features.styles.MapStyle;
 import org.freeplane.features.styles.MapStyleModel;
 import org.freeplane.features.styles.StyleNode;
 import org.freeplane.features.styles.StyleString;
+import org.freeplane.features.ui.IMapViewManager;
 
 public class StylePreviewTestFixture implements AutoCloseable {
     private final Controller previousController = Controller.getCurrentController();
@@ -61,6 +62,8 @@ public class StylePreviewTestFixture implements AutoCloseable {
             SVGIconTestSupport.configureIconProperties(resources);
             final ResourceBundles bundles = mock(ResourceBundles.class);
             final MapController maps = mock(MapController.class);
+            final IMapViewManager mapViews = mock(IMapViewManager.class);
+            when(controller.getMapViewManager()).thenReturn(mapViews);
             when(controller.getModeController()).thenReturn(mode);
             when(controller.getMap()).thenReturn(map);
             when(controller.getSelection()).thenReturn(selection);
