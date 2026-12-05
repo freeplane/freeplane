@@ -42,6 +42,7 @@ import org.freeplane.core.ui.AFreeplaneAction;
 import org.freeplane.core.ui.components.UITools;
 import org.freeplane.core.ui.menubuilders.generic.Entry;
 import org.freeplane.core.ui.menubuilders.menu.EntryPopupMenuFactory;
+import org.freeplane.core.ui.svgicons.FreeplaneIconFactory;
 import org.freeplane.core.util.HtmlUtils;
 import org.freeplane.core.util.TextUtils;
 import org.freeplane.features.layout.LayoutController;
@@ -523,7 +524,7 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 	private class StyleRow extends JComponent implements ListCellRenderer<StyleListItem> {
 		private static final long serialVersionUID = 1L;
 		private static final int HEADER_PADDING = 5;
-		private final Color CURRENT_FRAME_COLOR = new Color(0, 0, 128);
+		private Color currentFrameColor;
 		private String header;
 		private boolean blank;
 		private IStyle style;
@@ -629,7 +630,9 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 		private void paintCurrentMarker(Graphics2D g) {
 			if (!current)
 				return;
-			g.setColor(CURRENT_FRAME_COLOR);
+			if (currentFrameColor == null)
+				currentFrameColor = FreeplaneIconFactory.resolveSVGAccentColor(new Color(0x0071bc));
+			g.setColor(currentFrameColor);
 			g.setStroke(new BasicStroke(3f));
 			g.drawRect(2, 2, getWidth() - 5, getHeight() - 5);
 		}

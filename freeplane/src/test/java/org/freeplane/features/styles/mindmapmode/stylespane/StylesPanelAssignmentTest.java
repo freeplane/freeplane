@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.choose;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.click;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.menuItem;
+import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.paintRow;
+import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.renderer;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.rowFor;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.styleList;
 import static org.mockito.Mockito.mock;
@@ -13,9 +15,7 @@ import static org.mockito.Mockito.when;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
-import java.awt.Graphics2D;
 import java.awt.Rectangle;
-import java.awt.image.BufferedImage;
 
 import javax.swing.JButton;
 import javax.swing.JList;
@@ -197,16 +197,16 @@ public class StylesPanelAssignmentTest {
             final int otherRow = rowFor(list, other);
             final Component before = renderer(list, row);
             assertThat(before.getAccessibleContext().getAccessibleName()).contains("styles_panel.current_style_conditional");
-            final int markerColor = pixelAt(before, list.getCellBounds(row, row), 2, 8);
+            final int markerColor = paintRow(before, list.getCellBounds(row, row)).getRGB(2, 8);
             final Component notCurrent = renderer(list, otherRow);
-            assertThat(pixelAt(notCurrent, list.getCellBounds(otherRow, otherRow), 2, 8)).isNotEqualTo(markerColor);
+            assertThat(paintRow(notCurrent, list.getCellBounds(otherRow, otherRow)).getRGB(2, 8)).isNotEqualTo(markerColor);
 
             button(panel, ASSIGN).doClick(0);
 
             final Rectangle afterBounds = list.getCellBounds(row, row);
             final Component after = renderer(list, row);
             assertThat(after.getAccessibleContext().getAccessibleName()).contains("styles_panel.current_style_explicit");
-            assertThat(pixelAt(after, afterBounds, 2, 8)).isEqualTo(markerColor);
+            assertThat(paintRow(after, afterBounds).getRGB(2, 8)).isEqualTo(markerColor);
             assertThat(list.getSelectedIndex()).isEqualTo(row);
             assertThat(LogicalStyleModel.getStyle(second)).isEqualTo(conditional);
         });
@@ -269,24 +269,6 @@ public class StylesPanelAssignmentTest {
 
     private static Quantity<LengthUnit> pt(int value) {
         return new Quantity<>(value, LengthUnit.pt);
-    }
-
-    private static Component renderer(JList<StyleListItem> list, int row) {
-        return list.getCellRenderer().getListCellRendererComponent(list, list.getModel().getElementAt(row),
-            row, list.isSelectedIndex(row), false);
-    }
-
-    private static int pixelAt(Component component, Rectangle size, int x, int y) {
-        component.setSize(size.width, size.height);
-        final BufferedImage image = new BufferedImage(size.width, size.height, BufferedImage.TYPE_INT_ARGB);
-        final Graphics2D graphics = image.createGraphics();
-        try {
-            component.paint(graphics);
-        }
-        finally {
-            graphics.dispose();
-        }
-        return image.getRGB(x, y);
     }
 
     private static JButton button(Container container, String label) {

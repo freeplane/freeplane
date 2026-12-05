@@ -1,12 +1,15 @@
 package org.freeplane.core.ui.svgicons;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.startsWith;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.when;
 
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
+import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Field;
 import java.net.MalformedURLException;
@@ -30,13 +33,19 @@ public final class SVGIconTestSupport {
 
     private SVGIconTestSupport() {}
 
-    public static void configureIconProperties(ResourceController resources) throws Exception {
+    public static void configureIconProperties(ResourceController resources) {
         Compat.setIsApplet(false);
         final Properties properties = new Properties();
         try (InputStream input = SVGIconTestSupport.class.getResourceAsStream("/freeplane.properties")) {
             assertThat(input).isNotNull();
             properties.load(input);
         }
+        catch (IOException e) {
+            throw new AssertionError(e);
+        }
+        // FrameController's Look and Feel listener also reads these resources in the full suite.
+        when(resources.getProperties()).thenReturn(new Properties());
+        when(resources.getIntProperty(eq("menuItemFontSize"), anyInt())).thenAnswer(call -> call.getArgument(1));
         when(resources.getProperty(startsWith("uiColorReplacementsFor"), nullable(String.class))).thenAnswer(
             call -> properties.getProperty(call.getArgument(0), call.getArgument(1)));
         when(resources.getProperty(startsWith("uiColorReplacementsFor"))).thenAnswer(call -> properties.getProperty(call.getArgument(0)));
@@ -65,9 +74,7 @@ public final class SVGIconTestSupport {
         }
     }
 
-    public static BufferedImage renderStylesTabIcon() {
-        final int tabSize = ResourceController.getResourceController().getLengthQuantityProperty("toolbar_icon_height")
-            .toBaseUnitsRounded();
+    public static BufferedImage renderStylesTabIcon(int tabSize) {
         final Icon icon = FreeplaneIconFactory.createSVGIcon(stylesTabIconUrl(), tabSize);
         assertThat(icon.getIconWidth()).isEqualTo(tabSize);
         assertThat(icon.getIconHeight()).isEqualTo(tabSize);

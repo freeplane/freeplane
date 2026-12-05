@@ -1243,7 +1243,7 @@
       the front palette when the clipped rear palette was painted first.
 
 ## Subtask: Use Freeplane’s accent color for the current style rectangle
-- **Status:** backlog
+- **Status:** review
 - **Scope:** Draw the rectangle around the current style in the same color
   as the Styles tab SVG icon's `#0071bc` stroke after Look and Feel color
   replacement. Change only the rectangle's color, not its shape or which
@@ -1341,3 +1341,8 @@
       - **+** `drawsCurrentStyleRectangleInTheResolvedAccentColor`: render
         current and non-current rows; assert the rectangle color and
         unchanged bounds, and that only the current row has a rectangle.
+- **Implementation notes:**
+  - **Tradeoffs:**
+    - Run the color and its closing attribute quote through the SVG
+      replacement stream, rather than maintaining a second mapping. The
+      row renderer caches the resolved color on its first marker paint.

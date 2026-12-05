@@ -24,10 +24,11 @@ import com.formdev.flatlaf.FlatDarkLaf;
 import com.formdev.flatlaf.FlatLightLaf;
 
 public class StylesTabIconTest {
+    private static final int TAB_SIZE = 16;
     private Controller previousController;
 
     @Before
-    public void configureResources() throws Exception {
+    public void configureResources() {
         previousController = Controller.getCurrentController();
         final Controller controller = mock(Controller.class);
         final ResourceController resources = mock(ResourceController.class);
@@ -44,7 +45,7 @@ public class StylesTabIconTest {
     @Test
     public void rendersDiagonalPalettesWithTransparentBackground() throws Exception {
         withLookAndFeel(new FlatLightLaf(), () -> {
-            final BufferedImage image = renderStylesTabIcon();
+            final BufferedImage image = renderStylesTabIcon(TAB_SIZE);
             final Color accent = UIManager.getColor("TabbedPane.underlineColor");
             final Color foreground = UIManager.getColor("Label.foreground");
 
@@ -62,7 +63,7 @@ public class StylesTabIconTest {
     public void usesLookAndFeelColorsForPaletteAndSelectionOutline() throws Exception {
         for (LookAndFeel lookAndFeel : new LookAndFeel[] {new FlatLightLaf(), new FlatDarkLaf()}) {
             withLookAndFeel(lookAndFeel, () -> {
-                final BufferedImage image = renderStylesTabIcon();
+                final BufferedImage image = renderStylesTabIcon(TAB_SIZE);
                 assertPaintedPixel(image, 1, 4, UIManager.getColor("Label.foreground"), "rear palette contour");
                 assertPaintedPixel(image, 8, 8, UIManager.getColor("TabbedPane.underlineColor"), "front palette dot");
                 assertPaintedPixel(image, 9, 15, UIManager.getColor("TabbedPane.underlineColor"), "front selection outline");

@@ -1,8 +1,10 @@
 package org.freeplane.features.styles.mindmapmode.stylespane;
 
 import java.awt.Component;
+import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.event.MouseEvent;
+import java.awt.image.BufferedImage;
 
 import javax.swing.JList;
 import javax.swing.JMenuItem;
@@ -43,6 +45,24 @@ final class StylesPanelTestSupport {
             }
         }
         throw new AssertionError("Styles list not found");
+    }
+
+    static Component renderer(JList<StyleListItem> list, int row) {
+        return list.getCellRenderer().getListCellRendererComponent(list, list.getModel().getElementAt(row),
+            row, list.isSelectedIndex(row), false);
+    }
+
+    static BufferedImage paintRow(Component renderer, Rectangle bounds) {
+        renderer.setSize(bounds.width, bounds.height);
+        final BufferedImage image = new BufferedImage(bounds.width, bounds.height, BufferedImage.TYPE_INT_ARGB);
+        final Graphics2D graphics = image.createGraphics();
+        try {
+            renderer.paint(graphics);
+        }
+        finally {
+            graphics.dispose();
+        }
+        return image;
     }
 
     static JMenuItem menuItem(StylesPanel panel, IStyle style, String label) {

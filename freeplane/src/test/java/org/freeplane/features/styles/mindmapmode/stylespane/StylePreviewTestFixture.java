@@ -17,6 +17,7 @@ import org.freeplane.core.resources.ResourceBundles;
 import org.freeplane.core.undo.IUndoHandler;
 import org.freeplane.core.resources.ResourceController;
 import org.freeplane.core.ui.ActionAcceleratorManager;
+import org.freeplane.core.ui.svgicons.SVGIconTestSupport;
 import org.freeplane.features.cloud.CloudController;
 import org.freeplane.features.edge.EdgeController;
 import org.freeplane.features.map.IMapSelection;
@@ -57,6 +58,7 @@ public class StylePreviewTestFixture implements AutoCloseable {
         Controller.setCurrentController(controller);
         try {
             final ResourceController resources = mock(ResourceController.class);
+            SVGIconTestSupport.configureIconProperties(resources);
             final ResourceBundles bundles = mock(ResourceBundles.class);
             final MapController maps = mock(MapController.class);
             when(controller.getModeController()).thenReturn(mode);
