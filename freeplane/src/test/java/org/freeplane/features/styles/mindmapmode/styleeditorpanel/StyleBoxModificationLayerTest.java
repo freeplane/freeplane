@@ -7,12 +7,15 @@ import static org.mockito.Mockito.mockStatic;
 import java.awt.Rectangle;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import javax.swing.AbstractButton;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JLayer;
 import javax.swing.SwingUtilities;
+import javax.swing.plaf.basic.BasicComboBoxUI;
 
 import org.freeplane.core.util.TextUtils;
 import org.freeplane.features.map.NodeModel;
@@ -31,6 +34,34 @@ public class StyleBoxModificationLayerTest {
 
 		assertThat(layer.getBounds().contains(marker)).isTrue();
 		assertThat(marker.x + marker.width).isLessThan(200 - 10);
+	}
+
+	@Test
+	public void markerFollowsSelectorLayoutChanges() throws Exception {
+		SwingUtilities.invokeAndWait(() -> {
+			final JComboBox<?> box = new JComboBox<>();
+			box.setUI(new BasicComboBoxUI());
+			final JLayer<JComponent> layer = layoutSelector(box);
+			final AbstractButton button = Arrays.stream(box.getComponents())
+			    .filter(AbstractButton.class::isInstance)
+			    .map(AbstractButton.class::cast)
+			    .findFirst().get();
+			final Rectangle arrowBounds = new Rectangle(140, 0, 60, box.getHeight());
+			button.setBounds(arrowBounds);
+			final Rectangle besideArrow = StyleBoxModificationLayer.markerBounds(layer);
+
+			assertThat(layer.getBounds().contains(besideArrow)).as("badge beside the separate arrow: %s", besideArrow).isTrue();
+			assertThat(besideArrow.x + besideArrow.width).isLessThan(arrowBounds.x);
+
+			button.setBounds(0, 0, box.getWidth(), box.getHeight());
+			final Rectangle insideSelector = StyleBoxModificationLayer.markerBounds(layer);
+
+			assertThat(layer.getBounds().contains(insideSelector)).as("badge inside the selector: %s", insideSelector).isTrue();
+			assertThat(insideSelector.x).isGreaterThan(besideArrow.x);
+
+			button.setBounds(arrowBounds);
+			assertThat(StyleBoxModificationLayer.markerBounds(layer)).isEqualTo(besideArrow);
+		});
 	}
 
 	@Test

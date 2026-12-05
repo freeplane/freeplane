@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -23,9 +24,10 @@ import javax.swing.SwingUtilities;
 
 import org.freeplane.core.resources.ResourceBundles;
 import org.freeplane.core.resources.ResourceController;
-import org.freeplane.core.ui.components.UITools;
+import org.freeplane.features.mode.Controller;
 import org.freeplane.features.styles.IStyle;
 import org.freeplane.features.styles.MapStyle;
+import org.freeplane.features.ui.ViewController;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -47,6 +49,8 @@ public class StylesPanelStyleUpdateTest {
     @Before
     public void setUp() throws Exception {
         fixture = new StylePreviewTestFixture();
+        final ViewController view = mock(ViewController.class);
+        when(Controller.getCurrentController().getViewController()).thenReturn(view);
         target = fixture.addStyle("Target");
         fixture.selected.setText("Selected node");
         mapStyle = fixture.mode.getExtension(MapStyle.class);
@@ -141,8 +145,7 @@ public class StylesPanelStyleUpdateTest {
 
     private void withConfirmations(Consumer<StylesPanel> check) throws Exception {
         SwingUtilities.invokeAndWait(() -> {
-            try (MockedStatic<JOptionPane> dialogs = mockStatic(JOptionPane.class);
-                    MockedStatic<UITools> ui = mockStatic(UITools.class)) {
+            try (MockedStatic<JOptionPane> dialogs = mockStatic(JOptionPane.class)) {
                 dialogs.when(() -> JOptionPane.showConfirmDialog(any(), any(), eq("Update style"),
                     eq(JOptionPane.YES_NO_OPTION), eq(JOptionPane.QUESTION_MESSAGE))).thenAnswer(call -> {
                         confirmations.add(call.getArgument(1));

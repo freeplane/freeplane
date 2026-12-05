@@ -54,7 +54,9 @@ class StyleBoxModificationLayer extends LayerUI<JComponent> {
 		if (view instanceof JComboBox<?> && view.getComponentOrientation().isLeftToRight()) {
 			final JComboBox<?> box = (JComboBox<?>) view;
 			for (Component component : box.getComponents()) {
-				if (component instanceof AbstractButton && component.isVisible() && component.getWidth() > 0)
+				// A button that also covers the selector text does not locate the arrow.
+				if (component instanceof AbstractButton && component.isVisible() && component.getWidth() > 0
+				        && component.getX() >= box.getWidth() / 2)
 					right = Math.min(right, box.getX() + component.getX() - ARROW_GAP);
 			}
 		}
