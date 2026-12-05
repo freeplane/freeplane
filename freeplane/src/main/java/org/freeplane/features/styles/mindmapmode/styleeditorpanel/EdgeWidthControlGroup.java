@@ -75,8 +75,8 @@ public class EdgeWidthControlGroup implements ControlGroup {
 	       
         @Override
         void adjustForStyle(NodeModel node) {
-            StylePropertyAdjuster.adjustPropertyControl(node, mSetEdgeWidth);
-            StylePropertyAdjuster.adjustPropertyControl(node, mEdgeWidth);
+            StylePropertyAdjuster.adjustPropertyControl(node, mSetEdgeWidth, false);
+            StylePropertyAdjuster.adjustPropertyControl(node, mEdgeWidth, false);
         }
 	}
 

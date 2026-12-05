@@ -67,8 +67,8 @@ class NodeTextWritingDirectionControlGroup implements ControlGroup {
 
         @Override
         void adjustForStyle(NodeModel node) {
-            StylePropertyAdjuster.adjustPropertyControl(node, mSetNodeTextDirection);
-            StylePropertyAdjuster.adjustPropertyControl(node, mNodeTextDirection);
+            StylePropertyAdjuster.adjustPropertyControl(node, mSetNodeTextDirection, false);
+            StylePropertyAdjuster.adjustPropertyControl(node, mNodeTextDirection, false);
         }
 	}
 

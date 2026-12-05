@@ -32,8 +32,10 @@ import javax.swing.JPanel;
 
 import org.freeplane.core.resources.IFreeplanePropertyListener;
 import org.freeplane.core.resources.ResourceController;
+import org.freeplane.core.resources.components.CollapsibleSections;
 import org.freeplane.core.resources.components.SeparatorProperty;
 import org.freeplane.core.ui.components.UITools;
+import org.freeplane.features.map.IMapSelection;
 import org.freeplane.features.map.IMapSelectionListener;
 import org.freeplane.features.map.MapModel;
 import org.freeplane.features.map.NodeModel;
@@ -104,6 +106,9 @@ public class StyleEditorPanel extends JPanel {
 
 	private PanelEnabler panelEnabler;
 
+	private LocalModificationPublisher localModificationPublisher;
+	private NodeModel displayedNode;
+
 	private final StyleEditorPanelSize panelConfiguration;
 
     private final ModeController modeController;
@@ -165,15 +170,17 @@ public class StyleEditorPanel extends JPanel {
                 new DetailContentTypeControlGroup(),
                 new NoteContentTypeControlGroup(),
 
+				new GroupSeparator("OptionPanel.separator.EdgeControls"),
+				new EdgeWidthControlGroup(),
+				new EdgeDashControlGroup(),
+				new EdgeStyleControlGroup(),
+				new EdgeColorControlGroup(),
+				new NextLineControlGroup(),
+
                 new GroupSeparator("OptionPanel.separator.NodeShape"),
 				new NodeShapeControlGroup(),
 				new MinNodeWidthControlGroup(),
 				new MaxNodeWidthControlGroup(),
-
-				new GroupSeparator("OptionPanel.separator.NodeLayout"),
-				new ChildNodesLayoutControlGroup(),
-                new ChildHorizontalGapControlGroup(),
-                new ChildVerticalGapControlGroup(),
 
 				new GroupSeparator("OptionPanel.separator.NodeBorder"),
 				new BorderWidthAndBorderWidthMatchesEdgeControlGroup(),
@@ -181,12 +188,11 @@ public class StyleEditorPanel extends JPanel {
 				new BorderColorAndColorMatchesEdgeControlGroup(),
 				new NextLineControlGroup(),
 
-				new GroupSeparator("OptionPanel.separator.EdgeControls"),
-				new EdgeWidthControlGroup(),
-				new EdgeDashControlGroup(),
-				new EdgeStyleControlGroup(),
-				new EdgeColorControlGroup(),
-				new NextLineControlGroup(),
+				new GroupSeparator("OptionPanel.separator.NodeLayout"),
+				new ChildNodesLayoutControlGroup(),
+                new ChildHorizontalGapControlGroup(),
+                new ChildVerticalGapControlGroup(),
+
 				new GroupSeparator("OptionPanel.separator.CloudControls"),
 				new CloudColorShapeControlGroup()
 		};	}
@@ -209,6 +215,8 @@ public class StyleEditorPanel extends JPanel {
 		}
 		formBuilder.getLayout().setHonorsVisibility(false);
 		add(formBuilder.getPanel(), BorderLayout.CENTER);
+		CollapsibleSections.install(formBuilder.getPanel(), "format", this::refreshCurrentSelection);
+		localModificationPublisher = new LocalModificationPublisher(formBuilder.getPanel(), () -> displayedNode);
 		addListeners();
 		setFont(this, panelConfiguration.fontSize);
 	}
@@ -235,14 +243,22 @@ public class StyleEditorPanel extends JPanel {
 		}
 		internalChange = true;
 		try {
+			displayedNode = node;
 			for (int i=0; i<controlGroups.length; i++) {
 				controlGroups[i].setStyle(node, panelEnabler != null && panelEnabler.canEdit);
 			}
+			if (localModificationPublisher != null)
+				localModificationPublisher.refresh();
 
 		}
 		finally {
 			internalChange = false;
 		}
+	}
+
+	private void refreshCurrentSelection() {
+		final IMapSelection selection = Controller.getCurrentController().getSelection();
+		updatePanel(selection == null ? null : selection.getSelected());
 	}
 
 	private void updatePanel(NodeModel selected) {

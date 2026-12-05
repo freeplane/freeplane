@@ -64,8 +64,8 @@ public class FontUnderlineControlGroup implements ControlGroup {
 
         @Override
         void adjustForStyle(NodeModel node) {
-            StylePropertyAdjuster.adjustPropertyControl(node, mSetNodeFontUnderline);
-            StylePropertyAdjuster.adjustPropertyControl(node, mNodeFontUnderline);
+            StylePropertyAdjuster.adjustPropertyControl(node, mSetNodeFontUnderline, false);
+            StylePropertyAdjuster.adjustPropertyControl(node, mNodeFontUnderline, false);
         }
 	}
 

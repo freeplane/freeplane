@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg version="1.1" viewBox="0 0 36 36" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+ <defs>
+  <g id="palette">
+   <g fill="none" stroke="#333333" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="m18 3.443c-9.6649 0-17.5 6.7152-17.5 14.998 0 1.0363 0.1225 2.0482 0.35681 3.0252 1.7296 2.9756 2.9264 1.0975 8.3932-1.636 5.5679-2.7841 0 3.8884-1.9444 7.7768-0.59792 1.1957-0.27417 2.2076 0.54444 3.0368 2.8642 1.7537 6.3622 2.7958 10.15 2.7958 9.6649 0 17.5-6.7143 17.5-14.998 0-8.2823-7.8351-14.998-17.5-14.998z"/>
+    <ellipse cx="17.5" cy="26" rx="3.7" ry="2.9"/>
+   </g>
+   <circle cx="12" cy="11.5" r="3.4" fill="#0071bc"/>
+   <circle cx="24" cy="12" r="3.4" fill="#0071bc"/>
+  </g>
+  <clipPath id="outside-front-frame">
+   <path d="M0 0H36V36H0Z M15.6 8.45A7.35 7.35 0 0 0 8.25 15.8V28.2A7.35 7.35 0 0 0 15.6 35.55H28.4A7.35 7.35 0 0 0 35.75 28.2V15.8A7.35 7.35 0 0 0 28.4 8.45Z"/>
+  </clipPath>
+ </defs>
+ <rect x="9.2" y="9.4" width="25.6" height="25.2" rx="6.4" fill="none" stroke="#0071bc" stroke-width="1.9"/>
+ <use xlink:href="#palette" transform="translate(11.2 10.9) scale(.6)"/>
+ <g clip-path="url(#outside-front-frame)">
+  <use xlink:href="#palette" transform="translate(1.2 .9) scale(.6)"/>
+ </g>
+</svg>

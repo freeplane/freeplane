@@ -73,8 +73,8 @@ public class FormatControlGroup implements ControlGroup {
 
         @Override
         void adjustForStyle(NodeModel node) {
-            StylePropertyAdjuster.adjustPropertyControl(node, mSetNodeFormat);
-            StylePropertyAdjuster.adjustPropertyControl(node, mNodeFormat);
+            StylePropertyAdjuster.adjustPropertyControl(node, mSetNodeFormat, false);
+            StylePropertyAdjuster.adjustPropertyControl(node, mNodeFormat, false);
         }
 	}
 

@@ -79,8 +79,8 @@ public class BorderDashAndDashMatchesEdgeControlGroup implements ControlGroup {
 
         @Override
         void adjustForStyle(NodeModel node) {
-            StylePropertyAdjuster.adjustPropertyControl(node, mSetBorderDash);
-            StylePropertyAdjuster.adjustPropertyControl(node, mBorderDash);
+            StylePropertyAdjuster.adjustPropertyControl(node, mSetBorderDash, false);
+            StylePropertyAdjuster.adjustPropertyControl(node, mBorderDash, false);
             if(!MapStyleModel.isStyleNode(node) || mBorderDash.isEnabled())
                 enableOrDisableBorderDashControls();
         }
@@ -110,8 +110,8 @@ public class BorderDashAndDashMatchesEdgeControlGroup implements ControlGroup {
 
         @Override
         void adjustForStyle(NodeModel node) {
-            StylePropertyAdjuster.adjustPropertyControl(node, mSetBorderDashMatchesEdgeDash);
-            StylePropertyAdjuster.adjustPropertyControl(node, mBorderDashMatchesEdgeDash);
+            StylePropertyAdjuster.adjustPropertyControl(node, mSetBorderDashMatchesEdgeDash, false);
+            StylePropertyAdjuster.adjustPropertyControl(node, mBorderDashMatchesEdgeDash, false);
         }
 	}
 

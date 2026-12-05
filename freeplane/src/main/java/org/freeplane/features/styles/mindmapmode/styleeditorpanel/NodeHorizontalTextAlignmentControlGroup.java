@@ -72,8 +72,8 @@ class NodeHorizontalTextAlignmentControlGroup implements ControlGroup {
 
         @Override
         void adjustForStyle(NodeModel node) {
-            StylePropertyAdjuster.adjustPropertyControl(node, mSetNodeTextAlignment);
-            StylePropertyAdjuster.adjustPropertyControl(node, mNodeTextAlignment);
+            StylePropertyAdjuster.adjustPropertyControl(node, mSetNodeTextAlignment, false);
+            StylePropertyAdjuster.adjustPropertyControl(node, mNodeTextAlignment, false);
         }
 	}
 	
