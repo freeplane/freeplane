@@ -1194,7 +1194,7 @@
         Revert control was enabled; confirm the same enablement.
 
 ## Subtask: Replace the Styles tab icon with two overlapping palettes
-- **Status:** backlog
+- **Status:** review
 - **Scope:** Replace the two A’s in `stylesTab.svg` with option F from
   `freeplane-styles-tab-icon-options.svg` (`palettes-diagonal`): two
   diagonally overlapping Format palettes with a rounded selection
@@ -1236,6 +1236,11 @@
       - **+** `usesLookAndFeelColorsForPaletteAndSelectionOutline`: verify
         the resolved foreground and accent colors used by the painted icon
         on light and dark Look and Feels.
+- **Implementation notes:**
+  - **Tradeoffs:**
+    - Paint the front palette and frame first, then clip the rear palette
+      to the outside of the frame. Freeplane's SVG renderer also clipped
+      the front palette when the clipped rear palette was painted first.
 
 ## Subtask: Use Freeplane’s accent color for the current style rectangle
 - **Status:** backlog
