@@ -17,6 +17,7 @@ import org.freeplane.core.io.WriteManager;
 import org.freeplane.core.undo.IActor;
 import org.freeplane.core.undo.IUndoHandler;
 import org.freeplane.core.undo.UndoHandler;
+import org.freeplane.features.edge.EdgeController;
 import org.freeplane.features.edge.mindmapmode.MEdgeController;
 import org.freeplane.features.layout.LayoutController;
 import org.freeplane.features.map.INodeChangeListener;
@@ -97,7 +98,8 @@ public final class StyleAssignmentTestFixture extends StylePreviewTestFixture {
         final LayoutController layout = new LayoutController();
         when(mode.getExtension(LayoutController.class)).thenReturn(layout);
         assignment.initM();
-        new MEdgeController(mode);
+        final MEdgeController edgeController = new MEdgeController(mode);
+        when(mode.getExtension(EdgeController.class)).thenReturn(edgeController);
         new MLocationController();
         final MNodeStyleController nodeStyles = new MNodeStyleController(mode);
         when(mode.getExtension(NodeStyleController.class)).thenReturn(nodeStyles);

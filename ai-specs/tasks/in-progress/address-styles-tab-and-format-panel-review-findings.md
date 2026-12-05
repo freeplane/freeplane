@@ -1127,7 +1127,7 @@
         collapsed state without changing other sections.
 
 ## Subtask: Allow clearing Edge color from the Default style
-- **Status:** backlog
+- **Status:** review
 - **Scope:** In the style editor, allow **Revert** to clear an explicitly
   set **Edge color** from the **Default** style. When no edge color is set,
   leave it unset when opening or refreshing the editor.

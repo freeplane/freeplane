@@ -63,8 +63,8 @@ public class DetailContentTypeControlGroup implements ControlGroup {
         
         @Override
         void adjustForStyle(NodeModel node) {
-            StylePropertyAdjuster.adjustPropertyControl(node, mSetContentType);
-            StylePropertyAdjuster.adjustPropertyControl(node, mContentType);
+            StylePropertyAdjuster.adjustPropertyControl(node, mSetContentType, false);
+            StylePropertyAdjuster.adjustPropertyControl(node, mContentType, false);
         }
 	}
 

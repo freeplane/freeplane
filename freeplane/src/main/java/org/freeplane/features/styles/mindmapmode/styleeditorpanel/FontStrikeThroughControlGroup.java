@@ -64,8 +64,8 @@ public class FontStrikeThroughControlGroup implements ControlGroup {
 
         @Override
         void adjustForStyle(NodeModel node) {
-            StylePropertyAdjuster.adjustPropertyControl(node, mSetNodeFontStrikeThrough);
-            StylePropertyAdjuster.adjustPropertyControl(node, mNodeFontStrikeThrough);
+            StylePropertyAdjuster.adjustPropertyControl(node, mSetNodeFontStrikeThrough, false);
+            StylePropertyAdjuster.adjustPropertyControl(node, mNodeFontStrikeThrough, false);
         }
 	}
 

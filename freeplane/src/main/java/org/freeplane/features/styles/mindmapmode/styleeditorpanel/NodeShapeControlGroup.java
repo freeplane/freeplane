@@ -100,11 +100,11 @@ class NodeShapeControlGroup implements ControlGroup {
 			final NodeStyleController styleController = Controller.getCurrentModeController()
 					.getExtension(NodeStyleController.class);
 			NodeStyleShape shape = styleController.getShape(node, StyleOption.FOR_UNSELECTED_NODE);
-            StylePropertyAdjuster.adjustPropertyControl(node, mSetNodeShape);
-            StylePropertyAdjuster.adjustPropertyControl(node, mNodeShape);
-            StylePropertyAdjuster.adjustPropertyControl(node, mShapeHorizontalMargin);
-            StylePropertyAdjuster.adjustPropertyControl(node, mShapeVerticalMargin);
-            StylePropertyAdjuster.adjustPropertyControl(node, mUniformShape);
+            StylePropertyAdjuster.adjustPropertyControl(node, mSetNodeShape, false);
+            StylePropertyAdjuster.adjustPropertyControl(node, mNodeShape, false);
+            StylePropertyAdjuster.adjustPropertyControl(node, mShapeHorizontalMargin, false);
+            StylePropertyAdjuster.adjustPropertyControl(node, mShapeVerticalMargin, false);
+            StylePropertyAdjuster.adjustPropertyControl(node, mUniformShape, false);
             if(mNodeShape.isEnabled())
                 enableShapeConfigurationProperties(true, shape);
         }

@@ -71,8 +71,8 @@ class ChildHorizontalGapControlGroup implements ControlGroup {
 
         @Override
         void adjustForStyle(NodeModel node) {
-            StylePropertyAdjuster.adjustPropertyControl(node, mSetChildDistance);
-            StylePropertyAdjuster.adjustPropertyControl(node, mChildDistance);
+            StylePropertyAdjuster.adjustPropertyControl(node, mSetChildDistance, false);
+            StylePropertyAdjuster.adjustPropertyControl(node, mChildDistance, false);
         }
 	}
 

@@ -68,8 +68,8 @@ public class FontItalicControlGroup implements ControlGroup {
 
         @Override
         void adjustForStyle(NodeModel node) {
-            StylePropertyAdjuster.adjustPropertyControl(node, mSetNodeFontItalic);
-            StylePropertyAdjuster.adjustPropertyControl(node, mNodeFontItalic);
+            StylePropertyAdjuster.adjustPropertyControl(node, mSetNodeFontItalic, false);
+            StylePropertyAdjuster.adjustPropertyControl(node, mNodeFontItalic, false);
         }
 	}
 

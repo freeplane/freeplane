@@ -69,8 +69,8 @@ class MaxNodeWidthControlGroup implements ControlGroup {
 
         @Override
         void adjustForStyle(NodeModel node) {
-            StylePropertyAdjuster.adjustPropertyControl(node, mSetMaxNodeWidth);
-            StylePropertyAdjuster.adjustPropertyControl(node, mMaxNodeWidth);
+            StylePropertyAdjuster.adjustPropertyControl(node, mSetMaxNodeWidth, false);
+            StylePropertyAdjuster.adjustPropertyControl(node, mMaxNodeWidth, false);
         }
 	}
 
