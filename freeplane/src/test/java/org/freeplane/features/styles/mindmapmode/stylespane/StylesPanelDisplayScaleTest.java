@@ -74,33 +74,15 @@ import com.formdev.flatlaf.FlatIntelliJLaf;
 public class StylesPanelDisplayScaleTest {
     private static final Color BADGE_COLOR = new Color(0xD97A00);
 
-    @Test
-    public void scalesPreviewTextAndRowControlsTogether() throws Exception {
-        verifyAtBothScales("row");
-    }
-
-    @Test
-    public void scalesTheModificationBadgeInStylesAndFormat() throws Exception {
-        verifyAtBothScales("badge");
-    }
-
     public static void main(String[] args) throws Exception {
-        final float scale = Float.parseFloat(args[1]);
+        final float scale = Float.parseFloat(args[0]);
         // Supply the scale before any application code initializes UITools or uses LengthUnit.
         UITools.Defaults.DEFAULT_FONT_SCALING_FACTOR = scale;
         LengthUnit.setScalingFactor(scale);
         assertThat(UITools.FONT_SCALE_FACTOR).isEqualTo(scale);
         UIManager.setLookAndFeel(new FlatIntelliJLaf());
-        switch (args[0]) {
-            case "row":
-                SwingUtilities.invokeAndWait(() -> verifyRow(scale));
-                break;
-            case "badge":
-                SwingUtilities.invokeAndWait(() -> verifyBadges(scale));
-                break;
-            default:
-                throw new IllegalArgumentException(args[0]);
-        }
+        SwingUtilities.invokeAndWait(() -> verifyRow(scale));
+        SwingUtilities.invokeAndWait(() -> verifyBadges(scale));
     }
 
     private static void verifyRow(float scale) {
@@ -278,14 +260,15 @@ public class StylesPanelDisplayScaleTest {
         return count;
     }
 
-    private static void verifyAtBothScales(String verification) throws Exception {
+    @Test
+    public void scalesStylesTabAndFormatBadge() throws Exception {
         final Path java = Paths.get(System.getProperty("java.home"), "bin", File.separatorChar == '\\' ? "java.exe" : "java");
         final String classpath = testClasspath();
         final Path log = Files.createTempFile("freeplane-styles-display-scale", ".log");
         try {
             for (String scale : new String[] {"1", "1.5"}) {
                 final Process process = new ProcessBuilder(java.toString(), "-Djava.awt.headless=" + GraphicsEnvironment.isHeadless(),
-                    "-cp", classpath, StylesPanelDisplayScaleTest.class.getName(), verification, scale)
+                    "-cp", classpath, StylesPanelDisplayScaleTest.class.getName(), scale)
                     .redirectErrorStream(true).redirectOutput(log.toFile()).start();
                 if (!process.waitFor(60, TimeUnit.SECONDS)) {
                     process.destroyForcibly().waitFor();
