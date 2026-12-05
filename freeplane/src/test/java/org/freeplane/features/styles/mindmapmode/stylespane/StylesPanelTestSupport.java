@@ -17,7 +17,7 @@ final class StylesPanelTestSupport {
 
     static void clickPreview(JList<StyleListItem> list, IStyle style) {
         final Rectangle cell = cellFor(list, style);
-        click(list, cell.x + StyleRowLayout.ROW_INSET + StyleRowLayout.EDGE_WIDTH + 4, cell.y + cell.height / 2);
+        click(list, cell.x + StyleRowLayout.ROW_INSET + StyleRowLayout.EDGE_WIDTH + StyleRowLayout.PADDING, cell.y + cell.height / 2);
     }
 
     static void clickAssignAndRemove(JList<StyleListItem> list, IStyle style) {
@@ -62,11 +62,15 @@ final class StylesPanelTestSupport {
     }
 
     static BufferedImage paintRow(Component renderer, Rectangle bounds) {
-        renderer.setSize(bounds.width, bounds.height);
-        final BufferedImage image = new BufferedImage(bounds.width, bounds.height, BufferedImage.TYPE_INT_ARGB);
+        return paint(renderer, bounds.width, bounds.height);
+    }
+
+    static BufferedImage paint(Component component, int width, int height) {
+        component.setSize(width, height);
+        final BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
         final Graphics2D graphics = image.createGraphics();
         try {
-            renderer.paint(graphics);
+            component.paint(graphics);
         }
         finally {
             graphics.dispose();

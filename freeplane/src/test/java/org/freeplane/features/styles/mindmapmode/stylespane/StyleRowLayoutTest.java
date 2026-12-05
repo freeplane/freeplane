@@ -20,17 +20,18 @@ public class StyleRowLayoutTest {
 		final StyleRowLayout layout = new StyleRowLayout(200, 24, 0);
 
 		assertThat(layout.targetAt(new Point(layout.menu.x + 2, 12))).isEqualTo(Target.MENU);
-		assertThat(layout.targetAt(new Point(32, 12))).isEqualTo(Target.STYLE);
+		assertThat(layout.targetAt(new Point(layout.style.x + 1, 12))).isEqualTo(Target.STYLE);
 	}
 
 	@Test
 	public void identifiesAssignAndRemoveByPosition() {
-		final StyleRowLayout layout = new StyleRowLayout(200, 30, 0);
+		final int height = StyleRowLayout.MENU_SIZE + StyleRowLayout.ROW_VERTICAL_PADDING;
+		final StyleRowLayout layout = new StyleRowLayout(200, height, 0);
 		final int buttonLeft = layout.menu.x - StyleRowLayout.MENU_SIZE;
 
-		assertThat(layout.targetAt(new Point(buttonLeft, 15))).isEqualTo(Target.ASSIGN_AND_REMOVE);
-		assertThat(layout.targetAt(new Point(buttonLeft - 1, 15))).isNull();
-		assertThat(layout.targetAt(new Point(layout.menu.x, 15))).isEqualTo(Target.MENU);
+		assertThat(layout.targetAt(new Point(buttonLeft, height / 2))).isEqualTo(Target.ASSIGN_AND_REMOVE);
+		assertThat(layout.targetAt(new Point(buttonLeft - 1, height / 2))).isNull();
+		assertThat(layout.targetAt(new Point(layout.menu.x, height / 2))).isEqualTo(Target.MENU);
 		assertThat(layout.targetAt(new Point(buttonLeft, 0))).isNull();
 	}
 

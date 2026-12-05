@@ -17,8 +17,8 @@ import org.freeplane.features.nodestyle.NodeStyleShape;
 public class StyleLookPainter {
 	private static final float MAX_BORDER_WIDTH = 8f;
 
-	static float paintedBorderWidth(StyleLook look) {
-		return Math.max(1f, Math.min(look.borderWidth, MAX_BORDER_WIDTH));
+	static float paintedBorderWidth(StyleLook look, float scale) {
+		return Math.max(scale, Math.min(look.borderWidth, MAX_BORDER_WIDTH * scale));
 	}
 
 	public static Shape shapeIn(NodeStyleShape shape, double x, double y, double width, double height) {
@@ -37,16 +37,16 @@ public class StyleLookPainter {
 		}
 	}
 
-	public static int textInset(NodeStyleShape shape, int height) {
+	public static int textInset(NodeStyleShape shape, int height, float scale) {
 		switch (shape) {
 		case oval:
-			return height / 2 + 2;
+			return height / 2 + Math.round(2 * scale);
 		case wide_hexagon:
 			return height / 2;
 		case narrow_hexagon:
-			return height / 4 + 4;
+			return height / 4 + Math.round(4 * scale);
 		default:
-			return 8;
+			return Math.round(8 * scale);
 		}
 	}
 
@@ -54,11 +54,11 @@ public class StyleLookPainter {
 		return new Font(look.font.getFamily(), look.font.getStyle(), base.getSize());
 	}
 
-	public static void paintBackground(Graphics2D g, StyleLook look, int x, int y, int width, int height) {
+	public static void paintBackground(Graphics2D g, StyleLook look, int x, int y, int width, int height, float scale) {
 		final Graphics2D graphics = (Graphics2D) g.create();
 		try {
 			graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-			final float borderWidth = paintedBorderWidth(look);
+			final float borderWidth = paintedBorderWidth(look, scale);
 			final double inset = borderWidth / 2;
 			final Shape shape = shapeIn(look.shape, x + inset, y + inset, width - 2 * inset - 1, height - 2 * inset - 1);
 			if (look.background != null) {

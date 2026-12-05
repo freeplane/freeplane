@@ -5,6 +5,7 @@ import java.awt.Font;
 import java.util.ArrayDeque;
 import java.util.Deque;
 
+import org.freeplane.core.ui.components.UITools;
 import org.freeplane.core.util.ColorUtils;
 import org.freeplane.features.cloud.CloudController;
 import org.freeplane.features.cloud.CloudModel;
@@ -92,7 +93,8 @@ public class StyleLookReader {
 		final StyleEdge edge = new StyleEdge(edgeColor, edges.getWidth(node, option), edges.getDash(node, option),
 		    edges.getStyle(node, option));
 		final float borderWidth = nodeStyles.getBorderWidthMatchesEdgeWidth(node, option)
-		        ? edge.width : (float) nodeStyles.getBorderWidth(node, option).toBaseUnits();
+		        ? edge.width * (option == StyleOption.FOR_PREVIEW ? UITools.FONT_SCALE_FACTOR : 1f)
+		        : (float) nodeStyles.getBorderWidth(node, option).toBaseUnits();
 		return new StyleLook(background, nodeStyles.getColor(node, option), border, font, shape, edge, borderWidth);
 	}
 }

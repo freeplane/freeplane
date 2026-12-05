@@ -17,6 +17,7 @@ import javax.swing.JScrollPane;
 import javax.swing.SwingUtilities;
 
 import org.freeplane.api.Dash;
+import org.freeplane.core.ui.components.UITools;
 import org.freeplane.core.util.ColorUtils;
 import org.freeplane.features.cloud.CloudModel;
 import org.freeplane.features.edge.AutomaticEdgeColor;
@@ -80,7 +81,7 @@ public class StylesPanelPreviewTest {
             final JList<StyleListItem> list = styleList(new StylesPanel(fixture.mode));
             final int row = rowFor(list, style);
             final int height = list.getCellBounds(row, row).height;
-            assertThat(height).isGreaterThan(list.getFontMetrics(look.font).getHeight());
+            assertThat(height).isGreaterThan(list.getFontMetrics(UITools.scale(look.font)).getHeight());
             assertThat(paintRow(list, row, height)).contains(Color.RED.getRGB());
             final int headingHeight = list.getCellBounds(0, 0).height;
             assertThat(headingHeight).isLessThan(height);
@@ -174,7 +175,7 @@ public class StylesPanelPreviewTest {
         final StyleLook look = preview(style);
         assertThat(look.shape).isEqualTo(NodeStyleShape.rectangle);
         assertThat(look.border).isEqualTo(Color.MAGENTA);
-        assertThat(look.borderWidth).isEqualTo(4);
+        assertThat(look.borderWidth).isEqualTo(4 * UITools.FONT_SCALE_FACTOR);
         assertThat(look.edge.width).isEqualTo(4);
         assertThat(look.edge.style).isEqualTo(EdgeStyle.EDGESTYLE_LINEAR);
         assertThat(look.edge.dash).isEqualTo(Dash.DASHES);

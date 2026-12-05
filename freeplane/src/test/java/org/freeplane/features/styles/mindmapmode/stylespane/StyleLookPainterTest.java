@@ -20,7 +20,7 @@ public class StyleLookPainterTest {
 	private static BufferedImage paint(StyleLook look) {
 		final BufferedImage image = new BufferedImage(100, 30, BufferedImage.TYPE_INT_ARGB);
 		final Graphics2D g = image.createGraphics();
-		StyleLookPainter.paintBackground(g, look, 0, 0, 100, 30);
+		StyleLookPainter.paintBackground(g, look, 0, 0, 100, 30, 1f);
 		g.dispose();
 		return image;
 	}
@@ -88,8 +88,10 @@ public class StyleLookPainterTest {
 
 	@Test
 	public void insetsTextMoreForShapesThatCutCorners() {
-		assertThat(StyleLookPainter.textInset(NodeStyleShape.oval, 24)).isGreaterThan(StyleLookPainter.textInset(NodeStyleShape.bubble, 24));
-		assertThat(StyleLookPainter.textInset(NodeStyleShape.rectangle, 24)).isEqualTo(StyleLookPainter.textInset(NodeStyleShape.fork, 24));
+		assertThat(StyleLookPainter.textInset(NodeStyleShape.oval, 24, 1f))
+		    .isGreaterThan(StyleLookPainter.textInset(NodeStyleShape.bubble, 24, 1f));
+		assertThat(StyleLookPainter.textInset(NodeStyleShape.rectangle, 24, 1f))
+		    .isEqualTo(StyleLookPainter.textInset(NodeStyleShape.fork, 24, 1f));
 	}
 
 	@Test
@@ -110,7 +112,7 @@ public class StyleLookPainterTest {
 		final StyleLook thin = new StyleLook(null, Color.BLACK, Color.BLUE, new Font(Font.SERIF, Font.PLAIN, 12), NodeStyleShape.fork,
 		    null, 0f);
 
-		assertThat(StyleLookPainter.paintedBorderWidth(huge)).isEqualTo(8f);
-		assertThat(StyleLookPainter.paintedBorderWidth(thin)).isEqualTo(1f);
+		assertThat(StyleLookPainter.paintedBorderWidth(huge, 1f)).isEqualTo(8f);
+		assertThat(StyleLookPainter.paintedBorderWidth(thin, 1f)).isEqualTo(1f);
 	}
 }

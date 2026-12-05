@@ -24,6 +24,11 @@
 - Packages: `org.freeplane.*`. New plugins: `freeplane_plugin_<feature>`; configure OSGi exports/bnd in module `build.gradle`.
 - Keep public APIs in `freeplane_api`; avoid leaking internals across modules.
 
+## Display Scaling
+- The standard launcher sets Java UI scaling to `1` on Windows. Do not rely on Windows display scaling to size custom Swing UI elements.
+- Apply `UITools.FONT_SCALE_FACTOR` to custom dimensions, strokes, and dash lengths. Use `UITools.scale(...)` for raw node fonts used in previews. Do not scale Swing fonts already scaled by `FrameController`, icon sizes from the standard icon factory, or point-based lengths already converted through `LengthUnit` a second time. `LengthUnit.px` does not apply the factor.
+- Use the same scaled geometry for layout, painting, and mouse hit testing. Verify custom UI elements at a scale factor other than `1`, including rendered text and clicks on the rendered controls.
+
 ## Testing Guidelines
 - JUnit 4, AssertJ, Mockito. Name tests `*Test` or behavior-style (e.g., `RuleReferenceShould`).
 - Add `-PTestLoggingFull` for verbose failures

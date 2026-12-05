@@ -26,6 +26,7 @@ import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
 import javax.swing.SwingUtilities;
 
+import org.freeplane.core.ui.components.UITools;
 import org.freeplane.features.edge.EdgeModel;
 import org.freeplane.features.map.NodeModel;
 import org.freeplane.features.mode.Controller;
@@ -109,7 +110,7 @@ public class LocalModificationMenuTest {
                         displayed.set(LocalModificationMenu.createMenu(call.getArgument(3)));
                         return null;
                     });
-                final Rectangle formatMarker = StyleBoxModificationLayer.markerBounds(formatBadge.getWidth(), formatBadge.getHeight());
+                final Rectangle formatMarker = StyleBoxModificationLayer.markerBounds(formatBadge);
                 formatBadge.getUI().eventDispatched(press(formatBadge, formatMarker.x + 1, formatMarker.y + 1), formatBadge);
                 revert(displayed.get(), FONT_SIZE).doClick(0);
                 assertOnlySelectedLocalSizesWereCleared();
@@ -194,7 +195,7 @@ public class LocalModificationMenuTest {
     private static MouseEvent stylesBadgePress(JList<?> rows, Rectangle row) {
         final String badgeTooltip = LocalModificationMenu.hintedTooltipFor(1);
         for (int x = row.x; x < row.x + row.width; x++) {
-            final MouseEvent event = press(rows, x, row.y + 6);
+            final MouseEvent event = press(rows, x, row.y + Math.round(6 * UITools.FONT_SCALE_FACTOR));
             if (badgeTooltip.equals(rows.getToolTipText(event)))
                 return event;
         }

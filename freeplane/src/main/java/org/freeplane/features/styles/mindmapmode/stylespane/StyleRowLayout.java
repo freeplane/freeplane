@@ -3,18 +3,24 @@ package org.freeplane.features.styles.mindmapmode.stylespane;
 import java.awt.Point;
 import java.awt.Rectangle;
 
+import org.freeplane.core.ui.components.UITools;
+
 class StyleRowLayout {
 	enum Target {
 		STYLE, ASSIGN_AND_REMOVE, MENU
 	}
 
-	static final int PADDING = 4;
-	static final int MENU_SIZE = 18;
-	static final int ASSIGN_AND_REMOVE_ICON_SIZE = 17;
-	static final int GAP = 6;
-	static final int ROW_INSET = 8;
-	static final int EDGE_WIDTH = 20;
-	static final int ROW_VERTICAL_PADDING = 12;
+	static final int PADDING = scaled(4);
+	static final int MENU_SIZE = scaled(18);
+	static final int ASSIGN_AND_REMOVE_ICON_SIZE = scaled(17);
+	static final int GAP = scaled(6);
+	static final int ROW_INSET = scaled(8);
+	static final int EDGE_WIDTH = scaled(20);
+	static final int ROW_VERTICAL_PADDING = scaled(12);
+
+	static int scaled(int size) {
+		return Math.round(size * UITools.FONT_SCALE_FACTOR);
+	}
 
 	final Rectangle edge;
 	final Rectangle style;

@@ -234,16 +234,18 @@ public class StylesPanelAssignmentTest {
             final int otherRow = rowFor(list, other);
             final Component before = renderer(list, row);
             assertThat(before.getAccessibleContext().getAccessibleName()).contains("styles_panel.current_style_conditional");
-            final int markerColor = paintRow(before, list.getCellBounds(row, row)).getRGB(2, 8);
+            final int inset = StyleRowLayout.scaled(2);
+            final int y = StyleRowLayout.ROW_INSET;
+            final int markerColor = paintRow(before, list.getCellBounds(row, row)).getRGB(inset, y);
             final Component notCurrent = renderer(list, otherRow);
-            assertThat(paintRow(notCurrent, list.getCellBounds(otherRow, otherRow)).getRGB(2, 8)).isNotEqualTo(markerColor);
+            assertThat(paintRow(notCurrent, list.getCellBounds(otherRow, otherRow)).getRGB(inset, y)).isNotEqualTo(markerColor);
 
             clickPreview(list, conditional);
 
             final Rectangle afterBounds = list.getCellBounds(row, row);
             final Component after = renderer(list, row);
             assertThat(after.getAccessibleContext().getAccessibleName()).contains("styles_panel.current_style_explicit");
-            assertThat(paintRow(after, afterBounds).getRGB(2, 8)).isEqualTo(markerColor);
+            assertThat(paintRow(after, afterBounds).getRGB(inset, y)).isEqualTo(markerColor);
             assertThat(list.getSelectedIndex()).isEqualTo(row);
             assertThat(LogicalStyleModel.getStyle(second)).isEqualTo(conditional);
         });
@@ -287,11 +289,13 @@ public class StylesPanelAssignmentTest {
             final int levelRow = rowFor(list, level);
             assertThat(levelRow - currentRow).isGreaterThan(1);
             final Rectangle levelBounds = list.getCellBounds(levelRow, levelRow);
-            final int withoutFocus = paintRow(renderer(list, levelRow), levelBounds).getRGB(5, 5);
+            final int inset = StyleRowLayout.scaled(5);
+            final int withoutFocus = paintRow(renderer(list, levelRow), levelBounds).getRGB(inset, inset);
 
             for (int row = currentRow + 1; row < levelRow; row++) {
                 final Rectangle bounds = list.getCellBounds(row, row);
-                click(list, bounds.x + 32, bounds.y + bounds.height / 2);
+                click(list, bounds.x + StyleRowLayout.ROW_INSET + StyleRowLayout.EDGE_WIDTH + StyleRowLayout.PADDING,
+                    bounds.y + bounds.height / 2);
             }
             assertThat(LogicalStyleModel.getStyle(fixture.selected)).isEqualTo(current);
 
@@ -300,13 +304,13 @@ public class StylesPanelAssignmentTest {
 
             assertThat(list.getSelectedIndex()).isEqualTo(currentRow);
             assertThat(LogicalStyleModel.getStyle(fixture.selected)).isEqualTo(current);
-            assertThat(paintRow(renderer(list, levelRow), levelBounds).getRGB(5, 5)).isNotEqualTo(withoutFocus);
+            assertThat(paintRow(renderer(list, levelRow), levelBounds).getRGB(inset, inset)).isNotEqualTo(withoutFocus);
 
             press(list, KeyEvent.VK_UP, 0);
-            assertThat(paintRow(renderer(list, levelRow), levelBounds).getRGB(5, 5)).isEqualTo(withoutFocus);
+            assertThat(paintRow(renderer(list, levelRow), levelBounds).getRGB(inset, inset)).isEqualTo(withoutFocus);
             press(list, KeyEvent.VK_DOWN, 0);
             focus(list, FocusEvent.FOCUS_LOST);
-            assertThat(paintRow(renderer(list, levelRow), levelBounds).getRGB(5, 5)).isEqualTo(withoutFocus);
+            assertThat(paintRow(renderer(list, levelRow), levelBounds).getRGB(inset, inset)).isEqualTo(withoutFocus);
             press(list, KeyEvent.VK_ENTER, 0);
             assertThat(LogicalStyleModel.getStyle(fixture.selected)).isEqualTo(current);
 

@@ -7,8 +7,10 @@ import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
 
+import org.freeplane.core.ui.components.UITools;
+
 public class StyleModificationMarker {
-	public static final int SIZE = 14;
+	public static final int SIZE = Math.round(14 * UITools.FONT_SCALE_FACTOR);
 	private static final int MAX_DISPLAYED = 9;
 	private static final Color COLOR = new Color(0xD9, 0x7A, 0x00);
 
@@ -27,7 +29,7 @@ public class StyleModificationMarker {
 			g.setColor(COLOR);
 			g.fillOval(marker.x, marker.y, marker.width, marker.height);
 			g.setColor(Color.WHITE);
-			g.setFont(baseFont.deriveFont(Font.BOLD, marker.height - 5f));
+			g.setFont(baseFont.deriveFont(Font.BOLD, 9f * UITools.FONT_SCALE_FACTOR));
 			final FontMetrics metrics = g.getFontMetrics();
 			final String label = label(count);
 			g.drawString(label, marker.x + (marker.width - metrics.stringWidth(label)) / 2,

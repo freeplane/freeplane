@@ -40,6 +40,6 @@ public class StyleLook implements ButtonLook {
 
 	@Override
 	public void paintBackground(Graphics2D g, int x, int y, int width, int height) {
-		StyleLookPainter.paintBackground(g, this, x, y, width, height);
+		StyleLookPainter.paintBackground(g, this, x, y, width, height, 1f);
 	}
 }

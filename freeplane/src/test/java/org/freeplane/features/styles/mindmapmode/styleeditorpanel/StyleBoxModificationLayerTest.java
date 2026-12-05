@@ -20,11 +20,16 @@ import org.junit.Test;
 import org.mockito.MockedStatic;
 
 public class StyleBoxModificationLayerTest {
+	public static JLayer<JComponent> wrapStyleSelector(JComboBox<?> box, NodeModel node) {
+		return StyleBoxModificationLayer.wrap(box, () -> node);
+	}
+
 	@Test
 	public void markerStaysInsideBoxLeftOfArrow() {
-		final Rectangle marker = StyleBoxModificationLayer.markerBounds(200, 24);
+		final JLayer<JComponent> layer = layoutSelector(new JComboBox<>());
+		final Rectangle marker = StyleBoxModificationLayer.markerBounds(layer);
 
-		assertThat(new Rectangle(0, 0, 200, 24).contains(marker)).isTrue();
+		assertThat(layer.getBounds().contains(marker)).isTrue();
 		assertThat(marker.x + marker.width).isLessThan(200 - 10);
 	}
 
@@ -46,7 +51,7 @@ public class StyleBoxModificationLayerTest {
 				final JLayer<JComponent> layer = StyleBoxModificationLayer.wrap(box, () -> node);
 				layer.setSize(240, 32);
 				layer.doLayout();
-				final Rectangle formerMarker = StyleBoxModificationLayer.markerBounds(layer.getWidth(), layer.getHeight());
+				final Rectangle formerMarker = StyleBoxModificationLayer.markerBounds(layer);
 				final MouseEvent moved = new MouseEvent(box, MouseEvent.MOUSE_MOVED, 0, 0,
 				    formerMarker.x + 1, formerMarker.y + 1, 0, false);
 				layer.getUI().eventDispatched(moved, layer);
@@ -64,8 +69,17 @@ public class StyleBoxModificationLayerTest {
 
 	@Test
 	public void markerIsCenteredVertically() {
-		final Rectangle marker = StyleBoxModificationLayer.markerBounds(200, 24);
+		final JLayer<JComponent> layer = layoutSelector(new JComboBox<>());
+		final Rectangle marker = StyleBoxModificationLayer.markerBounds(layer);
 
-		assertThat(marker.y * 2 + marker.height).isEqualTo(24);
+		assertThat(marker.y).isEqualTo((layer.getHeight() - marker.height) / 2);
+	}
+
+	private static JLayer<JComponent> layoutSelector(JComponent box) {
+		final JLayer<JComponent> layer = new JLayer<>(box);
+		layer.setSize(200, 32);
+		layer.doLayout();
+		box.doLayout();
+		return layer;
 	}
 }

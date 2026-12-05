@@ -8,6 +8,7 @@ import java.awt.geom.CubicCurve2D;
 import java.awt.geom.Line2D;
 import java.awt.geom.Path2D;
 
+import org.freeplane.core.ui.components.UITools;
 import org.freeplane.features.edge.EdgeStyle;
 import org.freeplane.features.nodestyle.NodeStyleShape;
 
@@ -71,7 +72,7 @@ public class StyleEdgePainter {
 		try {
 			graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 			graphics.setColor(edge.color);
-			final float width = Math.max(1, Math.min(edge.width, MAX_WIDTH));
+			final float width = Math.max(1, Math.min(edge.width, MAX_WIDTH)) * UITools.FONT_SCALE_FACTOR;
 			final double x0 = zoneX;
 			final double x1 = zoneX + zoneWidth;
 			final double y0 = rowY + rowHeight / 2.0;
@@ -95,7 +96,7 @@ public class StyleEdgePainter {
 			return new BasicStroke(width);
 		final float[] dash = new float[pattern.length];
 		for (int i = 0; i < dash.length; i++)
-			dash[i] = pattern[i];
+			dash[i] = pattern[i] * UITools.FONT_SCALE_FACTOR;
 		return new BasicStroke(width, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10f, dash, 0f);
 	}
 }

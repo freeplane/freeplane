@@ -37,7 +37,7 @@ public class StyleComboBoxRenderer extends ComboBoxRendererWithTooltip {
 			setFont(StyleLookPainter.fontFor(look, getFont()));
 			if (look.foreground != null)
 				setForeground(look.foreground);
-			setBorder(new EmptyBorder(VERTICAL_PADDING, StyleLookPainter.textInset(look.shape, 20), VERTICAL_PADDING,
+			setBorder(new EmptyBorder(VERTICAL_PADDING, StyleLookPainter.textInset(look.shape, 20, 1f), VERTICAL_PADDING,
 			    RIGHT_PADDING));
 		}
 		return this;
@@ -52,7 +52,7 @@ public class StyleComboBoxRenderer extends ComboBoxRendererWithTooltip {
 				g.fillRect(0, 0, getWidth(), getHeight());
 			}
 			if (look != null)
-				StyleLookPainter.paintBackground(g, look, 1, 0, getWidth() - 2, getHeight());
+				StyleLookPainter.paintBackground(g, look, 1, 0, getWidth() - 2, getHeight(), 1f);
 		}
 		finally {
 			g.dispose();

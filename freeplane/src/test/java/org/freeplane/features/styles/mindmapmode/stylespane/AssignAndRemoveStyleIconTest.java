@@ -51,7 +51,7 @@ public class AssignAndRemoveStyleIconTest {
     }
 
     private static BufferedImage render(URL resource) {
-        final int size = StyleRowLayout.ASSIGN_AND_REMOVE_ICON_SIZE;
+        final int size = 17;
         final Icon icon = FreeplaneIconFactory.createSVGIcon(resource, size);
         assertThat(icon.getIconWidth()).isEqualTo(size);
         assertThat(icon.getIconHeight()).isEqualTo(size);

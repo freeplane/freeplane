@@ -1,6 +1,7 @@
 package org.freeplane.features.styles.mindmapmode.styleeditorpanel;
 
 import java.awt.AWTEvent;
+import java.awt.Component;
 import java.awt.Cursor;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
@@ -8,17 +9,21 @@ import java.awt.Rectangle;
 import java.awt.event.MouseEvent;
 import java.util.function.Supplier;
 
+import javax.swing.AbstractButton;
+import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JLayer;
 import javax.swing.SwingUtilities;
 import javax.swing.plaf.LayerUI;
 
+import org.freeplane.core.ui.components.UITools;
 import org.freeplane.features.map.NodeModel;
 import org.freeplane.features.styles.mindmapmode.stylespane.StyleModificationMarker;
 
 class StyleBoxModificationLayer extends LayerUI<JComponent> {
 	private static final long serialVersionUID = 1L;
-	private static final int ARROW_ROOM = 22;
+	private static final int MINIMUM_ARROW_ROOM = Math.round(22 * UITools.FONT_SCALE_FACTOR);
+	private static final int ARROW_GAP = Math.round(2 * UITools.FONT_SCALE_FACTOR);
 
 	static JLayer<JComponent> wrap(JComponent box, Supplier<NodeModel> nodeSupplier) {
 		final StyleBoxModificationLayer ui = new StyleBoxModificationLayer(nodeSupplier);
@@ -43,9 +48,18 @@ class StyleBoxModificationLayer extends LayerUI<JComponent> {
 		this.nodeSupplier = nodeSupplier;
 	}
 
-	static Rectangle markerBounds(int width, int height) {
+	static Rectangle markerBounds(JLayer<?> layer) {
+		final Component view = layer.getView();
+		int right = layer.getWidth() - MINIMUM_ARROW_ROOM;
+		if (view instanceof JComboBox<?> && view.getComponentOrientation().isLeftToRight()) {
+			final JComboBox<?> box = (JComboBox<?>) view;
+			for (Component component : box.getComponents()) {
+				if (component instanceof AbstractButton && component.isVisible() && component.getWidth() > 0)
+					right = Math.min(right, box.getX() + component.getX() - ARROW_GAP);
+			}
+		}
 		final int size = StyleModificationMarker.SIZE;
-		return new Rectangle(width - ARROW_ROOM - size, (height - size) / 2, size, size);
+		return new Rectangle(right - size, (layer.getHeight() - size) / 2, size, size);
 	}
 
 	private int count() {
@@ -57,13 +71,13 @@ class StyleBoxModificationLayer extends LayerUI<JComponent> {
 		super.paint(g, c);
 		final int count = count();
 		if (count > 0)
-			StyleModificationMarker.paint((Graphics2D) g, markerBounds(c.getWidth(), c.getHeight()), count, c.getFont());
+			StyleModificationMarker.paint((Graphics2D) g, markerBounds((JLayer<?>) c), count, c.getFont());
 	}
 
 	@Override
 	protected void processMouseEvent(MouseEvent e, JLayer<? extends JComponent> layer) {
 		if (e.getID() == MouseEvent.MOUSE_PRESSED && isOnMarker(e, layer)) {
-			final Rectangle marker = markerBounds(layer.getWidth(), layer.getHeight());
+			final Rectangle marker = markerBounds(layer);
 			LocalModificationMenu.show(layer, marker.x, marker.y + marker.height, nodeSupplier.get());
 			e.consume();
 		}
@@ -78,6 +92,6 @@ class StyleBoxModificationLayer extends LayerUI<JComponent> {
 		if (count() == 0)
 			return false;
 		final java.awt.Point point = SwingUtilities.convertPoint(e.getComponent(), e.getPoint(), layer);
-		return markerBounds(layer.getWidth(), layer.getHeight()).contains(point);
+		return markerBounds(layer).contains(point);
 	}
 }
