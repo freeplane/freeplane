@@ -43,6 +43,7 @@ import org.freeplane.core.ui.menubuilders.generic.Entry;
 import org.freeplane.core.ui.menubuilders.menu.EntryPopupMenuFactory;
 import org.freeplane.core.util.HtmlUtils;
 import org.freeplane.core.util.TextUtils;
+import org.freeplane.features.layout.LayoutController;
 import org.freeplane.features.map.IMapChangeListener;
 import org.freeplane.features.map.IMapSelection;
 import org.freeplane.features.map.INodeChangeListener;
@@ -55,6 +56,7 @@ import org.freeplane.features.mode.Controller;
 import org.freeplane.features.mode.ModeController;
 import org.freeplane.features.styles.IStyle;
 import org.freeplane.features.styles.LogicalStyleController;
+import org.freeplane.features.styles.LogicalStyleKeys;
 import org.freeplane.features.styles.LogicalStyleModel;
 import org.freeplane.features.styles.MapStyle;
 import org.freeplane.features.styles.MapStyleModel;
@@ -311,8 +313,12 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 	}
 
 	private void applyStyleAndRemoveLocalModifications(IStyle style) {
+		final List<NodeModel> selectedNodes = modeController.getMapController().getSelectedNodes();
 		applyStyle(style);
-		LocalModificationTracker.revertAll(selectedNode());
+		final LayoutController layout = modeController.getExtension(LayoutController.class);
+		for (NodeModel node : selectedNodes)
+			layout.withNodeChangeEventOnLayoutChange(node,
+			    () -> modeController.undoableRemoveExtensions(LogicalStyleKeys.NODE_STYLE, node, node));
 	}
 
 	private void editStyle(IStyle style) {

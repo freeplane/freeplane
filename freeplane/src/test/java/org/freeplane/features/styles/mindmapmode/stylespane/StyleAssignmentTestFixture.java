@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.List;
 
 import javax.swing.SwingUtilities;
@@ -26,16 +27,18 @@ import org.freeplane.features.map.NodeModel;
 import org.freeplane.features.mode.Controller;
 import org.freeplane.features.mode.ModeController;
 import org.freeplane.features.nodelocation.mindmapmode.MLocationController;
+import org.freeplane.features.nodestyle.NodeStyleController;
+import org.freeplane.features.nodestyle.mindmapmode.MNodeStyleController;
 import org.freeplane.features.styles.LogicalStyleController;
 import org.freeplane.features.styles.mindmapmode.MLogicalStyleController;
 import org.freeplane.features.ui.IMapViewManager;
 import org.freeplane.features.ui.ViewController;
 
-final class StyleAssignmentTestFixture extends StylePreviewTestFixture {
+public final class StyleAssignmentTestFixture extends StylePreviewTestFixture {
     final UndoHandler undo = new UndoHandler(map);
     private final MapController maps = mode.getMapController();
 
-    StyleAssignmentTestFixture() {
+    public StyleAssignmentTestFixture() {
         final Controller controller = Controller.getCurrentController();
         final IMapViewManager mapViews = mock(IMapViewManager.class);
         final ViewController view = mock(ViewController.class);
@@ -96,16 +99,19 @@ final class StyleAssignmentTestFixture extends StylePreviewTestFixture {
         assignment.initM();
         new MEdgeController(mode);
         new MLocationController();
+        final MNodeStyleController nodeStyles = new MNodeStyleController(mode);
+        when(mode.getExtension(NodeStyleController.class)).thenReturn(nodeStyles);
     }
 
-    void select(NodeModel... nodes) {
+    public void select(NodeModel... nodes) {
         final List<NodeModel> selection = Arrays.asList(nodes);
         when(this.selection.getSelected()).thenReturn(selection.isEmpty() ? null : selection.get(0));
         when(this.selection.getOrderedSelection()).thenReturn(selection);
+        when(this.selection.getSelection()).thenReturn(new LinkedHashSet<>(selection));
         when(maps.getSelectedNodes()).thenReturn(selection);
     }
 
-    StylesPanel openStylesPanel() {
+    public StylesPanel openStylesPanel() {
         final StylesPanel panel = new StylesPanel(mode);
         maps.addUINodeChangeListener(panel);
         return panel;

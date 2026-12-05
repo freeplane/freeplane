@@ -25,7 +25,6 @@ class LocalModificationPublisher {
 			    () -> entry.labelComponent.scrollRectToVisible(
 			        new Rectangle(0, 0, entry.labelComponent.getWidth(), entry.labelComponent.getHeight())),
 			    entry.revert));
-		LocalModificationTracker.publish(nodeSupplier.get(), LocalModificationCounter.count(root), items,
-		    () -> LocalModificationCounter.revertAll(root));
+		LocalModificationTracker.publish(nodeSupplier.get(), LocalModificationCounter.count(root), items);
 	}
 }

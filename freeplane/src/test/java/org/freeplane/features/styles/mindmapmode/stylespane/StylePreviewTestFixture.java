@@ -34,9 +34,9 @@ import org.freeplane.features.styles.MapStyleModel;
 import org.freeplane.features.styles.StyleNode;
 import org.freeplane.features.styles.StyleString;
 
-class StylePreviewTestFixture implements AutoCloseable {
+public class StylePreviewTestFixture implements AutoCloseable {
     private final Controller previousController = Controller.getCurrentController();
-    final ModeController mode = mock(ModeController.class);
+    public final ModeController mode = mock(ModeController.class);
     final MapModel map = new MapModel(null, null, null) {
         @Override
         public boolean isUndoActionRunning() {
@@ -52,7 +52,7 @@ class StylePreviewTestFixture implements AutoCloseable {
     final EdgeController edges;
     private final Map<IStyle, NodeModel> styleNodes = new LinkedHashMap<>();
 
-    StylePreviewTestFixture() {
+    public StylePreviewTestFixture() {
         final Controller controller = mock(Controller.class);
         Controller.setCurrentController(controller);
         try {
@@ -64,6 +64,7 @@ class StylePreviewTestFixture implements AutoCloseable {
             when(controller.getSelection()).thenReturn(selection);
             when(controller.getResourceController()).thenReturn(resources);
             when(resources.getResources()).thenReturn(bundles);
+            when(resources.getResource("/fonts/icons.ttf")).thenReturn(getClass().getResource("/fonts/icons.ttf"));
             when(resources.getAcceleratorManager()).thenReturn(mock(ActionAcceleratorManager.class));
             when(bundles.getResourceString(anyString())).thenAnswer(call -> call.getArgument(0));
             when(resources.getProperty("defaultfont")).thenReturn(Font.SANS_SERIF);
@@ -105,7 +106,7 @@ class StylePreviewTestFixture implements AutoCloseable {
         }
     }
 
-    IStyle addStyle(String name) {
+    public IStyle addStyle(String name) {
         final IStyle style = new StyleString(name);
         addStyle(style);
         return style;
@@ -117,7 +118,7 @@ class StylePreviewTestFixture implements AutoCloseable {
         return definition;
     }
 
-    NodeModel definition(IStyle style) {
+    public NodeModel definition(IStyle style) {
         return styleNodes.get(style);
     }
 

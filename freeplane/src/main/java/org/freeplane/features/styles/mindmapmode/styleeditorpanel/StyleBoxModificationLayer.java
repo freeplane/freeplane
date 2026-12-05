@@ -24,7 +24,16 @@ class StyleBoxModificationLayer extends LayerUI<JComponent> {
 		final StyleBoxModificationLayer ui = new StyleBoxModificationLayer(nodeSupplier);
 		final JLayer<JComponent> layer = new JLayer<>(box, ui);
 		layer.setLayerEventMask(AWTEvent.MOUSE_EVENT_MASK | AWTEvent.MOUSE_MOTION_EVENT_MASK);
-		LocalModificationTracker.addListener(() -> SwingUtilities.invokeLater(layer::repaint));
+		final String previousTooltip = box.getToolTipText();
+		final String zeroTooltip = LocalModificationMenu.tooltipFor(0);
+		final Runnable refresh = () -> {
+			final NodeModel node = nodeSupplier.get();
+			final boolean zero = node != null && LocalModificationTracker.countFor(node) == 0;
+			box.setToolTipText(zero ? zeroTooltip : previousTooltip);
+			layer.repaint();
+		};
+		LocalModificationTracker.addListener(() -> SwingUtilities.invokeLater(refresh));
+		refresh.run();
 		return layer;
 	}
 

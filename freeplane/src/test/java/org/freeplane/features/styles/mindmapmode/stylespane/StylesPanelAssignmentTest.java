@@ -341,7 +341,7 @@ public class StylesPanelAssignmentTest {
         return null;
     }
 
-    private static JMenuItem menuItem(StylesPanel panel, IStyle style, String label) {
+    static JMenuItem menuItem(StylesPanel panel, IStyle style, String label) {
         for (Component component : panel.createStyleMenu(style).getComponents()) {
             if (component instanceof JMenuItem && label.equals(((JMenuItem) component).getText()))
                 return (JMenuItem) component;

@@ -651,7 +651,7 @@
         now ends at the gap before the menu arrow instead of the pencil.
 
 ## Subtask: Restore local modifications on the intended nodes
-- **Status:** backlog
+- **Status:** review
 - **Scope:** Keep the badge count and list based on the primary selected
   node. Make it explicit that a single-property restore clears that
   property's local value on all selected nodes and that **Restore the

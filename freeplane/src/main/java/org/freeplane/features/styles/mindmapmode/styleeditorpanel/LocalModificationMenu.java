@@ -5,6 +5,7 @@ import java.awt.Color;
 import java.awt.Component;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.util.ArrayList;
 import java.util.List;
 
 import javax.swing.BorderFactory;
@@ -34,35 +35,42 @@ public class LocalModificationMenu {
 	}
 
 	public static void show(Component invoker, int x, int y, NodeModel node) {
+		final JPopupMenu menu = createMenu(node);
+		if (menu != null)
+			menu.show(invoker, x, y);
+	}
+
+	static JPopupMenu createMenu(NodeModel node) {
 		final List<LocalModificationTracker.Item> items = LocalModificationTracker.itemsFor(node);
 		if (items.isEmpty())
-			return;
+			return null;
+		final List<LocalModificationTracker.Item> remaining = new ArrayList<>(items);
 		final JPopupMenu menu = new JPopupMenu();
 		final JLabel title = new JLabel(tooltipFor(items.size()));
 		title.setForeground(UIManager.getColor("MenuItem.foreground"));
 		menu.add(row(title, revertButton(TextUtils.getText("format_panel.local_modifications_revert_all"), () -> {
 			menu.setVisible(false);
-			LocalModificationTracker.revertAll(node);
+			remaining.forEach(LocalModificationTracker.Item::revert);
 		})));
 		menu.addSeparator();
-		final int[] remaining = { items.size() };
 		for (LocalModificationTracker.Item item : items)
 			menu.add(itemRow(menu, item, title, remaining));
-		menu.show(invoker, x, y);
+		return menu;
 	}
 
-	private static JPanel itemRow(JPopupMenu menu, LocalModificationTracker.Item item, JLabel title, int[] remaining) {
+	private static JPanel itemRow(JPopupMenu menu, LocalModificationTracker.Item item, JLabel title,
+	                              List<LocalModificationTracker.Item> remaining) {
 		final JLabel label = new JLabel(item.label);
 		final JPanel[] rowHolder = new JPanel[1];
-		final JButton revert = revertButton(TextUtils.getText("reset_property_text"), () -> {
+		final JButton revert = revertButton(TextUtils.getText("format_panel.local_modifications_revert_one"), () -> {
 			item.revert();
-			remaining[0]--;
+			remaining.remove(item);
 			menu.remove(rowHolder[0]);
-			if (remaining[0] <= 0) {
+			if (remaining.isEmpty()) {
 				menu.setVisible(false);
 				return;
 			}
-			title.setText(tooltipFor(remaining[0]));
+			title.setText(tooltipFor(remaining.size()));
 			menu.pack();
 			menu.revalidate();
 			menu.repaint();
