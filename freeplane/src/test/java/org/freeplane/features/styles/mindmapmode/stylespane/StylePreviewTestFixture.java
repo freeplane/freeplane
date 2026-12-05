@@ -67,6 +67,9 @@ public class StylePreviewTestFixture implements AutoCloseable {
             when(controller.getResourceController()).thenReturn(resources);
             when(resources.getResources()).thenReturn(bundles);
             when(resources.getResource("/fonts/icons.ttf")).thenReturn(getClass().getResource("/fonts/icons.ttf"));
+            final String assignAndRemoveIcon = "/images/stylePaneAssignAndRemove.svg";
+            when(resources.getResource(assignAndRemoveIcon)).thenReturn(getClass().getResource(assignAndRemoveIcon));
+            when(resources.getIconResource(assignAndRemoveIcon + ResourceController.USE_ACCENT_COLOR_QUERY)).thenCallRealMethod();
             when(resources.getAcceleratorManager()).thenReturn(mock(ActionAcceleratorManager.class));
             when(bundles.getResourceString(anyString())).thenAnswer(call -> call.getArgument(0));
             when(resources.getProperty("defaultfont")).thenReturn(Font.SANS_SERIF);

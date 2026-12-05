@@ -1,8 +1,9 @@
 package org.freeplane.features.styles.mindmapmode.stylespane;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.choose;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.click;
+import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.clickAssignAndRemove;
+import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.clickPreview;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.menuItem;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.paintRow;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.renderer;
@@ -15,10 +16,16 @@ import static org.mockito.Mockito.when;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
+import java.awt.KeyboardFocusManager;
 import java.awt.Rectangle;
+import java.awt.event.FocusEvent;
+import java.awt.event.KeyEvent;
+import java.awt.event.MouseEvent;
 
 import javax.swing.JButton;
+import javax.swing.JComponent;
 import javax.swing.JList;
+import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 
 import org.freeplane.api.Dash;
@@ -28,14 +35,16 @@ import org.freeplane.features.edge.EdgeModel;
 import org.freeplane.features.map.NodeModel;
 import org.freeplane.features.nodelocation.LocationModel;
 import org.freeplane.features.styles.IStyle;
+import org.freeplane.features.styles.LogicalStyleController;
 import org.freeplane.features.styles.LogicalStyleModel;
+import org.freeplane.features.styles.MapStyleModel;
+import org.freeplane.features.styles.mindmapmode.MLogicalStyleController;
 import org.freeplane.main.mindmapmode.stylemode.EditStylesAction;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
 public class StylesPanelAssignmentTest {
-    private static final String ASSIGN = "styles_panel.assign";
     private static final String ASSIGN_AND_REMOVE = "styles_panel.assign_and_remove_overriding_local_formatting";
     private StyleAssignmentTestFixture fixture;
 
@@ -56,35 +65,36 @@ public class StylesPanelAssignmentTest {
     }
 
     @Test
-    public void choosingAStyleDoesNotApplyIt() throws Exception {
+    public void editStylesOpensTheCurrentStyleAndEditOpensTheMenuRowsStyle() throws Exception {
         final IStyle current = fixture.addStyle("Current");
-        final IStyle choice = fixture.addStyle("Choice");
+        final IStyle other = fixture.addStyle("Other");
         LogicalStyleModel.createExtension(fixture.selected).setStyle(current);
-        EdgeModel.createEdgeModel(fixture.selected).setColor(Color.RED);
-        EdgeModel.createEdgeModel(fixture.definition(choice)).setColor(Color.BLUE);
         final EditStylesAction edit = mock(EditStylesAction.class);
         when(fixture.mode.getAction("EditStylesAction")).thenReturn(edit);
 
         SwingUtilities.invokeAndWait(() -> {
             final StylesPanel panel = fixture.openStylesPanel();
-            final JList<StyleListItem> list = styleList(panel);
-            final int row = rowFor(list, choice);
-            final Rectangle cell = list.getCellBounds(row, row);
-            click(list, cell.x + cell.width - StyleRowLayout.ROW_INSET - 2 * StyleRowLayout.MENU_SIZE,
-                cell.y + cell.height / 2);
+            final JButton editStyles = findButton(panel, "EditStylesAction.text");
+            assertThat(editStyles).isNotNull();
+            editStyles.doClick(0);
+            menuItem(panel, other, "styles_panel.edit_style").doClick(0);
 
-            assertThat(list.getSelectedValue().style).isEqualTo(choice);
+            verify(edit).edit(current);
+            verify(edit).edit(other);
             assertThat(LogicalStyleModel.getStyle(fixture.selected)).isEqualTo(current);
-            assertThat(EdgeModel.getModel(fixture.selected).getColor()).isEqualTo(Color.RED);
-            menuItem(panel, choice, "styles_panel.edit_style").doClick(0);
-            verify(edit).edit(choice);
+            assertThat(styleList(panel).getSelectedValue().style).isEqualTo(current);
+
+            fixture.select();
+            editStyles.doClick(0);
+            verify(edit).actionPerformed(null);
         });
     }
 
     @Test
-    public void followsPrimaryNodeAndDisablesButtonsWithNoSelection() throws Exception {
+    public void followsThePrimaryNodesCurrentStyle() throws Exception {
         final IStyle first = fixture.addStyle("First");
         final IStyle second = fixture.addStyle("Second");
+        final IStyle third = fixture.addStyle("Third");
         final NodeModel secondary = new NodeModel(fixture.map);
         secondary.setParent(fixture.root);
         LogicalStyleModel.createExtension(fixture.selected).setStyle(first);
@@ -99,28 +109,40 @@ public class StylesPanelAssignmentTest {
 
             fixture.select(secondary, fixture.selected);
             panel.onSelect(secondary);
-
             assertThat(list.getSelectedValue().style).isEqualTo(second);
-            assertThat(button(panel, ASSIGN).isEnabled()).isTrue();
-            assertThat(button(panel, ASSIGN_AND_REMOVE).isEnabled()).isTrue();
+
+            final MLogicalStyleController styles = (MLogicalStyleController) fixture.mode
+                .getExtension(LogicalStyleController.class);
+            styles.setStyle(secondary, third);
+            assertThat(list.getSelectedValue().style).isEqualTo(third);
+            assertThat(findButton(panel, "styles_panel.assign")).isNull();
+            assertThat(findButton(panel, ASSIGN_AND_REMOVE)).isNull();
 
             fixture.select();
             panel.onDeselect(secondary);
         });
         SwingUtilities.invokeAndWait(() -> {
-            final StylesPanel panel = visible[0];
-            assertThat(styleList(panel).getSelectedValue()).isNull();
-            assertThat(button(panel, ASSIGN).isEnabled()).isFalse();
-            assertThat(button(panel, ASSIGN_AND_REMOVE).isEnabled()).isFalse();
+            final JList<StyleListItem> list = styleList(visible[0]);
+            assertThat(list.getSelectedValue()).isNull();
+
+            clickPreview(list, second);
+            clickAssignAndRemove(list, second);
+            focus(list, FocusEvent.FOCUS_GAINED);
+            press(list, KeyEvent.VK_ENTER, 0);
+            press(list, KeyEvent.VK_ENTER, KeyEvent.SHIFT_DOWN_MASK);
+
+            assertThat(list.getSelectedValue()).isNull();
+            assertThat(LogicalStyleModel.getStyle(fixture.selected)).isEqualTo(first);
+            assertThat(LogicalStyleModel.getStyle(secondary)).isEqualTo(third);
         });
     }
 
     @Test
-    public void assignKeepsEverySelectedNodesLocalFormatting() throws Exception {
+    public void clickingPreviewAssignsTheRowsStyleAndKeepsLocalFormatting() throws Exception {
         final IStyle previous = fixture.addStyle("Previous");
-        final IStyle chosen = fixture.addStyle("Choice");
+        final IStyle assigned = fixture.addStyle("Assigned");
         EdgeModel.createEdgeModel(fixture.definition(previous)).setColor(Color.MAGENTA);
-        EdgeModel.createEdgeModel(fixture.definition(chosen)).setColor(Color.BLUE);
+        EdgeModel.createEdgeModel(fixture.definition(assigned)).setColor(Color.BLUE);
         final NodeModel first = fixture.selected;
         final NodeModel second = addSelectedNode();
         LogicalStyleModel.createExtension(first).setStyle(previous);
@@ -131,44 +153,54 @@ public class StylesPanelAssignmentTest {
         EdgeModel.getModel(second).setDash(Dash.CLOSE_DOTS);
 
         SwingUtilities.invokeAndWait(() -> {
-            final StylesPanel panel = fixture.openStylesPanel();
-            choose(panel, chosen);
-            button(panel, ASSIGN).doClick(0);
+            final JList<StyleListItem> list = styleList(fixture.openStylesPanel());
+            clickPreview(list, assigned);
 
-            assertThat(LogicalStyleModel.getStyle(first)).isEqualTo(chosen);
-            assertThat(LogicalStyleModel.getStyle(second)).isEqualTo(chosen);
+            assertThat(LogicalStyleModel.getStyle(first)).isEqualTo(assigned);
+            assertThat(LogicalStyleModel.getStyle(second)).isEqualTo(assigned);
+            assertThat(list.getSelectedValue().style).isEqualTo(assigned);
+            assertLocalEdgeFormatting(first, second);
+
             fixture.undo.undo();
             assertThat(LogicalStyleModel.getStyle(first)).isEqualTo(previous);
             assertThat(LogicalStyleModel.getStyle(second)).isNull();
+            assertThat(list.getSelectedValue().style).isEqualTo(previous);
+            assertLocalEdgeFormatting(first, second);
+
             fixture.undo.redo();
-            assertThat(LogicalStyleModel.getStyle(first)).isEqualTo(chosen);
-            assertThat(LogicalStyleModel.getStyle(second)).isEqualTo(chosen);
-            assertThat(EdgeModel.getModel(first).getColor()).isEqualTo(Color.RED);
-            assertThat(EdgeModel.getModel(second).getColor()).isEqualTo(Color.GREEN);
-            assertThat(EdgeModel.getModel(second).getDash()).isEqualTo(Dash.CLOSE_DOTS);
+            assertThat(LogicalStyleModel.getStyle(first)).isEqualTo(assigned);
+            assertThat(LogicalStyleModel.getStyle(second)).isEqualTo(assigned);
+            assertThat(list.getSelectedValue().style).isEqualTo(assigned);
+            assertLocalEdgeFormatting(first, second);
             assertThat(first.getText()).isEqualTo("First node contents");
             assertThat(second.getText()).isEqualTo("Second node contents");
         });
     }
 
     @Test
-    public void assignAndRemoveClearsOnlyValuesDefinedByTheChosenStyle() throws Exception {
+    public void assignAndRemoveClearsOnlyValuesDefinedByTheRowsStyle() throws Exception {
         final IStyle fallback = fixture.addStyle("Fallback");
         EdgeModel.createEdgeModel(fixture.definition(fallback)).setDash(Dash.DASHES);
         fixture.logicalStyles.addConditionalStyle(fixture.mapStyles.getConditionalStyleModel(), true, null, fallback, false);
-        final IStyle chosen = styleDefiningEdgeColorAndHorizontalGap();
+        final IStyle assigned = styleDefiningEdgeColorAndHorizontalGap();
         final NodeModel first = fixture.selected;
         final NodeModel second = addSelectedNode();
         localFormatting(first, Color.BLUE, Dash.CLOSE_DOTS, 30, 40);
         localFormatting(second, Color.GREEN, Dash.SOLID, 35, 45);
 
         SwingUtilities.invokeAndWait(() -> {
-            final StylesPanel panel = fixture.openStylesPanel();
-            choose(panel, chosen);
-            button(panel, ASSIGN_AND_REMOVE).doClick(0);
+            final JList<StyleListItem> list = styleList(fixture.openStylesPanel());
+            final int index = rowFor(list, assigned);
+            final Rectangle cell = list.getCellBounds(index, index);
+            final int buttonX = cell.x + cell.width - StyleRowLayout.ROW_INSET - 3 * StyleRowLayout.MENU_SIZE / 2;
+            final MouseEvent hover = new MouseEvent(list, MouseEvent.MOUSE_MOVED, 0, 0,
+                buttonX, cell.y + cell.height / 2, 0, false);
+            assertThat(list.getToolTipText(hover)).isEqualTo(ASSIGN_AND_REMOVE);
 
-            assertThat(LogicalStyleModel.getStyle(first)).isEqualTo(chosen);
-            assertThat(LogicalStyleModel.getStyle(second)).isEqualTo(chosen);
+            clickAssignAndRemove(list, assigned);
+
+            assertThat(LogicalStyleModel.getStyle(first)).isEqualTo(assigned);
+            assertThat(LogicalStyleModel.getStyle(second)).isEqualTo(assigned);
             assertOverridingValuesRemoved(first, Dash.CLOSE_DOTS, 40);
             assertOverridingValuesRemoved(second, Dash.SOLID, 45);
 
@@ -179,6 +211,12 @@ public class StylesPanelAssignmentTest {
             assertThat(EdgeModel.getModel(second).getColor()).isEqualTo(Color.GREEN);
             assertThat(LocationModel.getModel(first).getBaseHGap()).isEqualTo(pt(30));
             assertThat(LocationModel.getModel(second).getBaseHGap()).isEqualTo(pt(35));
+
+            fixture.undo.redo();
+            assertThat(LogicalStyleModel.getStyle(first)).isEqualTo(assigned);
+            assertThat(LogicalStyleModel.getStyle(second)).isEqualTo(assigned);
+            assertOverridingValuesRemoved(first, Dash.CLOSE_DOTS, 40);
+            assertOverridingValuesRemoved(second, Dash.SOLID, 45);
         });
     }
 
@@ -191,8 +229,7 @@ public class StylesPanelAssignmentTest {
         LogicalStyleModel.createExtension(second).setStyle(other);
 
         SwingUtilities.invokeAndWait(() -> {
-            final StylesPanel panel = fixture.openStylesPanel();
-            final JList<StyleListItem> list = styleList(panel);
+            final JList<StyleListItem> list = styleList(fixture.openStylesPanel());
             final int row = rowFor(list, conditional);
             final int otherRow = rowFor(list, other);
             final Component before = renderer(list, row);
@@ -201,7 +238,7 @@ public class StylesPanelAssignmentTest {
             final Component notCurrent = renderer(list, otherRow);
             assertThat(paintRow(notCurrent, list.getCellBounds(otherRow, otherRow)).getRGB(2, 8)).isNotEqualTo(markerColor);
 
-            button(panel, ASSIGN).doClick(0);
+            clickPreview(list, conditional);
 
             final Rectangle afterBounds = list.getCellBounds(row, row);
             final Component after = renderer(list, row);
@@ -214,7 +251,7 @@ public class StylesPanelAssignmentTest {
 
     @Test
     public void applyStyleClearsTheSameLocalValuesAsTheAssignmentButton() throws Exception {
-        final IStyle chosen = styleDefiningEdgeColorAndHorizontalGap();
+        final IStyle assigned = styleDefiningEdgeColorAndHorizontalGap();
         final NodeModel fromButton = fixture.selected;
         final NodeModel fromMenu = new NodeModel(fixture.map);
         fromMenu.setParent(fixture.root);
@@ -223,15 +260,103 @@ public class StylesPanelAssignmentTest {
 
         SwingUtilities.invokeAndWait(() -> {
             final StylesPanel panel = fixture.openStylesPanel();
-            choose(panel, chosen);
-            button(panel, ASSIGN_AND_REMOVE).doClick(0);
+            clickAssignAndRemove(styleList(panel), assigned);
             fixture.select(fromMenu);
             panel.onSelect(fromMenu);
-            menuItem(panel, chosen, "styles_panel.apply_style_named").doClick(0);
+            menuItem(panel, assigned, "styles_panel.apply_style_named").doClick(0);
 
             assertOverridingValuesRemoved(fromButton, Dash.CLOSE_DOTS, 40);
             assertOverridingValuesRemoved(fromMenu, Dash.CLOSE_DOTS, 40);
         });
+    }
+
+    @Test
+    public void movesKeyboardFocusWithoutSelectingAndAssignsOnEnter() throws Exception {
+        final IStyle current = fixture.addStyle("Current");
+        final IStyle level = fixture.addStyle("Level");
+        final NodeModel levels = new NodeModel(fixture.map);
+        levels.insert(new NodeModel(fixture.map));
+        when(fixture.mapStyles.getStyleNodeGroup(fixture.map, MapStyleModel.STYLES_AUTOMATIC_LAYOUT)).thenReturn(levels);
+        LogicalStyleModel.createExtension(fixture.selected).setStyle(current);
+        EdgeModel.createEdgeModel(fixture.definition(level)).setColor(Color.BLUE);
+        EdgeModel.createEdgeModel(fixture.selected).setColor(Color.RED);
+
+        SwingUtilities.invokeAndWait(() -> {
+            final JList<StyleListItem> list = styleList(fixture.openStylesPanel());
+            final int currentRow = rowFor(list, current);
+            final int levelRow = rowFor(list, level);
+            assertThat(levelRow - currentRow).isGreaterThan(1);
+            final Rectangle levelBounds = list.getCellBounds(levelRow, levelRow);
+            final int withoutFocus = paintRow(renderer(list, levelRow), levelBounds).getRGB(5, 5);
+
+            for (int row = currentRow + 1; row < levelRow; row++) {
+                final Rectangle bounds = list.getCellBounds(row, row);
+                click(list, bounds.x + 32, bounds.y + bounds.height / 2);
+            }
+            assertThat(LogicalStyleModel.getStyle(fixture.selected)).isEqualTo(current);
+
+            focus(list, FocusEvent.FOCUS_GAINED);
+            press(list, KeyEvent.VK_DOWN, 0);
+
+            assertThat(list.getSelectedIndex()).isEqualTo(currentRow);
+            assertThat(LogicalStyleModel.getStyle(fixture.selected)).isEqualTo(current);
+            assertThat(paintRow(renderer(list, levelRow), levelBounds).getRGB(5, 5)).isNotEqualTo(withoutFocus);
+
+            press(list, KeyEvent.VK_UP, 0);
+            assertThat(paintRow(renderer(list, levelRow), levelBounds).getRGB(5, 5)).isEqualTo(withoutFocus);
+            press(list, KeyEvent.VK_DOWN, 0);
+            focus(list, FocusEvent.FOCUS_LOST);
+            assertThat(paintRow(renderer(list, levelRow), levelBounds).getRGB(5, 5)).isEqualTo(withoutFocus);
+            press(list, KeyEvent.VK_ENTER, 0);
+            assertThat(LogicalStyleModel.getStyle(fixture.selected)).isEqualTo(current);
+
+            focus(list, FocusEvent.FOCUS_GAINED);
+            press(list, KeyEvent.VK_DOWN, 0);
+            press(list, KeyEvent.VK_ENTER, 0);
+
+            assertThat(list.getSelectedIndex()).isEqualTo(levelRow);
+            assertThat(LogicalStyleModel.getStyle(fixture.selected)).isEqualTo(level);
+            assertThat(EdgeModel.getModel(fixture.selected).getColor()).isEqualTo(Color.RED);
+        });
+    }
+
+    @Test
+    public void shiftEnterAssignsAndRemovesOverridingLocalFormatting() throws Exception {
+        final IStyle current = fixture.addStyle("Current");
+        final IStyle next = styleDefiningEdgeColorAndHorizontalGap();
+        LogicalStyleModel.createExtension(fixture.selected).setStyle(current);
+        localFormatting(fixture.selected, Color.GREEN, Dash.CLOSE_DOTS, 30, 40);
+
+        SwingUtilities.invokeAndWait(() -> {
+            final JList<StyleListItem> list = styleList(fixture.openStylesPanel());
+            final KeyStroke shiftEnter = KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, KeyEvent.SHIFT_DOWN_MASK);
+            assertThat(list.getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).get(shiftEnter)).isNull();
+            assertThat(list.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).get(shiftEnter)).isNull();
+
+            focus(list, FocusEvent.FOCUS_GAINED);
+            press(list, KeyEvent.VK_DOWN, 0);
+            assertThat(list.getSelectedValue().style).isEqualTo(current);
+            press(list, KeyEvent.VK_ENTER, KeyEvent.SHIFT_DOWN_MASK);
+
+            assertThat(LogicalStyleModel.getStyle(fixture.selected)).isEqualTo(next);
+            assertThat(list.getSelectedValue().style).isEqualTo(next);
+            assertOverridingValuesRemoved(fixture.selected, Dash.CLOSE_DOTS, 40);
+        });
+    }
+
+    private static void focus(JList<?> list, int eventId) {
+        KeyboardFocusManager.getCurrentKeyboardFocusManager().redispatchEvent(list, new FocusEvent(list, eventId));
+    }
+
+    private static void press(JList<?> list, int key, int modifiers) {
+        KeyboardFocusManager.getCurrentKeyboardFocusManager().redispatchEvent(list,
+            new KeyEvent(list, KeyEvent.KEY_PRESSED, 0, modifiers, key, KeyEvent.CHAR_UNDEFINED));
+    }
+
+    private static void assertLocalEdgeFormatting(NodeModel first, NodeModel second) {
+        assertThat(EdgeModel.getModel(first).getColor()).isEqualTo(Color.RED);
+        assertThat(EdgeModel.getModel(second).getColor()).isEqualTo(Color.GREEN);
+        assertThat(EdgeModel.getModel(second).getDash()).isEqualTo(Dash.CLOSE_DOTS);
     }
 
     private IStyle styleDefiningEdgeColorAndHorizontalGap() {
@@ -271,17 +396,11 @@ public class StylesPanelAssignmentTest {
         return new Quantity<>(value, LengthUnit.pt);
     }
 
-    private static JButton button(Container container, String label) {
-        final JButton button = findButton(container, label);
-        assertThat(button).as(label).isNotNull();
-        return button;
-    }
-
     private static JButton findButton(Container container, String label) {
         for (Component component : container.getComponents()) {
             if (component instanceof JButton) {
                 final JButton button = (JButton) component;
-                if (button.getText().equals(label) || button.getText().contains(">" + label + "<"))
+                if (button.getText().equals(label))
                     return button;
             }
             else if (component instanceof Container) {
@@ -292,5 +411,4 @@ public class StylesPanelAssignmentTest {
         }
         return null;
     }
-
 }

@@ -408,54 +408,43 @@
         In each case assert that the defined gap is cleared and the
         other local gap is retained.
 
-## Subtask: Assign styles with two shared buttons in the Styles tab
+## Subtask: Assign styles from their rows in the Styles tab
 - **Status:** review
-- **Scope:** Clicking a style name chooses the style for two shared buttons
-  above the list without changing the map. Show which style was chosen
-  separately from the rectangle that marks the current style. When a new
-  primary map node is selected, choose that node's current style for the
-  buttons. Disable both buttons when no map node is selected.
-  - **assign** explicitly assigns the chosen style to the selected map
-    nodes and preserves all local formatting.
-  - **assign and remove overriding local formatting** explicitly assigns
-    the chosen style to the selected map nodes and clears local values
-    only for properties defined directly in that style. A property defined
-    only by another style does not count.
-  Show whether the primary selected node's current style is explicit or
-  conditional so that assigning the same style explicitly is visible even
-  if the rectangle does not move. Remove the pencil from each row and keep
-  **Modify style…** in the row menu.
-- **Motivation:** Clicking a style name currently changes the map and may
-  clear local formatting, but the row does not show that effect. The
-  pencil duplicates **Modify style…** in the menu.
-- **Scenario:** The primary selected node has a conditional current style.
-  Changing the map selection makes the buttons follow the new primary
-  node's current style. Clicking a different style name makes it the
-  chosen style without changing the map. Clicking either assignment
-  button explicitly assigns it to all selected nodes; the indicator for
-  the primary node shows the explicit assignment even if its current
-  style rectangle did not move.
+- **Scope:** Click a style preview to assign it and keep local formatting.
+  Each style row has one small **Assign and remove** button beside its
+  menu arrow. It assigns that row's style and removes overriding local
+  formatting. Do not put assignment buttons above the list.
+- **Motivation:** Clicking a preview should apply the visible style without
+  clearing local formatting. A separate button makes removal deliberate.
+- **Scenario:** The list selection and rectangle mark the primary node's
+  current style. Clicking another preview explicitly assigns that style to
+  the selected nodes and keeps their local formatting. The row button can
+  assign the same style and remove overriding local formatting. Arrow keys
+  move focus without changing the map or the list selection. Enter assigns
+  the focused style; Shift+Enter assigns it and removes overriding local
+  formatting. **Edit styles** opens on the current style; **Edit** in a row
+  menu opens on that row's style.
 - **Glossary:**
-  - Chosen style: the style the two assignment buttons will assign.
-    - It can differ from the current style after choosing a row.
-  - Overriding local formatting: local values for properties the chosen
-    style defines directly.
+  - Overriding local formatting: local values for properties defined
+    directly in the style being assigned.
     - A local value counts even when it equals the style's value.
+    - A property defined only by another style does not count.
 
   ```mermaid
   flowchart LR
-    Node[Primary selected node] -->|has| Current[Current style]
-    Current -->|supplies on map selection change| Chosen[Chosen style]
-    Chosen -->|defines which properties count as| Local[Overriding local formatting]
+    Style[Style being assigned] -->|defines which properties count as| Local[Overriding local formatting]
+    Button[Assign and remove] -->|clears| Local
   ```
 
 - **Constraints:** Reuse the removal behavior from Preserve local Edge
   line type and child gaps not defined by the assigned style. Do not
-  change existing assignment behavior in this subtask. **Apply style
-  and remove local modifications** remains a separate menu command:
-  it removes all local modifications, not just those the chosen style
-  defines.
-- **Briefing:** `StylesPanel` owns the row click handling and row menu.
+  change existing row menu assignment commands or map shortcuts.
+  **Apply style and remove local modifications** remains a separate menu
+  command that clears all local modifications. Keep the row menu arrow,
+  the local modifications badge, and the style accelerator labels.
+- **Briefing:** `StylesPanel` handles row interaction, `StyleRowLayout`
+  places the row targets, `MLogicalStyleController` controls explicit
+  assignment, and `EditStylesAction` opens the style editor.
 - **Research:**
   ```plantuml
   @startuml
@@ -463,58 +452,81 @@
   participant MLogicalStyleController
   participant StyleRemover
   participant ModeController
+  participant EditStylesAction
   StylesPanel -> MLogicalStyleController : setStyle(style) on row press
   MLogicalStyleController -> StyleRemover : LogicalStyleModel change
   StyleRemover -> ModeController : undoableRemoveExtensions(NODE_STYLE, node, styleNode)
+  StylesPanel -> EditStylesAction : open from Edit styles without a style
+  StylesPanel -> EditStylesAction : edit(style) from the pencil or row menu
   @enduml
   ```
 
   ```plantuml
   @startuml
   set separator none
-  package org.freeplane.features {
-    package styles.mindmapmode {
-      class MLogicalStyleController {
-        + setStyle(IStyle): void
-        + setStyle(NodeModel, IStyle): void
-      }
-      package stylespane {
-        class StyleRowLayout {
-          ~ edit: Rectangle
-          {static} ~ EDIT_GAP: int
+  package org.freeplane {
+    package features {
+      package styles.mindmapmode {
+        class MLogicalStyleController {
+          + setStyle(IStyle): void
+          + setStyle(NodeModel, IStyle): void
         }
-        enum "StyleRowLayout.Target" as Target {
-          STYLE
-          EDIT
-          MENU
+        package stylespane {
+          class StylesPanel
+          class StyleRowLayout {
+            ~ edit: Rectangle
+            {static} ~ EDIT_GAP: int
+          }
+          enum "StyleRowLayout.Target" as Target {
+            STYLE
+            EDIT
+            MENU
+          }
+          StylesPanel --> StyleRowLayout : resolves row target
+          StyleRowLayout +-- Target
         }
-        StyleRowLayout +-- Target
+      }
+      package mode {
+        class ModeController {
+          + undoableRemoveExtensions(Object, NodeModel, NodeModel): void
+        }
+      }
+      package map {
+        interface IExtensionCopier {
+          + remove(Object, NodeModel, NodeModel): void
+        }
+      }
+      MLogicalStyleController --> ModeController : undoable style updates
+      ModeController --> IExtensionCopier : extension removal
+    }
+    package main.mindmapmode.stylemode {
+      class EditStylesAction {
+        + edit(IStyle): void
       }
     }
-    package mode {
-      class ModeController {
-        + undoableRemoveExtensions(Object, NodeModel, NodeModel): void
-      }
-    }
-    package map {
-      interface IExtensionCopier {
-        + remove(Object, NodeModel, NodeModel): void
-      }
-    }
-    MLogicalStyleController --> ModeController : undoable style updates
-    ModeController --> IExtensionCopier : extension removal
+    StylesPanel --> EditStylesAction : opens the style editor
   }
   @enduml
   ```
 
-  `StyleRowLayoutTest` covers the current pencil target and row bounds.
+  `StyleRowLayoutTest` covers the pencil target and row bounds.
+  The map binds Shift+Enter to `NewPreviousSiblingAction` in
+  `mindmapmodemenu.xml`. The repository documentation check is recorded
+  at task level.
 - **Analysis:**
-  - Follow the primary selected node when the map selection changes and
-    disable the assignment buttons with no map selection, because the
-    Styles tab follows the selection like the Format panel.
-  - Show the primary selected node's assignment state because the
-    current-style rectangle describes that node. Apply both assignment
-    buttons to all selected nodes.
+  - Assign directly from the preview, keeping local formatting; use one
+    small button in the pencil's position for assignment with removal.
+    The row supplies the style, so no separate list selection is needed.
+  - Keep the selection and rectangle on the primary node's current
+    style. Show **Explicit** or **Conditional** so assigning the same
+    style explicitly is visible even if the rectangle does not move.
+  - Arrow keys move focus only; Enter and Shift+Enter run the two
+    assignment actions on the focused row only when the list owns focus.
+  - **Edit styles** opens the current style; **Edit** in the row menu
+    opens that row's style so editing does not require assigning it.
+  - Use the front palette from the Styles tab icon. The rounded outline
+    uses the accent color; the neutral Revert glyph is centered on its
+    lower-right curve so it reads as part of the same icon.
 - **Design:**
   ```plantuml
   @startuml
@@ -523,132 +535,163 @@
   participant MLogicalStyleController
   participant StyleRemover
   participant ModeController
-  participant IExtensionCopier
-  User -> StylesPanel : choose style row
-  StylesPanel --> User : show chosen style, leave map unchanged
-  User -> StylesPanel : click an assignment button
-  StylesPanel -> MLogicalStyleController : assignStyle(style, removeOverridingLocalFormatting)
-  loop each selected map node
-    alt assign
-      MLogicalStyleController -> MLogicalStyleController : assign explicitly, keep local formatting
-    else assign and remove overriding local formatting
-      MLogicalStyleController -> MLogicalStyleController : setStyle(node, style), as for existing commands
-      MLogicalStyleController -> StyleRemover : LogicalStyleModel change
-      StyleRemover -> ModeController : undoableRemoveExtensions(NODE_STYLE, node, styleNode)
-      ModeController -> IExtensionCopier : remove(NODE_STYLE, node, styleNode)
-    end
+  participant EditStylesAction
+  User -> StylesPanel : Up or Down while the Styles list has focus
+  StylesPanel --> User : move focus only
+  alt click preview or press Enter
+    User -> StylesPanel : assign the row's style and keep local formatting
+    StylesPanel -> MLogicalStyleController : assignStyle(style, false)
+  else click Assign and remove or press Shift+Enter
+    User -> StylesPanel : assign the row's style and remove overriding local formatting
+    StylesPanel -> MLogicalStyleController : assignStyle(style, true)
+    MLogicalStyleController -> StyleRemover : LogicalStyleModel change
+    StyleRemover -> ModeController : undoableRemoveExtensions(NODE_STYLE, node, styleNode)
   end
-  StylesPanel --> User : rectangle and primary node's assignment state
+  StylesPanel --> User : selection and rectangle show the primary node's current style
+  User -> StylesPanel : Edit styles or row menu Edit
+  StylesPanel -> EditStylesAction : edit(current style or row's style)
   @enduml
   ```
+
+  Click a preview to assign its style explicitly to all selected nodes.
+  Click the row button to make the same assignment and remove overriding
+  local formatting from each selected node. The same operations apply
+  when a node already uses that style. With no selected map node, the
+  button is disabled and neither a preview click nor an assignment key
+  changes the map. Headings, separators, the badge, and the menu arrow
+  are not assignment targets.
+
+  Recompute selection and the rectangle from the primary node's first
+  style on map selection, map changes, and style changes, including when
+  that style changes without a new primary node. Clear selection if
+  there is no primary node or no row for its first style. Mark the
+  primary node's current style **Explicit** when explicitly assigned
+  and **Conditional** when first supplied by an applicable conditional
+  rule. Automatic or Default fallback shows neither label.
+
+  On focus entering the list, start on the current style row or, if
+  absent, the first style row. Up and Down move keyboard focus to the
+  preceding or following style row, skip headings and separators, and
+  scroll the focused row into view. Show keyboard focus separately
+  from selection only while the list has focus. Enter and Shift+Enter
+  act on the focused row, not the current style row. Neither the
+  navigation nor the assignment keys change bindings outside the list.
+  Existing map and style shortcuts are unchanged.
 
   ```plantuml
   @startuml
   set separator none
-  package org.freeplane.features {
-    package styles.mindmapmode {
+  package org.freeplane {
+    package features.styles.mindmapmode {
       class "<plain>**±**</plain> MLogicalStyleController" as MLogicalStyleController {
         + <plain>**=**</plain> setStyle(IStyle): void
         + <plain>**±**</plain> setStyle(NodeModel, IStyle): void
         + <plain>**+**</plain> assignStyle(IStyle, boolean): void
       }
       package stylespane {
+        class "<plain>**±**</plain> StylesPanel" as StylesPanel
         class "<plain>**±**</plain> StyleRowLayout" as StyleRowLayout {
           ~ <plain>**-**</plain> edit: Rectangle
           {static} ~ <plain>**-**</plain> EDIT_GAP: int
+          ~ <plain>**+**</plain> assignAndRemove: Rectangle
         }
         enum "<plain>**±**</plain> StyleRowLayout.Target" as Target {
           <plain>**=**</plain> STYLE
           <plain>**-**</plain> EDIT
+          <plain>**+**</plain> ASSIGN_AND_REMOVE
           <plain>**=**</plain> MENU
         }
+        StylesPanel --> StyleRowLayout : paints and handles the same row targets
         StyleRowLayout +-- Target
       }
+      StylesPanel --> MLogicalStyleController : assigns the row's style
     }
-    package mode {
-      class "<plain>**=**</plain> ModeController" as ModeController {
-        + <plain>**=**</plain> undoableRemoveExtensions(Object, NodeModel, NodeModel): void
+    package main.mindmapmode.stylemode {
+      class "<plain>**=**</plain> EditStylesAction" as EditStylesAction {
+        + <plain>**=**</plain> edit(IStyle): void
       }
     }
-    package map {
-      interface "<plain>**=**</plain> IExtensionCopier" as IExtensionCopier {
-        + <plain>**=**</plain> remove(Object, NodeModel, NodeModel): void
-      }
-    }
-    MLogicalStyleController --> ModeController : undoable style updates
-    ModeController --> IExtensionCopier : remove overriding local formatting
+    StylesPanel --> EditStylesAction : opens with the current or menu row's style
   }
   @enduml
   ```
 
-  Use the Styles list selection for the chosen style and the existing
-  rectangle for the current style. On primary map selection changes,
-  synchronize the chosen style to the new primary node's current style;
-  clear the choice and disable both buttons without a selected map node.
-  Do not target a heading or separator. If the current style has no
-  row, leave the choice empty until the user chooses a style. Disable
-  both buttons until there is both a selected node and a chosen style.
-  Place the two buttons above the list with the existing Styles tab
-  controls retained. Use
-  `styles_panel.assign` and `styles_panel.assign_and_remove_overriding_local_formatting`
-  for their approved labels. If the panel is narrow, keep the full button
-  text readable by wrapping it rather than widening the panel. Remove
-  `StyleRowLayout.Target.EDIT`, the edit bounds, hit testing, and row
-  pencil painting. Keep the row menu and its **Modify style…** handler.
-  Show **Explicit** (`styles_panel.current_style_explicit`) or
-  **Conditional** (`styles_panel.current_style_conditional`) on the
-  primary node's current style row. Prefer an explicit assignment; if
-  there is none, determine whether the first style came from a node or
-  map conditional rule. A root, automatic or Default style without
-  either source gets neither label. Update the indicator even if the
-  first style's identity does not change.
+  Replace the pencil target with `assignAndRemove` immediately to the
+  left of the menu arrow. Keep accelerator and preview bounds separate
+  from both targets. Use
+  `freeplane/src/editor/resources/images/stylePaneAssignAndRemove.svg`
+  with `useAccentColor=true`. Keep the front palette and Revert glyph
+  neutral and use the accent color only for the rounded outline. Center
+  the Revert glyph on the outline's lower-right curve, with transparent
+  clearance so the glyph does not merge with the outline. Check the
+  drawing at the real row icon size in Freeplane's SVG renderer. Use
+  `styles_panel.assign_and_remove_overriding_local_formatting` for the
+  tooltip **Assign and remove overriding local formatting**. Keep the
+  **Edit styles** control and rename `styles_panel.edit_style` to **Edit**
+  in the English row menu, with the corresponding French wording.
+  With no current style, **Edit styles** still opens without a style
+  preselected.
 
-  Share the explicit-style change actor and its notifications. Bypass
-  `StyleRemover` only for **assign**, preserving local formatting on
-  assignment, undo, and redo. Use the existing `setStyle` and removal
-  path for **assign and remove overriding local formatting** and all
-  existing callers. Keep the existing undo and layout notifications.
-
-  Keep the node's contents. A cloud is one local modification with color
-  and shape, as in Format.
+  Share the explicit-style change actor and its notifications.
+  Bypass `StyleRemover` only when keeping local formatting, including
+  on undo and redo. Use the existing `setStyle` and removal path for
+  **Assign and remove** and existing callers. Keep the node's contents,
+  undo, layout notifications, and the existing handling of a cloud as
+  one local modification.
   - **Living documents:** None affected
 - **Test specification:**
   - **Automated tests:**
     - **+** `StylesPanelAssignmentTest`
-      - **+** `choosingAStyleDoesNotApplyIt`: choose a style row; map
-        styles and local values are unchanged until an assignment button
-        is clicked. The pencil is absent and **Modify style…** remains
-        reachable from the row menu.
-      - **+** `followsPrimaryNodeAndDisablesButtonsWithNoSelection`: change
-        the primary map node, then clear map selection; choice and
-        enablement follow the approved behavior.
-      - **+** `assignKeepsEverySelectedNodesLocalFormatting`: click
-        **assign** with heterogeneous multi-selection; all nodes receive
-        the explicit style and keep their local values, including values
-        defined by that style.
-      - **+** `assignAndRemoveClearsOnlyValuesDefinedByTheChosenStyle`:
-        exercise both clearing and preservation using the button with
-        different local values on multiple selected nodes, including
-        equal explicit values, edge dash, horizontal and vertical gaps,
-        and a property supplied only by another style. Verify undo.
+      - **+** `clickingPreviewAssignsTheRowsStyleAndKeepsLocalFormatting`:
+        click the preview with a heterogeneous multi-selection; every
+        node receives the explicit style and keeps its local values,
+        including after undo and redo.
+      - **+** `followsThePrimaryNodesCurrentStyle`: change primary node,
+        change the first style without changing the primary node, then
+        clear map selection; check the selected row and absence of an
+        assignment with no selected node.
+      - **+** `assignAndRemoveClearsOnlyValuesDefinedByTheRowsStyle`:
+        click its row button with differing local values on multiple
+        selected nodes. Cover equal explicit values, edge dash, child
+        gaps, a property supplied only by another style, and undo.
       - **+** `showsPrimaryNodeBecomingExplicitWithoutMovingCurrentMarker`:
-        select a primary node whose first style is conditional, assign the
-        same style while another node has a different first style, and
-        verify the source indicator and unchanged primary marker.
+        start with a conditional current style, assign it explicitly,
+        and verify the source label and unchanged current rectangle.
       - **+** `applyStyleClearsTheSameLocalValuesAsTheAssignmentButton`:
-        compare the row menu command with **assign and remove overriding
-        local formatting** on nodes with equivalent local values. In
-        both cases, a style defining Edge color but not Edge line type
-        clears the local color and retains the local line type; a style
-        defining only one gap clears that gap and retains the other.
+        compare identical input with the row menu command and the row
+        button. Keep local Edge line type and a child gap when the style
+        does not define them.
+      - **+** `movesKeyboardFocusWithoutSelectingAndAssignsOnEnter`:
+        move focus across a heading or separator; the map and list
+        selection stay unchanged. Enter assigns the focused style and
+        preserves local formatting. The list bindings do not act when
+        the list does not own keyboard focus.
+      - **+** `shiftEnterAssignsAndRemovesOverridingLocalFormatting`:
+        focus a row other than the current style, use Shift+Enter, and
+        verify removal matches the row button. The map shortcut is not
+        replaced.
+      - **+** `editStylesOpensTheCurrentStyleAndEditOpensTheMenuRowsStyle`:
+        activate the top control and a different row's **Edit** command;
+        verify their respective style arguments and unchanged map styles.
     - **±** `StyleRowLayoutTest`
       - **-** `placesEditIconJustLeftOfMenuArrow`: the pencil is removed.
-      - **-** `identifiesEditIconByPosition`: the pencil is removed; the
-        row menu and preview are checked by `choosingAStyleDoesNotApplyIt`.
-      - **±** `reservesRoomForAcceleratorBetweenStyleAndMenuArrow`: retain
-        distinct accelerator bounds after removing the pencil bounds.
+      - **-** `identifiesEditIconByPosition`: the pencil is removed.
+      - **+** `identifiesAssignAndRemoveByPosition`: distinguish the small
+        button from the preview and menu arrow.
+      - **±** `reservesRoomForAcceleratorBetweenStyleAndMenuArrow`: keep
+        shortcut bounds separate from the preview and both row controls.
       - **±** `styleFillsAllRoomWhenThereIsNoAccelerator`: the preview
-        now ends at the gap before the menu arrow instead of the pencil.
+        ends at the gap before the row button.
+    - **+** `AssignAndRemoveStyleIconTest`
+      - **+** `rendersFrontPaletteAndRevertAtRowIconSize`: render the
+        resource through `FreeplaneIconFactory` on light and dark Look
+        and Feels; check the accent outline, neutral glyph, transparent
+        clearance, and distinct palette and Revert shapes.
+- **Implementation notes:**
+  - **Tradeoffs:**
+    - Draw the Revert glyph before clipping the palette and its outline.
+      This keeps the clearance transparent and avoids clipping the glyph
+      in Freeplane's SVG renderer.
 
 ## Subtask: Restore local modifications on the intended nodes
 - **Status:** review
@@ -823,7 +866,7 @@
       - **+** `revertPrefersTheRevertActionOverClicking`: Revert uses the
         existing action for the property when one is present.
 
-## Subtask: Select nodes that use the chosen style
+## Subtask: Select nodes that use the style from the row menu
 - **Status:** review
 - **Scope:** Replace **Select all nodes using** in the Styles tab with two
   actions for the style whose row menu is open:
@@ -911,9 +954,8 @@
   Keep the traversal order and match style identity, not translated
   names. Bind the two menu actions to `styles_panel.select_first_style`
   and `styles_panel.select_including_style`; remove `styles_panel.select_all`.
-  Both use the style whose row menu is open regardless of the choice
-  for the assignment buttons. Keep the existing no-match and disabled
-  menu behavior. The inclusive predicate excludes the node itself and
+  Both use the style whose row menu is open, even when it is not the
+  current style. Keep the existing no-match and disabled menu behavior. The inclusive predicate excludes the node itself and
   the selection-specific style.
   - **Living documents:** None affected
 - **Test specification:**
@@ -930,9 +972,9 @@
         inapplicable conditional rule and a lower-priority applicable rule.
       - **+** `keepsSelectionWhenNoNodeUsesTheStyle`: activate each command
         with no match; the existing selection is unchanged.
-      - **+** `matchesTheMenuRowsStyleInsteadOfTheChosenStyle`: choose one
-        style for the assignment buttons and invoke selection from another
-        row's menu; select nodes matching the row's style.
+      - **+** `matchesTheMenuRowsStyleInsteadOfTheCurrentStyle`: invoke
+        selection from the menu of a row other than the current style;
+        select nodes matching the menu row's style.
 
 ## Subtask: Clarify the labels for style and template updates
 - **Status:** review

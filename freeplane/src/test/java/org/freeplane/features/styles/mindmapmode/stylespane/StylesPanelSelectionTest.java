@@ -1,7 +1,6 @@
 package org.freeplane.features.styles.mindmapmode.stylespane;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.choose;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.menuItem;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.styleList;
 import static org.mockito.ArgumentMatchers.any;
@@ -110,21 +109,20 @@ public class StylesPanelSelectionTest {
     }
 
     @Test
-    public void matchesTheMenuRowsStyleInsteadOfTheChosenStyle() throws Exception {
-        final IStyle choice = fixture.addStyle("Button choice");
+    public void matchesTheMenuRowsStyleInsteadOfTheCurrentStyle() throws Exception {
+        final IStyle current = fixture.addStyle("Current style");
         final IStyle menuStyle = fixture.addStyle("Menu row");
         final NodeModel menuMatch = addChild(fixture.root);
-        setExplicitStyle(fixture.selected, choice);
+        setExplicitStyle(fixture.selected, current);
         setExplicitStyle(menuMatch, menuStyle);
 
         SwingUtilities.invokeAndWait(() -> {
             final StylesPanel panel = new StylesPanel(fixture.mode);
-            choose(panel, choice);
             menuItem(panel, menuStyle, FIRST_STYLE).doClick(0);
             menuItem(panel, menuStyle, INCLUDING_STYLE).doClick(0);
 
             verify(fixture.selection, times(2)).replaceSelection(new NodeModel[] {menuMatch});
-            assertThat(styleList(panel).getSelectedValue().style).isEqualTo(choice);
+            assertThat(styleList(panel).getSelectedValue().style).isEqualTo(current);
         });
     }
 

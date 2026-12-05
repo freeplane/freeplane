@@ -15,11 +15,20 @@ import org.freeplane.features.styles.IStyle;
 final class StylesPanelTestSupport {
     private StylesPanelTestSupport() {}
 
-    static void choose(StylesPanel panel, IStyle style) {
-        final JList<StyleListItem> list = styleList(panel);
+    static void clickPreview(JList<StyleListItem> list, IStyle style) {
+        final Rectangle cell = cellFor(list, style);
+        click(list, cell.x + StyleRowLayout.ROW_INSET + StyleRowLayout.EDGE_WIDTH + 4, cell.y + cell.height / 2);
+    }
+
+    static void clickAssignAndRemove(JList<StyleListItem> list, IStyle style) {
+        final Rectangle cell = cellFor(list, style);
+        click(list, cell.x + cell.width - StyleRowLayout.ROW_INSET - 3 * StyleRowLayout.MENU_SIZE / 2,
+            cell.y + cell.height / 2);
+    }
+
+    private static Rectangle cellFor(JList<StyleListItem> list, IStyle style) {
         final int index = rowFor(list, style);
-        final Rectangle cell = list.getCellBounds(index, index);
-        click(list, cell.x + 30, cell.y + cell.height / 2);
+        return list.getCellBounds(index, index);
     }
 
     static void click(JList<?> list, int x, int y) {

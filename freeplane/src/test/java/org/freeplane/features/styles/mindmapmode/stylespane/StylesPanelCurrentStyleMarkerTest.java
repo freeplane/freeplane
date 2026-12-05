@@ -2,7 +2,6 @@ package org.freeplane.features.styles.mindmapmode.stylespane;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.freeplane.core.ui.svgicons.SVGIconTestSupport.withLookAndFeel;
-import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.choose;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.paintRow;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.renderer;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.rowFor;
@@ -31,20 +30,18 @@ public class StylesPanelCurrentStyleMarkerTest {
             withLookAndFeel(new FlatLightLaf(), () -> {
                 try (StylePreviewTestFixture fixture = new StylePreviewTestFixture()) {
                     final IStyle current = fixture.addStyle("Current");
-                    final IStyle chosen = fixture.addStyle("Chosen");
+                    final IStyle other = fixture.addStyle("Other");
                     LogicalStyleModel.createExtension(fixture.selected).setStyle(current);
-                    final StylesPanel panel = new StylesPanel(fixture.mode);
-                    choose(panel, chosen);
-                    final JList<StyleListItem> list = styleList(panel);
+                    final JList<StyleListItem> list = styleList(new StylesPanel(fixture.mode));
 
                     final BufferedImage currentRow = paintStyleRow(list, current);
-                    final BufferedImage chosenRow = paintStyleRow(list, chosen);
+                    final BufferedImage otherRow = paintStyleRow(list, other);
                     final int accent = FreeplaneIconFactory.resolveSVGAccentColor(new Color(0x0071bc)).getRGB();
 
                     assertThat(accent).isEqualTo(UIManager.getColor("TabbedPane.underlineColor").getRGB());
                     assertRectangle(currentRow, accent);
-                    assertThat(chosenRow.getRGB(2, chosenRow.getHeight() / 2))
-                        .isEqualTo(list.getSelectionBackground().getRGB());
+                    assertThat(otherRow.getRGB(2, otherRow.getHeight() / 2))
+                        .isEqualTo(list.getBackground().getRGB());
                 }
             });
             return null;

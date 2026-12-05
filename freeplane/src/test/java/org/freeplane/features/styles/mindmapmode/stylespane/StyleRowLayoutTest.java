@@ -20,7 +20,18 @@ public class StyleRowLayoutTest {
 		final StyleRowLayout layout = new StyleRowLayout(200, 24, 0);
 
 		assertThat(layout.targetAt(new Point(layout.menu.x + 2, 12))).isEqualTo(Target.MENU);
-		assertThat(layout.targetAt(new Point(20, 12))).isEqualTo(Target.STYLE);
+		assertThat(layout.targetAt(new Point(32, 12))).isEqualTo(Target.STYLE);
+	}
+
+	@Test
+	public void identifiesAssignAndRemoveByPosition() {
+		final StyleRowLayout layout = new StyleRowLayout(200, 30, 0);
+		final int buttonLeft = layout.menu.x - StyleRowLayout.MENU_SIZE;
+
+		assertThat(layout.targetAt(new Point(buttonLeft, 15))).isEqualTo(Target.ASSIGN_AND_REMOVE);
+		assertThat(layout.targetAt(new Point(buttonLeft - 1, 15))).isNull();
+		assertThat(layout.targetAt(new Point(layout.menu.x, 15))).isEqualTo(Target.MENU);
+		assertThat(layout.targetAt(new Point(buttonLeft, 0))).isNull();
 	}
 
 	@Test
@@ -29,14 +40,16 @@ public class StyleRowLayoutTest {
 
 		assertThat(layout.accelerator.width).isEqualTo(30);
 		assertThat(layout.style.x + layout.style.width).isLessThan(layout.accelerator.x);
-		assertThat(layout.accelerator.x + layout.accelerator.width + StyleRowLayout.GAP).isEqualTo(layout.menu.x);
+		assertThat(layout.accelerator.x + layout.accelerator.width + StyleRowLayout.GAP).isEqualTo(layout.assignAndRemove.x);
+		assertThat(layout.assignAndRemove.x + layout.assignAndRemove.width).isEqualTo(layout.menu.x);
+		assertThat(layout.targetAt(new Point(layout.accelerator.x + 2, 12))).isNull();
 	}
 
 	@Test
 	public void styleFillsAllRoomWhenThereIsNoAccelerator() {
 		final StyleRowLayout layout = new StyleRowLayout(200, 24, 0);
 
-		assertThat(layout.style.x + layout.style.width).isEqualTo(layout.menu.x - StyleRowLayout.GAP);
+		assertThat(layout.style.x + layout.style.width).isEqualTo(layout.assignAndRemove.x - StyleRowLayout.GAP);
 	}
 
 	@Test
