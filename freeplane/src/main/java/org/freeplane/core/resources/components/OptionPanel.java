@@ -179,7 +179,7 @@ class OptionPanel {
 			}
 		}
 		for (final PropertyPane pane : propertyPanes)
-			CollapsibleSections.install(pane, "preferences");
+			CollapsibleSections.install(pane, "preferences", () -> {});
 		tabbedPane.addChangeListener(new ChangeListener() {
 			@Override
 			public void stateChanged(final ChangeEvent event) {

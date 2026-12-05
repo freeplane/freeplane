@@ -35,6 +35,7 @@ import org.freeplane.core.resources.ResourceController;
 import org.freeplane.core.resources.components.CollapsibleSections;
 import org.freeplane.core.resources.components.SeparatorProperty;
 import org.freeplane.core.ui.components.UITools;
+import org.freeplane.features.map.IMapSelection;
 import org.freeplane.features.map.IMapSelectionListener;
 import org.freeplane.features.map.MapModel;
 import org.freeplane.features.map.NodeModel;
@@ -214,7 +215,7 @@ public class StyleEditorPanel extends JPanel {
 		}
 		formBuilder.getLayout().setHonorsVisibility(false);
 		add(formBuilder.getPanel(), BorderLayout.CENTER);
-		CollapsibleSections.install(formBuilder.getPanel(), "format");
+		CollapsibleSections.install(formBuilder.getPanel(), "format", this::refreshCurrentSelection);
 		localModificationPublisher = new LocalModificationPublisher(formBuilder.getPanel(), () -> displayedNode);
 		addListeners();
 		setFont(this, panelConfiguration.fontSize);
@@ -253,6 +254,11 @@ public class StyleEditorPanel extends JPanel {
 		finally {
 			internalChange = false;
 		}
+	}
+
+	private void refreshCurrentSelection() {
+		final IMapSelection selection = Controller.getCurrentController().getSelection();
+		updatePanel(selection == null ? null : selection.getSelected());
 	}
 
 	private void updatePanel(NodeModel selected) {

@@ -25,7 +25,7 @@ public class CollapsibleSections {
 	private static final String SECTIONS = "freeplane.sections";
 	private static final RowSpec HIDDEN_ROW = RowSpec.decode("0px");
 
-	public static void install(JComponent panel, String context) {
+	public static void install(JComponent panel, String context, Runnable afterExpansion) {
 		if (!(panel.getLayout() instanceof FormLayout))
 			return;
 		final FormLayout layout = (FormLayout) panel.getLayout();
@@ -34,7 +34,8 @@ public class CollapsibleSections {
 			if (component instanceof JComponent) {
 				final Object key = ((JComponent) component).getClientProperty(SECTION_KEY);
 				if (key != null)
-					sections.add(new Section(panel, layout, (JComponent) component, CollapsedSections.key(context, key.toString())));
+					sections.add(new Section(panel, layout, (JComponent) component,
+					    CollapsedSections.key(context, key.toString()), afterExpansion));
 			}
 		}
 		Collections.sort(sections, Comparator.comparingInt(section -> section.headerRow));
@@ -71,6 +72,7 @@ public class CollapsibleSections {
 		private final FormLayout layout;
 		private final JComponent header;
 		private final String stateKey;
+		private final Runnable afterExpansion;
 		final int headerRow;
 		private SectionRows.Range range = new SectionRows.Range(1, 0);
 		private RowSpec[] originalSpecs = new RowSpec[0];
@@ -78,11 +80,12 @@ public class CollapsibleSections {
 		private boolean collapsed;
 		private final ArrowIcon icon = new ArrowIcon();
 
-		Section(JComponent panel, FormLayout layout, JComponent header, String stateKey) {
+		Section(JComponent panel, FormLayout layout, JComponent header, String stateKey, Runnable afterExpansion) {
 			this.panel = panel;
 			this.layout = layout;
 			this.header = header;
 			this.stateKey = stateKey;
+			this.afterExpansion = afterExpansion;
 			this.headerRow = layout.getConstraints(header).gridY;
 		}
 
@@ -132,8 +135,10 @@ public class CollapsibleSections {
 			icon.collapsed = collapse;
 			if (collapse)
 				hideRows();
-			else
+			else {
 				showRows();
+				afterExpansion.run();
+			}
 			final JLabel label = (JLabel) header.getClientProperty(SECTION_LABEL);
 			if (label != null)
 				label.repaint();

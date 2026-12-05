@@ -1022,7 +1022,7 @@
         that cancellation undoes a map-style update.
 
 ## Subtask: Preserve property state when reopening collapsed sections
-- **Status:** backlog
+- **Status:** review
 - **Scope:** Keep collapsible sections in Format and Preferences and keep
   their collapsed state across sessions. When a Format section reopens
   after selection or property changes, show restore buttons for the current
