@@ -7,6 +7,7 @@ import javax.swing.JSeparator;
 import javax.swing.JToolBar;
 
 import org.freeplane.core.ui.AFreeplaneAction;
+import org.freeplane.core.ui.menubuilders.action.IAcceleratorMap;
 import org.freeplane.core.ui.ActionEnabler;
 import org.freeplane.core.ui.menubuilders.generic.Entry;
 import org.freeplane.core.ui.menubuilders.generic.EntryAccessor;
@@ -23,6 +24,10 @@ public class JToolbarComponentBuilder implements EntryVisitor {
 
 	public JToolbarComponentBuilder(ResourceAccessor resourceAccessor) {
 		this(new ToolbarComponentProvider(resourceAccessor));
+	}
+
+	public JToolbarComponentBuilder(ResourceAccessor resourceAccessor, IAcceleratorMap accelerators) {
+		this(new ToolbarComponentProvider(resourceAccessor, accelerators));
 	}
 
 	@Override
