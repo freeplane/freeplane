@@ -14,6 +14,7 @@ import java.util.Map;
 import org.freeplane.core.io.ReadManager;
 import org.freeplane.core.io.WriteManager;
 import org.freeplane.core.resources.ResourceBundles;
+import org.freeplane.core.undo.IUndoHandler;
 import org.freeplane.core.resources.ResourceController;
 import org.freeplane.core.ui.ActionAcceleratorManager;
 import org.freeplane.features.cloud.CloudController;
@@ -33,10 +34,16 @@ import org.freeplane.features.styles.MapStyleModel;
 import org.freeplane.features.styles.StyleNode;
 import org.freeplane.features.styles.StyleString;
 
-final class StylePreviewTestFixture implements AutoCloseable {
+class StylePreviewTestFixture implements AutoCloseable {
     private final Controller previousController = Controller.getCurrentController();
     final ModeController mode = mock(ModeController.class);
-    final MapModel map = new MapModel(null, null, null);
+    final MapModel map = new MapModel(null, null, null) {
+        @Override
+        public boolean isUndoActionRunning() {
+            final IUndoHandler undo = getExtension(IUndoHandler.class);
+            return undo != null && undo.isUndoActionRunning();
+        }
+    };
     final NodeModel root = new NodeModel(map);
     final NodeModel selected = new NodeModel(map);
     final IMapSelection selection = mock(IMapSelection.class);

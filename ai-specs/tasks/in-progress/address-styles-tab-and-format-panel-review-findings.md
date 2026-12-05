@@ -409,7 +409,7 @@
         other local gap is retained.
 
 ## Subtask: Assign styles with two shared buttons in the Styles tab
-- **Status:** backlog
+- **Status:** review
 - **Scope:** Clicking a style name chooses the style for two shared buttons
   above the list without changing the map. Show which style was chosen
   separately from the rectangle that marks the current style. When a new
