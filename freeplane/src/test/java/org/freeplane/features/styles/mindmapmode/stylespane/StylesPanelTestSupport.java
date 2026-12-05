@@ -1,0 +1,55 @@
+package org.freeplane.features.styles.mindmapmode.stylespane;
+
+import java.awt.Component;
+import java.awt.Rectangle;
+import java.awt.event.MouseEvent;
+
+import javax.swing.JList;
+import javax.swing.JMenuItem;
+import javax.swing.JScrollPane;
+
+import org.freeplane.features.styles.IStyle;
+
+final class StylesPanelTestSupport {
+    private StylesPanelTestSupport() {}
+
+    static void choose(StylesPanel panel, IStyle style) {
+        final JList<StyleListItem> list = styleList(panel);
+        final int index = rowFor(list, style);
+        final Rectangle cell = list.getCellBounds(index, index);
+        click(list, cell.x + 30, cell.y + cell.height / 2);
+    }
+
+    static void click(JList<?> list, int x, int y) {
+        list.dispatchEvent(new MouseEvent(list, MouseEvent.MOUSE_PRESSED, 0, MouseEvent.BUTTON1_DOWN_MASK,
+            x, y, 1, false, MouseEvent.BUTTON1));
+    }
+
+    static int rowFor(JList<StyleListItem> list, IStyle style) {
+        for (int i = 0; i < list.getModel().getSize(); i++) {
+            if (style.equals(list.getModel().getElementAt(i).style))
+                return i;
+        }
+        throw new AssertionError("Style row not found: " + style);
+    }
+
+    @SuppressWarnings("unchecked")
+    static JList<StyleListItem> styleList(StylesPanel panel) {
+        for (Component component : panel.getComponents()) {
+            if (component instanceof JScrollPane) {
+                final JList<StyleListItem> list = (JList<StyleListItem>) ((JScrollPane) component).getViewport().getView();
+                list.setSize(300, 400);
+                return list;
+            }
+        }
+        throw new AssertionError("Styles list not found");
+    }
+
+    static JMenuItem menuItem(StylesPanel panel, IStyle style, String label) {
+        for (Component component : panel.createStyleMenu(style).getComponents()) {
+            if (component instanceof JMenuItem && label.equals(((JMenuItem) component).getText()))
+                return (JMenuItem) component;
+        }
+        throw new AssertionError("Style menu item not found: " + label);
+    }
+}

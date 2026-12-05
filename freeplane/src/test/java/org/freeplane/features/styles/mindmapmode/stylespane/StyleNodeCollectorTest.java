@@ -11,12 +11,10 @@ import org.junit.Test;
 
 public class StyleNodeCollectorTest {
 	private static final IStyle IMPORTANT = new StyleString("important");
-	private static final IStyle OTHER = new StyleString("other");
 
-	private static void use(NodeModel node, IStyle style) {
-		LogicalStyleModel.createExtension(node).setStyle(style);
+	private static boolean usesImportantStyle(NodeModel node) {
+		return IMPORTANT.equals(LogicalStyleModel.getStyle(node));
 	}
-
 	@Test
 	public void collectsNodesUsingStyleIncludingNestedOnes() {
 		final MapFake map = new MapFake();
@@ -24,18 +22,18 @@ public class StyleNodeCollectorTest {
 		final NodeModel second = map.addNode("second");
 		final NodeModel nested = map.createNode("nested");
 		second.insert(nested);
-		use(first, IMPORTANT);
-		use(second, OTHER);
-		use(nested, IMPORTANT);
+		for (NodeModel node : new NodeModel[] {map.getRoot(), first, nested})
+			LogicalStyleModel.createExtension(node).setStyle(IMPORTANT);
 
-		assertThat(StyleNodeCollector.nodesUsing(map.getRoot(), IMPORTANT)).containsExactly(first, nested);
+		assertThat(StyleNodeCollector.nodesMatching(map.getRoot(), StyleNodeCollectorTest::usesImportantStyle))
+		    .containsExactly(map.getRoot(), first, nested);
 	}
 
 	@Test
 	public void returnsNothingWhenStyleIsUnused() {
 		final MapFake map = new MapFake();
-		use(map.addNode("first"), OTHER);
+		map.addNode("first");
 
-		assertThat(StyleNodeCollector.nodesUsing(map.getRoot(), IMPORTANT)).isEmpty();
+		assertThat(StyleNodeCollector.nodesMatching(map.getRoot(), StyleNodeCollectorTest::usesImportantStyle)).isEmpty();
 	}
 }

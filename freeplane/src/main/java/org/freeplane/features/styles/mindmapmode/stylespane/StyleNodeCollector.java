@@ -2,22 +2,21 @@ package org.freeplane.features.styles.mindmapmode.stylespane;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 
 import org.freeplane.features.map.NodeModel;
-import org.freeplane.features.styles.IStyle;
-import org.freeplane.features.styles.LogicalStyleModel;
 
 class StyleNodeCollector {
-	static List<NodeModel> nodesUsing(NodeModel root, IStyle style) {
+	static List<NodeModel> nodesMatching(NodeModel root, Predicate<NodeModel> matches) {
 		final List<NodeModel> nodes = new ArrayList<>();
-		collect(root, style, nodes);
+		collect(root, matches, nodes);
 		return nodes;
 	}
 
-	private static void collect(NodeModel node, IStyle style, List<NodeModel> nodes) {
-		if (style.equals(LogicalStyleModel.getStyle(node)))
+	private static void collect(NodeModel node, Predicate<NodeModel> matches, List<NodeModel> nodes) {
+		if (matches.test(node))
 			nodes.add(node);
 		for (final NodeModel child : node.getChildren())
-			collect(child, style, nodes);
+			collect(child, matches, nodes);
 	}
 }

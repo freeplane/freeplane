@@ -39,7 +39,7 @@ public class StylesPanelLocalModificationTest {
                             throw new AssertionError("This command must not use the badge's Revert action");
                         })));
                     final StylesPanel panel = fixture.openStylesPanel();
-                    StylesPanelAssignmentTest.menuItem(panel, style, "styles_panel.apply_style_and_reset").doClick(0);
+                    StylesPanelTestSupport.menuItem(panel, style, "styles_panel.apply_style_and_reset").doClick(0);
 
                     assertThat(LogicalStyleModel.getStyle(primary)).isEqualTo(style);
                     assertThat(LogicalStyleModel.getStyle(secondary)).isEqualTo(style);

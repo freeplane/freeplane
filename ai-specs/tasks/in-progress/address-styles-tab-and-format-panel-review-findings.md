@@ -824,7 +824,7 @@
         existing action for the property when one is present.
 
 ## Subtask: Select nodes that use the chosen style
-- **Status:** backlog
+- **Status:** review
 - **Scope:** Replace **Select all nodes using** in the Styles tab with two
   actions for the style whose row menu is open:
   - **Select nodes whose first style is « {0} »** matches the style the

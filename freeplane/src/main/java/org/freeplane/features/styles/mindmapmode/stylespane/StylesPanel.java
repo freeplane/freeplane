@@ -19,6 +19,7 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 
 import java.util.List;
+import java.util.function.Predicate;
 
 import javax.accessibility.AccessibleContext;
 import javax.swing.DefaultListModel;
@@ -56,6 +57,7 @@ import org.freeplane.features.mode.Controller;
 import org.freeplane.features.mode.ModeController;
 import org.freeplane.features.styles.IStyle;
 import org.freeplane.features.styles.LogicalStyleController;
+import org.freeplane.features.styles.LogicalStyleController.StyleOption;
 import org.freeplane.features.styles.LogicalStyleKeys;
 import org.freeplane.features.styles.LogicalStyleModel;
 import org.freeplane.features.styles.MapStyle;
@@ -245,10 +247,16 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 		applyAndReset.setEnabled(node != null);
 		applyAndReset.addActionListener(e -> applyStyleAndRemoveLocalModifications(style));
 		menu.add(applyAndReset);
-		final JMenuItem selectAll = new JMenuItem(TextUtils.format("styles_panel.select_all", style.toString()));
-		selectAll.setEnabled(node != null);
-		selectAll.addActionListener(e -> selectNodesUsing(style));
-		menu.add(selectAll);
+		final JMenuItem selectFirst = new JMenuItem(TextUtils.format("styles_panel.select_first_style", style.toString()));
+		selectFirst.setEnabled(node != null);
+		selectFirst.addActionListener(e -> selectNodesMatching(candidate -> style.equals(
+		    LogicalStyleController.getController().getFirstStyle(candidate))));
+		menu.add(selectFirst);
+		final JMenuItem selectIncluding = new JMenuItem(TextUtils.format("styles_panel.select_including_style", style.toString()));
+		selectIncluding.setEnabled(node != null);
+		selectIncluding.addActionListener(e -> selectNodesMatching(candidate -> LogicalStyleController.getController()
+		    .getStyles(candidate, StyleOption.STYLES_ONLY).contains(style)));
+		menu.add(selectIncluding);
 		final JMenuItem updateTemplate = new JMenuItem(
 		    TextUtils.format("styles_panel.update_template", style.toString()),
 		    ResourceController.getResourceController().getIcon("/images/stylePaneUpdate.svg"));
@@ -273,12 +281,12 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 		return menu;
 	}
 
-	private void selectNodesUsing(IStyle style) {
+	private void selectNodesMatching(Predicate<NodeModel> matches) {
 		final MapModel map = Controller.getCurrentController().getMap();
 		final IMapSelection selection = Controller.getCurrentController().getSelection();
 		if (map == null || selection == null)
 			return;
-		final List<NodeModel> nodes = StyleNodeCollector.nodesUsing(map.getRootNode(), style);
+		final List<NodeModel> nodes = StyleNodeCollector.nodesMatching(map.getRootNode(), matches);
 		if (!nodes.isEmpty())
 			selection.replaceSelection(nodes.toArray(new NodeModel[0]));
 	}

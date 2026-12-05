@@ -1,6 +1,11 @@
 package org.freeplane.features.styles.mindmapmode.stylespane;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.choose;
+import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.click;
+import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.menuItem;
+import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.rowFor;
+import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.styleList;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -10,13 +15,10 @@ import java.awt.Component;
 import java.awt.Container;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
-import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 
 import javax.swing.JButton;
 import javax.swing.JList;
-import javax.swing.JMenuItem;
-import javax.swing.JScrollPane;
 import javax.swing.SwingUtilities;
 
 import org.freeplane.api.Dash;
@@ -287,38 +289,6 @@ public class StylesPanelAssignmentTest {
         return image.getRGB(x, y);
     }
 
-    private static void choose(StylesPanel panel, IStyle style) {
-        final JList<StyleListItem> list = styleList(panel);
-        final int index = rowFor(list, style);
-        final Rectangle cell = list.getCellBounds(index, index);
-        click(list, cell.x + 30, cell.y + cell.height / 2);
-    }
-
-    private static void click(JList<?> list, int x, int y) {
-        list.dispatchEvent(new MouseEvent(list, MouseEvent.MOUSE_PRESSED, 0, MouseEvent.BUTTON1_DOWN_MASK,
-            x, y, 1, false, MouseEvent.BUTTON1));
-    }
-
-    private static int rowFor(JList<StyleListItem> list, IStyle style) {
-        for (int i = 0; i < list.getModel().getSize(); i++) {
-            if (style.equals(list.getModel().getElementAt(i).style))
-                return i;
-        }
-        throw new AssertionError("Style row not found: " + style);
-    }
-
-    @SuppressWarnings("unchecked")
-    private static JList<StyleListItem> styleList(StylesPanel panel) {
-        for (Component component : panel.getComponents()) {
-            if (component instanceof JScrollPane) {
-                final JList<StyleListItem> list = (JList<StyleListItem>) ((JScrollPane) component).getViewport().getView();
-                list.setSize(300, 400);
-                return list;
-            }
-        }
-        throw new AssertionError("Styles list not found");
-    }
-
     private static JButton button(Container container, String label) {
         final JButton button = findButton(container, label);
         assertThat(button).as(label).isNotNull();
@@ -341,11 +311,4 @@ public class StylesPanelAssignmentTest {
         return null;
     }
 
-    static JMenuItem menuItem(StylesPanel panel, IStyle style, String label) {
-        for (Component component : panel.createStyleMenu(style).getComponents()) {
-            if (component instanceof JMenuItem && label.equals(((JMenuItem) component).getText()))
-                return (JMenuItem) component;
-        }
-        throw new AssertionError("Style menu item not found: " + label);
-    }
 }
