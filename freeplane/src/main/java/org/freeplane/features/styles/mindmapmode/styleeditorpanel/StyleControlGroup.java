@@ -1,5 +1,6 @@
 package org.freeplane.features.styles.mindmapmode.styleeditorpanel;
 
+import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Container;
@@ -21,6 +22,7 @@ import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import org.freeplane.api.swing.JFileChooser;
 import javax.swing.JLabel;
+import javax.swing.JPanel;
 import javax.swing.JRadioButton;
 import javax.swing.JTextField;
 import javax.swing.SwingConstants;
@@ -371,10 +373,13 @@ class StyleControlGroup implements ControlGroup{
 		mSetStyle.excludeFromLocalModifications();
 		final StyleChangeListener listener = new StyleChangeListener();
 		mSetStyle.addPropertyChangeListener(listener);
-		formBuilder.append(new JLabel(TextUtils.getText("style")));
-		formBuilder.append(StyleBoxModificationLayer.wrap((JComponent) mStyleBox, () -> currentNode));
-		mSetStyle.appendToForm(formBuilder);
-		formBuilder.nextLine();
+		final JPanel styleRow = new JPanel(new BorderLayout(GAP, 0));
+		styleRow.setOpaque(false);
+		TranslatedElement.BORDER.setKey(styleRow, "style");
+		UITools.addTitledBorder(styleRow, TextUtils.getText("style"), fontSize);
+		styleRow.add(StyleBoxModificationLayer.wrap((JComponent) mStyleBox, () -> currentNode), BorderLayout.CENTER);
+		styleRow.add(mSetStyle.getValueComponent(), BorderLayout.LINE_END);
+		addComponent(formBuilder, styleRow);
 	}
 	private void addAutomaticLayout(final DefaultFormBuilder formBuilder) {
 		addAutomaticLayoutControls(formBuilder);
