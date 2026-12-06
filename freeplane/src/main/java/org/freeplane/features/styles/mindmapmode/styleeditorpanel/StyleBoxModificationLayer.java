@@ -72,8 +72,10 @@ class StyleBoxModificationLayer extends LayerUI<JComponent> {
 	public void paint(Graphics g, JComponent c) {
 		super.paint(g, c);
 		final int count = count();
-		if (count > 0)
-			StyleModificationMarker.paint((Graphics2D) g, markerBounds((JLayer<?>) c), count, c.getFont());
+		if (count > 0) {
+			final JLayer<?> layer = (JLayer<?>) c;
+			StyleModificationMarker.paint((Graphics2D) g, markerBounds(layer), count, c.getFont(), layer.getView());
+		}
 	}
 
 	@Override

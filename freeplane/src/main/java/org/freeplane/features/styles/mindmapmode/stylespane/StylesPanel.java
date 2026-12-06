@@ -752,7 +752,7 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 		private void paintModificationMarker(Graphics2D g, Rectangle styleBounds) {
 			if (modifications <= 0)
 				return;
-			StyleModificationMarker.paint(g, StyleModificationMarker.boundsIn(styleBounds), modifications, list.getFont());
+			StyleModificationMarker.paint(g, StyleModificationMarker.boundsIn(styleBounds), modifications, list.getFont(), list);
 		}
 
 		private void paintAccelerator(Graphics2D g, Rectangle bounds) {

@@ -72,8 +72,6 @@ import org.mockito.MockedStatic;
 import com.formdev.flatlaf.FlatIntelliJLaf;
 
 public class StylesPanelDisplayScaleTest {
-    private static final Color BADGE_COLOR = new Color(0xD97A00);
-
     public static void main(String[] args) throws Exception {
         final float scale = Float.parseFloat(args[0]);
         // Supply the scale before any application code initializes UITools or uses LengthUnit.
@@ -188,17 +186,21 @@ public class StylesPanelDisplayScaleTest {
                 new LocalModificationTracker.Item("Font size", () -> {})));
             try {
                 final JList<StyleListItem> list = styleList(fixture.openStylesPanel());
+                list.setForeground(new Color(0x502060));
+                list.setBackground(new Color(0x50F060));
                 final int row = rowFor(list, style);
                 final Rectangle cell = list.getCellBounds(row, row);
-                final Rectangle stylesBadge = colorBounds(paintRow(renderer(list, row), cell), BADGE_COLOR);
+                final Rectangle stylesBadge = verifyBadgeColors(paintRow(renderer(list, row), cell), list);
 
                 final JComboBox<IStyle> selector = new JComboBox<>(new IStyle[] {style});
+                selector.setForeground(new Color(0x155A38));
+                selector.setBackground(new Color(0x15F438));
                 final JLayer<JComponent> layer = StyleBoxModificationLayerTest.wrapStyleSelector(selector, fixture.selected);
                 new JPanel().add(layer);
                 layer.setSize(300, Math.round(32 * scale));
                 layer.doLayout();
                 selector.doLayout();
-                final Rectangle formatBadge = colorBounds(paint(layer, layer.getWidth(), layer.getHeight()), BADGE_COLOR);
+                final Rectangle formatBadge = verifyBadgeColors(paint(layer, layer.getWidth(), layer.getHeight()), selector);
                 final JButton arrow = Arrays.stream(selector.getComponents()).filter(JButton.class::isInstance)
                     .map(JButton.class::cast).findFirst().orElseThrow(() -> new AssertionError("Format selector arrow not found"));
 
@@ -223,6 +225,27 @@ public class StylesPanelDisplayScaleTest {
                 LocalModificationTracker.publish(null, 0, Collections.emptyList());
             }
         }
+    }
+
+    private static Rectangle verifyBadgeColors(BufferedImage image, JComponent component) {
+        // Exclude the style name, which can use the same foreground color as the badge.
+        final int rightHalfX = image.getWidth() / 2;
+        final BufferedImage rightHalf = image.getSubimage(rightHalfX, 0, image.getWidth() - rightHalfX, image.getHeight());
+        final Color foreground = component.getForeground();
+        final Rectangle badge = colorBounds(rightHalf, foreground);
+        badge.translate(rightHalfX, 0);
+
+        // Inside the circle, antialiased count pixels blend colors that differ only in green.
+        final Color background = component.getBackground();
+        final Rectangle countArea = new Rectangle(badge);
+        countArea.grow(-badge.width / 4, -badge.height / 4);
+        final int[] countPixels = image.getRGB(countArea.x, countArea.y, countArea.width, countArea.height,
+            null, 0, countArea.width);
+        assertThat(Arrays.stream(countPixels).mapToObj(Color::new).anyMatch(pixel ->
+            pixel.getRed() == background.getRed() && pixel.getBlue() == background.getBlue()
+                && pixel.getGreen() > foreground.getGreen() && pixel.getGreen() <= background.getGreen()))
+            .as("badge count uses component background %s", background).isTrue();
+        return badge;
     }
 
     private static MouseEvent hover(JComponent component, int x, int y) {
