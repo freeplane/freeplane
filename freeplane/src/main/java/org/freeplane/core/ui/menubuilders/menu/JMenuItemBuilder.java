@@ -25,6 +25,7 @@ import org.freeplane.core.ui.menubuilders.generic.EntryPopupListener;
 import org.freeplane.core.ui.menubuilders.generic.EntryVisitor;
 import org.freeplane.core.ui.menubuilders.generic.RecursiveMenuStructureProcessor;
 import org.freeplane.core.ui.menubuilders.generic.ResourceAccessor;
+import org.freeplane.core.ui.svgicons.DisabledButtonIcon;
 import org.freeplane.core.ui.textchanger.TranslatedElement;
 import org.freeplane.core.util.Compat;
 import org.freeplane.core.util.LogUtils;
@@ -110,6 +111,7 @@ public class JMenuItemBuilder implements EntryVisitor{
 		if(! entryAccessor.shouldRemoveMenuIcon(entry)) {
 		    IconReplacer.replaceByImageIcon(entry, menu, entryAccessor);
 		}
+		DisabledButtonIcon.install(menu);
 		addComponent(entry, menu);
 		if(actionComponent != null){
 			menuSplitter.addMenuComponent(menu, actionComponent);

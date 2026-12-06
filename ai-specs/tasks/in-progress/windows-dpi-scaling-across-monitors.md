@@ -1,11 +1,12 @@
 # Task: Use native Windows DPI scaling across monitors
 
 - **Task Identifier:** 2026-12-05-dpi-scaling
-- **Scope:** Trial native Windows DPI scaling, then use Windows evidence
-  to assess the disabled toolbar icon and splash risks reported in
-  [#393](https://github.com/freeplane/freeplane/issues/393). Keep the
-  release-default decision separate from the trial and make it after
-  Windows verification and the rendering assessments.
+- **Scope:** Trial native Windows DPI scaling, make disabled button and
+  menu icons DPI-aware wherever Java handles monitor scaling, and assess
+  the splash rendering reported in
+  [#393](https://github.com/freeplane/freeplane/issues/393). Decide the
+  Windows release default separately after Windows verification and
+  review of the rendering results.
 - **Motivation:** Freeplane calculates its display scale once at startup.
   Moving the window between monitors with different Windows scale settings
   does not recalculate that scale. The override that disables native DPI
@@ -17,9 +18,10 @@
   restores the first monitor's scale. **Display scale (%)** remains the
   same when the window moves and still adjusts Freeplane's size after
   restarting.
-- **Constraints:** Keep Java 8 support. Leave macOS and Linux behavior
-  unchanged. A single Windows monitor can verify rendering at 125%, but
-  cannot verify that an open window switches scale between monitors.
+- **Constraints:** Keep Java 8 support and preserve the macOS and Linux
+  startup scaling policies. The disabled-icon follow-up also covers macOS
+  with native scaling. A single Windows monitor can verify rendering at
+  125%. Verifying that an open window switches scale requires two monitors.
 - **Briefing:** The starting commit on `feature/windows-dpi-scaling` is
   `de32826854`. The `freeplane_framework` launcher sets the Java UI scale.
   The `freeplane` module owns Freeplane's display scale, the Swing toolbar
@@ -44,16 +46,21 @@
 
   All seven focused tests in the two classes below passed on headless
   Linux aarch64 with Zulu 21.0.13.0.3. They verify the launcher choice
-  and Freeplane's startup calculation with controlled inputs, not native
-  Windows rendering. No Windows GUI check or mixed-DPI monitor move has
-  been performed. On Windows, use Java 21 and run the same focused tests
-  from the repository root in PowerShell:
+  and Freeplane's startup calculation with controlled inputs. On Windows,
+  use Java 21 and run the same focused tests from the repository root in
+  PowerShell:
 
   ```powershell
   gradle '-Djava.net.preferIPv4Stack=true' '-Djava.awt.headless=true' '-PTestLoggingFull' `
     :freeplane_framework:test --tests org.freeplane.launcher.LauncherUiScalingTest `
     :freeplane:test --tests org.freeplane.core.ui.components.UIToolsDisplayScaleTest
   ```
+
+  On 2026-12-06, the user built the trial branch on Windows and observed
+  pixelated disabled icons while debugging in Eclipse. The Windows scale,
+  launch configuration, runtime, Look and Feel, and enabled-icon comparison
+  remain to be recorded. Verification with the standard launcher and a
+  move between monitors with different DPI settings remains open.
 
   For the GUI checks, use a fresh build of the transferred trial. Run
   `freeplane.bat` from `BIN`; it uses `java` on `PATH`. Record the actual
@@ -315,14 +322,7 @@
       21 and JetBrains Runtime 21 separately before deciding whether to
       ship the change.
 - **Implementation notes:**
-  - **Rendering options for the follow-up assessments:**
-    - The discussed disabled-icon fix is local to
-      `ToolbarComponentProvider`: supply an explicit disabled icon for
-      SVG toolbar buttons, preserve logical dimensions, render at the
-      current graphics transform, then apply the active Look and Feel's
-      disabled appearance. Do not change enabled or non-SVG toolbar
-      icons or alter `FreeplaneIconFactory.toImageIcon(...)` globally.
-      No icon fix is approved or implemented in this trial.
+  - **Rendering options for the splash assessment:**
     - Bicubic interpolation could keep the current logical window size
       and improve resampling without adding artwork detail. A true 2×
       export would be 1608×420 for the current asset; upscaling the
@@ -339,19 +339,337 @@
       per-window `sun.java2d.uiScale` switch. No splash approach is
       approved for implementation.
 
-## Subtask: Assess disabled SVG toolbar icons under native Windows DPI scaling
+## Subtask: Render disabled button and menu icons at the current monitor scale
 
-- **Status:** backlog
-- **Scope:** Produce Windows rendering evidence for enabled and disabled
-  SVG toolbar icons at 125%, using the Undo comparison from the trial.
-  Determine whether a reproduced disabled-icon difference warrants a fix
-  before changing the release default.
-- **Motivation:** [#393](https://github.com/freeplane/freeplane/issues/393)
-  reported jagged disabled icons but not enabled icons. The headless
-  probe identified different rendering paths but did not establish the
-  result on Windows.
-- **Constraints:** Reuse the trial evidence where it answers the
-  question. Do not change icon rendering in this investigation.
+- **Status:** review
+- **Scope:** Use one disabled-icon mechanism for `AbstractButton` controls
+  created by Freeplane's factories. Cover the main and auxiliary toolbars,
+  including toggles and dropdown buttons, and icon-bearing menu entries,
+  including popup, translated, check box and radio items and submenus.
+  Derive the disabled image from the component's current icon at paint
+  time and cache it by device scale. Apply this wherever Java handles
+  monitor scaling, including Windows and macOS.
+- **Motivation:** The Windows Eclipse trial showed pixelated disabled icons,
+  consistent with the earlier Undo probe and the symptoms in
+  [#393](https://github.com/freeplane/freeplane/issues/393). Rendering from
+  the current icon at the paint scale lets Swing use the available source
+  detail and keeps the disabled image current when the icon or DPI changes.
+- **Scenario:** Disable a toolbar action on a 100% Windows monitor and
+  move the open window to a 125% monitor. Its toolbar and menu icons keep
+  their logical size and use the Look and Feel's disabled appearance at
+  the destination monitor's resolution. If the action changes its icon
+  while disabled, the next repaint shows the new artwork. The same
+  behavior applies to Swing controls on a macOS Retina display.
+- **Constraints:** Preserve logical icon dimensions, the active Look and
+  Feel's disabled styling, and component-specific disabled artwork. Use
+  the selected icon where Swing uses it for the disabled-selected state.
+  Invalidate cached artwork when its source or Look and Feel changes. The
+  mechanism must still work when a window starts on a 100% monitor and
+  moves to a scaled monitor. Preserve menu entries configured to hide icons.
+- **Briefing:** The `freeplane` module owns the Swing factories and icon
+  rendering. The Windows trial already supplies the launcher behavior.
+  The disabled rendering path can use Java's paint scale on each platform
+  without changing the launcher, **Display scale (%)**, or splash policy.
+- **Research:**
+
+  ```plantuml
+  @startuml
+  set separator none
+  package Swing {
+    abstract class AbstractButton {
+      + getIcon(): Icon
+      + getSelectedIcon(): Icon
+      + getDisabledIcon(): Icon
+      + getDisabledSelectedIcon(): Icon
+    }
+    class JButton
+    class JToggleButton
+    class JMenuItem
+    abstract class LookAndFeel {
+      + getDisabledIcon(component: JComponent, icon: Icon): Icon
+      + getDisabledSelectedIcon(\ncomponent: JComponent,\nicon: Icon\n)\n: Icon
+    }
+    AbstractButton <|-- JButton
+    AbstractButton <|-- JToggleButton
+    AbstractButton <|-- JMenuItem
+    AbstractButton ..> LookAndFeel : generates missing disabled icons
+  }
+  @enduml
+  ```
+
+  Swing's disabled getters may generate an icon on first access, before
+  a paint scale is available. The disabled-selected getter uses the
+  selected icon if present and otherwise delegates to the disabled icon.
+  FlatLaf filters the image returned by `ImageIcon.getImage()`. For Undo,
+  the trial probe found a single-resolution SVG raster at that boundary.
+  `CachingIcon` already uses the graphics transform for map painting.
+  It caches the latest scale of a fixed source icon and has no disabled
+  state or Look and Feel dependency. [Swing API](https://docs.oracle.com/en/java/javase/21/docs/api/java.desktop/javax/swing/LookAndFeel.html)
+  [FlatLaf 3.7.2](https://github.com/JFormDesigner/FlatLaf/blob/3.7.2/flatlaf-core/src/main/java/com/formdev/flatlaf/FlatLaf.java)
+
+  ```plantuml
+  @startuml
+  participant ToolbarComponentProvider
+  participant FreeplaneToolBar
+  participant JButtonWithDropdownMenu
+  participant MenuActionComponentProvider
+  participant MenuRadioActionComponentProvider
+  participant JMenuItemBuilder
+  participant EntryPopupMenuFactory
+  participant TranslatedElementFactory
+  participant AbstractButton
+  ToolbarComponentProvider -> AbstractButton : create normal, big, toggle, or dropdown button
+  FreeplaneToolBar -> AbstractButton : create auxiliary toolbar button
+  JButtonWithDropdownMenu -> AbstractButton : add popup action item
+  MenuActionComponentProvider -> AbstractButton : create action or check box menu item
+  MenuRadioActionComponentProvider -> AbstractButton : create radio menu item
+  JMenuItemBuilder -> AbstractButton : create submenu
+  EntryPopupMenuFactory -> AbstractButton : create popup action item
+  TranslatedElementFactory -> AbstractButton : create translated button or menu item
+  @enduml
+  ```
+
+  `JMenuItemBuilder` delegates action items to one of the action
+  providers. `ToolbarComponentProvider` can return a component it did
+  not create. `TranslatedElementFactory.addIcon(...)` can receive a button
+  owned by another caller. The repository has no production calls to
+  `setDisabledIcon(...)` or `setDisabledSelectedIcon(...)` in these factory
+  paths. Existing toolbar and menu builder tests cover construction and
+  menu behavior. `EntryPopupMenuFactoryTest` covers entry lookup. None
+  exercise disabled painting at a scaled transform.
+
+  `AGENTS.md` documents the distinction between monitor DPI and Freeplane
+  display scaling. `README.md` and the existing architecture decisions
+  have no icon rendering contract. The project has no glossary.
+- **Analysis:**
+  - Share disabled rendering across Swing buttons and menu items because
+    `AbstractButton` exposes both disabled icon slots and the current
+    enabled and selected icons.
+  - Choose the raster size at paint time because the monitor can change
+    after the factory creates the control. Use the existing Look and
+    Feel policy for the disabled appearance.
+  - Cache the styled result by source and scale because repainting or
+    returning to a previous monitor should reuse the available raster.
+  - Share rasterization and device placement with `CachingIcon`. Reuse
+    its source raster when it matches the disabled paint requirements.
+- **Design:**
+
+  ```plantuml
+  @startuml
+  set separator none
+  package org.freeplane.core.ui {
+    package components {
+      class "<plain>**±**</plain> FreeplaneToolBar" as FreeplaneToolBar {
+        {static} + <plain>**±**</plain> createButton(action: AFreeplaneAction): AbstractButton
+      }
+    }
+    package menubuilders.menu {
+      class "<plain>**±**</plain> ToolbarComponentProvider" as ToolbarComponentProvider {
+        + <plain>**±**</plain> createComponent(entry: Entry): Component
+      }
+      class "<plain>**±**</plain> JButtonWithDropdownMenu" as JButtonWithDropdownMenu {
+        + <plain>**±**</plain> addMenuAction(action: Action): JMenuItem
+      }
+      class "<plain>**±**</plain> MenuActionComponentProvider" as MenuActionComponentProvider {
+        + <plain>**±**</plain> createComponent(entry: Entry): Component
+      }
+      class "<plain>**±**</plain> MenuRadioActionComponentProvider" as MenuRadioActionComponentProvider {
+        + <plain>**±**</plain> createComponent(entry: Entry): Component
+      }
+      class "<plain>**±**</plain> JMenuItemBuilder" as JMenuItemBuilder {
+        + <plain>**=**</plain> visit(entry: Entry): void
+      }
+      class "<plain>**±**</plain> EntryPopupMenuFactory" as EntryPopupMenuFactory {
+        + <plain>**=**</plain> createPopupMenu(entry: Entry): JPopupMenu
+      }
+    }
+    package textchanger {
+      class "<plain>**±**</plain> TranslatedElementFactory" as TranslatedElementFactory {
+        {static} + <plain>**±**</plain> createButton(action: Action, labelKey: String): JButton
+        {static} + <plain>**±**</plain> createButtonWithIcon(\naction: Action,\niconKey: String,\ntooltipKey: String\n)\n: JButton
+        {static} + <plain>**±**</plain> createToggleButton(labelKey: String): JToggleButton
+        {static} + <plain>**±**</plain> createToggleButtonWithIcon(\niconKey: String,\ntooltipKey: String\n)\n: JToggleButton
+        {static} + <plain>**±**</plain> createCheckBox(labelKey: String): JCheckBox
+        {static} + <plain>**±**</plain> createRadioButton(labelKey: String): JRadioButton
+        {static} + <plain>**±**</plain> createMenu(labelKey: String): JMenu
+        {static} + <plain>**±**</plain> createMenuItem(labelKey: String): JMenuItem
+        {static} + <plain>**±**</plain> createMenuItem(action: Action, labelKey: String): JMenuItem
+        {static} + <plain>**±**</plain> createCheckboxMenuItem(labelKey: String): JCheckBoxMenuItem
+      }
+    }
+    package svgicons {
+      class "<plain>**+**</plain> DisabledButtonIcon" as DisabledButtonIcon {
+        {static} + <plain>**+**</plain> install(button: AbstractButton): void
+        + <plain>**+**</plain> getIconWidth(): int
+        + <plain>**+**</plain> getIconHeight(): int
+        + <plain>**+**</plain> paintIcon(c: Component, g: Graphics, x: int, y: int): void
+      }
+      class "<plain>**±**</plain> CachingIcon" as CachingIcon {
+        ~ <plain>**+**</plain> getCachedImage(scaleX: double, scaleY: double): BufferedImage
+      }
+      class "<plain>**+**</plain> IconRaster" as IconRaster {
+        {static} ~ <plain>**+**</plain> render(\nicon: Icon,\ncomponent: Component,\nscaleX: double,\nscaleY: double,\nwidth: int,\nheight: int\n)\n: BufferedImage
+        {static} ~ <plain>**+**</plain> setDeviceOrigin(\ngraphics: Graphics2D,\nx: int,\ny: int,\nalignToPixels: boolean\n)\n: void
+      }
+    }
+    FreeplaneToolBar ..> DisabledButtonIcon : install on new button
+    ToolbarComponentProvider ..> DisabledButtonIcon : install after icon setup
+    JButtonWithDropdownMenu ..> DisabledButtonIcon : install on new action item
+    MenuActionComponentProvider ..> DisabledButtonIcon : install on action item
+    MenuRadioActionComponentProvider ..> DisabledButtonIcon : install on radio item
+    JMenuItemBuilder ..> DisabledButtonIcon : install on submenu
+    EntryPopupMenuFactory ..> DisabledButtonIcon : install on popup action item
+    TranslatedElementFactory ..> DisabledButtonIcon : install on new control
+    DisabledButtonIcon ..> CachingIcon : reuse a matching source raster
+    DisabledButtonIcon ..> IconRaster : render and place the icon
+    CachingIcon ..> IconRaster : render and place the icon
+  }
+  @enduml
+  ```
+
+  Install on factory-owned controls while Swing creates them. Cover the
+  normal, large, toggle and dropdown branches of `ToolbarComponentProvider`.
+  Leave caller-owned controls passed to `addIcon(...)` or returned from a
+  populated toolbar entry under their owner's control. Text-only popup
+  submenus created by `EntryPopupMenuFactory` need no installation.
+
+  The installer sets the two disabled icon slots once before the factory
+  returns the component. Install even if a factory-created control can
+  receive its icon later. Honor existing menu icon visibility checks.
+  When callers supply specific disabled artwork through Swing's setters,
+  that artwork takes precedence in the corresponding slot.
+
+  ```plantuml
+  @startuml
+  participant "Swing button or menu item" as Button
+  participant DisabledButtonIcon as Disabled
+  participant "Current icon" as Source
+  participant "Look and Feel" as Laf
+  Button -> Disabled : paint disabled or disabled-selected icon
+  Disabled -> Button : read current icon for that state
+  alt cached result for this source, style, and scale
+    Disabled -> Disabled : reuse result
+  else scaled paint with an axis-aligned transform
+    Disabled -> Source : reuse matching raster or paint at device resolution
+    Disabled -> Laf : derive disabled appearance from device-size image
+    Disabled -> Disabled : cache styled raster
+  else unit scale or non-axis-aligned paint
+    Disabled -> Laf : derive disabled appearance from original icon
+  end
+  Disabled -> Button : paint in the existing logical bounds
+  @enduml
+  ```
+
+  The ordinary disabled slot reads `getIcon()`. The disabled-selected
+  slot reads `getSelectedIcon()` and delegates to the current ordinary
+  disabled slot when there is no distinct selected icon. An absent source
+  occupies zero size and paints nothing. Report the source's logical
+  dimensions, including when a replacement icon has a different size.
+
+  For a positive, axis-aligned scale other than 1×, paint the source into
+  a transparent raster with each logical dimension multiplied by its
+  graphics scale and rounded up. Give the active Look and Feel an
+  `ImageIcon` for that raster and pass the actual component to
+  `getDisabledIcon(...)` or `getDisabledSelectedIcon(...)`. Draw the result
+  at device resolution within the logical icon bounds using a graphics
+  copy. Preserve the clip and translated position and avoid a second
+  scaling pass. Unit-scale and non-axis-aligned painting ask the Look and
+  Feel to style the original icon. When the Look and Feel supplies no
+  disabled variant, keep the standard Swing behavior for that control and
+  state, including a menu item leaving an unsupported icon blank and a
+  button falling back to its source icon. The selected fallback still
+  uses the selected source when one exists.
+
+  When the source is a `CachingIcon`, reuse its existing raster only if
+  both scales and device dimensions match. The map cache rounds its
+  dimensions down, so a fractional extent can require a new raster to
+  cover the disabled icon's full bounds. A miss renders directly from the
+  source artwork and leaves the map cache available to its current caller.
+  Both paths use `IconRaster` for rendering and device placement. The map
+  path retains its existing sizing, placement and cache hint rules.
+
+  Read the scale from the actual paint transform. The same install call
+  works on Windows and macOS and covers a control created at 100% before
+  a move to a scaled monitor. In-window menus and popups on macOS use the
+  Swing path. The OS draws the optional macOS screen menu bar.
+
+  Keep a bounded, per-slot cache tied to the source icon identity, logical
+  width and height, and active Look and Feel. Keep the four most recently
+  used transform scale pairs for the current source and Look and Feel.
+  Clear the slot cache when the source or its dimensions change, or when
+  the Look and Feel changes. Allocate raster storage only when needed.
+  Limit the wrapper to the two disabled icon slots. Use Java 8-compatible
+  APIs.
+
+  - **Living documents:** None affected
+- **Test specification:**
+  - **Automated tests:**
+    - **+** `org.freeplane.core.ui.svgicons.DisabledButtonIconTest`
+      - **+** `reusesTheDisabledImageWhenReturningToAMonitorScale`: paint
+        the same disabled button in Swing at 1×, 1.25×, 2×, and 1.25×.
+        Verify logical dimensions stay constant and a 16×16 source is
+        filtered at 20×20 and 32×32. Confirm the second 1.25× paint reuses
+        the filtered result and lands at the translated device origin.
+      - **+** `repaintsDisabledArtworkAfterTheSourceOrLookAndFeelChanges`:
+        change the disabled button's source to an icon of different size
+        and then change the Look and Feel. At the same scale, confirm
+        each repaint uses the new artwork, dimensions, or filter.
+      - **+** `usesTheSelectedIconAndRespectsExplicitDisabledArtwork`:
+        paint with and without a distinct selected icon. Verify the
+        selected source and the ordinary disabled-slot fallback. Set
+        explicit disabled and disabled-selected icons and verify that
+        Swing paints the correct one for each state.
+      - **+** `preservesTheExistingRenderingAtUnitScale`: compare normal
+        Swing output and factory-installed output for a button and menu
+        item at 1×, including a Look and Feel that returns no disabled
+        icon. Verify the standard fallback and a control with no source.
+      - **+** `reusesTheSourceRasterAtTheSameScale`: warm the source cache
+        with its existing paint hint, then paint a disabled button at the
+        same scale and verify the Look and Feel receives the cached image
+        without repainting the source.
+      - **+** `rendersTheSourceWhenTheCachedRasterDoesNotMatch`: exercise
+        both a different scale and a fractional size that requires an extra
+        pixel. Verify the filter receives the full requested device size
+        and that the source cache entry remains available.
+    - **±** `org.freeplane.core.ui.menubuilders.menu.ToolbarComponentProviderTest`
+      - **+** `rendersDisabledUndoFromTheSvgAt125Percent`: create a normal
+        toolbar Undo button through the provider with `undo.svg` at
+        16×16 logical pixels. Paint it enabled and disabled using
+        FlatLaf at 125%. Compare the disabled artwork with the same
+        filter applied to a direct 20×20 raster of the SVG at the same
+        position. This catches the previous logical-size raster stretch.
+      - **+** `paintsDisabledIconsAcrossToolbarFactories`: paint disabled
+        big, toggle, dropdown and auxiliary toolbar buttons, plus a
+        dropdown action item, at 125%. Use a filter that records input
+        size to verify the configured icon's scaled dimensions.
+    - **±** `org.freeplane.core.ui.menubuilders.menu.JMenuItemBuilderTest`
+      - **+** `paintsDisabledIconsAcrossMenuBuilders`: paint a disabled
+        action, check box and radio menu item and an icon-bearing submenu
+        at 125%. Verify the Look and Feel receives device-size artwork
+        and an item configured to hide icons still has no icon to paint.
+    - **±** `org.freeplane.core.ui.menubuilders.menu.EntryPopupMenuFactoryTest`
+      - **+** `paintsDisabledPopupIconsAtTheCurrentScale`: build and paint
+        an action entry through `createPopupMenu(...)` at 125%. Verify
+        the disabled style uses the device-size source image.
+    - **+** `org.freeplane.core.ui.textchanger.TranslatedElementFactoryTest`
+      - **+** `paintsIconsAssignedBeforeAndAfterCreatingTranslatedControls`:
+        paint a disabled translated button and menu item at 125% using
+        icons supplied at construction and icons assigned afterwards.
+        Verify disabled styling uses the current device-size artwork.
+  - **Manual tests:**
+    - On Windows, compare enabled and disabled Undo and an icon-bearing
+      menu item at 100% and 125%. Use Undo to confirm the same hit target
+      and transition to disabled. Move the open window in both directions
+      between differently scaled monitors where available. Confirm that
+      icon sharpness follows the scale and layout stays consistent.
+    - On macOS Retina, compare enabled and disabled icons in the toolbar
+      and a Swing popup menu with the active Look and Feel. If the native
+      screen menu bar is in use, check that it still draws and disables
+      menu items normally. Offscreen tests cannot exercise either OS's
+      monitor transition or macOS's native menu rendering.
+- **Implementation notes:**
+  - **Interpretations:** At fractional scales, the cached raster starts at
+    the nearest device pixel. The logical icon clip still bounds the draw.
 
 ## Subtask: Assess splash size and sharpness under native Windows DPI scaling
 

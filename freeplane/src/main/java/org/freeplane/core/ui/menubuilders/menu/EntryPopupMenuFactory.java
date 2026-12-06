@@ -12,6 +12,7 @@ import org.freeplane.core.ui.ActionAcceleratorManager;
 import org.freeplane.core.ui.menubuilders.FreeplaneResourceAccessor;
 import org.freeplane.core.ui.menubuilders.generic.Entry;
 import org.freeplane.core.ui.menubuilders.generic.EntryAccessor;
+import org.freeplane.core.ui.svgicons.DisabledButtonIcon;
 
 public class EntryPopupMenuFactory {
 	private static final String SEPARATOR_BUILDER = "separator";
@@ -58,6 +59,7 @@ public class EntryPopupMenuFactory {
 			final ActionAcceleratorManager accelerators = ResourceController.getResourceController()
 			    .getAcceleratorManager();
 			item.setAccelerator(accelerators.getAccelerator(action));
+			DisabledButtonIcon.install(item);
 			container.add(item);
 		}
 	}
