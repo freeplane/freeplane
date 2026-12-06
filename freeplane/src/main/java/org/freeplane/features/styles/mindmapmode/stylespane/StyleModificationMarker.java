@@ -1,5 +1,6 @@
 package org.freeplane.features.styles.mindmapmode.stylespane;
 
+import java.awt.Color;
 import java.awt.Component;
 import java.awt.Font;
 import java.awt.FontMetrics;
@@ -25,9 +26,10 @@ public class StyleModificationMarker {
 		final Graphics2D g = (Graphics2D) graphics.create();
 		try {
 			g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-			g.setColor(component.getForeground());
+			final Color background = component.getForeground();
+			g.setColor(background);
 			g.fillOval(marker.x, marker.y, marker.width, marker.height);
-			g.setColor(component.getBackground());
+			g.setColor(UITools.getTextColorForBackground(background));
 			g.setFont(baseFont.deriveFont(Font.BOLD, 9f * UITools.FONT_SCALE_FACTOR));
 			final FontMetrics metrics = g.getFontMetrics();
 			final String label = label(count);
