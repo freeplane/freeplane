@@ -2,8 +2,8 @@
 
 - **Task Identifier:** 2026-12-05-dpi-scaling
 - **Scope:** Trial native Windows DPI scaling, make disabled button and
-  menu icons DPI-aware wherever Java handles monitor scaling, and assess
-  the splash rendering reported in
+  menu icons DPI-aware wherever Java handles monitor scaling, and smooth
+  the scaled splash artwork reported in
   [#393](https://github.com/freeplane/freeplane/issues/393). Decide the
   Windows release default separately after Windows verification and
   review of the rendering results.
@@ -671,16 +671,45 @@
   - **Interpretations:** At fractional scales, the cached raster starts at
     the nearest device pixel. The logical icon clip still bounds the draw.
 
-## Subtask: Assess splash size and sharpness under native Windows DPI scaling
+## Subtask: Smooth scaled splash artwork
 
-- **Status:** backlog
-- **Scope:** Compare the existing splash under native Windows DPI scaling
-  at 100% and 125%. Document whether a change is needed and the effect
-  of the discussed approaches on image sharpness, window size, and
-  version text placement.
+- **Status:** review
+- **Scope:** Use bicubic interpolation to paint the existing splash PNG.
+  Preserve the logical splash size and version label placement.
 - **Motivation:** [#393](https://github.com/freeplane/freeplane/issues/393)
-  reported a jagged splash at 125%. The trial leaves splash rendering
-  unchanged and does not choose a splash size policy.
-- **Constraints:** A single monitor is sufficient for the comparison.
-  Do not change splash rendering or choose a release default in this
-  investigation.
+  reported a jagged splash at 125%. In the Windows Eclipse screenshot,
+  a 150% nearest-neighbor render of the existing 804×210 PNG matched the
+  sampled banner region pixel for pixel. The sample excluded the mouse
+  pointer and separately drawn version label.
+- **Scenario:** Start Freeplane at 125% or 150% display scaling. The splash
+  artwork fills the same window and its lettering has smoother edges.
+  At 100%, the artwork draws at its original resolution.
+- **Constraints:** Use the existing 804×210 PNG and Java 8-compatible
+  APIs. Keep the Windows release-default decision separate.
+- **Briefing:** `FreeplaneSplashModern` loads the PNG as a Swing `ImageIcon`
+  and paints the version label separately in `paint(...)`.
+- **Research:** The current splash painter sets a text antialiasing hint
+  after drawing the PNG. The artwork draw uses the incoming graphics
+  context's default image interpolation. The rendering flow is shown in
+  the trial research. The current tests lack splash paint coverage.
+  `AGENTS.md` documents the distinction between monitor and Freeplane
+  scaling. There is no splash rendering guidance in `README.md`.
+- **Design:** `FreeplaneSplashModern.paint(...)` calls its package-private
+  static `paintSplashImage(Component, Graphics2D, ImageIcon)` for the PNG.
+  The method copies the supplied graphics, sets `KEY_INTERPOLATION` to
+  `VALUE_INTERPOLATION_BICUBIC`, draws the icon at its existing logical
+  origin, and disposes the copy. The version label uses the incoming
+  graphics and its existing antialiasing and font metrics.
+
+  - **Living documents:** None affected
+- **Test specification:**
+  - **Automated tests:**
+    - **+** `org.freeplane.main.application.FreeplaneSplashModernTest`
+      - **+** `smoothsTheSplashArtworkWhenScaled`: paint the actual PNG
+        at 125% and 150%. Compare the output to bicubic and nearest-neighbor
+        reference draws and verify the caller's interpolation hint survives.
+      - **+** `preservesTheOriginalArtworkAtUnitScale`: compare a 100%
+        paint with the original PNG pixel for pixel.
+  - **Manual tests:** Start Freeplane on Windows at 100%, 125%, and 150%.
+    Check artwork edges and verify the splash size and version label
+    placement against the previous rendering at the same scale.
