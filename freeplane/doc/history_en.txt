@@ -9,6 +9,7 @@ Add SVG text output options for SVG and Dynamic SVG (HTML): Embed fonts, Convert
   - Reduce the size of embedded TrueType fonts in Dynamic SVG (HTML) when possible
 Add search to Preferences; selecting a result opens its tab and highlights the setting
 Add a Styles tab to preview, assign, and edit node styles
+Follow per-monitor display scaling on Windows with Java 11 or later
 Connector improvements
 
 ==============================

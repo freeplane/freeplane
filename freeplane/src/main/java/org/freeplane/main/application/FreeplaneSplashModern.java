@@ -21,6 +21,7 @@
 package org.freeplane.main.application;
 
 import java.awt.Color;
+import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Graphics;
@@ -82,7 +83,7 @@ public class FreeplaneSplashModern extends JWindow {
 	@Override
 	public void paint(final Graphics g) {
 		final Graphics2D g2 = (Graphics2D) g;
-		splashImage.paintIcon(this, g2, 0, 0);
+		paintSplashImage(this, g2, splashImage);
 		final String splashResourceType = splashResource.getProtocol();
 		final String classResourceType = getClass().getResource(FreeplaneSplashModern.class.getSimpleName() + ".class").getProtocol();
 		if(! splashResourceType.equals(classResourceType))
@@ -106,6 +107,16 @@ public class FreeplaneSplashModern extends JWindow {
 		g2.drawString(number + separator, xCoordinate, yCoordinate);
 		g2.setFont(statusFont);
 		g2.drawString(status, xCoordinate + numberWidth, yCoordinate);
+	}
+
+	static void paintSplashImage(Component component, Graphics2D graphics, ImageIcon image) {
+		Graphics2D imageGraphics = (Graphics2D) graphics.create();
+		try {
+			imageGraphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+			image.paintIcon(component, imageGraphics, 0, 0);
+		} finally {
+			imageGraphics.dispose();
+		}
 	}
 
 	private Font displayableFont(final Font preferredFont, final String text) {

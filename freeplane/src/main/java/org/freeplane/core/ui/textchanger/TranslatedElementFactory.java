@@ -21,6 +21,7 @@ import org.freeplane.core.resources.ResourceController;
 import org.freeplane.core.ui.AFreeplaneAction;
 import org.freeplane.core.ui.LabelAndMnemonicSetter;
 import org.freeplane.core.ui.components.JAutoToggleButton;
+import org.freeplane.core.ui.svgicons.DisabledButtonIcon;
 import org.freeplane.core.util.TextUtils;
 
 public class TranslatedElementFactory {
@@ -30,6 +31,7 @@ public class TranslatedElementFactory {
 		LabelAndMnemonicSetter.setLabelAndMnemonic(component, text);
 		TranslatedElement.TEXT.setKey(component, labelKey);
 		createTooltip(component, labelKey + ".tooltip");
+		DisabledButtonIcon.install(component);
 		return component;
 	}
 
@@ -42,6 +44,7 @@ public class TranslatedElementFactory {
 		LabelAndMnemonicSetter.setLabelAndMnemonic(component, text);
 		TranslatedElement.TEXT.setKey(component, labelKey);
 		createTooltip(component, labelKey + ".tooltip");
+		DisabledButtonIcon.install(component);
 		return component;
 	}
 
@@ -51,6 +54,7 @@ public class TranslatedElementFactory {
         LabelAndMnemonicSetter.setLabelAndMnemonic(component, text);
         TranslatedElement.TEXT.setKey(component, labelKey);
         createTooltip(component, labelKey + ".tooltip");
+        DisabledButtonIcon.install(component);
         return component;
     }
 
@@ -60,6 +64,7 @@ public class TranslatedElementFactory {
         LabelAndMnemonicSetter.setLabelAndMnemonic(component, text);
         TranslatedElement.TEXT.setKey(component, labelKey);
         createTooltip(component, labelKey + ".tooltip");
+        DisabledButtonIcon.install(component);
         return component;
     }
 
@@ -69,6 +74,7 @@ public class TranslatedElementFactory {
         LabelAndMnemonicSetter.setLabelAndMnemonic(component, text);
         TranslatedElement.TEXT.setKey(component, labelKey);
         createTooltip(component, labelKey + ".tooltip");
+        DisabledButtonIcon.install(component);
         return component;
     }
 
@@ -84,6 +90,7 @@ public class TranslatedElementFactory {
                 component.setAccelerator((javax.swing.KeyStroke) ks);
             }
         }
+        DisabledButtonIcon.install(component);
         return component;
     }
 
@@ -93,6 +100,7 @@ public class TranslatedElementFactory {
         LabelAndMnemonicSetter.setLabelAndMnemonic(component, text);
         TranslatedElement.TEXT.setKey(component, labelKey);
         createTooltip(component, labelKey + ".tooltip");
+        DisabledButtonIcon.install(component);
         return component;
     }
 
@@ -144,6 +152,7 @@ public class TranslatedElementFactory {
 			button.setIcon(icon);
 		}
 		createTooltip(button, tooltipKey);
+		DisabledButtonIcon.install(button);
 		return button;
 	}
 
@@ -159,6 +168,7 @@ public class TranslatedElementFactory {
 	public static JToggleButton createToggleButtonWithIcon(final String iconKey, String tooltipKey) {
 		final JToggleButton button = new JAutoToggleButton();
 		createTooltip(button, tooltipKey);
+		DisabledButtonIcon.install(button);
 		return addIcon(button, iconKey);
 	}
 
@@ -174,6 +184,7 @@ public class TranslatedElementFactory {
 		LabelAndMnemonicSetter.setLabelAndMnemonic(component, text);
 		TranslatedElement.TEXT.setKey(component, labelKey);
 		createTooltip(component, labelKey + ".tooltip");
+		DisabledButtonIcon.install(component);
 		return component;
 	}
 }

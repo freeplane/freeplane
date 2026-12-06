@@ -7,6 +7,8 @@ import javax.swing.JMenuItem;
 import javax.swing.JPopupMenu;
 import javax.swing.SwingConstants;
 
+import org.freeplane.core.ui.svgicons.DisabledButtonIcon;
+
 public class JButtonWithDropdownMenu extends JButton {
 	private static final long serialVersionUID = 1L;
 	private JPopupMenu menu;
@@ -19,7 +21,9 @@ public class JButtonWithDropdownMenu extends JButton {
 	}
 
 	public JMenuItem addMenuAction(Action a) {
-		return menu.add(a);
+		JMenuItem item = menu.add(a);
+		DisabledButtonIcon.install(item);
+		return item;
 	}
 
 }

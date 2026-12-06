@@ -25,6 +25,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Properties;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import javax.swing.JDialog;
@@ -84,14 +85,24 @@ public class Launcher {
 	public static void main(String[] args) {
 		checkForCompatibleJavaVersion();
 		workAroundForDataFlavorComparator_JDK8130242();
-		disableUiScalingIfNotMacOs();
+		configureUiScaling(System.getProperties());
 		new Launcher().launchWithoutUICheck(args);
 	}
 
-	private static void disableUiScalingIfNotMacOs() {
-		if (!System.getProperty("os.name").startsWith("Mac"))
-			System.setProperty("sun.java2d.uiScale","1");
-	}
+    static void configureUiScaling(Properties properties) {
+        final String osName = properties.getProperty("os.name");
+        final String javaVersion = properties.getProperty("java.specification.version");
+        final String nativeDpiScalingProperty = "org.freeplane.windows.nativeDpiScaling";
+        if (osName.startsWith("Windows") && Integer.parseInt(javaVersion.startsWith("1.")
+                ? javaVersion.substring(2) : javaVersion) >= 11) {
+            properties.setProperty(nativeDpiScalingProperty, "true");
+        } else {
+            properties.remove(nativeDpiScalingProperty);
+            if (!osName.startsWith("Mac")) {
+                properties.setProperty("sun.java2d.uiScale", "1");
+            }
+        }
+    }
 
 	private static void checkForCompatibleJavaVersion() {
 	    exitOnNonCompatibleJavaVersion("10");
