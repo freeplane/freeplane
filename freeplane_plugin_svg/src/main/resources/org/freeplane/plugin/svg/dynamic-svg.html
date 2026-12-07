@@ -208,9 +208,11 @@
   const noteStyleProperties = 'background-color color font-family font-size font-style font-weight text-align text-decoration vertical-align'.split(' ');
   const noteBaseCss = `
     *, *::before, *::after { box-sizing: border-box; }
+    p { margin: 0; }
+    table { border: 1px solid; border-spacing: 0; }
+    th, td { border: 1px solid; }
     img { max-width: 100%; height: auto; }
     pre { white-space: pre-wrap; }
-    td, th { padding: 2px 6px; border: 1px solid #d8dfe8; }
   `;
   contentNodes.forEach(n => { if (n.noteHtml !== null) notes.set(n.id, prepareNote(n)); });
   const summaries = data.summaries.map(s => ({ ...s, members: s.memberIds.map(id => byId.get(id)), labels: [byId.get(s.markerId)] }));
