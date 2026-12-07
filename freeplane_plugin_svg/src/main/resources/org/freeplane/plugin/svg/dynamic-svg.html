@@ -33,9 +33,6 @@
   [data-note-position="left"] .note-size-fill { transform: none; }
   [data-note-position="right"] .note-size-fill { transform: rotate(180deg); }
   #note-content { flex: 1; min-height: 0; overflow: auto; padding: 0 12px 8px; overflow-wrap: anywhere; }
-  #note-content img { max-width: 100%; height: auto; }
-  #note-content pre { white-space: pre-wrap; }
-  #note-content td, #note-content th { padding: 2px 6px; border: 1px solid #d8dfe8; }
   [data-note-position="top"] #note-panel, [data-note-position="left"] #note-panel { order: -1; }
   #map-and-notes:is([data-note-position="left"], [data-note-position="right"]) { flex-direction: row; }
   @media (max-width: 850px) {
@@ -209,6 +206,12 @@
   const noteBlockTags = new Set('blockquote br caption dd div dl dt h1 h2 h3 h4 h5 h6 hr li ol p pre table td th tr ul'.split(' '));
   const discardedNoteTags = new Set('base button datalist embed form frame frameset head iframe input link meta noscript object script select style template textarea title'.split(' '));
   const noteStyleProperties = 'background-color color font-family font-size font-style font-weight text-align text-decoration vertical-align'.split(' ');
+  const noteBaseCss = `
+    *, *::before, *::after { box-sizing: border-box; }
+    img { max-width: 100%; height: auto; }
+    pre { white-space: pre-wrap; }
+    td, th { padding: 2px 6px; border: 1px solid #d8dfe8; }
+  `;
   contentNodes.forEach(n => { if (n.noteHtml !== null) notes.set(n.id, prepareNote(n)); });
   const summaries = data.summaries.map(s => ({ ...s, members: s.memberIds.map(id => byId.get(id)), labels: [byId.get(s.markerId)] }));
   const groupedMarkers = new Set(summaries.map(s => s.markerId));
@@ -249,6 +252,9 @@
     const heading = document.createElement('h2'); heading.textContent = 'Notes';
     controls.append(heading);
     const content = document.createElement('div'); content.id = 'note-content'; content.tabIndex = 0; content.hidden = true;
+    const shadow = content.attachShadow({ mode: 'open' });
+    const noteBody = document.createElement('div');
+    shadow.append(Object.assign(document.createElement('style'), { textContent: noteBaseCss }), noteBody);
     panel.append(controls, content);
     mapAndNotes.append(panel);
 
@@ -287,8 +293,8 @@
     }
     return note => {
       updateSize(Boolean(note));
-      if (note) content.replaceChildren(note.content.cloneNode(true));
-      else content.replaceChildren();
+      if (note) noteBody.replaceChildren(note.content.cloneNode(true));
+      else noteBody.replaceChildren();
     };
   }
   function noteLink(href) {
