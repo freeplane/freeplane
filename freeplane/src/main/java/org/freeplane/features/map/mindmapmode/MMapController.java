@@ -86,6 +86,7 @@ import org.freeplane.features.map.SummaryNode;
 import org.freeplane.features.map.clipboard.MapClipboardController;
 import org.freeplane.features.map.mindmapmode.clipboard.MMapClipboardController;
 import org.freeplane.features.mode.Controller;
+import org.freeplane.features.treetable.TreeTableCellModel;
 import org.freeplane.features.treetable.TreeTableCells;
 import org.freeplane.features.mode.ModeController;
 import org.freeplane.features.mode.mindmapmode.MModeController;
@@ -782,9 +783,35 @@ public class MMapController extends MapController {
     	final NodeModel newParent = movedNodes.isEmpty() ? null : movedNodes.get(0).getParentNode();
     	if (newParent == null || !TreeTableCells.isInCell(newParent))
     		return;
+    	for (final NodeModel movedNode : movedNodes) {
+    		if (TreeTableCellModel.isMarkedAsCell(movedNode))
+    			unmarkAsCell(movedNode);
+    	}
     	final List<NodeModel> nestedCells = TreeTableCells.cellsWithin(movedNodes);
     	if (!nestedCells.isEmpty())
     		deleteNodes(nestedCells);
+    }
+
+    private void unmarkAsCell(final NodeModel cell) {
+    	final IActor actor = new IActor() {
+    		@Override
+    		public void act() {
+    			TreeTableCellModel.unmarkAsCell(cell);
+    			nodeChanged(cell);
+    		}
+
+    		@Override
+    		public void undo() {
+    			TreeTableCellModel.markAsCell(cell);
+    			nodeChanged(cell);
+    		}
+
+    		@Override
+    		public String getDescription() {
+    			return "unmarkAsCell";
+    		}
+    	};
+    	Controller.getCurrentModeController().execute(actor, cell.getMap());
     }
 
     private void moveNodesRelativeTo(final List<NodeModel> children, final NodeModel target, InsertionRelation insertionRelation) {

@@ -10,6 +10,10 @@ public class TreeTableCellModel implements IExtension {
 		node.addExtension(INSTANCE);
 	}
 
+	public static void unmarkAsCell(final NodeModel node) {
+		node.removeExtension(TreeTableCellModel.class);
+	}
+
 	public static boolean isMarkedAsCell(final NodeModel node) {
 		return node.getExtension(TreeTableCellModel.class) != null;
 	}

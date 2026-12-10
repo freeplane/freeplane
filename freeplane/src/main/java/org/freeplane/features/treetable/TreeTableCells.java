@@ -172,7 +172,7 @@ public class TreeTableCells {
 	}
 
 	public static void removeCellsFrom(final NodeModel branch) {
-		branch.removeExtension(TreeTableCellModel.class);
+		TreeTableCellModel.unmarkAsCell(branch);
 		for (final NodeModel cell : cellsWithin(Collections.singletonList(branch))) {
 			final NodeModel parent = cell.getParentNode();
 			parent.remove(parent.getIndex(cell));
