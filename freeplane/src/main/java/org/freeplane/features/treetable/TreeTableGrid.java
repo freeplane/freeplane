@@ -1,5 +1,8 @@
 package org.freeplane.features.treetable;
 
+import java.util.HashMap;
+import java.util.Map;
+
 public class TreeTableGrid {
 	private final int left;
 	private final int top;
@@ -18,6 +21,16 @@ public class TreeTableGrid {
 
 	public static int borderLineEnd(final int position, final int size, final int borderWidth) {
 		return position + size - borderWidth + borderWidth / 2;
+	}
+
+	public static int[] levelAlignedBottoms(final int[] levels, final int[] bottoms) {
+		final Map<Integer, Integer> lowestBottomByLevel = new HashMap<Integer, Integer>();
+		for (int index = 0; index < levels.length; index++)
+			lowestBottomByLevel.merge(levels[index], bottoms[index], Math::max);
+		final int[] aligned = new int[bottoms.length];
+		for (int index = 0; index < levels.length; index++)
+			aligned[index] = lowestBottomByLevel.get(levels[index]);
+		return aligned;
 	}
 
 	public static int leftOfContent(final int contentX, final int halfGap, final int textPadding) {

@@ -150,6 +150,7 @@ class TreeTableView {
 
 		final List<NodeView> headerViews = new ArrayList<NodeView>();
 		collectHeaderViews(header, headerViews);
+		final Map<NodeView, Integer> headerLineYs = levelAlignedBottomBorderLinesOf(headerViews);
 		final int halfGap = mapView.getZoomed(TreeTableHeaderPlacement.GAP) / 2;
 		final Rectangle rootBounds = mainViewBoundsInMap(treeTableRoot);
 		final int top = TreeTableGrid.borderLineStart(rootBounds.y, borderWidthOf(treeTableRoot));
@@ -157,8 +158,8 @@ class TreeTableView {
 			halfGap, textPadding);
 		this.grid = new TreeTableGrid(left, top,
 			TreeTableGrid.columnBounds(lefts(columnBounds), rights(columnBounds), halfGap),
-			headerBottomOf(treeTableRoot, headerViews), rowBottoms(), innerSeparatorTops(headerViews, top));
-		this.headerLines = headerLinesOf(headerViews);
+			headerBottomOf(treeTableRoot, headerViews), rowBottoms(), innerSeparatorTops(headerViews, headerLineYs, top));
+		this.headerLines = headerLinesOf(headerViews, headerLineYs);
 	}
 
 	private int headerBottomOf(final NodeView treeTableRoot, final List<NodeView> headerViews) {
@@ -175,7 +176,24 @@ class TreeTableView {
 		return rowBottoms;
 	}
 
-	private int[] innerSeparatorTops(final List<NodeView> headerViews, final int top) {
+	private Map<NodeView, Integer> levelAlignedBottomBorderLinesOf(final List<NodeView> headerViews) {
+		final int[] levels = new int[headerViews.size()];
+		final int[] bottoms = new int[headerViews.size()];
+		final int headerRootDepth = headerViews.get(0).getNode().depth();
+		for (int index = 0; index < levels.length; index++) {
+			final NodeView headerView = headerViews.get(index);
+			levels[index] = headerView.getNode().depth() - headerRootDepth;
+			bottoms[index] = bottomBorderLineOf(headerView);
+		}
+		final int[] alignedBottoms = TreeTableGrid.levelAlignedBottoms(levels, bottoms);
+		final Map<NodeView, Integer> lineYs = new HashMap<NodeView, Integer>();
+		for (int index = 0; index < levels.length; index++)
+			lineYs.put(headerViews.get(index), alignedBottoms[index]);
+		return lineYs;
+	}
+
+	private int[] innerSeparatorTops(final List<NodeView> headerViews, final Map<NodeView, Integer> headerLineYs,
+			final int top) {
 		final Map<NodeModel, NodeView> headerViewsByNode = new HashMap<NodeModel, NodeView>();
 		for (final NodeView headerView : headerViews)
 			headerViewsByNode.put(headerView.getNode(), headerView);
@@ -184,12 +202,12 @@ class TreeTableView {
 			final NodeModel commonAncestor = TreeTableHeader.lowestCommonAncestor(
 				columnViews.get(index - 1).getNode(), columnViews.get(index).getNode());
 			final NodeView commonAncestorView = headerViewsByNode.get(commonAncestor);
-			tops[index - 1] = commonAncestorView != null ? bottomBorderLineOf(commonAncestorView) : top;
+			tops[index - 1] = commonAncestorView != null ? headerLineYs.get(commonAncestorView) : top;
 		}
 		return tops;
 	}
 
-	private List<HeaderLine> headerLinesOf(final List<NodeView> headerViews) {
+	private List<HeaderLine> headerLinesOf(final List<NodeView> headerViews, final Map<NodeView, Integer> headerLineYs) {
 		final List<HeaderLine> lines = new ArrayList<HeaderLine>();
 		for (final NodeView headerView : headerViews) {
 			int first = -1;
@@ -203,7 +221,7 @@ class TreeTableView {
 				}
 			}
 			if (first >= 0)
-				lines.add(new HeaderLine(headerView, bottomBorderLineOf(headerView), grid.getColumnLeft(first),
+				lines.add(new HeaderLine(headerView, headerLineYs.get(headerView), grid.getColumnLeft(first),
 					grid.getColumnRight(last)));
 		}
 		return lines;

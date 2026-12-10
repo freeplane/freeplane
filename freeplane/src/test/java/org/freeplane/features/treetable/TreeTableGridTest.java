@@ -92,4 +92,12 @@ public class TreeTableGridTest {
 	public void leavesSameSpaceBeforeContentAsBeforeColumnText() {
 		assertThat(TreeTableGrid.leftOfContent(1000, 3, 4)).isEqualTo(993);
 	}
+
+	@Test
+	public void alignsBottomsOfSameLevelOnLowestBottom() {
+		final int[] aligned = TreeTableGrid.levelAlignedBottoms(new int[] { 0, 1, 1, 2, 1, 2 },
+			new int[] { 30, 60, 58, 96, 61, 94 });
+
+		assertThat(aligned).containsExactly(30, 61, 61, 96, 61, 96);
+	}
 }
