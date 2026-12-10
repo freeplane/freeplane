@@ -19,6 +19,10 @@ public class TreeTableGridStyles {
 		return TreeTableAutoStyle.ROW.style();
 	}
 
+	public static boolean hasLineBelowDrawnByGrid(final NodeModel node) {
+		return TreeTableHeader.isInHeader(node) || TreeTableNodes.isRow(node);
+	}
+
 	private TreeTableGridStyles() {
 	}
 }

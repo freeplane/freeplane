@@ -77,4 +77,21 @@ public class TreeTableGridStylesTest {
 
 		assertThat(TreeTableGridStyles.styleOfLineBelow(row)).isEqualTo(TreeTableAutoStyle.ROW.style());
 	}
+
+	@Test
+	public void gridDrawsLinesBelowHeaderNodesAndRowsOnly() {
+		final NodeModel cell = childOf(row, "KO");
+		TreeTableCellModel.markAsCell(cell);
+		final NodeModel cellContent = childOf(cell, "contenu");
+		final NodeModel outside = childOf(mapFake.getRoot(), "hors tableau");
+
+		assertThat(TreeTableGridStyles.hasLineBelowDrawnByGrid(header)).isTrue();
+		assertThat(TreeTableGridStyles.hasLineBelowDrawnByGrid(column)).isTrue();
+		assertThat(TreeTableGridStyles.hasLineBelowDrawnByGrid(row)).isTrue();
+		assertThat(TreeTableGridStyles.hasLineBelowDrawnByGrid(subRow)).isTrue();
+		assertThat(TreeTableGridStyles.hasLineBelowDrawnByGrid(table)).isFalse();
+		assertThat(TreeTableGridStyles.hasLineBelowDrawnByGrid(cell)).isFalse();
+		assertThat(TreeTableGridStyles.hasLineBelowDrawnByGrid(cellContent)).isFalse();
+		assertThat(TreeTableGridStyles.hasLineBelowDrawnByGrid(outside)).isFalse();
+	}
 }
