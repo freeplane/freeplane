@@ -14,7 +14,7 @@ import org.freeplane.features.styles.StyleFactory;
 public class TreeTableAutoStyle {
 	private static final int PRIORITY = (IPropertyHandler.STYLE + IPropertyHandler.AUTO) / 2;
 
-	public static final TreeTableAutoStyle ROW = new TreeTableAutoStyle("TreeNode", PRIORITY,
+	public static final TreeTableAutoStyle ROW = new TreeTableAutoStyle("TreeRow", PRIORITY,
 		node -> TreeTableNodes.isRow(node) || TreeTableCells.isCellContent(node));
 	public static final TreeTableAutoStyle TABLE = new TreeTableAutoStyle("TreeTable", PRIORITY + 1, TreeTableModel::isTreeTableRoot);
 	public static final TreeTableAutoStyle COLUMN = new TreeTableAutoStyle("TreeColumn", PRIORITY + 2,

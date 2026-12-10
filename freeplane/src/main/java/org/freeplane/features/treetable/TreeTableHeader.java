@@ -14,7 +14,7 @@ import org.freeplane.features.styles.LogicalStyleModel;
 import org.freeplane.features.styles.StyleFactory;
 
 public class TreeTableHeader {
-	public static final String STYLE_NAME = "TreeHeader";
+	public static final String STYLE_NAME = "TreeColumnRoot";
 	private static final String UNNAMED_COLUMN_KEY_PREFIX = "#";
 	private static final String PATH_SEPARATOR_CHARACTER = "\u203A";
 	private static final String PATH_SEPARATOR = " " + PATH_SEPARATOR_CHARACTER + " ";
