@@ -248,4 +248,30 @@ public class TreeTableCellsTest {
 		assertThat(TreeTableCells.hasContent(htmlOnly)).isFalse();
 		assertThat(TreeTableCells.hasContent(nested)).isTrue();
 	}
+
+	@Test
+	public void removesCellsFromCopiedRowBranchButKeepsSubRows() {
+		final NodeModel copiedRow = mapFake.createNode("Titi");
+		cellOf(copiedRow, "Prix");
+		final NodeModel subRow = childOf(copiedRow, "toto");
+		final NodeModel subRowCell = cellOf(subRow, "Prix");
+		childOf(subRowCell, "KO");
+
+		TreeTableCells.removeCellsFrom(copiedRow);
+
+		assertThat(copiedRow.getChildren()).containsExactly(subRow);
+		assertThat(subRow.hasChildren()).isFalse();
+	}
+
+	@Test
+	public void unmarksCopiedCellAndKeepsItsContent() {
+		final NodeModel copiedCell = mapFake.createNode("Prix");
+		TreeTableCellModel.markAsCell(copiedCell);
+		final NodeModel content = childOf(copiedCell, "12");
+
+		TreeTableCells.removeCellsFrom(copiedCell);
+
+		assertThat(TreeTableCellModel.isMarkedAsCell(copiedCell)).isFalse();
+		assertThat(copiedCell.getChildren()).containsExactly(content);
+	}
 }

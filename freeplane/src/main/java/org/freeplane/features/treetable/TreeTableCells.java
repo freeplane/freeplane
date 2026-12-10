@@ -170,6 +170,21 @@ public class TreeTableCells {
 		return subRows;
 	}
 
+	public static void removeCellsFrom(final NodeModel branch) {
+		branch.removeExtension(TreeTableCellModel.class);
+		removeCellDescendantsOf(branch);
+	}
+
+	private static void removeCellDescendantsOf(final NodeModel parent) {
+		for (int index = parent.getChildCount() - 1; index >= 0; index--) {
+			final NodeModel child = parent.getChildAt(index);
+			if (TreeTableCellModel.isMarkedAsCell(child))
+				parent.remove(index);
+			else
+				removeCellDescendantsOf(child);
+		}
+	}
+
 	private TreeTableCells() {
 	}
 }
