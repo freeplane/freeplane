@@ -772,9 +772,19 @@ public class MMapController extends MapController {
     		moveNodesRelativeTo(children, blankCellContent, InsertionRelation.AS_SIBLING_BEFORE);
     		if (blankCellContent.getParentNode() != null && blankCellContent.getParentNode().getChildCount() > 1)
     			deleteNode(blankCellContent);
-    		return;
     	}
-    	moveNodesRelativeTo(children, target, insertionRelation);
+    	else
+    		moveNodesRelativeTo(children, target, insertionRelation);
+    	deleteCellsMovedIntoCell(children);
+    }
+
+    private void deleteCellsMovedIntoCell(final List<NodeModel> movedNodes) {
+    	final NodeModel newParent = movedNodes.isEmpty() ? null : movedNodes.get(0).getParentNode();
+    	if (newParent == null || !TreeTableCells.isInCell(newParent))
+    		return;
+    	final List<NodeModel> nestedCells = TreeTableCells.cellsWithin(movedNodes);
+    	if (!nestedCells.isEmpty())
+    		deleteNodes(nestedCells);
     }
 
     private void moveNodesRelativeTo(final List<NodeModel> children, final NodeModel target, InsertionRelation insertionRelation) {

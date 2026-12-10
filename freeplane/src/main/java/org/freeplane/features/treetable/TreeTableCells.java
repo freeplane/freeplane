@@ -1,6 +1,7 @@
 package org.freeplane.features.treetable;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import org.freeplane.core.util.HtmlUtils;
@@ -172,16 +173,25 @@ public class TreeTableCells {
 
 	public static void removeCellsFrom(final NodeModel branch) {
 		branch.removeExtension(TreeTableCellModel.class);
-		removeCellDescendantsOf(branch);
+		for (final NodeModel cell : cellsWithin(Collections.singletonList(branch))) {
+			final NodeModel parent = cell.getParentNode();
+			parent.remove(parent.getIndex(cell));
+		}
 	}
 
-	private static void removeCellDescendantsOf(final NodeModel parent) {
-		for (int index = parent.getChildCount() - 1; index >= 0; index--) {
-			final NodeModel child = parent.getChildAt(index);
+	public static List<NodeModel> cellsWithin(final List<NodeModel> branches) {
+		final List<NodeModel> cells = new ArrayList<NodeModel>();
+		for (final NodeModel branch : branches)
+			collectCellDescendants(branch, cells);
+		return cells;
+	}
+
+	private static void collectCellDescendants(final NodeModel parent, final List<NodeModel> cells) {
+		for (final NodeModel child : parent.getChildren()) {
 			if (TreeTableCellModel.isMarkedAsCell(child))
-				parent.remove(index);
+				cells.add(child);
 			else
-				removeCellDescendantsOf(child);
+				collectCellDescendants(child, cells);
 		}
 	}
 
