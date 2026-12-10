@@ -295,6 +295,10 @@ class TreeTableView {
 		return columns;
 	}
 
+	NodeView getColumnView(final int columnIndex) {
+		return columnViews.get(columnIndex);
+	}
+
 	NodeModel getColumnNode(final int columnIndex) {
 		return columnViews.get(columnIndex).getNode();
 	}

@@ -19,6 +19,7 @@ class TreeTableColumnResizer extends MouseAdapter {
 
 	private NodeModel resizedColumnNode;
 	private int resizedColumnNodeLeft;
+	private boolean dragged;
 	private boolean showsResizeCursor;
 
 	TreeTableColumnResizer(final MapView mapView) {
@@ -43,15 +44,28 @@ class TreeTableColumnResizer extends MouseAdapter {
 		final ResizeEdge edge = resizeEdgeAt(event.getX(), event.getY());
 		if (edge == null)
 			return;
+		event.consume();
+		if (event.getClickCount() == 2) {
+			fitColumn(edge);
+			return;
+		}
+		dragged = false;
 		resizedColumnNode = edge.treeTable.getColumnNode(edge.columnIndex);
 		resizedColumnNodeLeft = edge.treeTable.getColumnNodeLeft(edge.columnIndex);
-		event.consume();
+	}
+
+	private void fitColumn(final ResizeEdge edge) {
+		resizedColumnNode = null;
+		final NodeView columnView = edge.treeTable.getColumnView(edge.columnIndex);
+		TreeTableEditing.resizeColumn(columnView.getNode(), TreeTableColumnSize.fittingWidth(columnView));
+		mapView.repaint();
 	}
 
 	@Override
 	public void mouseDragged(final MouseEvent event) {
 		if (!isResizing())
 			return;
+		dragged = true;
 		mapView.setCursor(RESIZE_CURSOR);
 		event.consume();
 	}
@@ -62,7 +76,8 @@ class TreeTableColumnResizer extends MouseAdapter {
 			return;
 		final NodeModel columnNode = resizedColumnNode;
 		resizedColumnNode = null;
-		TreeTableEditing.resizeColumn(columnNode, widthAt(event.getX()));
+		if (dragged)
+			TreeTableEditing.resizeColumn(columnNode, widthAt(event.getX()));
 		showsResizeCursor = false;
 		mapView.repaint();
 	}

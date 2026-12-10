@@ -13,6 +13,14 @@ public class TreeTableColumn {
 		return new Quantity<LengthUnit>(width, LengthUnit.px).in(LengthUnit.pt);
 	}
 
+	public static Quantity<LengthUnit> fittingWidthFromZoomedPixels(final int headerWidth, final int[] cellContentWidths,
+			final int cellPadding, final double zoom) {
+		int width = headerWidth;
+		for (final int cellContentWidth : cellContentWidths)
+			width = Math.max(width, cellContentWidth + 2 * cellPadding);
+		return widthFromZoomedPixels(width, zoom);
+	}
+
 	public TreeTableColumn(final String attributeKey) {
 		if (attributeKey == null || attributeKey.trim().isEmpty())
 			throw new IllegalArgumentException("tree table column requires a non blank attribute key");

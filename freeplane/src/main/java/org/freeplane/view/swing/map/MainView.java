@@ -1079,6 +1079,20 @@ public class MainView extends ZoomableLabel {
 		return TreeTableRowSize.preferredSize(this, painter.getPreferredSize());
 	}
 
+	int getNaturalWidth(final int maximumWidth) {
+		final int oldMinimumWidth = getMinimumWidth();
+		final int oldMaximumWidth = getMaximumWidth();
+		try {
+			setMinimumWidth(0);
+			setMaximumWidth(maximumWidth);
+			return painter.getPreferredSize().width;
+		}
+		finally {
+			setMinimumWidth(oldMinimumWidth);
+			setMaximumWidth(oldMaximumWidth);
+		}
+	}
+
 	@Override
 	public void setBounds(int x, int y, int width, int height) {
 		painter.setBounds(x, y, width, height);
