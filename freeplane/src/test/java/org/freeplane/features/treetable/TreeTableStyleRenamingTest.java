@@ -1,17 +1,23 @@
 package org.freeplane.features.treetable;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 
+import org.freeplane.core.resources.ResourceBundles;
+import org.freeplane.core.resources.ResourceController;
 import org.freeplane.features.map.MapFake;
 import org.freeplane.features.map.NodeModel;
+import org.freeplane.features.mode.Controller;
 import org.freeplane.features.styles.ConditionalStyleModel;
 import org.freeplane.features.styles.IStyle;
 import org.freeplane.features.styles.LogicalStyleModel;
 import org.freeplane.features.styles.MapStyleModel;
 import org.freeplane.features.styles.StyleFactory;
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
@@ -24,12 +30,25 @@ public class TreeTableStyleRenamingTest {
 	private MapStyleModel styleModel;
 	private NodeModel styleGroup;
 
+	private Controller previousController;
+
 	@Before
 	public void setUp() {
+		previousController = Controller.getCurrentController();
+		final Controller controller = mock(Controller.class);
+		final ResourceController resourceController = mock(ResourceController.class);
+		when(resourceController.getResources()).thenReturn(mock(ResourceBundles.class));
+		when(controller.getResourceController()).thenReturn(resourceController);
+		Controller.setCurrentController(controller);
 		mapFake = new MapFake();
 		styleModel = new MapStyleModel();
 		styleGroup = mapFake.createNode("styles");
 		mapFake.getRoot().insert(styleGroup);
+	}
+
+	@After
+	public void tearDown() {
+		Controller.setCurrentController(previousController);
 	}
 
 	private NodeModel styleNode(final IStyle style) {
