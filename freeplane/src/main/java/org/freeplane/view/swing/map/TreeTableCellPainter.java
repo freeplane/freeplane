@@ -29,14 +29,14 @@ class TreeTableCellPainter {
 		final Color previousColor = graphics.getColor();
 		final List<NodeView> rows = treeTable.getRows();
 		for (int i = 0; i < grid.getRowCount(); i++) {
-			useLineStyle(graphics, TreeTableLineStyle.ofBorder(rows.get(i)));
+			useLineStyle(graphics, TreeTableLineStyle.ofLineBelow(rows.get(i)));
 			drawHorizontalLine(graphics, grid, grid.getRowBottomY(i));
 		}
 		for (final TreeTableView.HeaderLine line : treeTable.getHeaderLines()) {
-			useLineStyle(graphics, TreeTableLineStyle.ofBorder(line.view));
+			useLineStyle(graphics, TreeTableLineStyle.ofLineBelow(line.view));
 			graphics.drawLine(line.left, line.y, line.right, line.y);
 		}
-		useLineStyle(graphics, TreeTableLineStyle.ofBorder(treeTable.getTreeTableRootView()));
+		useLineStyle(graphics, TreeTableLineStyle.ofLineBelow(treeTable.getTreeTableRootView()));
 		graphics.drawRect(grid.getLeft(), grid.getTop(), grid.getRight() - grid.getLeft(),
 			grid.getBottom() - grid.getTop());
 		drawHorizontalLine(graphics, grid, grid.getHeaderBottom());

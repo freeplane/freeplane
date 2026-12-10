@@ -1,0 +1,75 @@
+package org.freeplane.features.treetable;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import org.freeplane.features.map.MapFake;
+import org.freeplane.features.map.NodeModel;
+import org.freeplane.features.styles.IStyle;
+import org.freeplane.features.styles.LogicalStyleModel;
+import org.freeplane.features.styles.StyleFactory;
+import org.junit.Before;
+import org.junit.Test;
+
+public class TreeTableGridStylesTest {
+
+	private MapFake mapFake;
+	private NodeModel table;
+	private NodeModel header;
+	private NodeModel columnGroup;
+	private NodeModel column;
+	private NodeModel row;
+	private NodeModel subRow;
+
+	@Before
+	public void setUp() {
+		mapFake = new MapFake();
+		table = childOf(mapFake.getRoot(), "Access analysis");
+		TreeTableModel.createFor(table);
+		header = styledChildOf(table, "Cas", TreeTableHeader.style());
+		columnGroup = childOf(header, "F");
+		column = childOf(columnGroup, "KO");
+		row = childOf(table, "Titi");
+		subRow = childOf(row, "toto");
+	}
+
+	private NodeModel childOf(final NodeModel parent, final String text) {
+		final NodeModel child = mapFake.createNode(text);
+		parent.insert(child);
+		return child;
+	}
+
+	private NodeModel styledChildOf(final NodeModel parent, final String text, final IStyle style) {
+		final NodeModel child = childOf(parent, text);
+		LogicalStyleModel.createExtension(child).setStyle(style);
+		return child;
+	}
+
+	@Test
+	public void drawsRowLinesWithRowStyle() {
+		assertThat(TreeTableGridStyles.styleOfLineBelow(row)).isEqualTo(TreeTableAutoStyle.ROW.style());
+		assertThat(TreeTableGridStyles.styleOfLineBelow(subRow)).isEqualTo(TreeTableAutoStyle.ROW.style());
+	}
+
+	@Test
+	public void drawsHeaderLinesWithColumnStyle() {
+		assertThat(TreeTableGridStyles.styleOfLineBelow(columnGroup)).isEqualTo(TreeTableAutoStyle.COLUMN.style());
+		assertThat(TreeTableGridStyles.styleOfLineBelow(column)).isEqualTo(TreeTableAutoStyle.COLUMN.style());
+	}
+
+	@Test
+	public void drawsHeaderRootLineWithHeaderStyle() {
+		assertThat(TreeTableGridStyles.styleOfLineBelow(header)).isEqualTo(TreeTableHeader.style());
+	}
+
+	@Test
+	public void drawsFrameWithTableStyle() {
+		assertThat(TreeTableGridStyles.styleOfLineBelow(table)).isEqualTo(TreeTableAutoStyle.TABLE.style());
+	}
+
+	@Test
+	public void ignoresStyleAssignedToRow() {
+		LogicalStyleModel.createExtension(row).setStyle(StyleFactory.create("Concept"));
+
+		assertThat(TreeTableGridStyles.styleOfLineBelow(row)).isEqualTo(TreeTableAutoStyle.ROW.style());
+	}
+}
