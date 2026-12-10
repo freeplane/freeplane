@@ -6,6 +6,7 @@ import java.awt.Stroke;
 import java.util.List;
 
 import org.freeplane.features.treetable.TreeTableGrid;
+import org.freeplane.features.treetable.TreeTableGridStyles;
 
 class TreeTableCellPainter {
 	private final MapView mapView;
@@ -36,13 +37,15 @@ class TreeTableCellPainter {
 			useLineStyle(graphics, TreeTableLineStyle.ofLineBelow(line.view));
 			graphics.drawLine(line.left, line.y, line.right, line.y);
 		}
-		useLineStyle(graphics, TreeTableLineStyle.ofLineBelow(treeTable.getTreeTableRootView()));
-		graphics.drawRect(grid.getLeft(), grid.getTop(), grid.getRight() - grid.getLeft(),
-			grid.getBottom() - grid.getTop());
+		final NodeView treeTableRootView = treeTable.getTreeTableRootView();
+		useLineStyle(graphics, TreeTableLineStyle.ofStyle(TreeTableGridStyles.styleOfColumnLines(), treeTableRootView));
 		drawHorizontalLine(graphics, grid, grid.getHeaderBottom());
 		for (int i = 0; i < grid.getColumnSeparatorCount(); i++)
 			graphics.drawLine(grid.getColumnSeparatorX(i), grid.getColumnSeparatorTop(i), grid.getColumnSeparatorX(i),
 				grid.getBottom());
+		useLineStyle(graphics, TreeTableLineStyle.ofStyle(TreeTableGridStyles.styleOfFrame(), treeTableRootView));
+		graphics.drawRect(grid.getLeft(), grid.getTop(), grid.getRight() - grid.getLeft(),
+			grid.getBottom() - grid.getTop());
 		graphics.setStroke(previousStroke);
 		graphics.setColor(previousColor);
 	}

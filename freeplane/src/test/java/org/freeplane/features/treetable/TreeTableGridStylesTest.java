@@ -52,18 +52,23 @@ public class TreeTableGridStylesTest {
 
 	@Test
 	public void drawsHeaderLinesWithColumnStyle() {
+		assertThat(TreeTableGridStyles.styleOfLineBelow(header)).isEqualTo(TreeTableAutoStyle.COLUMN.style());
 		assertThat(TreeTableGridStyles.styleOfLineBelow(columnGroup)).isEqualTo(TreeTableAutoStyle.COLUMN.style());
 		assertThat(TreeTableGridStyles.styleOfLineBelow(column)).isEqualTo(TreeTableAutoStyle.COLUMN.style());
 	}
 
 	@Test
-	public void drawsHeaderRootLineWithHeaderStyle() {
-		assertThat(TreeTableGridStyles.styleOfLineBelow(header)).isEqualTo(TreeTableHeader.style());
+	public void drawsNestedTableRowLineWithRowStyle() {
+		final NodeModel nestedTable = childOf(table, "Nested");
+		TreeTableModel.createFor(nestedTable);
+
+		assertThat(TreeTableGridStyles.styleOfLineBelow(nestedTable)).isEqualTo(TreeTableAutoStyle.ROW.style());
 	}
 
 	@Test
-	public void drawsFrameWithTableStyle() {
-		assertThat(TreeTableGridStyles.styleOfLineBelow(table)).isEqualTo(TreeTableAutoStyle.TABLE.style());
+	public void drawsFrameWithTableStyleAndInnerVerticalLinesWithColumnStyle() {
+		assertThat(TreeTableGridStyles.styleOfFrame()).isEqualTo(TreeTableAutoStyle.TABLE.style());
+		assertThat(TreeTableGridStyles.styleOfColumnLines()).isEqualTo(TreeTableAutoStyle.COLUMN.style());
 	}
 
 	@Test

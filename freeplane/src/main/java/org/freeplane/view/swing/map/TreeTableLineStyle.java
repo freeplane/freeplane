@@ -10,6 +10,7 @@ import org.freeplane.features.edge.EdgeController;
 import org.freeplane.features.map.NodeModel;
 import org.freeplane.features.mode.ModeController;
 import org.freeplane.features.nodestyle.NodeStyleController;
+import org.freeplane.features.styles.IStyle;
 import org.freeplane.features.styles.LogicalStyleController.StyleOption;
 import org.freeplane.features.styles.MapStyleModel;
 import org.freeplane.features.treetable.TreeTableGridStyles;
@@ -20,10 +21,12 @@ class TreeTableLineStyle {
 	private final Dash dash;
 
 	static TreeTableLineStyle ofLineBelow(final NodeView view) {
-		final NodeModel node = view.getNode();
-		final NodeModel styleNode = MapStyleModel.getExtension(node.getMap())
-			.getStyleNode(TreeTableGridStyles.styleOfLineBelow(node));
-		return styleNode == null ? ofBorder(view) : ofStyleNodeBorder(styleNode, view.getMap());
+		return ofStyle(TreeTableGridStyles.styleOfLineBelow(view.getNode()), view);
+	}
+
+	static TreeTableLineStyle ofStyle(final IStyle style, final NodeView fallbackView) {
+		final NodeModel styleNode = MapStyleModel.getExtension(fallbackView.getNode().getMap()).getStyleNode(style);
+		return styleNode == null ? ofBorder(fallbackView) : ofStyleNodeBorder(styleNode, fallbackView.getMap());
 	}
 
 	private static TreeTableLineStyle ofStyleNodeBorder(final NodeModel styleNode, final MapView mapView) {
