@@ -41,7 +41,8 @@ import org.freeplane.features.ui.IMapViewManager;
 public class StylePreviewTestFixture implements AutoCloseable {
     private final Controller previousController = Controller.getCurrentController();
     public final ModeController mode = mock(ModeController.class);
-    final MapModel map = new MapModel(null, null, null) {
+    private final MapController mapController = mock(MapController.class);
+    final MapModel map = new MapModel(null, null, mapController) {
         @Override
         public boolean isUndoActionRunning() {
             final IUndoHandler undo = getExtension(IUndoHandler.class);
@@ -63,7 +64,6 @@ public class StylePreviewTestFixture implements AutoCloseable {
             final ResourceController resources = mock(ResourceController.class);
             SVGIconTestSupport.configureIconProperties(resources);
             final ResourceBundles bundles = mock(ResourceBundles.class);
-            final MapController maps = mock(MapController.class);
             final IMapViewManager mapViews = mock(IMapViewManager.class);
             when(controller.getMapViewManager()).thenReturn(mapViews);
             when(controller.getModeController()).thenReturn(mode);
@@ -87,9 +87,9 @@ public class StylePreviewTestFixture implements AutoCloseable {
             when(resources.getProperty("defaultfont")).thenReturn(Font.SANS_SERIF);
             when(resources.getProperty(CloudController.RESOURCES_CLOUD_COLOR)).thenReturn("#ffffff");
             when(resources.getIntProperty("defaultfontsize", 10)).thenReturn(12);
-            when(mode.getMapController()).thenReturn(maps);
-            when(maps.getReadManager()).thenReturn(new ReadManager());
-            when(maps.getWriteManager()).thenReturn(new WriteManager());
+            when(mode.getMapController()).thenReturn(mapController);
+            when(mapController.getReadManager()).thenReturn(new ReadManager());
+            when(mapController.getWriteManager()).thenReturn(new WriteManager());
             map.setRoot(root);
             map.setIconRegistry(mock(IconRegistry.class));
             selected.setParent(root);

@@ -870,21 +870,179 @@
       preference.
 
 ## Subtask: Copy from a style using its row menu
-- **Status:** backlog
+- **Status:** review
 - **Scope:** Copy attributes or extensions from the row's style to the
   selected map nodes using the existing style row menu.
-- **Motivation:** The source style need not be applied or expanded to
-  copy its contents.
+- **Motivation:** Copy a style's contents without applying or expanding
+  that style first.
+- **Scenario:** Two selected nodes have different styles. Open the row
+  menu of a third, minimized style. **Copy attributes from style node**
+  appends its attributes to both nodes. **Copy extensions from style node**
+  also copies its details and note when present. The selection, explicit
+  style assignments, and preview expansion state do not change.
+- **Briefing:** The `freeplane` module builds the Swing popup in
+  `StylesPanel`. `MAttributeController` and `MLogicalStyleController`
+  provide the copy operations used by the Edit menu.
 - **Research:**
-  - The row menu already receives its `IStyle`. The Edit menu actions
-    resolve `getFirstStyle` per destination. `copyAttributesToNode`
-    appends the source attributes; `copyStyleExtensions` also sets details
-    and note when present on the source, leaving absent ones untouched.
-    Neither copy operation requires assigning the source style.
+
+  ```plantuml
+  @startuml
+  actor User
+  participant StylesPanel
+  participant AddStyleAttributes
+  participant CopyStyleExtensionsAction
+  participant LogicalStyleController
+  participant MapStyleModel
+  participant MAttributeController
+  participant MLogicalStyleController
+  alt Style row menu
+    User -> StylesPanel : Open the menu on a style row
+    StylesPanel --> User : Row menu without copy items
+  else Edit menu
+    alt Attributes from style
+      User -> AddStyleAttributes : Choose menu item
+      loop Each selected map node
+        AddStyleAttributes -> LogicalStyleController : getFirstStyle(node)
+        LogicalStyleController --> AddStyleAttributes : Node's first style
+        AddStyleAttributes -> MapStyleModel : getStyleNode(first style)
+        MapStyleModel --> AddStyleAttributes : Style node or null
+        opt Style node exists
+          AddStyleAttributes -> MAttributeController : copyAttributesToNode(style node, node)
+        end
+      end
+    else Copy extensions from style node
+      User -> CopyStyleExtensionsAction : Choose menu item
+      loop Each selected map node
+        CopyStyleExtensionsAction -> MLogicalStyleController : getFirstStyle(node)
+        MLogicalStyleController --> CopyStyleExtensionsAction : Node's first style
+        CopyStyleExtensionsAction -> MLogicalStyleController : copyStyleExtensions(first style, node)
+      end
+    end
+  end
+  @enduml
+  ```
+
+  - `AddStyleAttributes` checks for a style node, not for attribute rows.
+    `copyStyleExtensions` uses the destination's map to resolve the style
+    node and reuses `copyAttributesToNode`. The copy methods already use
+    the attribute, details, and note edit paths.
+  - `MapStyleModel.getStyleNode` looks up the requested style;
+    `getStyleNodeSafe` can return the default style instead.
+  - `Resources_en.properties` and the editor translations already provide
+    `AddStyleAttributes.text` and `CopyStyleExtensionsAction.text`.
+    `Resources_ja.properties` also has an `AddStyleAttributes.tooltip`
+    that describes copying from the style applied to each selected node.
+  - `StylesPanelSelectionTest` and `StylesPanelStyleUpdateTest` exercise
+    actual menu items using `StylesPanelTestSupport.menuItem`.
+    `StyleAssignmentTestFixture` supplies real map nodes and multi-selection.
+  - The root `README.md` links to external docs but does not specify Styles
+    tab behavior. No project glossary or relevant ADR applies.
 - **Analysis:**
-  - Put **Attributes from style** and **Copy extensions from style node**
-    in the existing row menu. Copy from that row's style to the selected
-    map nodes without applying the style. Leave the existing Edit menu
-    actions unchanged: each uses the destination node's first style.
+  - Copy from the row's style, not from each destination node's first
+    style, so that copying does not require applying the row's style.
+    The existing Edit menu actions continue to use each node's first style.
+  - Give the row menu its own **Copy attributes from style node** label
+    so that the item says what it copies and where it copies from. Keep
+    **Attributes from style** in the Edit menu and reuse the translated
+    **Copy extensions from style node** label in the row menu.
+  - Do not bind the Edit menu actions or reuse the attribute tooltip in
+    the row menu because they refer to the destination node's first style.
+- **Design:**
+
+  ```plantuml
+  @startuml
+  actor User
+  participant StylesPanel
+  participant MapController
+  participant MapStyleModel
+  participant MAttributeController
+  participant MLogicalStyleController
+  User -> StylesPanel : Open the menu on a style row
+  StylesPanel --> User : Show the two copy items for that row
+  User -> StylesPanel : Choose a copy item
+  StylesPanel -> MapController : getSelectedNodes()
+  MapController --> StylesPanel : Selected map nodes
+  StylesPanel -> MapStyleModel : getStyleNode(row style)
+  MapStyleModel --> StylesPanel : Row's style node or null
+  opt Selected nodes and row's style node exist
+    loop Each map node selected when the item was chosen
+      alt Copy attributes from style node
+        StylesPanel -> MAttributeController : copyAttributesToNode(row's style node, node)
+      else Copy extensions from style node
+        StylesPanel -> MLogicalStyleController : copyStyleExtensions(row style, node)
+        MLogicalStyleController -> MAttributeController : copyAttributesToNode(row's style node, node)
+      end
+    end
+  end
+  @enduml
+  ```
+
+  - In `StylesPanel.createStyleMenu`, add the items after the two style
+    selection items and before the template update item. Keep both ways
+    to open the existing row menu: the row menu button and the context
+    click. Keep the existing items and their relative order.
+  - Add `styles_panel.copy_attributes_from_style_node` with the exact
+    English value `Copy attributes from style node` in the viewer's
+    `Resources_en.properties`. Use it for the row menu item only. Leave
+    `AddStyleAttributes.text` unchanged in the Edit menu and still use
+    `CopyStyleExtensionsAction.text` for the other row menu item. Leave
+    existing translations unchanged. Do not register a new action or bind
+    a shortcut. Keep the existing Edit menu registrations.
+  - Disable both items when no map nodes are selected or the row's style
+    node cannot be resolved in the current map. At activation, take a
+    snapshot of the current selection and check the exact style again.
+    If either is missing, do nothing; never substitute the default style.
+    A style node with no copyable contents can be used and makes no edit.
+  - Append attributes in source order using the existing attribute
+    registry and edit rules. The attributes-only item leaves details and
+    note untouched. The extensions item passes non-null source details
+    and note text to the existing setters; null source text leaves the
+    corresponding destination field untouched. Do not copy icons, core
+    text, formatting, or style assignments. Use the existing undoable edit
+    paths; do not write to the source style or to unselected map nodes.
+    Do not change the selection, expand, or minimize a row. The copied
+    contents can still affect which conditional styles match a node.
+  - **Living documents:** None affected
+- **Test specification:**
+  - **Automated tests:**
+    - **+** `StylesPanelCopyTest`
+      - **+** `appendsAttributesFromTheRowStyleToAllSelectedNodes`:
+        Check that the row menu item reads
+        `styles_panel.copy_attributes_from_style_node` and its English text
+        is **Copy attributes from style node**. Click the item. Verify
+        that the row's attributes follow existing attributes
+        in both selected nodes, even when their first styles differ from the
+        row's style and from each other. Details, note, explicit style
+        assignments, selection, the source style, and an unselected node
+        stay unchanged.
+      - **+** `copiesExtensionsWithoutApplyingOrExpandingTheRowStyle`:
+        Click the item with the existing translated label on a minimized
+        row. Verify appended attributes and replaced details and note on
+        both selected nodes, preserving the source text's HTML. Core text,
+        icons, formatting, explicit style assignments, selection, the
+        source style, and the minimized row height stay unchanged. An
+        unselected node receives no attributes, details, or note.
+      - **+** `leavesDestinationDetailsAndNoteWhenAbsentFromTheStyle`:
+        Copy extensions from a style with neither details nor note. Verify
+        that the destination keeps both while receiving the row's attributes.
+      - **+** `copiesToTheNodesSelectedWhenTheItemIsChosen`:
+        Change the selection after creating the menu. Click the copy item
+        and verify that only the nodes now selected receive the copy.
+      - **+** `disablesCopyItemsWithoutSelectedNodes`: Both copy items
+        are present but disabled when the map selection is empty. If the
+        selection is cleared after the menu opens, clicking either item
+        makes no edit.
+      - **+** `makesNoEditWhenTheRowStyleHasNoCopyableContents`:
+        Both copy items are enabled for a resolvable style with no
+        attributes, details, or note. Clicking either leaves the selected
+        nodes unchanged.
+      - **+** `doesNotCopyFromTheDefaultStyleWhenTheRowStyleIsMissing`:
+        A row whose style no longer resolves has disabled copy items when
+        the menu opens. If the style disappears after the menu opens,
+        clicking either item makes no edit, even with a populated default
+        style.
+      - **+** `undoRestoresContentsAfterCopyingExtensions`: Click the
+        extensions item and undo the copy. Verify that the destination
+        attributes, details, and note return to their prior state.
 
 [comment]: https://github.com/freeplane/freeplane/discussions/3080#discussioncomment-20192405

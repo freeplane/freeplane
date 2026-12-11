@@ -69,6 +69,7 @@ import org.freeplane.core.util.Hyperlink;
 import org.freeplane.core.util.LogUtils;
 import org.freeplane.core.util.TextUtils;
 import org.freeplane.features.attribute.NodeAttributeTableModel;
+import org.freeplane.features.attribute.mindmapmode.MAttributeController;
 import org.freeplane.features.icon.NamedIcon;
 import org.freeplane.features.layout.LayoutController;
 import org.freeplane.features.map.IMapChangeListener;
@@ -289,6 +290,11 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 		selectIncluding.addActionListener(e -> selectNodesMatching(candidate -> LogicalStyleController.getController()
 		    .getStyles(candidate, StyleOption.STYLES_ONLY).contains(style)));
 		menu.add(selectIncluding);
+		final boolean canCopy = !modeController.getMapController().getSelectedNodes().isEmpty()
+		    && styleNodeForCopy(style) != null;
+		menu.add(createCopyMenuItem("styles_panel.copy_attributes_from_style_node", canCopy,
+		    () -> copyStyleContents(style, false)));
+		menu.add(createCopyMenuItem("CopyStyleExtensionsAction.text", canCopy, () -> copyStyleContents(style, true)));
 		final JMenuItem updateTemplate = new JMenuItem(
 		    TextUtils.format("styles_panel.update_template", style.toString()),
 		    ResourceController.getResourceController().getIcon("/images/stylePaneUpdate.svg"));
@@ -314,6 +320,36 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 		edit.addActionListener(e -> editStyle(style));
 		menu.add(edit);
 		return menu;
+	}
+
+	private JMenuItem createCopyMenuItem(String textKey, boolean enabled, Runnable copy) {
+		final JMenuItem item = new JMenuItem(TextUtils.getText(textKey));
+		item.setEnabled(enabled);
+		item.addActionListener(e -> copy.run());
+		return item;
+	}
+
+	private NodeModel styleNodeForCopy(IStyle style) {
+		final MapModel map = Controller.getCurrentController().getMap();
+		final MapStyleModel styles = map == null ? null : MapStyleModel.getExtension(map);
+		return styles == null ? null : styles.getStyleNode(style);
+	}
+
+	private void copyStyleContents(IStyle style, boolean includeExtensions) {
+		final List<NodeModel> selectedNodes = new ArrayList<>(modeController.getMapController().getSelectedNodes());
+		if (selectedNodes.isEmpty())
+			return;
+		final NodeModel source = styleNodeForCopy(style);
+		if (source == null)
+			return;
+		if (includeExtensions) {
+			final MLogicalStyleController controller = MLogicalStyleController.getController();
+			selectedNodes.forEach(node -> controller.copyStyleExtensions(style, node));
+		}
+		else {
+			final MAttributeController controller = MAttributeController.getController();
+			selectedNodes.forEach(node -> controller.copyAttributesToNode(source, node));
+		}
 	}
 
 	private void selectNodesMatching(Predicate<NodeModel> matches) {
