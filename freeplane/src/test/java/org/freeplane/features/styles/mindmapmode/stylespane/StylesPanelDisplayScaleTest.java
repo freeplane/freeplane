@@ -38,6 +38,7 @@ import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.IntStream;
 
 import javax.swing.Icon;
 import javax.swing.JButton;
@@ -95,6 +96,8 @@ public class StylesPanelDisplayScaleTest {
             font.setShape(NodeStyleShape.rectangle);
             NodeBorderModel.setBorderWidth(definition, new Quantity<>(4, LengthUnit.pt));
             NodeBorderModel.setBorderColor(definition, Color.BLUE);
+            NodeBorderModel.setBorderColorMatchesEdgeColor(definition, false);
+            NodeBorderModel.setBorderDashMatchesEdgeDash(definition, false);
             final EdgeModel edge = EdgeModel.createEdgeModel(definition);
             edge.setWidth(4);
             edge.setColor(Color.GREEN);
@@ -123,6 +126,17 @@ public class StylesPanelDisplayScaleTest {
                 .as("preview edge width").isCloseTo(Math.round(4 * scale), within(1));
             assertThat(colorRun(image, Color.GREEN, edgeStart + 2, cell.height / 2, 1, 0))
                 .as("preview dash length").isCloseTo(Math.round(7 * scale), within(1));
+
+            NodeBorderModel.setBorderDash(definition, Dash.DASHES);
+            edge.setDash(Dash.CLOSE_DOTS);
+            final BufferedImage dashedBorder = paintRow(renderer(list, row), cell);
+            final int blue = Color.BLUE.getRGB();
+            final int dashStart = IntStream.range(cell.width / 2, cell.width / 2 + Math.round(14 * scale) + 2)
+                .filter(x -> dashedBorder.getRGB(x - 1, borderSampleY) != blue
+                    && dashedBorder.getRGB(x, borderSampleY) == blue)
+                .findFirst().orElseThrow(() -> new AssertionError("No dash begins along the top border"));
+            assertThat(colorRun(dashedBorder, Color.BLUE, dashStart, borderSampleY, 1, 0))
+                .as("border dash length independent of edge dash").isCloseTo(Math.round(7 * scale), within(1));
 
             final Point iconPixel = findAssignAndRemoveIcon(image, list.getBackground(), scale);
             final int menuX = cell.x + cell.width - Math.round(8 * scale) - Math.round(18 * scale) / 2;

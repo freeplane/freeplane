@@ -7,12 +7,14 @@ import java.awt.Font;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 
+import org.freeplane.api.Dash;
 import org.freeplane.features.nodestyle.NodeStyleShape;
 import org.junit.Test;
 
 public class StyleLookPainterTest {
 	private static StyleLook look(NodeStyleShape shape, Color background, Color border) {
-		return new StyleLook(background, Color.BLACK, border, new Font(Font.SERIF, Font.BOLD, 24), shape, null, 1.5f);
+		return new StyleLook(background, Color.BLACK, border, new Font(Font.SERIF, Font.BOLD, 24), shape, null,
+		    1.5f, Dash.SOLID);
 	}
 
 	private static BufferedImage paint(StyleLook look) {
@@ -62,6 +64,16 @@ public class StyleLookPainterTest {
 	}
 
 	@Test
+	public void paintsGapsInDashedForkUnderline() {
+		final StyleLook fork = new StyleLook(null, Color.BLACK, Color.BLUE, new Font(Font.SERIF, Font.PLAIN, 12),
+		    NodeStyleShape.fork, null, 5f, Dash.DASHES);
+
+		final BufferedImage image = paint(fork);
+
+		assertThat(image.getRGB(10, 26, 80, 1, null, 0, 80)).contains(Color.BLUE.getRGB(), 0);
+	}
+
+	@Test
 	public void unfilledShapeWithoutBorderPaintsNothing() {
 		final BufferedImage image = paint(look(NodeStyleShape.bubble, null, null));
 
@@ -79,7 +91,7 @@ public class StyleLookPainterTest {
 	@Test
 	public void forkUnderlineFollowsBorderWidth() {
 		final StyleLook thick = new StyleLook(null, Color.BLACK, Color.BLUE, new Font(Font.SERIF, Font.PLAIN, 12), NodeStyleShape.fork,
-		    null, 5f);
+		    null, 5f, Dash.SOLID);
 		final BufferedImage image = paint(thick);
 
 		assertThat(image.getRGB(50, 26)).isEqualTo(Color.BLUE.getRGB());
@@ -90,9 +102,9 @@ public class StyleLookPainterTest {
 	@Test
 	public void limitsPaintedBorderWidth() {
 		final StyleLook huge = new StyleLook(null, Color.BLACK, Color.BLUE, new Font(Font.SERIF, Font.PLAIN, 12), NodeStyleShape.fork,
-		    null, 50f);
+		    null, 50f, Dash.SOLID);
 		final StyleLook thin = new StyleLook(null, Color.BLACK, Color.BLUE, new Font(Font.SERIF, Font.PLAIN, 12), NodeStyleShape.fork,
-		    null, 0f);
+		    null, 0f, Dash.SOLID);
 
 		assertThat(StyleLookPainter.paintedBorderWidth(huge, 1f)).isEqualTo(8f);
 		assertThat(StyleLookPainter.paintedBorderWidth(thin, 1f)).isEqualTo(1f);

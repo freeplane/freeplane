@@ -3,6 +3,7 @@ package org.freeplane.features.styles.mindmapmode.stylespane;
 import java.awt.Color;
 import java.awt.Font;
 
+import org.freeplane.api.Dash;
 import org.freeplane.features.nodestyle.NodeStyleShape;
 
 public class StyleLook {
@@ -13,9 +14,10 @@ public class StyleLook {
 	public final NodeStyleShape shape;
 	public final StyleEdge edge;
 	public final float borderWidth;
+	public final Dash borderDash;
 
 	public StyleLook(Color background, Color foreground, Color border, Font font, NodeStyleShape shape,
-	                 StyleEdge edge, float borderWidth) {
+	                 StyleEdge edge, float borderWidth, Dash borderDash) {
 		this.background = background;
 		this.foreground = foreground;
 		this.border = border;
@@ -23,5 +25,6 @@ public class StyleLook {
 		this.shape = shape;
 		this.edge = edge;
 		this.borderWidth = borderWidth;
+		this.borderDash = borderDash;
 	}
 }

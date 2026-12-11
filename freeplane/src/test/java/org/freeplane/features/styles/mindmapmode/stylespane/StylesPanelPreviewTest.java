@@ -17,6 +17,8 @@ import javax.swing.JScrollPane;
 import javax.swing.SwingUtilities;
 
 import org.freeplane.api.Dash;
+import org.freeplane.api.LengthUnit;
+import org.freeplane.api.Quantity;
 import org.freeplane.core.ui.components.UITools;
 import org.freeplane.core.util.ColorUtils;
 import org.freeplane.features.cloud.CloudModel;
@@ -163,11 +165,68 @@ public class StylesPanelPreviewTest {
     }
 
     @Test
+    public void paintsDottedYellowBorderWhenColorAndDashMatchEdge() throws Exception {
+        final NodeModel defaultStyle = fixture.addStyle(MapStyleModel.DEFAULT_STYLE);
+        NodeBorderModel.setBorderDashMatchesEdgeDash(defaultStyle, true);
+        NodeBorderModel.setBorderColor(defaultStyle, Color.GREEN);
+        final IStyle style = fixture.addStyle("One");
+        final NodeModel definition = fixture.definition(style);
+        NodeStyleModel.setShape(definition, NodeStyleShape.rectangle);
+        NodeBorderModel.setBorderColorMatchesEdgeColor(definition, true);
+        NodeBorderModel.setBorderWidth(definition, new Quantity<>(5, LengthUnit.px));
+        final EdgeModel edge = EdgeModel.createEdgeModel(definition);
+        edge.setColor(Color.YELLOW);
+        edge.setDash(Dash.CLOSE_DOTS);
+
+        SwingUtilities.invokeAndWait(() -> {
+            final JList<StyleListItem> list = styleList(new StylesPanel(fixture.mode));
+            list.setBackground(Color.WHITE);
+            final int row = rowFor(list, style);
+            final int height = list.getCellBounds(row, row).height;
+            final int width = list.getWidth();
+            final int[] pixels = paintRow(list, row, height);
+            final int borderY = StyleRowLayout.ROW_VERTICAL_PADDING / 2 + StyleRowLayout.scaled(2);
+            final int middle = borderY * width + width / 2;
+
+            assertThat(Arrays.copyOfRange(pixels, middle - 40, middle + 40))
+                .as("top border, excluding the edge sample and the corners")
+                .contains(Color.YELLOW.getRGB(), Color.WHITE.getRGB())
+                .doesNotContain(Color.GREEN.getRGB());
+        });
+    }
+
+    @Test
+    public void resolvesBorderColorAndDashIndependently() {
+        final IStyle style = fixture.addStyle("Border and edge");
+        final NodeModel definition = fixture.definition(style);
+        final EdgeModel edge = EdgeModel.createEdgeModel(definition);
+        edge.setColor(Color.YELLOW);
+        edge.setDash(Dash.CLOSE_DOTS);
+        NodeBorderModel.setBorderColor(definition, Color.BLUE);
+        NodeBorderModel.setBorderDash(definition, Dash.DASHES);
+
+        NodeBorderModel.setBorderColorMatchesEdgeColor(definition, true);
+        NodeBorderModel.setBorderDashMatchesEdgeDash(definition, false);
+        final StyleLook matchingColor = reader.readPreview(fixture.map, style, null);
+
+        assertThat(matchingColor.border).isEqualTo(Color.YELLOW);
+        assertThat(matchingColor.borderDash).isEqualTo(Dash.DASHES);
+
+        NodeBorderModel.setBorderColorMatchesEdgeColor(definition, false);
+        NodeBorderModel.setBorderDashMatchesEdgeDash(definition, true);
+        final StyleLook matchingDash = reader.readPreview(fixture.map, style, null);
+
+        assertThat(matchingDash.border).isEqualTo(Color.BLUE);
+        assertThat(matchingDash.borderDash).isEqualTo(Dash.CLOSE_DOTS);
+    }
+
+    @Test
     public void resolvesEachDrawnShapeBorderAndEdgeProperty() {
         final IStyle style = fixture.addStyle("Shape and Edge line type");
         NodeStyleModel.setShape(fixture.definition(style), NodeStyleShape.rectangle);
         EdgeModel.createEdgeModel(fixture.definition(style)).setDash(Dash.DASHES);
         NodeBorderModel.setBorderColor(fixture.selected, Color.MAGENTA);
+        NodeBorderModel.setBorderColorMatchesEdgeColor(fixture.selected, false);
         NodeBorderModel.setBorderWidthMatchesEdgeWidth(fixture.selected, true);
         EdgeModel.createEdgeModel(fixture.selected).setWidth(4);
         EdgeModel.createEdgeModel(fixture.addStyle(MapStyleModel.DEFAULT_STYLE)).setStyle(EdgeStyle.EDGESTYLE_LINEAR);

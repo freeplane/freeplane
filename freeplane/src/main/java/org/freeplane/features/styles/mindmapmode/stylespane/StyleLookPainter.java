@@ -11,6 +11,7 @@ import java.awt.geom.Path2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.geom.RoundRectangle2D;
 
+import org.freeplane.core.ui.components.UITools;
 import org.freeplane.features.nodestyle.NodeStyleShape;
 
 public class StyleLookPainter {
@@ -60,7 +61,9 @@ public class StyleLookPainter {
 				graphics.setColor(look.background);
 				graphics.fill(shape);
 			}
-			graphics.setStroke(new BasicStroke(borderWidth));
+			final int[] dash = look.borderDash.pattern;
+			graphics.setStroke(dash.length == 0 ? new BasicStroke(borderWidth)
+			        : UITools.createStroke(borderWidth, dash, BasicStroke.JOIN_MITER));
 			if (look.shape == NodeStyleShape.fork) {
 				graphics.setColor(underlineColor(look));
 				final double lineY = StyleEdgePainter.attachmentY(NodeStyleShape.fork, y, height, borderWidth);

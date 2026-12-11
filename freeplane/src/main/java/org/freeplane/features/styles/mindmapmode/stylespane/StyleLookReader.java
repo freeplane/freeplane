@@ -5,6 +5,7 @@ import java.awt.Font;
 import java.util.ArrayDeque;
 import java.util.Deque;
 
+import org.freeplane.api.Dash;
 import org.freeplane.core.ui.components.UITools;
 import org.freeplane.core.util.ColorUtils;
 import org.freeplane.features.cloud.CloudController;
@@ -74,17 +75,19 @@ public class StyleLookReader {
 		final NodeStyleController nodeStyles = NodeStyleController.getController(modeController);
 		final Font font = nodeStyles.getFont(node, option);
 		final EdgeController edges = EdgeController.getController(modeController);
-		final Color edgeColor = edges.getColor(node, option);
-		final Color borderColor = nodeStyles.getBorderColor(node, option);
-		final Color border = borderColor == null ? edgeColor : borderColor;
+		final StyleEdge edge = new StyleEdge(edges.getColor(node, option), edges.getWidth(node, option),
+		        edges.getDash(node, option), edges.getStyle(node, option));
+		final Color border = nodeStyles.getBorderColorMatchesEdgeColor(node, option)
+		        ? edge.color : nodeStyles.getBorderColor(node, option);
+		final Dash borderDash = nodeStyles.getBorderDashMatchesEdgeDash(node, option)
+		        ? edge.dash : nodeStyles.getBorderDash(node, option);
 		NodeStyleShape shape = nodeStyles.getShape(node, option);
 		if (shape == NodeStyleShape.as_parent || shape == NodeStyleShape.combined)
 			shape = NodeStyleShape.bubble;
-		final StyleEdge edge = new StyleEdge(edgeColor, edges.getWidth(node, option), edges.getDash(node, option),
-		    edges.getStyle(node, option));
 		final float borderWidth = nodeStyles.getBorderWidthMatchesEdgeWidth(node, option)
 		        ? edge.width * UITools.FONT_SCALE_FACTOR
 		        : (float) nodeStyles.getBorderWidth(node, option).toBaseUnits();
-		return new StyleLook(background, nodeStyles.getColor(node, option), border, font, shape, edge, borderWidth);
+		return new StyleLook(background, nodeStyles.getColor(node, option), border, font, shape, edge, borderWidth,
+		        borderDash);
 	}
 }
