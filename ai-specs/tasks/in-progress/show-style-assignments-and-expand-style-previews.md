@@ -207,19 +207,276 @@
     - Open the discussion attachment in Freeplane and compare `One` and
       `Two` in the Styles tab with their borders on the map.
 
-## Subtask: Show assignments and inspect or copy style contents
+## Subtask: Show assignment-source icons in the Styles tab
+- **Status:** review
+- **Scope:** Replace the assignment-source text with distinct icons on
+  applicable rows. Do not change style assignment or row controls.
+- **Motivation:** The selected row alone cannot show all applicable
+  styles or distinguish node conditional from map conditional styles.
+- **Scenario:** A selected node uses `One` explicitly, `=Blue`
+  conditionally and `Level 1` automatically. Each applicable row shows
+  its assignment source. If a map conditional rule adds style A and a rule
+  on A adds style B, both rows show the map conditional icon. By contrast,
+  a node conditional rule applies only to the node that carries it.
+  Selecting another node updates the indications without selecting every
+  marked row.
+- **Glossary:**
+  - **Assignment source:** what started the chain that first added the
+    style for the selected node.
+    - A rule on an intervening style does not start a new source.
+  - **Node conditional:** a conditional rule carried by a node and applied
+    only to that same node.
+    - A rule evaluated on the selected node because a map rule added
+      a style is not a node conditional assignment on the selected node.
+
+  ```mermaid
+  flowchart LR
+    map[Map conditional rule] -->|adds| a[Style A]
+    a -->|its rule adds| b[Style B]
+    a -->|shows| icon[Map conditional icon]
+    b -->|shows| icon
+  ```
+
+- **Briefing:** The Styles tab paints Swing list rows. The style order for
+  the primary selected node determines assignment; the separate preview
+  order determines how a candidate style would look if applied.
+- **Research:**
+
+  ```plantuml
+  @startuml
+  set separator none
+  package "org.freeplane.features.styles" {
+    class LogicalStyleController {
+      + getFirstStyle(node: NodeModel): IStyle
+      + getStyles(\nnode: NodeModel,\noption: StyleOption\n)\n: List<IStyle>
+      + add(\nnode: NodeModel,\ncurrentValue: Collection<IStyle>,\nstyle: IStyle\n)
+    }
+    class AutomaticLayoutController
+    package "mindmapmode.stylespane" {
+      class StylesPanel
+      class StyleRowLayout {
+        ~style: Rectangle
+        ~targetAt(point: Point): Target
+      }
+    }
+    AutomaticLayoutController --> LogicalStyleController : adds applicable level style
+    StylesPanel --> LogicalStyleController : reads styles and conditional styles
+    StylesPanel --> StyleRowLayout : draws and locates controls
+  }
+  @enduml
+  ```
+
+  ```plantuml
+  @startuml
+  participant StylesPanel
+  participant LogicalStyleController
+  participant StyleLookReader
+  participant StyleRowLayout
+  StylesPanel -> LogicalStyleController : getFirstStyle for the primary selected node
+  StylesPanel -> StylesPanel : select that row
+  StylesPanel -> StyleLookReader : readPreview for each rendered style
+  StylesPanel -> StylesPanel : read assignment source only for selected row
+  StylesPanel -> StyleRowLayout : targetAt for mouse press
+  StyleRowLayout --> StylesPanel : STYLE, ASSIGN_AND_REMOVE or MENU
+  @enduml
+  ```
+
+  - The current row can show `Explicit` or `Conditional`; the latter does
+    not distinguish node and map rules. `getStyles` returns ordered style
+    identities, not their sources. `LogicalStyleController.add` expands
+    conditional rules on a style node before resuming the outer chain and
+    stops at a repeated style. `AutomaticLayoutController` checks whether
+    automatic layout applies to leaves before adding a level style.
+  - The two existing conditional-style action icons differ: the node
+    icon shows a rounded node with a gear; the map icon shows a page
+    with a gear. They already use the configured accent color.
+  - Conditional rules can belong to a style node, not only to the
+    selected map node or its map. `getConditionalMapStyles` includes
+    styles added recursively by styles in a matching map rule;
+    `getConditionalNodeStyles` includes styles added recursively by
+    the explicitly assigned style, but removes that explicit style.
+  - `getStyles` caches actual styles for one node. Preview reads use a
+    separate order. The panel repaints on selection and style changes.
+    `StylesPanelAssignmentTest` checks the current row's accessible name
+    and selection rectangle; it does not check icons on other rows.
+    The root README does not specify Styles tab behavior; there is no
+    project glossary or relevant ADR.
+- **Analysis:**
+  - Use four distinct assignment-source icons instead of words: explicit,
+    node conditional, map conditional and automatic level. Show at most
+    one per style row, for the first source that adds it in Freeplane's
+    style order, because a repeated style has no additional effect. Show
+    none if none of these sources assigns the style. Keep the indication
+    visible when minimized; marking an applicable row does not select it.
+  - Keep the source that started the chain for styles added recursively.
+    Use node conditional only when the chain starts with a rule that
+    applies only to the node carrying it.
+  - Use a star for explicit assignment. Use a question mark inside a
+    rounded rectangle or oval for node
+    conditional and a question mark without an outline for map conditional.
+    Use bars for automatic level.
+- **Design:**
+
+  ```plantuml
+  @startuml
+  set separator none
+  package "org.freeplane.features.styles" {
+    enum "<plain>**+**</plain> StyleAssignmentSource" as Source {
+      <plain>**+**</plain> EXPLICIT
+      <plain>**+**</plain> NODE_CONDITIONAL
+      <plain>**+**</plain> MAP_CONDITIONAL
+      <plain>**+**</plain> AUTOMATIC_LEVEL
+    }
+    class "<plain>**±**</plain> LogicalStyleController" as LSC {
+      + <plain>**=**</plain> getFirstStyle(node: NodeModel): IStyle
+      + <plain>**±**</plain> getStyles(\nnode: NodeModel,\noption: StyleOption\n)\n: List<IStyle>
+      + <plain>**+**</plain> getAssignmentSources(\nnode: NodeModel\n)\n: Map<IStyle, StyleAssignmentSource>
+      + <plain>**±**</plain> add(\nnode: NodeModel,\ncurrentValue: Collection<IStyle>,\nstyle: IStyle,\nsource: StyleAssignmentSource\n)
+    }
+    class "<plain>**±**</plain> AutomaticLayoutController" as Auto
+    package "mindmapmode.stylespane" {
+      class "<plain>**±**</plain> StylesPanel" as Panel
+      class "<plain>**=**</plain> StyleRowLayout" as Layout {
+        ~ <plain>**=**</plain> style: Rectangle
+        ~ <plain>**=**</plain> targetAt(point: Point): Target
+      }
+    }
+    Auto --> LSC : supplies automatic level source
+    LSC --> Source : records first addition
+    Panel --> LSC : reads actual assignments
+    Panel --> Layout : keeps row and click bounds
+  }
+  @enduml
+  ```
+
+  ```plantuml
+  @startuml
+  participant StylesPanel
+  participant LogicalStyleController
+  participant AutomaticLayoutController
+  StylesPanel -> LogicalStyleController : actual assignments for primary selected node
+  alt actual style order not cached for node
+    LogicalStyleController -> LogicalStyleController : explicit, then node conditional, then map conditional
+    LogicalStyleController -> LogicalStyleController : map rule adds A; A adds B with same source
+    LogicalStyleController -> AutomaticLayoutController : evaluate existing automatic level handler
+    AutomaticLayoutController --> LogicalStyleController : add applicable level style, if any
+    LogicalStyleController -> LogicalStyleController : add default; keep first source for each style
+  end
+  LogicalStyleController --> StylesPanel : style to first assignment source
+  StylesPanel -> StylesPanel : paint icon on each applicable row; select only first style
+  @enduml
+  ```
+
+  - Carry the originating source through recursive style additions.
+    Record it on the first successful addition only. A map conditional
+    chain stays map conditional through every nested rule. Start a node
+    conditional chain only from the selected node's own conditional
+    rules. Do not infer the source from membership in
+    `getConditionalNodeStyles`: it includes styles reached through the
+    explicit style as well. A fallback to the default style is not one
+    of the four sources. If an earlier source actually assigns the
+    default style, show that source instead. The synthetic node and
+    selection styles are not assignment sources.
+  - Record sources in the same traversal and cache as the actual style
+    order. Pass the source from each existing handler into the existing
+    recursive add operation; record only additions to the actual order,
+    never to a candidate preview. Keep the existing handler order, cycle
+    termination and cache invalidation. Return a read-only source map;
+    do not evaluate rules per painted row. No map format change.
+  - Use the primary selected map node, not the union of selected nodes.
+    Refresh the icons on selection and style changes. With no selected
+    node, paint no assignment-source icons. Selection and the current
+    style rectangle continue to follow the first style only.
+  - Paint a five-point star for explicit assignment and the same
+    question mark for both conditional sources. Enclose the question mark
+    in a rounded rectangle for node conditional only. Paint three
+    horizontal bars of decreasing width for automatic level. The four
+    sources are data identities, not four assignment algorithms. Map them
+    to `styleAssignmentExplicit.svg`, `styleAssignmentNodeConditional.svg`,
+    `styleAssignmentMapConditional.svg` and `styleAssignmentLevel.svg` in
+    the editor's `images` directory. Load at display size with the existing
+    SVG icon factory. Do not change the conditional-style action icons.
+  - Put the icon at the right of the preview where the source text was.
+    Reserve its width before clipping the style name. Center the icon
+    vertically inside the painted border and left of the local modification
+    marker, allowing for the shape inset. Fit the whole icon to the
+    available interior, up to 14 scaled pixels; do not enlarge the row.
+    Keep the existing height calculation, including its text-height
+    allowance for the current row. Do not add that allowance to newly
+    marked rows. Painting an icon changes no click target.
+  - Replace the painted source text, not the accessible source name.
+    Expose the specific source in the row's accessible name. The icon is
+    an indication, not a new button. Keep the existing assignment click,
+    keyboard bindings, row menu and local modification marker. Reuse
+    `styles_panel.current_style_explicit`, `actual_node_styles`,
+    `actual_map_styles` and `automatic_layout` for the accessible names.
+  - **Living documents:** None affected
+- **Test specification:**
+  - **Automated tests:**
+    - **±** `StylesPanelAssignmentTest`
+      - **±** `showsPrimaryNodeBecomingExplicitWithoutMovingCurrentMarker`:
+        check the map conditional icon and accessible name before clicking
+        the preview, and the explicit icon and accessible name afterwards.
+        Retain the current marker, selection and multi-node assertions.
+      - **+** `showsAllFourAssignmentSourcesWithoutSelectingOtherRows`:
+        render four distinct applicable styles, one per source,
+        plus an unassigned row. Check the four icon images on their
+        respective rows: the explicit star, the outlined and unoutlined
+        question marks, and the level bars. Check that the unassigned row has no
+        icon and only the first style has the selection rectangle.
+      - **+** `keepsMapConditionalIconForStylesAddedByAMapConditionalStyle`:
+        a map rule adds A and a rule on A adds B. Both rendered rows show
+        the map conditional icon, not the node conditional icon.
+      - **+** `showsNodeConditionalIconOnlyOnTheCarryingNodesAssignments`:
+        give one node a matching conditional rule. Select it, then a
+        sibling without the rule. The style row shows the node conditional
+        icon only for the first node; neither selection applies the style.
+      - **+** `refreshesAssignmentSourcesWhenThePrimaryNodeChanges`:
+        switch to a node with different assignments, then clear the
+        selection. Check that icons from the previous node disappear.
+      - **+** `keepsFirstAssignmentSourceWhenLaterRulesAddTheSameStyle`:
+        exercise explicit before node conditional, node conditional before
+        map conditional, and map conditional before automatic level. Check
+        that each repeated style shows only its first source's icon.
+      - **+** `showsNoSourceForDefaultFallbackOrInactiveLevelStyle`:
+        with automatic layout excluding leaves, select a leaf with no
+        assignment. Its default row is selected but has no icon; the level
+        row is unmarked. Explicitly assigning the default shows the star.
+    - **±** `StylesPanelDisplayScaleTest`
+      - **±** `scalesStylesTabAndFormatBadge`: at factors 1 and 1.5 check
+        the whole star on a narrow row with a thick border and a local
+        modification marker. Check that it clears both, row heights match
+        the previous rules, and clicks still reach the rendered controls.
+    - **=** `LogicalStyleControllerPreviewTest`
+      - **=** `usesThePreviewOrderOnlyForPreviewReadsOfTheSelectedNode`:
+        retain separation of actual and candidate styles.
+- **Implementation notes:**
+  - **Interpretations:**
+    - If no icon fits inside the border and clear of the local
+      modification marker, the accessible name still exposes the source.
+  - **Tradeoffs:**
+    - The panel retains the primary node's assignment sources between
+      refreshes. Reading a row preview can cache an ancestor's actual
+      style order instead, so reading the controller for each row could
+      repeat conditional rule evaluation.
+
+## Subtask: Expand style previews to inspect their contents
 - **Status:** backlog
-- **Scope:** Show clouds, style icons and assignment sources. Expand a row
-  to inspect its contents and use its menu to copy to the selected nodes.
+- **Scope:** Show clouds and the style's own icons in the Styles tab.
+  Expand a style row to inspect hidden icons, details, attributes and note.
 - **Motivation:** Inspecting a style should not require applying it or
   making every style row taller.
-- **Scenario:** A selected node uses `One` explicitly, `=Blue` conditionally
-  and `Level 1` automatically. Each applicable row shows how its style was
-  assigned. `One` also shows its own `1` icon. While `One` remains applied,
+- **Scenario:** `One` shows its own `1` icon. While `One` remains applied,
   expanding `WithDetailsAttributesNote` reveals what could be copied to
-  the node. Selecting another node updates the assignment indications
-  without changing which styles are expanded.
+  the node. Selecting another node does not change which rows are expanded.
 - **Constraints:** Expansion changes the row, not the map node or its style.
+- **Research:**
+  - `StyleLookReader` already blends the cloud color into the preview
+    background; `StyleLook` does not carry the cloud shape. The map uses
+    `FoldingMark.SHORTENED` for the minimized-node mark. The list tracks
+    viewport width, suppresses horizontal scrolling and has no expansion
+    state. Pressing the style name or edge sample currently assigns the
+    style; Enter assigns the focused style.
 - **Analysis:**
   - Draw the cloud behind and around the style in both states. Expose a
     narrow band on the left, top and bottom and more of the outline on the
@@ -227,12 +484,6 @@
     padding, keep the left edge visible, and do not increase row height for
     the cloud. The outline must distinguish `ARC`, `STAR`, `RECT` and
     `ROUND_RECT`, not just show a strip of color.
-  - Use four distinct assignment-source icons instead of words: explicit,
-    node conditional, map conditional and automatic level. Show at most
-    one per style row, for the first source that adds it in Freeplane's
-    style order, because a repeated style has no additional effect. Show
-    none if none of these sources assigns the style. Keep the indication
-    visible when minimized; marking an applicable row does not select it.
   - Show the style's own icons before its name in both states, separately
     from the assignment-source icon. When space is insufficient, divide
     the width remaining for icons and name in proportion to their full
@@ -254,6 +505,20 @@
     needs. Show complete attribute rows only. For each clipped section,
     make its full contents available in a node-style tooltip; unclipped
     sections do not need that tooltip.
+
+## Subtask: Copy from a style using its row menu
+- **Status:** backlog
+- **Scope:** Copy attributes or extensions from the row's style to the
+  selected map nodes using the existing style row menu.
+- **Motivation:** The source style need not be applied or expanded to
+  copy its contents.
+- **Research:**
+  - The row menu already receives its `IStyle`. The Edit menu actions
+    resolve `getFirstStyle` per destination. `copyAttributesToNode`
+    appends the source attributes; `copyStyleExtensions` also sets details
+    and note when present on the source, leaving absent ones untouched.
+    Neither copy operation requires assigning the source style.
+- **Analysis:**
   - Put **Attributes from style** and **Copy extensions from style node**
     in the existing row menu. Copy from that row's style to the selected
     map nodes without applying the style. Leave the existing Edit menu

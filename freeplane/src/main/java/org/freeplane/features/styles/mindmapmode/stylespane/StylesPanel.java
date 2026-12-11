@@ -22,7 +22,11 @@ import java.awt.event.FocusEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.util.Collections;
+import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Predicate;
 
 import javax.accessibility.AccessibleContext;
@@ -67,9 +71,9 @@ import org.freeplane.features.styles.IStyle;
 import org.freeplane.features.styles.LogicalStyleController;
 import org.freeplane.features.styles.LogicalStyleController.StyleOption;
 import org.freeplane.features.styles.LogicalStyleKeys;
-import org.freeplane.features.styles.LogicalStyleModel;
 import org.freeplane.features.styles.MapStyle;
 import org.freeplane.features.styles.MapStyleModel;
+import org.freeplane.features.styles.StyleAssignmentSource;
 import org.freeplane.features.styles.StyleTranslatedObject;
 import org.freeplane.features.styles.mindmapmode.AssignStyleAction;
 import org.freeplane.features.styles.mindmapmode.styleeditorpanel.LocalModificationMenu;
@@ -86,6 +90,7 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 	private static final String EDIT_ACTION = "EditStylesAction";
 	private static final String MANAGE_STYLES_MENU = "menu_manageStyles";
 	private static final int HEADER_PADDING = scaled(5);
+	private static final int ASSIGNMENT_SOURCE_SIZE = scaled(14);
 	private static final String ASSIGN_AND_REMOVE_ICON = "/images/stylePaneAssignAndRemove.svg"
 	    + ResourceController.USE_ACCENT_COLOR_QUERY;
 
@@ -93,6 +98,8 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 	private final DefaultListModel<StyleListItem> model = new DefaultListModel<>();
 	private final StyleList list = new StyleList();
 	private final StyleLookReader lookReader = new StyleLookReader();
+	private final Map<StyleAssignmentSource, Map<Integer, Icon>> assignmentSourceIcons = new EnumMap<>(StyleAssignmentSource.class);
+	private Map<IStyle, StyleAssignmentSource> assignmentSources = Collections.emptyMap();
 	private Icon assignAndRemoveIcon;
 	private int hoveredIndex = -1;
 	private Target hoveredTarget;
@@ -400,7 +407,17 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 	}
 
 	private void synchronizeCurrentStyle() {
-		final int index = styleIndex(currentStyle());
+		final NodeModel node = selectedNode();
+		final int index;
+		if (node == null) {
+			assignmentSources = Collections.emptyMap();
+			index = -1;
+		}
+		else {
+			final LogicalStyleController styles = LogicalStyleController.getController();
+			assignmentSources = styles.getAssignmentSources(node);
+			index = styleIndex(styles.getFirstStyle(node));
+		}
 		if (index < 0)
 			list.clearSelection();
 		else if (index != list.getSelectedIndex())
@@ -593,6 +610,31 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 		}
 	}
 
+	private static String assignmentSourceText(StyleAssignmentSource source) {
+		switch (source) {
+			case EXPLICIT: return "styles_panel.current_style_explicit";
+			case NODE_CONDITIONAL: return "actual_node_styles";
+			case MAP_CONDITIONAL: return "actual_map_styles";
+			case AUTOMATIC_LEVEL: return "automatic_layout";
+			default: throw new AssertionError(source);
+		}
+	}
+
+	private Icon assignmentSourceIcon(StyleAssignmentSource source, int size) {
+		return assignmentSourceIcons.computeIfAbsent(source, key -> new HashMap<>()).computeIfAbsent(size, height -> {
+			final String resource;
+			switch (source) {
+				case EXPLICIT: resource = "styleAssignmentExplicit.svg"; break;
+				case NODE_CONDITIONAL: resource = "styleAssignmentNodeConditional.svg"; break;
+				case MAP_CONDITIONAL: resource = "styleAssignmentMapConditional.svg"; break;
+				case AUTOMATIC_LEVEL: resource = "styleAssignmentLevel.svg"; break;
+				default: throw new AssertionError(source);
+			}
+			return FreeplaneIconFactory.createSVGIcon(ResourceController.getResourceController()
+			    .getResource("/images/" + resource), height);
+		});
+	}
+
 	private class StyleRow extends JComponent implements ListCellRenderer<StyleListItem> {
 		private static final long serialVersionUID = 1L;
 		private Color currentFrameColor;
@@ -603,7 +645,7 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 		private boolean current;
 		private boolean focused;
 		private boolean canAssign;
-		private String assignmentSource;
+		private StyleAssignmentSource assignmentSource;
 		private int modifications;
 		private Target hovered;
 
@@ -623,14 +665,14 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 			hovered = null;
 			if (style != null) {
 				look = lookReader.readPreview(Controller.getCurrentController().getMap(), style, node);
-				if (current) {
+				if (canAssign)
+					assignmentSource = assignmentSources.get(style);
+				if (current)
 					modifications = LocalModificationTracker.countFor(node);
-					assignmentSource = assignmentSource(node);
-				}
 				hovered = index == hoveredIndex ? hoveredTarget : null;
 			}
 			getAccessibleContext().setAccessibleName(style == null ? header
-			    : style + (assignmentSource == null ? "" : " — " + assignmentSource));
+			    : style + (assignmentSource == null ? "" : " — " + TextUtils.getText(assignmentSourceText(assignmentSource))));
 			return this;
 		}
 
@@ -641,16 +683,6 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 			return accessibleContext;
 		}
 
-		private String assignmentSource(NodeModel node) {
-			if (LogicalStyleModel.getStyle(node) != null)
-				return TextUtils.getText("styles_panel.current_style_explicit");
-			final LogicalStyleController controller = LogicalStyleController.getController();
-			if (controller.getConditionalNodeStyles(node).contains(style)
-			        || controller.getConditionalMapStyles(node).contains(style))
-				return TextUtils.getText("styles_panel.current_style_conditional");
-			return null;
-		}
-
 		@Override
 		public Dimension getPreferredSize() {
 			final FontMetrics metrics = getFontMetrics(styleFont());
@@ -658,8 +690,11 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 				return new Dimension(scaled(100), metrics.getHeight());
 			if (header != null)
 				return new Dimension(scaled(100), metrics.getHeight() + 2 * HEADER_PADDING + scaled(2));
-			final int textHeight = assignmentSource == null ? metrics.getHeight()
-			    : Math.max(metrics.getHeight(), getFontMetrics(list.getFont()).getHeight());
+			// Only the current row previously had a text label, and never for an automatic level.
+			final boolean hadSourceText = current && assignmentSource != null
+			    && assignmentSource != StyleAssignmentSource.AUTOMATIC_LEVEL;
+			final int textHeight = hadSourceText ? Math.max(metrics.getHeight(), getFontMetrics(list.getFont()).getHeight())
+			    : metrics.getHeight();
 			return new Dimension(scaled(100), Math.max(StyleRowLayout.MENU_SIZE, textHeight + scaled(6))
 			    + StyleRowLayout.ROW_VERTICAL_PADDING);
 		}
@@ -732,21 +767,34 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 			    : StyleLookPainter.textInset(look.shape, bounds.height, UITools.FONT_SCALE_FACTOR));
 			final int textY = bounds.y + (bounds.height - metrics.getHeight()) / 2 + metrics.getAscent();
 			final Shape clip = g.getClip();
-			final int sourceWidth = assignmentSource == null ? 0
-			    : getFontMetrics(list.getFont()).stringWidth(assignmentSource) + 2 * StyleRowLayout.PADDING;
-			final int markerWidth = modifications == 0 ? 0 : StyleModificationMarker.boundsIn(bounds).width;
-			g.clipRect(bounds.x, bounds.y, Math.max(0, bounds.width - sourceWidth - markerWidth), bounds.height);
+			final Rectangle icon = assignmentSource == null || look == null ? null : assignmentSourceBounds(bounds);
+			final int textRight = icon != null ? icon.x - StyleRowLayout.PADDING
+			    : bounds.x + bounds.width - (modifications == 0 ? 0 : StyleModificationMarker.SIZE);
+			g.clipRect(bounds.x, bounds.y, Math.max(0, textRight - bounds.x), bounds.height);
 			g.drawString(style.toString(), textX, textY);
 			g.setClip(clip);
-			if (assignmentSource != null) {
-				g.clipRect(bounds.x, bounds.y, bounds.width, bounds.height);
-				g.setFont(list.getFont());
-				final FontMetrics labelMetrics = g.getFontMetrics();
-				final int labelY = bounds.y + (bounds.height - labelMetrics.getHeight()) / 2 + labelMetrics.getAscent();
-				final int labelX = bounds.x + bounds.width - sourceWidth - markerWidth + StyleRowLayout.PADDING;
-				g.drawString(assignmentSource, labelX, labelY);
-				g.setClip(clip);
+			if (icon != null)
+				assignmentSourceIcon(assignmentSource, icon.height).paintIcon(this, g, icon.x, icon.y);
+		}
+
+		private Rectangle assignmentSourceBounds(Rectangle bounds) {
+			final int border = (int) Math.ceil(StyleLookPainter.paintedBorderWidth(look, UITools.FONT_SCALE_FACTOR));
+			// Leave room for the antialiased edge of the stroke at the top and left.
+			final int width = bounds.width - 2 * border - 2;
+			final int height = bounds.height - 2 * border - 2;
+			final Shape interior = StyleLookPainter.shapeIn(look.shape, bounds.x + border + 1, bounds.y + border + 1,
+			    width, height);
+			final int right = modifications == 0 ? bounds.x + bounds.width - border - 1
+			    : Math.min(bounds.x + bounds.width - border - 1, StyleModificationMarker.boundsIn(bounds).x);
+			for (int size = Math.min(ASSIGNMENT_SOURCE_SIZE, Math.min(width, height)); size > 0; size--) {
+				final int y = bounds.y + (bounds.height - size) / 2;
+				final int rightmost = right - size;
+				final int center = bounds.x + (bounds.width - size) / 2;
+				for (int x = rightmost; x >= Math.min(center, rightmost); x--)
+					if (interior.contains(x, y, size, size))
+						return new Rectangle(x, y, size, size);
 			}
+			return null;
 		}
 
 		private void paintModificationMarker(Graphics2D g, Rectangle styleBounds) {

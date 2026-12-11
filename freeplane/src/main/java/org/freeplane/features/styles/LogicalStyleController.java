@@ -82,12 +82,28 @@ public class LogicalStyleController implements IExtension {
 		}
 	}
 
+	private static final class ActualStyleOrder extends LinkedHashSet<IStyle> {
+		private static final long serialVersionUID = 1L;
+		private Map<IStyle, StyleAssignmentSource> sources;
+
+		void recordSource(IStyle style, StyleAssignmentSource source) {
+			if (sources == null)
+				sources = new HashMap<>();
+			sources.put(style, source);
+		}
+
+		Map<IStyle, StyleAssignmentSource> assignmentSources() {
+			return sources == null ? Collections.emptyMap() : Collections.unmodifiableMap(sources);
+		}
+	}
+
 	private final ThreadLocal<PreviewStyles> previewStyles = new ThreadLocal<>();
 
     private static final int STYLE_TOOLTIP = 0;
 	private WeakReference<NodeModel> cachedNode;
     private List<IStyle>  cachedStyles;
     private List<IStyle>  cachedStylesForSelectedNode;
+	private Map<IStyle, StyleAssignmentSource> cachedAssignmentSources;
 	final private CombinedPropertyChain<Collection<IStyle>, NodeModel> styleHandlers;
 
 	public LogicalStyleController(ModeController modeController) {
@@ -99,9 +115,9 @@ public class LogicalStyleController implements IExtension {
 			public Collection<IStyle> getProperty(NodeModel node, LogicalStyleController.StyleOption option, Collection<IStyle> currentValue) {
 				final MapStyleModel styleModel = MapStyleModel.getExtension(node.getMap());
 				if (option == StyleOption.FOR_PREVIEW)
-					addConditionalStyles(node, styleModel, currentValue, node);
+					addConditionalStyles(node, styleModel, currentValue, node, StyleAssignmentSource.NODE_CONDITIONAL);
 				else
-					add(node, styleModel, currentValue, new StyleNode(node));
+					add(node, styleModel, currentValue, new StyleNode(node), null);
 				return currentValue;
 			}
 		});
@@ -111,7 +127,7 @@ public class LogicalStyleController implements IExtension {
 				if(! (map instanceof StyleMapModel)) {
 					final MapStyleModel styleModel = MapStyleModel.getExtension(map);
 					Collection<IStyle> condStyles = styleModel.getConditionalStyleModel().getStyles(node);
-					addAll(node, styleModel, currentValue, condStyles);
+					addAll(node, styleModel, currentValue, condStyles, StyleAssignmentSource.MAP_CONDITIONAL);
 				}
 				return currentValue;
 			}
@@ -119,7 +135,7 @@ public class LogicalStyleController implements IExtension {
 		addStyleGetter(IPropertyHandler.DEFAULT, new IPropertyHandler<Collection<IStyle>, NodeModel>() {
 			public Collection<IStyle> getProperty(NodeModel node, LogicalStyleController.StyleOption option, Collection<IStyle> currentValue) {
 			    if(! MapStyleModel.isDefaultStyleNode(node))
-			        add(node, currentValue, MapStyleModel.DEFAULT_STYLE);
+			        add(node, currentValue, MapStyleModel.DEFAULT_STYLE, null);
 				return currentValue;
 			}
 		});
@@ -139,45 +155,47 @@ public class LogicalStyleController implements IExtension {
 	protected Collection<IStyle> getResursively(NodeModel node, Collection<IStyle> collection) {
 		final MapStyleModel styleModel = MapStyleModel.getExtension(node.getMap());
 		Collection<IStyle> set = new LinkedHashSet<IStyle>();
-		addAll(node, styleModel, set, collection);
+		addAll(node, styleModel, set, collection, null);
 		return set;
 	}
 
-	protected void addAll(NodeModel node, MapStyleModel styleModel, Collection<IStyle> currentValue, Collection<IStyle> collection) {
-		for(IStyle styleKey : collection){
-			add(node, styleModel, currentValue, styleKey);
-		}
-    }
+	protected void addAll(NodeModel node, MapStyleModel styleModel, Collection<IStyle> currentValue,
+	                      Collection<IStyle> collection, StyleAssignmentSource source) {
+		for (IStyle styleKey : collection)
+			add(node, styleModel, currentValue, styleKey, source);
+	}
 
-	public void add(NodeModel node, Collection<IStyle> currentValue, IStyle style) {
+	public void add(NodeModel node, Collection<IStyle> currentValue, IStyle style, StyleAssignmentSource source) {
 		final MapStyleModel styleModel = MapStyleModel.getExtension(node.getMap());
-		add(node, styleModel, currentValue, style);
-    }
+		add(node, styleModel, currentValue, style, source);
+	}
 
-	protected void add(NodeModel node, MapStyleModel styleModel, Collection<IStyle> currentValue, IStyle styleKey) {
-			if(!currentValue.add(styleKey)){
-				return;
-			}
-			final NodeModel styleNode = styleModel.getStyleNode(styleKey);
-			if (styleNode == null) {
-				return;
-			}
-			if(styleKey instanceof StyleNode){
-				IStyle style = LogicalStyleModel.getStyle(styleNode);
-				if(style != null){
-					add(node, styleModel, currentValue, style);
-				}
-			}
-			addConditionalStyles(node, styleModel, currentValue, styleNode);
-    }
+	protected void add(NodeModel node, MapStyleModel styleModel, Collection<IStyle> currentValue,
+	                   IStyle styleKey, StyleAssignmentSource source) {
+		if (!currentValue.add(styleKey))
+			return;
+		if (source != null && currentValue instanceof ActualStyleOrder)
+			((ActualStyleOrder) currentValue).recordSource(styleKey, source);
+		final NodeModel styleNode = styleModel.getStyleNode(styleKey);
+		if (styleNode == null)
+			return;
+		if (styleKey instanceof StyleNode) {
+			final IStyle style = LogicalStyleModel.getStyle(styleNode);
+			if (style != null)
+				add(node, styleModel, currentValue, style, StyleAssignmentSource.EXPLICIT);
+			if (styleNode == node)
+				source = StyleAssignmentSource.NODE_CONDITIONAL;
+		}
+		addConditionalStyles(node, styleModel, currentValue, styleNode, source);
+	}
 
 	private void addConditionalStyles(NodeModel node, MapStyleModel styleModel, Collection<IStyle> currentValue,
-	                                 NodeModel styleNode) {
+	                                 NodeModel styleNode, StyleAssignmentSource source) {
 		final ConditionalStyleModel conditionalStyleModel = styleNode.getExtension(ConditionalStyleModel.class);
 		if (conditionalStyleModel != null) {
 			Collection<IStyle> styles = conditionalStyleModel.getStyles(node);
 			cachedNode = null;
-			addAll(node, styleModel, currentValue, styles);
+			addAll(node, styleModel, currentValue, styles, source);
 		}
 	}
 
@@ -356,7 +374,9 @@ public class LogicalStyleController implements IExtension {
 		if(cachedNode == null || !node.equals(cachedNode.get())) {
 		    cachedStyles = null;
 		    cachedNode = null;
-		    cachedStyles = Collections.unmodifiableList(new ArrayList<>(styleHandlers.getProperty(node, option, new LinkedHashSet<>())));
+		    final ActualStyleOrder order = new ActualStyleOrder();
+		    cachedStyles = Collections.unmodifiableList(new ArrayList<>(styleHandlers.getProperty(node, option, order)));
+		    cachedAssignmentSources = order.assignmentSources();
 		    cachedNode = new WeakReference<NodeModel>(node);
 		    List<IStyle> withSelectedNode = new ArrayList<>(cachedStyles.size() + 1);
 		    withSelectedNode.add(MapStyleModel.SELECTION_STYLE);
@@ -368,6 +388,11 @@ public class LogicalStyleController implements IExtension {
 		        cachedStylesForSelectedNode.subList(2, cachedStylesForSelectedNode.size())    ;
 	}
 
+	public Map<IStyle, StyleAssignmentSource> getAssignmentSources(NodeModel node) {
+		getStyles(node, StyleOption.FOR_UNSELECTED_NODE);
+		return cachedAssignmentSources;
+	}
+
 	public <T> T withStylesForPreview(NodeModel node, IStyle style, Supplier<T> read) {
 		final MapStyleModel styleModel = MapStyleModel.getExtension(node.getMap());
 		final Collection<IStyle> order = new LinkedHashSet<>();
@@ -375,7 +400,7 @@ public class LogicalStyleController implements IExtension {
 		order.add(new StyleNode(node));
 		final NodeModel styleNode = styleModel.getStyleNode(style);
 		if (styleNode != null)
-			addConditionalStyles(node, styleModel, order, styleNode);
+			addConditionalStyles(node, styleModel, order, styleNode, null);
 		final Collection<IStyle> previewOrder = styleHandlers.getProperty(node, StyleOption.FOR_PREVIEW, order);
 		final PreviewStyles previous = previewStyles.get();
 		previewStyles.set(new PreviewStyles(node, style, previewOrder));
@@ -438,6 +463,7 @@ public class LogicalStyleController implements IExtension {
 	}
 
 	private void clearCache() {
+	    cachedAssignmentSources = null;
 	    cachedStyles = null;
 	    cachedNode = null;
     }

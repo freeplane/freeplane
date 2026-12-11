@@ -2,6 +2,7 @@ package org.freeplane.features.styles.mindmapmode.stylespane;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
+import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.assignmentIconOnWhite;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.click;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.paint;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.paintRow;
@@ -85,7 +86,8 @@ public class StylesPanelDisplayScaleTest {
     }
 
     private static void verifyRow(float scale) {
-        try (StyleAssignmentTestFixture fixture = new StyleAssignmentTestFixture()) {
+        final StyleAssignmentTestFixture fixture = new StyleAssignmentTestFixture();
+        try {
             final IStyle style = fixture.addStyle("HHHH");
             final NodeModel definition = fixture.definition(style);
             final NodeStyleModel font = NodeStyleModel.createNodeStyleModel(definition);
@@ -148,6 +150,10 @@ public class StylesPanelDisplayScaleTest {
             assertThat(LogicalStyleModel.getStyle(fixture.selected)).isEqualTo(style);
             assertThat(NodeStyleModel.getFontSize(fixture.selected)).as("overriding local size was removed").isNull();
         }
+        finally {
+            // Let the Styles tab finish its queued scroll and layout before restoring the controller.
+            SwingUtilities.invokeLater(fixture::close);
+        }
     }
 
     private static BufferedImage paintPreviewText(String text, Font font) {
@@ -193,8 +199,18 @@ public class StylesPanelDisplayScaleTest {
     }
 
     private static void verifyBadges(float scale) {
-        try (StyleAssignmentTestFixture fixture = new StyleAssignmentTestFixture()) {
+        final StyleAssignmentTestFixture fixture = new StyleAssignmentTestFixture();
+        try {
             final IStyle style = fixture.addStyle("Current style");
+            final NodeModel definition = fixture.definition(style);
+            final NodeStyleModel font = NodeStyleModel.createNodeStyleModel(definition);
+            font.setFontFamilyName(Font.SANS_SERIF);
+            font.setFontSize(16);
+            font.setShape(NodeStyleShape.rectangle);
+            font.setBackgroundColor(Color.WHITE);
+            NodeBorderModel.setBorderWidth(definition, new Quantity<>(8, LengthUnit.pt));
+            NodeBorderModel.setBorderColor(definition, Color.MAGENTA);
+            NodeBorderModel.setBorderColorMatchesEdgeColor(definition, false);
             LogicalStyleModel.createExtension(fixture.selected).setStyle(style);
             LocalModificationTracker.publish(fixture.selected, 1, Collections.singletonList(
                 new LocalModificationTracker.Item("Font size", () -> {})));
@@ -202,9 +218,33 @@ public class StylesPanelDisplayScaleTest {
                 final JList<StyleListItem> list = styleList(fixture.openStylesPanel());
                 list.setForeground(Color.BLUE);
                 list.setBackground(new Color(0x50F060));
+                list.setFont(list.getFont().deriveFont(22f * scale));
+                list.setSize(Math.round(130 * scale), list.getHeight());
                 final int row = rowFor(list, style);
                 final Rectangle cell = list.getCellBounds(row, row);
-                final Rectangle stylesBadge = verifyBadgeColors(paintRow(renderer(list, row), cell), Color.BLUE, Color.WHITE);
+                final BufferedImage rendered = paintRow(renderer(list, row), cell);
+                final Rectangle stylesBadge = verifyBadgeColors(rendered, Color.BLUE, Color.WHITE);
+                final int verticalPadding = Math.round(12 * scale);
+                final Font styleFont = new Font(Font.SANS_SERIF, Font.PLAIN, 16).deriveFont(16f * scale);
+                final int previewHeight = list.getFontMetrics(styleFont).getHeight() + Math.round(6 * scale);
+                assertThat(cell.height).as("list measures the row with the style font as before")
+                    .isEqualTo(previewHeight + verticalPadding);
+                assertThat(renderer(list, row).getPreferredSize().height).as("current renderer keeps its text-height allowance")
+                    .isEqualTo(list.getFontMetrics(list.getFont()).getHeight() + Math.round(6 * scale) + verticalPadding);
+                final int border = Math.round(8 * scale);
+                final int starSize = previewHeight - 2 * border - 2;
+                assertThat(starSize).isPositive().isLessThan(Math.round(14 * scale));
+                final Rectangle preview = new StyleRowLayout(cell.width, cell.height, 0).style;
+                final int starX = StyleModificationMarker.boundsIn(preview).x - starSize;
+                assertThat(starX + starSize).isLessThanOrEqualTo(stylesBadge.x);
+                final int starY = verticalPadding / 2 + (previewHeight - starSize) / 2;
+                final BufferedImage expectedStar = assignmentIconOnWhite("styleAssignmentExplicit", starSize);
+                assertThat(rendered.getRGB(starX, starY, starSize, starSize, null, 0, starSize))
+                    .as("whole star inside the thick border and left of the local modification marker")
+                    .containsExactly(expectedStar.getRGB(0, 0, starSize, starSize, null, 0, starSize));
+                assertThat(rendered.getRGB(starX, verticalPadding / 2 + border - 2))
+                    .as("top border is not covered")
+                    .isEqualTo(Color.MAGENTA.getRGB());
 
                 final JComboBox<IStyle> selector = new JComboBox<>(new IStyle[] {style});
                 selector.setForeground(Color.YELLOW);
@@ -239,6 +279,9 @@ public class StylesPanelDisplayScaleTest {
             finally {
                 LocalModificationTracker.publish(null, 0, Collections.emptyList());
             }
+        }
+        finally {
+            SwingUtilities.invokeLater(fixture::close);
         }
     }
 

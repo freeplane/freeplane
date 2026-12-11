@@ -2,6 +2,7 @@ package org.freeplane.features.styles.mindmapmode.stylespane;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -70,6 +71,8 @@ public class StylePreviewTestFixture implements AutoCloseable {
             when(controller.getResourceController()).thenReturn(resources);
             when(resources.getResources()).thenReturn(bundles);
             when(resources.getResource("/fonts/icons.ttf")).thenReturn(getClass().getResource("/fonts/icons.ttf"));
+            when(resources.getResource(startsWith("/images/styleAssignment"))).thenAnswer(
+                call -> getClass().getResource(call.getArgument(0)));
             final String assignAndRemoveIcon = "/images/stylePaneAssignAndRemove.svg";
             when(resources.getResource(assignAndRemoveIcon)).thenReturn(getClass().getResource(assignAndRemoveIcon));
             when(resources.getIconResource(assignAndRemoveIcon + ResourceController.USE_ACCENT_COLOR_QUERY)).thenCallRealMethod();

@@ -1,5 +1,6 @@
 package org.freeplane.features.styles.mindmapmode.stylespane;
 
+import java.awt.Color;
 import java.awt.Component;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
@@ -10,6 +11,7 @@ import javax.swing.JList;
 import javax.swing.JMenuItem;
 import javax.swing.JScrollPane;
 
+import org.freeplane.core.ui.svgicons.FreeplaneIconFactory;
 import org.freeplane.features.styles.IStyle;
 
 final class StylesPanelTestSupport {
@@ -71,6 +73,21 @@ final class StylesPanelTestSupport {
         final Graphics2D graphics = image.createGraphics();
         try {
             component.paint(graphics);
+        }
+        finally {
+            graphics.dispose();
+        }
+        return image;
+    }
+
+    static BufferedImage assignmentIconOnWhite(String iconName, int size) {
+        final BufferedImage image = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+        final Graphics2D graphics = image.createGraphics();
+        try {
+            graphics.setColor(Color.WHITE);
+            graphics.fillRect(0, 0, size, size);
+            FreeplaneIconFactory.createSVGIcon(StylesPanelTestSupport.class.getResource("/images/" + iconName + ".svg"), size)
+                .paintIcon(null, graphics, 0, 0);
         }
         finally {
             graphics.dispose();

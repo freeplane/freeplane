@@ -1,6 +1,7 @@
 package org.freeplane.features.styles.mindmapmode.stylespane;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.assignmentIconOnWhite;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.click;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.clickAssignAndRemove;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.clickPreview;
@@ -21,6 +22,8 @@ import java.awt.Rectangle;
 import java.awt.event.FocusEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
+import java.awt.image.BufferedImage;
+import java.util.Arrays;
 
 import javax.swing.JButton;
 import javax.swing.JComponent;
@@ -31,13 +34,20 @@ import javax.swing.SwingUtilities;
 import org.freeplane.api.Dash;
 import org.freeplane.api.LengthUnit;
 import org.freeplane.api.Quantity;
+import org.freeplane.core.resources.TranslatedObject;
 import org.freeplane.features.edge.EdgeModel;
 import org.freeplane.features.map.NodeModel;
 import org.freeplane.features.nodelocation.LocationModel;
+import org.freeplane.features.nodestyle.NodeStyleModel;
+import org.freeplane.features.nodestyle.NodeStyleShape;
+import org.freeplane.features.styles.AutomaticLayout;
+import org.freeplane.features.styles.AutomaticLayoutController;
+import org.freeplane.features.styles.ConditionalStyleModel;
 import org.freeplane.features.styles.IStyle;
 import org.freeplane.features.styles.LogicalStyleController;
 import org.freeplane.features.styles.LogicalStyleModel;
 import org.freeplane.features.styles.MapStyleModel;
+import org.freeplane.features.styles.StyleFactory;
 import org.freeplane.features.styles.mindmapmode.MLogicalStyleController;
 import org.freeplane.main.mindmapmode.stylemode.EditStylesAction;
 import org.junit.After;
@@ -46,6 +56,10 @@ import org.junit.Test;
 
 public class StylesPanelAssignmentTest {
     private static final String ASSIGN_AND_REMOVE = "styles_panel.assign_and_remove_overriding_local_formatting";
+    private static final String EXPLICIT_ICON = "styleAssignmentExplicit";
+    private static final String NODE_CONDITIONAL_ICON = "styleAssignmentNodeConditional";
+    private static final String MAP_CONDITIONAL_ICON = "styleAssignmentMapConditional";
+    private static final String LEVEL_ICON = "styleAssignmentLevel";
     private StyleAssignmentTestFixture fixture;
 
     @Before
@@ -232,23 +246,214 @@ public class StylesPanelAssignmentTest {
             final JList<StyleListItem> list = styleList(fixture.openStylesPanel());
             final int row = rowFor(list, conditional);
             final int otherRow = rowFor(list, other);
-            final Component before = renderer(list, row);
-            assertThat(before.getAccessibleContext().getAccessibleName()).contains("styles_panel.current_style_conditional");
+            final Rectangle icon = assertAssignmentIcon(list, conditional, MAP_CONDITIONAL_ICON, "actual_map_styles");
             final int inset = StyleRowLayout.scaled(2);
             final int y = StyleRowLayout.ROW_INSET;
-            final int markerColor = paintRow(before, list.getCellBounds(row, row)).getRGB(inset, y);
+            final int markerColor = paintRow(renderer(list, row), list.getCellBounds(row, row)).getRGB(inset, y);
             final Component notCurrent = renderer(list, otherRow);
             assertThat(paintRow(notCurrent, list.getCellBounds(otherRow, otherRow)).getRGB(inset, y)).isNotEqualTo(markerColor);
 
-            clickPreview(list, conditional);
+            click(list, icon.x + icon.width / 2, icon.y + icon.height / 2);
 
             final Rectangle afterBounds = list.getCellBounds(row, row);
             final Component after = renderer(list, row);
-            assertThat(after.getAccessibleContext().getAccessibleName()).contains("styles_panel.current_style_explicit");
             assertThat(paintRow(after, afterBounds).getRGB(inset, y)).isEqualTo(markerColor);
+            assertAssignmentIcon(list, conditional, EXPLICIT_ICON, "styles_panel.current_style_explicit");
             assertThat(list.getSelectedIndex()).isEqualTo(row);
+            assertThat(LogicalStyleModel.getStyle(fixture.selected)).isEqualTo(conditional);
             assertThat(LogicalStyleModel.getStyle(second)).isEqualTo(conditional);
         });
+    }
+
+    @Test
+    public void showsAllFourAssignmentSourcesWithoutSelectingOtherRows() throws Exception {
+        final IStyle explicit = fixture.addStyle("Explicit");
+        final IStyle nodeConditional = fixture.addStyle("Node");
+        final IStyle mapConditional = fixture.addStyle("Map");
+        final IStyle automatic = addLevelStyle(AutomaticLayout.ALL);
+        final IStyle unassigned = fixture.addStyle("Unassigned");
+        LogicalStyleModel.createExtension(fixture.selected).setStyle(explicit);
+        matchingRule(ConditionalStyleModel.createConditionalStyleModel(fixture.selected), nodeConditional);
+        matchingRule(fixture.mapStyles.getConditionalStyleModel(), mapConditional);
+
+        SwingUtilities.invokeAndWait(() -> {
+            final JList<StyleListItem> list = styleList(fixture.openStylesPanel());
+            assertAssignmentIcon(list, explicit, EXPLICIT_ICON, "styles_panel.current_style_explicit");
+            assertAssignmentIcon(list, nodeConditional, NODE_CONDITIONAL_ICON, "actual_node_styles");
+            assertAssignmentIcon(list, mapConditional, MAP_CONDITIONAL_ICON, "actual_map_styles");
+            assertAssignmentIcon(list, automatic, LEVEL_ICON, "automatic_layout");
+            final int size = StyleRowLayout.scaled(14);
+            final int[] iconImages = Arrays.asList(EXPLICIT_ICON, NODE_CONDITIONAL_ICON, MAP_CONDITIONAL_ICON, LEVEL_ICON).stream()
+                .map(icon -> assignmentIconOnWhite(icon, size).getRGB(0, 0, size, size, null, 0, size))
+                .mapToInt(Arrays::hashCode).toArray();
+            assertThat(iconImages).as("four distinct rendered icons").doesNotHaveDuplicates();
+            assertNoAssignmentIcon(list, unassigned);
+            final int explicitRow = rowFor(list, explicit);
+            assertThat(list.getSelectedIndices()).containsExactly(explicitRow);
+            final int inset = StyleRowLayout.scaled(2);
+            final int y = StyleRowLayout.ROW_INSET;
+            final int marker = paintRow(renderer(list, explicitRow), list.getCellBounds(explicitRow, explicitRow)).getRGB(inset, y);
+            for (IStyle other : Arrays.asList(nodeConditional, mapConditional, automatic, unassigned)) {
+                final int row = rowFor(list, other);
+                assertThat(paintRow(renderer(list, row), list.getCellBounds(row, row)).getRGB(inset, y)).isNotEqualTo(marker);
+            }
+        });
+    }
+
+    @Test
+    public void keepsMapConditionalIconForStylesAddedByAMapConditionalStyle() throws Exception {
+        final IStyle first = fixture.addStyle("A");
+        final IStyle nested = fixture.addStyle("B");
+        matchingRule(fixture.mapStyles.getConditionalStyleModel(), first);
+        matchingRule(ConditionalStyleModel.createConditionalStyleModel(fixture.definition(first)), nested);
+
+        SwingUtilities.invokeAndWait(() -> {
+            final JList<StyleListItem> list = styleList(fixture.openStylesPanel());
+            assertAssignmentIcon(list, first, MAP_CONDITIONAL_ICON, "actual_map_styles");
+            assertAssignmentIcon(list, nested, MAP_CONDITIONAL_ICON, "actual_map_styles");
+        });
+    }
+
+    @Test
+    public void showsNodeConditionalIconOnlyOnTheCarryingNodesAssignments() throws Exception {
+        final IStyle conditional = fixture.addStyle("Conditional");
+        final NodeModel sibling = addSelectedNode();
+        matchingRule(ConditionalStyleModel.createConditionalStyleModel(fixture.selected), conditional);
+
+        SwingUtilities.invokeAndWait(() -> {
+            final StylesPanel panel = fixture.openStylesPanel();
+            final JList<StyleListItem> list = styleList(panel);
+            assertAssignmentIcon(list, conditional, NODE_CONDITIONAL_ICON, "actual_node_styles");
+
+            fixture.select(sibling);
+            panel.onSelect(sibling);
+
+            assertNoAssignmentIcon(list, conditional);
+            assertThat(LogicalStyleModel.getStyle(fixture.selected)).isNull();
+            assertThat(LogicalStyleModel.getStyle(sibling)).isNull();
+        });
+    }
+
+    @Test
+    public void refreshesAssignmentSourcesWhenThePrimaryNodeChanges() throws Exception {
+        final IStyle first = fixture.addStyle("First");
+        final IStyle second = fixture.addStyle("Second");
+        final NodeModel other = addSelectedNode();
+        LogicalStyleModel.createExtension(fixture.selected).setStyle(first);
+        LogicalStyleModel.createExtension(other).setStyle(second);
+        final StylesPanel[] visible = new StylesPanel[1];
+
+        SwingUtilities.invokeAndWait(() -> {
+            final StylesPanel panel = fixture.openStylesPanel();
+            visible[0] = panel;
+            final JList<StyleListItem> list = styleList(panel);
+            assertAssignmentIcon(list, first, EXPLICIT_ICON, "styles_panel.current_style_explicit");
+            assertNoAssignmentIcon(list, second);
+
+            fixture.select(other, fixture.selected);
+            panel.onSelect(other);
+
+            assertNoAssignmentIcon(list, first);
+            assertAssignmentIcon(list, second, EXPLICIT_ICON, "styles_panel.current_style_explicit");
+            fixture.select();
+            panel.onDeselect(other);
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            final JList<StyleListItem> list = styleList(visible[0]);
+            assertNoAssignmentIcon(list, first);
+            assertNoAssignmentIcon(list, second);
+            assertThat(list.getSelectedIndices()).isEmpty();
+        });
+    }
+
+    @Test
+    public void keepsFirstAssignmentSourceWhenLaterRulesAddTheSameStyle() throws Exception {
+        final IStyle explicit = fixture.addStyle("Explicit");
+        final IStyle nodeConditional = fixture.addStyle("Node");
+        final IStyle automatic = addLevelStyle(AutomaticLayout.ALL);
+        LogicalStyleModel.createExtension(fixture.selected).setStyle(explicit);
+        final ConditionalStyleModel nodeRules = ConditionalStyleModel.createConditionalStyleModel(fixture.selected);
+        matchingRule(nodeRules, explicit);
+        matchingRule(nodeRules, nodeConditional);
+        matchingRule(fixture.mapStyles.getConditionalStyleModel(), nodeConditional);
+        matchingRule(fixture.mapStyles.getConditionalStyleModel(), automatic);
+
+        SwingUtilities.invokeAndWait(() -> {
+            final JList<StyleListItem> list = styleList(fixture.openStylesPanel());
+            assertAssignmentIcon(list, explicit, EXPLICIT_ICON, "styles_panel.current_style_explicit");
+            assertAssignmentIcon(list, nodeConditional, NODE_CONDITIONAL_ICON, "actual_node_styles");
+            assertAssignmentIcon(list, automatic, MAP_CONDITIONAL_ICON, "actual_map_styles");
+        });
+    }
+
+    @Test
+    public void showsNoSourceForDefaultFallbackOrInactiveLevelStyle() throws Exception {
+        final IStyle defaultStyle = MapStyleModel.DEFAULT_STYLE;
+        final NodeModel definition = fixture.addStyle(defaultStyle);
+        final NodeStyleModel defaultLook = NodeStyleModel.createNodeStyleModel(definition);
+        defaultLook.setShape(NodeStyleShape.rectangle);
+        defaultLook.setBackgroundColor(Color.WHITE);
+        final IStyle automatic = addLevelStyle(AutomaticLayout.HEADINGS);
+
+        SwingUtilities.invokeAndWait(() -> {
+            final JList<StyleListItem> list = styleList(fixture.openStylesPanel());
+            assertThat(list.getSelectedValue().style).isEqualTo(defaultStyle);
+            assertNoAssignmentIcon(list, defaultStyle);
+            assertNoAssignmentIcon(list, automatic);
+
+            clickPreview(list, defaultStyle);
+
+            assertAssignmentIcon(list, defaultStyle, EXPLICIT_ICON, "styles_panel.current_style_explicit");
+            assertNoAssignmentIcon(list, automatic);
+        });
+    }
+
+    private IStyle addLevelStyle(AutomaticLayout layout) {
+        final IStyle level = StyleFactory.create(TranslatedObject.format("AutomaticLayout.level,1"));
+        fixture.addStyle(level);
+        new AutomaticLayoutController();
+        fixture.root.addExtension(layout);
+        return level;
+    }
+
+    private void matchingRule(ConditionalStyleModel rules, IStyle style) {
+        fixture.logicalStyles.addConditionalStyle(rules, true, null, style, false);
+    }
+
+    private static Rectangle assertAssignmentIcon(JList<StyleListItem> list, IStyle style, String iconName, String sourceName) {
+        final int row = rowFor(list, style);
+        final Rectangle cell = list.getCellBounds(row, row);
+        final Component renderer = renderer(list, row);
+        assertThat(renderer.getAccessibleContext().getAccessibleName()).isEqualTo(style + " — " + sourceName);
+        final BufferedImage painted = paintRow(renderer, cell);
+        final Rectangle preview = new StyleRowLayout(cell.width, cell.height, 0).style;
+        final int size = StyleRowLayout.scaled(14);
+        final BufferedImage icon = assignmentIconOnWhite(iconName, size);
+        final int[] expected = icon.getRGB(0, 0, size, size, null, 0, size);
+        assertThat(Arrays.stream(expected).anyMatch(pixel -> pixel == 0xff242424)).isTrue();
+        final int y = preview.y + (preview.height - size) / 2;
+        for (int x = preview.x; x <= preview.x + preview.width - size; x++) {
+            if (Arrays.equals(painted.getRGB(x, y, size, size, null, 0, size), expected))
+                return new Rectangle(cell.x + x, cell.y + y, size, size);
+        }
+        throw new AssertionError(style + " does not show " + iconName);
+    }
+
+    private static void assertNoAssignmentIcon(JList<StyleListItem> list, IStyle style) {
+        final int row = rowFor(list, style);
+        final Rectangle cell = list.getCellBounds(row, row);
+        final Component renderer = renderer(list, row);
+        assertThat(renderer.getAccessibleContext().getAccessibleName()).isEqualTo(style.toString());
+        final Rectangle preview = new StyleRowLayout(cell.width, cell.height, 0).style;
+        final BufferedImage painted = paintRow(renderer, cell);
+        // Sample inside the preview border and to the right of these fixtures' names.
+        final int sourceAreaWidth = StyleRowLayout.scaled(28);
+        final int sourceAreaX = preview.x + preview.width - sourceAreaWidth - StyleRowLayout.scaled(4);
+        final int halfHeight = StyleRowLayout.scaled(4);
+        final int[] pixels = painted.getRGB(sourceAreaX, preview.y + preview.height / 2 - halfHeight,
+            sourceAreaWidth, 2 * halfHeight, null, 0, sourceAreaWidth);
+        assertThat(Arrays.stream(pixels).anyMatch(pixel -> pixel == 0xff242424))
+            .as("%s has no painted assignment source", style).isFalse();
     }
 
     @Test

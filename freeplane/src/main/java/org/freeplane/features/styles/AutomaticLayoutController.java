@@ -47,7 +47,7 @@ public class AutomaticLayoutController extends PersistentNodeHook implements IEx
 				AutomaticLayout layout = model.getMap().getRootNode().getExtension(AutomaticLayout.class);
 				final IStyle autoStyle = getStyle(model, layout);
 				if(autoStyle != null){
-					LogicalStyleController.getController().add(model, currentValue, autoStyle);
+					LogicalStyleController.getController().add(model, currentValue, autoStyle, StyleAssignmentSource.AUTOMATIC_LEVEL);
 				}
 				return currentValue;
 			}
