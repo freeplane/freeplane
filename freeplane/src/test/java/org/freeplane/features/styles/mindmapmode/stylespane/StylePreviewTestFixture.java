@@ -21,6 +21,7 @@ import org.freeplane.core.ui.ActionAcceleratorManager;
 import org.freeplane.core.ui.svgicons.SVGIconTestSupport;
 import org.freeplane.features.cloud.CloudController;
 import org.freeplane.features.edge.EdgeController;
+import org.freeplane.features.icon.IconRegistry;
 import org.freeplane.features.map.IMapSelection;
 import org.freeplane.features.map.MapController;
 import org.freeplane.features.map.MapModel;
@@ -73,6 +74,11 @@ public class StylePreviewTestFixture implements AutoCloseable {
             when(resources.getResource("/fonts/icons.ttf")).thenReturn(getClass().getResource("/fonts/icons.ttf"));
             when(resources.getResource(startsWith("/images/styleAssignment"))).thenAnswer(
                 call -> getClass().getResource(call.getArgument(0)));
+            for (String file : new String[] {"edit_details.svg", "showAttributes.svg", "knotes.svg"}) {
+                final String path = "/images/" + file;
+                when(resources.getResource(path)).thenReturn(getClass().getResource(path));
+            }
+            when(resources.getBooleanProperty("minimizeOtherStylesWhenExpanding")).thenReturn(true);
             final String assignAndRemoveIcon = "/images/stylePaneAssignAndRemove.svg";
             when(resources.getResource(assignAndRemoveIcon)).thenReturn(getClass().getResource(assignAndRemoveIcon));
             when(resources.getIconResource(assignAndRemoveIcon + ResourceController.USE_ACCENT_COLOR_QUERY)).thenCallRealMethod();
@@ -85,6 +91,7 @@ public class StylePreviewTestFixture implements AutoCloseable {
             when(maps.getReadManager()).thenReturn(new ReadManager());
             when(maps.getWriteManager()).thenReturn(new WriteManager());
             map.setRoot(root);
+            map.setIconRegistry(mock(IconRegistry.class));
             selected.setParent(root);
             mapStyles = mock(MapStyleModel.class);
             map.addExtension(MapStyleModel.class, mapStyles);

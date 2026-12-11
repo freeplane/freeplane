@@ -14,7 +14,7 @@ import org.junit.Test;
 public class StyleLookPainterTest {
 	private static StyleLook look(NodeStyleShape shape, Color background, Color border) {
 		return new StyleLook(background, Color.BLACK, border, new Font(Font.SERIF, Font.BOLD, 24), shape, null,
-		    1.5f, Dash.SOLID);
+		    1.5f, Dash.SOLID, null, null);
 	}
 
 	private static BufferedImage paint(StyleLook look) {
@@ -66,7 +66,7 @@ public class StyleLookPainterTest {
 	@Test
 	public void paintsGapsInDashedForkUnderline() {
 		final StyleLook fork = new StyleLook(null, Color.BLACK, Color.BLUE, new Font(Font.SERIF, Font.PLAIN, 12),
-		    NodeStyleShape.fork, null, 5f, Dash.DASHES);
+		    NodeStyleShape.fork, null, 5f, Dash.DASHES, null, null);
 
 		final BufferedImage image = paint(fork);
 
@@ -91,7 +91,7 @@ public class StyleLookPainterTest {
 	@Test
 	public void forkUnderlineFollowsBorderWidth() {
 		final StyleLook thick = new StyleLook(null, Color.BLACK, Color.BLUE, new Font(Font.SERIF, Font.PLAIN, 12), NodeStyleShape.fork,
-		    null, 5f, Dash.SOLID);
+		    null, 5f, Dash.SOLID, null, null);
 		final BufferedImage image = paint(thick);
 
 		assertThat(image.getRGB(50, 26)).isEqualTo(Color.BLUE.getRGB());
@@ -102,9 +102,9 @@ public class StyleLookPainterTest {
 	@Test
 	public void limitsPaintedBorderWidth() {
 		final StyleLook huge = new StyleLook(null, Color.BLACK, Color.BLUE, new Font(Font.SERIF, Font.PLAIN, 12), NodeStyleShape.fork,
-		    null, 50f, Dash.SOLID);
+		    null, 50f, Dash.SOLID, null, null);
 		final StyleLook thin = new StyleLook(null, Color.BLACK, Color.BLUE, new Font(Font.SERIF, Font.PLAIN, 12), NodeStyleShape.fork,
-		    null, 0f, Dash.SOLID);
+		    null, 0f, Dash.SOLID, null, null);
 
 		assertThat(StyleLookPainter.paintedBorderWidth(huge, 1f)).isEqualTo(8f);
 		assertThat(StyleLookPainter.paintedBorderWidth(thin, 1f)).isEqualTo(1f);

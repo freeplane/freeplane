@@ -3,6 +3,7 @@ package org.freeplane.features.styles.mindmapmode.stylespane;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Graphics2D;
+import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.Shape;
 import java.awt.geom.Ellipse2D;
@@ -12,6 +13,7 @@ import java.awt.geom.Rectangle2D;
 import java.awt.geom.RoundRectangle2D;
 
 import org.freeplane.core.ui.components.UITools;
+import org.freeplane.features.cloud.CloudShape;
 import org.freeplane.features.nodestyle.NodeStyleShape;
 
 public class StyleLookPainter {
@@ -34,6 +36,56 @@ public class StyleLookPainter {
 			return hexagon(x, y, width, height, height / 4);
 		default:
 			return new RoundRectangle2D.Double(x, y, width, height, height * 0.6, height * 0.6);
+		}
+	}
+
+	static void paintCloud(Graphics2D g, StyleLook look, Rectangle bounds) {
+		if (look.cloudShape == null || bounds.isEmpty())
+			return;
+		final Graphics2D graphics = (Graphics2D) g.create();
+		try {
+			graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+			graphics.setColor(look.cloudColor);
+			graphics.fill(cloudShape(look, bounds));
+		}
+		finally {
+			graphics.dispose();
+		}
+	}
+
+	private static Shape cloudShape(StyleLook look, Rectangle bounds) {
+		final double x = bounds.getX();
+		final double right = bounds.getMaxX();
+		final double top = bounds.getY();
+		final double bottom = bounds.getMaxY();
+		final double height = bounds.getHeight();
+		final double radius = Math.min(StyleRowLayout.scaled(7), Math.min(bounds.width / 2., height / 2.));
+		switch (look.cloudShape) {
+		case RECT:
+			return bounds;
+		case ROUND_RECT:
+			return new RoundRectangle2D.Double(x, top, bounds.width, height, 2 * radius, 2 * radius);
+		default:
+			final Path2D path = new Path2D.Double();
+			path.moveTo(x + radius, top);
+			path.lineTo(right - radius, top);
+			for (int i = 0; i < 3; i++) {
+				final double start = top + i * height / 3;
+				final double end = top + (i + 1) * height / 3;
+				final double mid = (start + end) / 2;
+				if (look.cloudShape == CloudShape.ARC)
+					path.quadTo(right + radius, mid, right - radius, end);
+				else {
+					path.lineTo(right, mid);
+					path.lineTo(right - radius, end);
+				}
+			}
+			path.lineTo(x + radius, bottom);
+			path.quadTo(x, bottom, x, bottom - radius);
+			path.lineTo(x, top + radius);
+			path.quadTo(x, top, x + radius, top);
+			path.closePath();
+			return path;
 		}
 	}
 

@@ -35,14 +35,17 @@ public class StyleLookReader {
 		if (node == null) {
 			final CloudModel cloud = CloudModel.getModel(styleNode);
 			final Color cloudBackground = over(cloud == null ? null : cloud.getColor(), mapBackground);
-			return read(modeController, styleNode, over(NodeStyleModel.getBackgroundColor(styleNode), cloudBackground));
+			return read(modeController, styleNode, over(NodeStyleModel.getBackgroundColor(styleNode), cloudBackground),
+			        cloud, cloudBackground);
 		}
 		final CloudController clouds = CloudController.getController(modeController);
 		final Color ancestorBackground = ancestorBackground(clouds, node, mapBackground);
 		return LogicalStyleController.getController(modeController).withStylesForPreview(node, style, () -> {
-			final Color cloudBackground = over(clouds.getColor(node, option), ancestorBackground);
+			final CloudModel cloud = clouds.getCloud(node, option);
+			final Color cloudBackground = over(cloud == null ? null : cloud.getColor(), ancestorBackground);
 			final NodeStyleController nodeStyles = NodeStyleController.getController(modeController);
-			return read(modeController, node, over(nodeStyles.getBackgroundColor(node, option), cloudBackground));
+			return read(modeController, node, over(nodeStyles.getBackgroundColor(node, option), cloudBackground),
+			        cloud, cloudBackground);
 		});
 	}
 
@@ -70,7 +73,8 @@ public class StyleLookReader {
 		return color.getAlpha() == 255 ? color : ColorUtils.blendColors(color, background);
 	}
 
-	private StyleLook read(ModeController modeController, NodeModel node, Color background) {
+	private StyleLook read(ModeController modeController, NodeModel node, Color background, CloudModel cloud,
+	                       Color cloudBackground) {
 		final StyleOption option = StyleOption.FOR_PREVIEW;
 		final NodeStyleController nodeStyles = NodeStyleController.getController(modeController);
 		final Font font = nodeStyles.getFont(node, option);
@@ -88,6 +92,6 @@ public class StyleLookReader {
 		        ? edge.width * UITools.FONT_SCALE_FACTOR
 		        : (float) nodeStyles.getBorderWidth(node, option).toBaseUnits();
 		return new StyleLook(background, nodeStyles.getColor(node, option), border, font, shape, edge, borderWidth,
-		        borderDash);
+		        borderDash, cloud == null ? null : cloudBackground, cloud == null ? null : cloud.getShape());
 	}
 }

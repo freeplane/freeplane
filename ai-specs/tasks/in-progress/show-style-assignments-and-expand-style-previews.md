@@ -461,22 +461,119 @@
       repeat conditional rule evaluation.
 
 ## Subtask: Expand style previews to inspect their contents
-- **Status:** backlog
+- **Status:** review
 - **Scope:** Show clouds and the style's own icons in the Styles tab.
   Expand a style row to inspect hidden icons, details, attributes and note.
+  Scroll the expanded row into view.
 - **Motivation:** Inspecting a style should not require applying it or
   making every style row taller.
 - **Scenario:** `One` shows its own `1` icon. While `One` remains applied,
-  expanding `WithDetailsAttributesNote` reveals what could be copied to
-  the node. Selecting another node does not change which rows are expanded.
-- **Constraints:** Expansion changes the row, not the map node or its style.
+  clicking the expansion mark between the edge sample and style border
+  of `WithDetailsAttributesNote` reveals what could be copied to the
+  node. If the expanded row extends below the viewport, the Styles tab
+  scrolls to show the whole row. If the row is taller than the viewport,
+  its top aligns with the top of the viewport. In a narrow tab, a
+  minimized row may show only two of five icons before the name. The
+  expanded row keeps those two in place and shows the other three below
+  the border. Selecting another node does not change which rows are
+  expanded.
+- **Glossary:**
+  - **Minimized row:** the existing single-line style preview. Its own
+    height, not a common list height, is the basis for section limits.
+  - **Expanded row:** the same preview with the remaining style icons
+    and available contents below it. Expansion is not style assignment.
+
+  ```mermaid
+  flowchart LR
+    m[Minimized row] -->|expand| e[Expanded row]
+    e -->|minimize| m
+    e -->|reveals| i[Remaining style icons]
+    e -->|reveals| c[Details, attributes and note]
+  ```
+
+- **Constraints:** Expansion changes the row and can scroll the Styles
+  tab. It does not change the selected map nodes or their styles.
+- **Briefing:** The Styles tab is a variable-height Swing list in a
+  scroll pane. A single renderer paints its rows; the list handles clicks
+  and tooltips. A row previews appearance on the primary selected node,
+  but the contents being inspected belong to the style node itself.
 - **Research:**
+
+  ```plantuml
+  @startuml
+  set separator none
+  package "org.freeplane.features.styles.mindmapmode.stylespane" {
+    class StylesPanel
+    class "StylesPanel.StyleRow" as Row {
+      + getPreferredSize(): Dimension
+    }
+    class StyleLookReader {
+      + readPreview(\nmap: MapModel,\nstyle: IStyle,\nnode: NodeModel\n)\n: StyleLook
+    }
+    class StyleLook {
+      + background: Color
+      + shape: NodeStyleShape
+      + edge: StyleEdge
+    }
+    class StyleRowLayout {
+      ~ edge: Rectangle
+      ~ style: Rectangle
+      ~ targetAt(point: Point): Target
+    }
+    StylesPanel *-- Row
+    Row --> StyleLookReader : reads candidate appearance
+    StyleLookReader --> StyleLook : resolves colors, shape and edge
+    Row --> StyleRowLayout : places painted controls
+    StylesPanel --> StyleRowLayout : locates clicks
+  }
+  @enduml
+  ```
+
+  ```plantuml
+  @startuml
+  participant "StylesPanel.StyleRow" as Row
+  participant StyleLookReader
+  participant StyleRowLayout
+  participant StylesPanel
+  participant MLogicalStyleController
+  Row -> StyleLookReader : read preview for row style and selected node
+  StyleLookReader --> Row : StyleLook
+  Row -> StyleRowLayout : lay out at full cell height
+  Row -> Row : paint edge, border, name and controls
+  StylesPanel -> StyleRowLayout : locate mouse press within cell
+  StyleRowLayout --> StylesPanel : STYLE for name or edge
+  StylesPanel -> MLogicalStyleController : assign row style to selected nodes
+  @enduml
+  ```
+
   - `StyleLookReader` already blends the cloud color into the preview
     background; `StyleLook` does not carry the cloud shape. The map uses
     `FoldingMark.SHORTENED` for the minimized-node mark. The list tracks
     viewport width, suppresses horizontal scrolling and has no expansion
-    state. Pressing the style name or edge sample currently assigns the
-    style; Enter assigns the focused style.
+    state. The scroll pane adds its vertical scrollbar as needed.
+    Pressing the style name or edge sample assigns the style; Enter
+    assigns the focused style.
+  - `StyleRowLayout` places the edge, border, name and existing controls
+    using one cell height. `StyleRow` paints the edge and border from
+    those bounds. Increasing only the cell height would also stretch
+    the edge preview and move the controls.
+  - A style node's `getIcons()` returns its own icons in order.
+    `IconController.getIcons(node, option)` collects icons across styles
+    and does not isolate the icons belonging to the previewed style.
+  - Map node tooltips do not reduce details and notes to plain text.
+    `TextController` and `NoteController` transform the stored contents
+    and pass the result to `HtmlUtils.objectToHtml`. It preserves HTML,
+    converts plain text, and handles icons and rendered images. Whether
+    the map shows those tooltips also depends on whether the node is
+    minimized or its details or note are hidden.
+    `AttributeController` builds a tooltip table from names and transformed
+    values; `FreeplaneTooltip` displays node tooltip HTML. The Styles tab
+    instead needs a tooltip when its own section is clipped.
+  - `CloudView` uses a map `NodeView`, its zoom and subtree coordinates.
+    A list cell has none of these. `StylesPanelPreviewTest` already
+    verifies background blending, not the exposed cloud outline.
+  - The root README links to external documentation but does not describe
+    the Styles tab. No project glossary or relevant ADR was found.
 - **Analysis:**
   - Draw the cloud behind and around the style in both states. Expose a
     narrow band on the left, top and bottom and more of the outline on the
@@ -489,22 +586,288 @@
     the width remaining for icons and name in proportion to their full
     widths. Draw whole icons, give unused icon width back to the name,
     and shorten the name with an ellipsis. Preserve at least one icon and
-    the start of the name when both fit. Expansion reveals the full set.
-  - Use the minimized-node mark when there is something to reveal,
-    including style icons that do not fit. Allow explicit expansion and
-    minimization independently of selection so that inspecting a style
-    does not apply it. Selecting a map node does neither automatically.
-  - Enable **Minimize other styles when expanding a style** by default so
-    that explicitly expanding a style minimizes the others. When disabled,
-    leave other expanded styles open for comparison.
+    the start of the name when both fit.
+  - On expansion, keep the visible icons before the name. Show only the
+    remaining icons below the border, in order, wrapping before details,
+    attributes and note. This reveals the full set without duplication.
+  - Show the minimized-node mark only when expansion reveals content:
+    details, attributes, a note, or style icons that do not fit in the
+    minimized row. Point it down when minimized and up in the same place
+    when expanded. Omit it in either state if there is nothing to reveal.
+  - Put the expansion mark between the edge sample and the style border
+    so that it is separate from both assignment click targets. Clicking
+    the mark expands or minimizes only the preview, without assigning
+    its style. Selecting a map node does neither automatically.
+  - Scroll to the whole expanded row, not only its note, so the preview
+    and contents can be inspected together. When it cannot all fit, show
+    the row from the top.
+  - Remember explicit expansion across width changes. If widening an
+    icons-only row makes every icon fit, hide the mark. If narrowing it
+    hides icons again, show the full set and the upward mark without
+    another click.
+  - Put **Minimize other styles when expanding a style** in Preferences →
+    Appearance beside **Format panel size**, not in the Styles menu.
+    Enable it by default. When disabled, leave other expanded styles open
+    for comparison.
   - Show which of details, attributes and note are present with their
     corresponding icons in the expanded row. Show their actual contents:
     details text, attribute names and values, and note text, not just icons.
+  - Put details, attributes and note below the preview border in the
+    same row so that expansion leaves the border, edge sample and row
+    controls at their minimized height and position.
   - Cap each of those three sections independently at six times that
     style's minimized row height. Short content uses only the space it
     needs. Show complete attribute rows only. For each clipped section,
     make its full contents available in a node-style tooltip; unclipped
     sections do not need that tooltip.
+  - Preserve details and note formatting in both the expanded row and
+    the tooltip so that formatting is visible even when the section fits.
+- **Design:**
+
+  ```plantuml
+  @startuml
+  set separator none
+  package "org.freeplane.features.styles.mindmapmode.stylespane" {
+    class "<plain>**±**</plain> StylesPanel" as Panel
+    class "<plain>**±**</plain> StylesPanel.StyleList" as List {
+      + <plain>**±**</plain> getToolTipText(event: MouseEvent): String
+      + <plain>**+**</plain> createToolTip(): JToolTip
+    }
+    class "<plain>**±**</plain> StylesPanel.StyleRow" as Row {
+      + <plain>**±**</plain> getPreferredSize(): Dimension
+    }
+    class "<plain>**±**</plain> StyleRowLayout" as Layout {
+      ~ <plain>**+**</plain> expansionMark: Rectangle
+      ~ <plain>**±**</plain> targetAt(point: Point): Target
+    }
+    enum "<plain>**±**</plain> StyleRowLayout.Target" as Target {
+      <plain>**+**</plain> EXPANSION_MARK
+    }
+    class "<plain>**±**</plain> StyleLookReader" as Reader {
+      + <plain>**±**</plain> readPreview(\nmap: MapModel,\nstyle: IStyle,\nnode: NodeModel\n)\n: StyleLook
+    }
+    class "<plain>**±**</plain> StyleLook" as Look {
+      + <plain>**+**</plain> cloudColor: Color
+      + <plain>**+**</plain> cloudShape: CloudShape
+    }
+    class "<plain>**±**</plain> StyleLookPainter" as Painter {
+      {static} ~ <plain>**+**</plain> paintCloud(\ng: Graphics2D,\nlook: StyleLook,\nbounds: Rectangle\n)\n: void
+    }
+    Panel *-- List
+    Panel *-- Row
+    List --> Layout : hover and click bounds
+    Row --> Layout : measure and paint
+    Layout --> Target
+    Row --> Reader : preview appearance
+    Reader --> Look
+    Row --> Painter
+    Painter --> Look
+  }
+  @enduml
+  ```
+
+  ```plantuml
+  @startuml
+  actor User
+  participant StylesPanel
+  participant StyleRowLayout
+  participant "Styles tab viewport" as Viewport
+  User -> StylesPanel : click expansion mark between edge sample and style border
+  StylesPanel -> StyleRowLayout : locate press within row
+  StyleRowLayout --> StylesPanel : expansion mark
+  StylesPanel -> StylesPanel : remember expanded row; apply preference to other rows
+  StylesPanel -> StyleRowLayout : measure at viewport width and minimized height
+  StyleRowLayout --> StylesPanel : unchanged preview; remaining icons and sections below
+  StylesPanel -> StylesPanel : remeasure rows and lay out the scroll pane
+  StylesPanel -> Viewport : reveal expanded row from its final bounds
+  Viewport --> User : whole row if it fits; top of row otherwise
+  StylesPanel --> User : leave the applied style unchanged
+  User -> StylesPanel : hover clipped section
+  StylesPanel --> User : full formatted section in node-style tooltip
+  @enduml
+  ```
+
+  - Resolve the cloud together with the existing preview background: use
+    the candidate cloud with a selected node, the style node's cloud
+    without one. Ancestor clouds contribute to background blending, not
+    additional outlines. Paint a scaled preview of its outline behind
+    the node, narrow on the left, top and bottom. On the right, reserve
+    20 scaled pixels, capped at half the preview width measured before
+    reserving the expansion mark. Use arcs for `ARC`, points for `STAR`,
+    and square or rounded corners for `RECT` or `ROUND_RECT`;
+    paint no outline without a cloud. Paint the edge sample over the
+    cloud. Leave map painting unchanged.
+  - Use the row style node's own icons in stored order, not icons from
+    the selected node. Fit whole icons within the existing preview
+    height. Reserve the existing controls, assignment-source icon, local
+    modification marker and any expansion mark before laying out name
+    and icons. Divide the remaining width in proportion to the full name
+    and icon widths. Fit an ordered prefix of whole icons, give its unused
+    width to the name and ellipsize the name if necessary. Keep one icon
+    and the start of the name whenever both fit.
+  - Determine whether expansion would reveal content using the minimized
+    layout at the current width. First measure without reserving room for
+    a mark: the mark must not itself hide the icon that would justify it.
+    If there is no content to reveal, paint no triangle and provide no
+    expansion click target, and reserve no space for it. Otherwise put
+    the downward (minimized) or upward (expanded) triangle immediately
+    after the edge sample and before the style border, outside the cloud
+    and style border. Reserve 12 scaled pixels for the mark and a
+    4-scaled-pixel gap before the border from the available preview
+    width. At narrower widths, use only the preview width left after
+    reserving the cloud band. Do not overlap the edge sample or controls.
+    Keep the edge sample and right-side controls in place. Remeasure the
+    name and icons with the remaining width. Use the same bounds to
+    paint and hit-test the triangle in both states. Keep clicks on the
+    style name and edge sample as assignment clicks. Keep explicit
+    expansion state in the panel, keyed by the style definition, not
+    the list index or selected node. Do not write expansion state to
+    a style or map. A resize remeasures the row; it neither changes
+    that state nor minimizes other rows.
+  - Lay out the preview border, edge sample and existing row controls
+    using the style's minimized row height, not the expanded cell height.
+    Keep the same icons before the name. Starting at the first icon that
+    did not fit, lay out the remaining icons below the border, wrapping
+    whole icons in their original order. Put details, attributes and note
+    after the last icon line. The area below the border is part of the
+    same list row but is not a style assignment click target.
+  - For details and note, transform the content on the row's style node
+    as the corresponding node tooltip does. Convert the result with
+    `HtmlUtils.objectToHtml`. Use the same formatted content for the row
+    and its tooltip: clip the rendered section, not the HTML string.
+    Decide whether to show the tooltip from clipping in the Styles tab,
+    independently of whether that content is hidden on the map.
+  - Show a presence icon next to each nonempty section. Read attribute
+    names and values from the style node's `NodeAttributeTableModel` in
+    table order; display the values as the attribute tooltip does. Measure
+    each section at the available width. Cap each at six times the row's
+    minimized height, without padding short sections to the limit. End
+    the attributes section at the last complete row that fits. For any
+    clipped section, return just its full HTML in a `FreeplaneTooltip`
+    using the map URL as base; preserve existing control tooltips.
+  - Use the same width-dependent layout for cell height, paint, hover and
+    click bounds. Recompute on viewport width and style changes; refresh
+    all affected cell heights after toggling. After an explicit expansion,
+    use the expanded row's bounds after layout at the resulting viewport
+    width, including any scrollbar or other rows minimized by the
+    preference. Request vertical scrolling of the row from its top for
+    at most the viewport height. Leave the viewport position unchanged if
+    that area is already visible. Do not request this scroll on minimize,
+    selection changes or resize alone. Do not select or apply a style on
+    expansion, change keyboard assignments or modify the map.
+  - Add the boolean `minimizeOtherStylesWhenExpanding` immediately after
+    `styleEditorPanelSize` in `preferences.xml`, with default `true` in
+    `freeplane.properties` and the agreed English preference label. On
+    explicit expansion, minimize the other rows only if the preference is
+    enabled. Its English key is `OptionPanel.minimizeOtherStylesWhenExpanding`.
+    Do not add a Styles menu entry.
+  - **Living documents:** None affected
+- **Test specification:**
+  - **Automated tests:**
+    - **±** `StylesPanelPreviewTest`
+      - **+** `showsEachCloudOutlineWithoutHidingTheEdge`: paint `ARC`,
+        `STAR`, `RECT`, `ROUND_RECT` and a style without a cloud in both
+        states. Check the 20-scaled-pixel right band at a width that
+        accommodates it, the outline of each shape, the exposed color
+        on the other three sides, unchanged minimized heights and
+        a visible edge sample. Cover selected-node and no-selection reads.
+      - **+** `sharesPreviewWidthBetweenStyleIconsAndName`: use different
+        icon widths and a long name. Check all icons when space permits,
+        proportional allocation when it does not, return of unused width
+        to the ellipsized name, and a whole icon plus the start of the
+        name when both fit. Distinguish the style icons from local icons
+        on the selected node and from the assignment-source icon.
+      - **+** `showsTheExpansionMarkOnlyWhenExpansionRevealsContent`:
+        give a style no details, attributes or note. At a width where its
+        own icons just fit without a mark, verify that it has no mark,
+        no expansion target and no gap reserved for the mark. Narrow
+        the row until an icon is hidden; check
+        that the downward mark appears. Widen it again and verify that
+        the mark disappears.
+      - **+** `wrapsOnlyTheRemainingStyleIconsBelowTheBorder`: give a
+        style five distinguishable icons and details. Size the row so
+        that two icons fit before the name. Expand it: the first two and
+        the name stay in place; the last three appear once each, in order,
+        below the border and before details. Also exercise a width and
+        icon count that require more than one line below the border.
+      - **+** `remembersExpansionWhenAllStyleIconsTemporarilyFit`: expand
+        a narrow icons-only row. Widen it until all icons fit on the
+        minimized row and check that there is no mark or expansion target.
+        Narrow it again without clicking; check that all icons remain
+        visible and the upward mark returns.
+      - **+** `togglesThePreviewWithoutAssigningTheStyle`: click the
+        downward mark on an unassigned style with content. Check that it
+        is between the painted edge sample and the style border, and
+        that the contents appear and an upward mark replaces it at the
+        same spot.
+        Click again to minimize. Neither click changes the assigned style.
+      - **+** `scrollsTheExpandedRowFullyIntoView`: with a laid-out Styles
+        tab scroll pane, click the painted mark on a row near the bottom
+        of the viewport. The row fits when expanded but extends below the
+        initial viewport. Check that the viewport contains the whole row
+        using its final bounds and that the applied style does not change.
+      - **+** `alignsATallExpandedRowWithTheTopOfTheViewport`: click the
+        painted mark on a row that expands beyond the viewport height.
+        Start with an expanded row above it and enable the preference to
+        minimize other rows. Check that the new expanded row's top, after
+        the earlier row minimizes, aligns with the top of the viewport.
+      - **+** `keepsTheViewportPositionWhenTheExpandedRowIsAlreadyVisible`:
+        start at a nonzero scroll position where a row will fit without
+        moving the viewport. Click its painted mark and check that the
+        whole expanded row is visible and the scroll position is unchanged.
+      - **+** `minimizesOtherStylesWhenExpandingUnlessDisabled`: expand
+        two styles in succession with the default preference; only the
+        second stays expanded. Disable the preference and expand the first
+        again; both stay expanded and the assigned style does not change.
+      - **+** `keepsTheExpandedStyleWhenSelectingAnotherNode`: select a
+        node with a different assignment. Verify that only the current
+        style and assignment indications follow it; the previously
+        expanded row still shows its style node's contents.
+      - **+** `limitsEachSectionUsingTheStylesMinimizedHeight`: use styles
+        with different font heights, long contents and short contents.
+        Check independent six-height limits, no blank space added to
+        short sections, correct presence icons, and omission of absent
+        sections. Check that the last visible attribute row is complete
+        and its tooltip includes all names and values in order.
+      - **+** `expandsBelowTheBorderWithoutMovingTheRowControls`: compare
+        the preview before and after expanding a style with details,
+        attributes and a note. Verify that the cell grows below the
+        border. The border, edge sample and existing row controls keep
+        their size and position within the row. Clicking the contents
+        below the border does not assign the style.
+      - **+** `showsFormattedDetailsAndNoteInTheExpandedRow`: expand a
+        style with short formatted details and a formatted note. Check
+        their formatting in the painted row; neither needs a tooltip.
+      - **+** `showsTheFullFormattedSectionWhenTheRowClipsIt`: for both
+        details and note, check that the row shows formatted content up
+        to its height limit and hovering the clipped section exposes its
+        formatted ending, which is not visible in the row.
+    - **±** `StylesPanelDisplayScaleTest`
+      - **±** `scalesStylesTabAndFormatBadge`: at 1× and 1.5×, click the
+        painted triangle to expand and minimize a narrow row. Check that
+        the whole assignment-source icon, local modification marker and
+        edge sample remain separate. Verify that clicks on the edge
+        sample and style name still assign the style.
+  - **Manual tests:**
+    - Compare the four cloud outlines at the narrow tab width: the right
+      band should let a reader distinguish the shapes, not just colors.
+- **Implementation notes:**
+  - **Tradeoffs:**
+    - Lay out the viewport again when the scrollbar changes the list
+      width, so Swing does not limit the scroll using a list height
+      measured at the previous width.
+    - Keep the edge sample clickable when a narrow row leaves room for
+      the expansion mark but not the border, since the mark itself
+      does not assign the style.
+    - Read list selection during measurement because Swing passes
+      `isSelected=false` when it measures cells. Otherwise space used
+      by the local modification marker can change which icons wrap
+      after the cell height has already been calculated. Keep the
+      text-height allowance tied to the renderer's `isSelected`
+      argument so it does not change the displayed row height.
+    - Use `NodeTooltipManager` so clipped sections can be scrolled in
+      the tooltip. Exempt the Styles tab from the map tooltip visibility
+      preference.
 
 ## Subtask: Copy from a style using its row menu
 - **Status:** backlog

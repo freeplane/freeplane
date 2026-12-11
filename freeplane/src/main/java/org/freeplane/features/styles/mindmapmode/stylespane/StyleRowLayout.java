@@ -7,7 +7,7 @@ import org.freeplane.core.ui.components.UITools;
 
 class StyleRowLayout {
 	enum Target {
-		STYLE, ASSIGN_AND_REMOVE, MENU
+		STYLE, ASSIGN_AND_REMOVE, MENU, EXPANSION_MARK
 	}
 
 	static final int PADDING = scaled(4);
@@ -27,6 +27,7 @@ class StyleRowLayout {
 	final Rectangle accelerator;
 	final Rectangle assignAndRemove;
 	final Rectangle menu;
+	final Rectangle expansionMark = new Rectangle();
 
 	StyleRowLayout(int width, int height, int acceleratorWidth) {
 		menu = new Rectangle(width - ROW_INSET - MENU_SIZE, (height - MENU_SIZE) / 2, MENU_SIZE, MENU_SIZE);
@@ -40,10 +41,13 @@ class StyleRowLayout {
 	}
 
 	Target targetAt(Point point) {
+		if (expansionMark.contains(point))
+			return Target.EXPANSION_MARK;
 		if (menu.contains(point))
 			return Target.MENU;
 		if (assignAndRemove.contains(point))
 			return Target.ASSIGN_AND_REMOVE;
-		return style.contains(point) || (style.width > 0 && edge.contains(point)) ? Target.STYLE : null;
+		final boolean edgeTarget = (style.width > 0 || !expansionMark.isEmpty()) && edge.contains(point);
+		return style.contains(point) || edgeTarget ? Target.STYLE : null;
 	}
 }

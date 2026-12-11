@@ -14,7 +14,9 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
 
 import java.awt.Color;
 import java.awt.Dimension;
@@ -68,6 +70,8 @@ import org.freeplane.features.styles.LogicalStyleModel;
 import org.freeplane.features.styles.mindmapmode.styleeditorpanel.LocalModificationMenu;
 import org.freeplane.features.styles.mindmapmode.styleeditorpanel.LocalModificationTracker;
 import org.freeplane.features.styles.mindmapmode.styleeditorpanel.StyleBoxModificationLayerTest;
+import org.freeplane.features.text.DetailModel;
+import org.freeplane.features.text.TextController;
 import org.junit.Test;
 import org.mockito.MockedStatic;
 
@@ -201,9 +205,22 @@ public class StylesPanelDisplayScaleTest {
     private static void verifyBadges(float scale) {
         final StyleAssignmentTestFixture fixture = new StyleAssignmentTestFixture();
         try {
-            final IStyle style = fixture.addStyle("Current style");
+            final IStyle style = fixture.addStyle("Current");
+            final IStyle other = fixture.addStyle("Other");
             final NodeModel definition = fixture.definition(style);
+            final String details = "Details of this style";
+            final DetailModel detail = DetailModel.createDetailText(definition);
+            detail.setText(details);
+            final TextController textController = mock(TextController.class);
+            when(fixture.mode.getExtension(TextController.class)).thenReturn(textController);
+            when(textController.getTransformedObjectNoFormattingNoThrow(definition, detail, details)).thenReturn(details);
+            final Color previewColor = new Color(0x9a2720);
             final NodeStyleModel font = NodeStyleModel.createNodeStyleModel(definition);
+            font.setColor(previewColor);
+            final EdgeModel edge = EdgeModel.createEdgeModel(definition);
+            edge.setColor(Color.GREEN);
+            edge.setWidth(3);
+            edge.setStyle(EdgeStyle.EDGESTYLE_LINEAR);
             font.setFontFamilyName(Font.SANS_SERIF);
             font.setFontSize(16);
             font.setShape(NodeStyleShape.rectangle);
@@ -215,7 +232,8 @@ public class StylesPanelDisplayScaleTest {
             LocalModificationTracker.publish(fixture.selected, 1, Collections.singletonList(
                 new LocalModificationTracker.Item("Font size", () -> {})));
             try {
-                final JList<StyleListItem> list = styleList(fixture.openStylesPanel());
+                final StylesPanel panel = fixture.openStylesPanel();
+                final JList<StyleListItem> list = styleList(panel);
                 list.setForeground(Color.BLUE);
                 list.setBackground(new Color(0x50F060));
                 list.setFont(list.getFont().deriveFont(22f * scale));
@@ -227,13 +245,13 @@ public class StylesPanelDisplayScaleTest {
                 final int verticalPadding = Math.round(12 * scale);
                 final Font styleFont = new Font(Font.SANS_SERIF, Font.PLAIN, 16).deriveFont(16f * scale);
                 final int previewHeight = list.getFontMetrics(styleFont).getHeight() + Math.round(6 * scale);
-                assertThat(cell.height).as("list measures the row with the style font as before")
+                assertThat(cell.height).as("current row preserves its minimized height")
                     .isEqualTo(previewHeight + verticalPadding);
                 assertThat(renderer(list, row).getPreferredSize().height).as("current renderer keeps its text-height allowance")
                     .isEqualTo(list.getFontMetrics(list.getFont()).getHeight() + Math.round(6 * scale) + verticalPadding);
                 final int border = Math.round(8 * scale);
-                final int starSize = previewHeight - 2 * border - 2;
-                assertThat(starSize).isPositive().isLessThan(Math.round(14 * scale));
+                final int starSize = Math.min(Math.round(14 * scale), previewHeight - 2 * border - 2);
+                assertThat(starSize).isPositive();
                 final Rectangle preview = new StyleRowLayout(cell.width, cell.height, 0).style;
                 final int starX = StyleModificationMarker.boundsIn(preview).x - starSize;
                 assertThat(starX + starSize).isLessThanOrEqualTo(stylesBadge.x);
@@ -245,6 +263,37 @@ public class StylesPanelDisplayScaleTest {
                 assertThat(rendered.getRGB(starX, verticalPadding / 2 + border - 2))
                     .as("top border is not covered")
                     .isEqualTo(Color.MAGENTA.getRGB());
+
+                final int edgeWidth = Math.round(28 * scale);
+                final int markWidth = Math.round(12 * scale);
+                final int markTop = (cell.height - markWidth) / 2;
+                final Rectangle markSlot = new Rectangle(edgeWidth, markTop, markWidth, markWidth);
+                final Color markColor = list.getSelectionForeground();
+                final Point down = paintedMark(rendered, markSlot, markColor);
+                final Rectangle paintedEdge = colorBounds(rendered, Color.GREEN);
+                final Rectangle paintedBorder = colorBounds(rendered, Color.MAGENTA);
+                assertThat(down.x).isGreaterThanOrEqualTo(paintedEdge.x + paintedEdge.width);
+                assertThat(down.x).isLessThan(paintedBorder.x);
+                click(list, cell.x + down.x, cell.y + down.y);
+                final Rectangle expandedCell = list.getCellBounds(row, row);
+                final BufferedImage expanded = paintRow(renderer(list, row), expandedCell);
+                assertThat(expandedCell.height).isGreaterThan(cell.height);
+                assertThat(expanded.getRGB(starX, starY, starSize, starSize, null, 0, starSize))
+                    .containsExactly(expectedStar.getRGB(0, 0, starSize, starSize, null, 0, starSize));
+                assertThat(expanded.getRGB(0, 0, edgeWidth, cell.height, null, 0, edgeWidth))
+                    .containsExactly(rendered.getRGB(0, 0, edgeWidth, cell.height, null, 0, edgeWidth));
+                assertThat(expanded.getRGB(stylesBadge.x, stylesBadge.y, stylesBadge.width, stylesBadge.height, null, 0, stylesBadge.width))
+                    .containsExactly(rendered.getRGB(stylesBadge.x, stylesBadge.y, stylesBadge.width, stylesBadge.height, null, 0, stylesBadge.width));
+                final int menuX = cell.x + cell.width - Math.round(8 * scale) - Math.round(18 * scale) / 2;
+                final int rowY = cell.y + cell.height / 2;
+                assertThat(list.getToolTipText(hover(list, menuX, rowY))).isEqualTo("styles_panel.menu");
+                assertThat(list.getToolTipText(hover(list, menuX - Math.round(18 * scale), rowY)))
+                    .isEqualTo("styles_panel.assign_and_remove_overriding_local_formatting");
+                assertThat(LogicalStyleModel.getStyle(fixture.selected)).isEqualTo(style);
+                final Point up = paintedMark(expanded, markSlot, markColor);
+                assertThat(up.x).isEqualTo(down.x);
+                click(list, expandedCell.x + up.x, expandedCell.y + up.y);
+                assertThat(list.getCellBounds(row, row).height).isEqualTo(cell.height);
 
                 final JComboBox<IStyle> selector = new JComboBox<>(new IStyle[] {style});
                 selector.setForeground(Color.YELLOW);
@@ -275,6 +324,30 @@ public class StylesPanelDisplayScaleTest {
                     menu.verify(() -> LocalModificationMenu.show(eq(list), anyInt(), anyInt(), same(fixture.selected)));
                     menu.verify(() -> LocalModificationMenu.show(eq(layer), anyInt(), anyInt(), same(fixture.selected)));
                 }
+
+                list.setSize(Math.round(86 * scale), list.getHeight());
+                LogicalStyleModel.createExtension(fixture.selected).setStyle(other);
+                panel.nodeChanged(null);
+                final Rectangle narrowCell = list.getCellBounds(row, row);
+                final BufferedImage narrow = paintRow(renderer(list, row), narrowCell);
+                final Rectangle edgeSample = colorBounds(narrow, Color.GREEN);
+                final Point narrowMark = paintedMark(narrow, markSlot, list.getForeground());
+                assertThat(narrowMark.x).isGreaterThanOrEqualTo(edgeSample.x + edgeSample.width);
+                click(list, narrowCell.x + (int) edgeSample.getCenterX(), narrowCell.y + (int) edgeSample.getCenterY());
+                assertThat(LogicalStyleModel.getStyle(fixture.selected)).as("the edge assigns even when the mark uses all the preview width")
+                    .isEqualTo(style);
+                assertThat(list.getCellBounds(row, row).height).isEqualTo(cell.height);
+
+                list.setSize(Math.round(200 * scale), list.getHeight());
+                LogicalStyleModel.createExtension(fixture.selected).setStyle(other);
+                panel.nodeChanged(null);
+                final Rectangle unassignedCell = list.getCellBounds(row, row);
+                final BufferedImage unassigned = paintRow(renderer(list, row), unassignedCell);
+                final Rectangle name = colorBounds(unassigned, previewColor);
+                click(list, unassignedCell.x + (int) name.getCenterX(), unassignedCell.y + (int) name.getCenterY());
+                assertThat(LogicalStyleModel.getStyle(fixture.selected)).as("clicking the painted name assigns the style")
+                    .isEqualTo(style);
+                assertThat(list.getCellBounds(row, row).height).isEqualTo(cell.height);
             }
             finally {
                 LocalModificationTracker.publish(null, 0, Collections.emptyList());
@@ -283,6 +356,13 @@ public class StylesPanelDisplayScaleTest {
         finally {
             SwingUtilities.invokeLater(fixture::close);
         }
+    }
+
+    private static Point paintedMark(BufferedImage row, Rectangle slot, Color color) {
+        final Rectangle mark = colorBounds(row.getSubimage(slot.x, slot.y, slot.width, slot.height), color);
+        final Point point = new Point(slot.x + (int) mark.getCenterX(), slot.y + (int) mark.getCenterY());
+        assertThat(row.getRGB(point.x, point.y)).isEqualTo(color.getRGB());
+        return point;
     }
 
     private static Rectangle verifyBadgeColors(BufferedImage image, Color background, Color countColor) {
