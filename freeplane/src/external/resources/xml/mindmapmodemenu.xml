@@ -331,6 +331,7 @@
 				<Entry name="ToggleLeftToolbarAction" />
 				<Entry name="ToggleStatusAction" />
 				<Entry name="SetBooleanPropertyAction.show_creation_modification_in_status" />
+				<Entry name="SetBooleanPropertyAction.show_breadcrumb_in_status" />
 				<Entry name="ToggleScrollbarsAction" />
 				<Entry name="ToggleMapOverviewAction" />
 				<Entry name="ToggleBookmarksToolbarAction" />
