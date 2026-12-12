@@ -336,6 +336,9 @@
 				<boolean name="selected_map_follows_active_window" />
 				<boolean name="select_node_on_menuitem_link_clicked" />
 			</separator>
+			<separator name="navigation">
+				<boolean name="map_navigation_by_recent_use" />
+			</separator>
 			<separator name="scrollling">
 				<number name="scrollbar_increment" />
 				<boolean name="slow_scroll_selected_node" />
