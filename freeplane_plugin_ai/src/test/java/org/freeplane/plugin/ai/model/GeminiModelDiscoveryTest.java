@@ -1,5 +1,7 @@
 package org.freeplane.plugin.ai.model;
 
+import static org.freeplane.plugin.ai.model.ProviderTestAccounts.accountId;
+
 import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -18,7 +20,7 @@ import static org.mockito.Mockito.when;
 public class GeminiModelDiscoveryTest {
     @Test
     public void discoversAllPagesAndUsesExactGoogleMetadata() {
-        AIProviderConfiguration configuration = configuration();
+        AIProviderSettings configuration = configuration();
         OpenRouterModelMetadataCatalog metadata = mock(OpenRouterModelMetadataCatalog.class);
         when(metadata.find("google/gemini-first")).thenReturn(toolCapable("google/gemini-first"));
         when(metadata.find("google/gemini-second")).thenReturn(toolCapable("google/gemini-second"));
@@ -45,7 +47,7 @@ public class GeminiModelDiscoveryTest {
 
     @Test
     public void failedListRequestFailsDiscovery() {
-        AIProviderConfiguration configuration = configuration();
+        AIProviderSettings configuration = configuration();
         OpenRouterModelMetadataCatalog metadata = mock(OpenRouterModelMetadataCatalog.class);
         RecordingGeminiDiscovery discovery = new RecordingGeminiDiscovery(metadata);
         discovery.addResponse(500, "");
@@ -56,12 +58,9 @@ public class GeminiModelDiscoveryTest {
         verifyNoInteractions(metadata);
     }
 
-    private AIProviderConfiguration configuration() {
-        AIProviderConfiguration configuration = mock(AIProviderConfiguration.class);
-        when(configuration.isGeminiConfigured()).thenReturn(true);
-        when(configuration.getGeminiServiceAddress()).thenReturn("https://gemini.example/v1beta");
-        when(configuration.getGeminiKey()).thenReturn("gemini-key");
-        return configuration;
+    private AIProviderSettings configuration() {
+        return new AIProviderSettings(accountId("gemini"), "", AIProvider.GEMINI,
+            "https://gemini.example/v1beta", "", "gemini-key", AIModelListConfiguration.parse(""));
     }
 
     private OpenAIModelItem toolCapable(String id) {

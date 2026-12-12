@@ -1,5 +1,7 @@
 package org.freeplane.plugin.ai.model.ui;
 
+import static org.freeplane.plugin.ai.model.ProviderTestAccounts.accountId;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -31,6 +33,7 @@ import org.freeplane.plugin.ai.model.AIProviderConfiguration;
 import org.junit.Test;
 
 public class AIModelSelectorTest {
+    private final AIProviderConfiguration configuration = mock(AIProviderConfiguration.class);
     private final AIModelDescriptor gemini = descriptor(
         "gemini", "gemini-2.5-flash", "Gemini: gemini-2.5-flash");
     private final AIModelDescriptor openRouter = descriptor(
@@ -109,6 +112,30 @@ public class AIModelSelectorTest {
         setEditorText(uut, "no match");
         applyPendingFilter(uut);
         assertThat(displayedModels(uut)).isEmpty();
+    }
+
+    @Test
+    public void hidingProviderNamesPreservesSortingAndFiltering() throws Exception {
+        AIModelDescriptor work = descriptor("work", "alpha", "Work: alpha");
+        AIModelSelector uut = selector(new AIModelFilterState(), Collections.emptyList());
+        uut.setAvailableModelDescriptors(Arrays.asList(work, gemini), work.getSelectionValue());
+        assertThat(displayedModels(uut)).containsExactly(gemini, work);
+        openPopup(uut);
+        setEditorText(uut, "work");
+        applyPendingFilter(uut);
+        assertThat(displayedModels(uut)).containsExactly(work);
+
+        when(configuration.showsProviderNameInModelSelector()).thenReturn(false);
+        SwingUtilities.invokeAndWait(uut::refreshModelDisplay);
+
+        assertThat(editor(uut).getText()).isEqualTo("work");
+        assertThat(displayedModels(uut)).containsExactly(work);
+        setEditorText(uut, "WORK");
+        applyPendingFilter(uut);
+        assertThat(displayedModels(uut)).containsExactly(work);
+        closePopup(uut);
+        assertThat(editor(uut).getText()).isEqualTo("alpha");
+        assertThat(displayedModels(uut)).containsExactly(gemini, work);
     }
 
     @Test
@@ -232,13 +259,12 @@ public class AIModelSelectorTest {
 
     private AIModelSelector selector(AIModelFilterState filterState,
                                      List<AIModelDescriptor> alwaysVisibleOptions) {
-        AIProviderConfiguration configuration = mock(AIProviderConfiguration.class);
+        when(configuration.showsProviderNameInModelSelector()).thenReturn(true);
         when(configuration.hasConfiguredProvider()).thenReturn(true);
         return new AIModelSelector(
             configuration,
             filterState,
             alwaysVisibleOptions,
-            AIModelDescriptor::getDisplayName,
             () -> "No model selected");
     }
 
@@ -304,6 +330,6 @@ public class AIModelSelectorTest {
     }
 
     private AIModelDescriptor descriptor(String provider, String model, String displayName) {
-        return new AIModelDescriptor(provider, model, displayName, false);
+        return new AIModelDescriptor(accountId(provider), model, displayName, false);
     }
 }

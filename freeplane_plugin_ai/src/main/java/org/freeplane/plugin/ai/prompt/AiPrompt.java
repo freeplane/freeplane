@@ -78,7 +78,10 @@ public class AiPrompt {
     public void setModelSelectionValue(String modelSelectionValue) {
         String normalizedSelectionValue = normalizeOptional(modelSelectionValue);
         this.modelSelectionValue = normalizedSelectionValue == null ? "" : normalizedSelectionValue;
-        setModelSelection(AIModelSelection.fromSelectionValue(normalizedSelectionValue));
+        AIModelSelection selection = AIModelSelection.fromSelectionValue(normalizedSelectionValue);
+        setModelSelection(selection);
+        if (selection != null)
+            this.modelSelectionValue = selection.getSelectionValue();
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -142,7 +145,7 @@ public class AiPrompt {
             return "";
         }
         AIModelSelection selection = modelConfiguration.getModelSelection();
-        return AIModelSelection.createSelectionValue(selection.getProviderName(), selection.getModelName());
+        return selection.getSelectionValue();
     }
 
     private static AIModelConfiguration normalizeModelConfiguration(AIModelConfiguration modelConfiguration) {

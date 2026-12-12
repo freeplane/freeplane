@@ -24,7 +24,7 @@ public class OpenAICompatibleModelDiscovery {
         requestyInterpreter = new RequestyModelMetadataInterpreter();
     }
 
-    public AIModelDiscoveryResult discover(OpenAICompatibleProviderConfiguration configuration) {
+    public AIModelDiscoveryResult discover(AIProviderSettings configuration) {
         if (configuration == null || !configuration.isConfigured()
             || configuration.getModelsAddress().isEmpty()) {
             return AIModelDiscoveryResult.failed();
@@ -37,7 +37,7 @@ public class OpenAICompatibleModelDiscovery {
             if (!configuration.getApiKey().isEmpty()) {
                 connection.setRequestProperty("Authorization", "Bearer " + configuration.getApiKey());
             }
-            if (configuration.getProvider() == OpenAICompatibleProvider.OPENROUTER) {
+            if (configuration.getProvider() == AIProvider.OPENROUTER) {
                 connection.setRequestProperty("HTTP-Referer", "https://github.com/freeplane/freeplane");
                 connection.setRequestProperty("X-Title", "Freeplane");
             }
@@ -46,7 +46,7 @@ public class OpenAICompatibleModelDiscovery {
             }
             try (InputStream inputStream = connection.getInputStream();
                  Reader reader = new InputStreamReader(inputStream, StandardCharsets.UTF_8)) {
-                return AIModelDiscoveryResult.success(parseResponse(reader, configuration.getProvider()));
+                return AIModelDiscoveryResult.success(parseResponse(reader, configuration));
             }
         }
         catch (IOException | RuntimeException exception) {
@@ -55,7 +55,7 @@ public class OpenAICompatibleModelDiscovery {
     }
 
     List<DiscoveredAIModel> parseResponse(Reader reader,
-                                          OpenAICompatibleProvider provider) throws IOException {
+                                          AIProviderSettings configuration) throws IOException {
         ModelsResponse response = objectMapper.readValue(reader, ModelsResponse.class);
         if (response == null || response.models == null) {
             throw new IOException("Model response has no data array");
@@ -66,10 +66,10 @@ public class OpenAICompatibleModelDiscovery {
                 continue;
             }
             models.add(new DiscoveredAIModel(
-                provider.getProviderName(),
+                configuration.getConfigurationId(),
                 modelItem.getId().trim(),
                 modelItem.isFreeModel(),
-                nativeCapabilities(provider, modelItem)));
+                nativeCapabilities(configuration.getProvider(), modelItem)));
         }
         return models;
     }
@@ -78,7 +78,7 @@ public class OpenAICompatibleModelDiscovery {
         return (HttpURLConnection) url.openConnection();
     }
 
-    private AIModelCapabilities nativeCapabilities(OpenAICompatibleProvider provider,
+    private AIModelCapabilities nativeCapabilities(AIProvider provider,
                                                     OpenAIModelItem modelItem) {
         switch (provider) {
             case OPENROUTER:

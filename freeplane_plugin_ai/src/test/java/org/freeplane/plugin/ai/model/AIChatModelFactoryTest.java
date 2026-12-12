@@ -1,5 +1,7 @@
 package org.freeplane.plugin.ai.model;
 
+import static org.freeplane.plugin.ai.model.ProviderTestAccounts.accountId;
+
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.chat.request.ChatRequestParameters;
 import dev.langchain4j.model.googleai.GeminiThinkingConfig;
@@ -22,10 +24,10 @@ public class AIChatModelFactoryTest {
     @Test
     public void createChatLanguageModel_setsMaxRetriesForOpenRouter() throws Exception {
         AIProviderConfiguration configuration = mock(AIProviderConfiguration.class);
-        whenDefaultModelConfiguration(configuration, AIChatModelFactory.PROVIDER_NAME_OPENROUTER, "openai/gpt-5");
-        whenOpenAICompatibleProvider(
+        whenDefaultModelConfiguration(configuration, "openrouter", "openai/gpt-5");
+        whenProvider(
             configuration,
-            OpenAICompatibleProvider.OPENROUTER,
+            AIProvider.OPENROUTER,
             "https://openrouter.ai/api/v1",
             "test-key");
 
@@ -39,13 +41,13 @@ public class AIChatModelFactoryTest {
     public void createChatLanguageModel_appliesOpenRouterTemperatureAndThinkingEffort() throws Exception {
         AIProviderConfiguration configuration = mock(AIProviderConfiguration.class);
         AIModelConfiguration modelConfiguration = AIModelConfiguration.of(
-            AIModelSelection.fromSelectionValue("openrouter|openai/gpt-5"),
+            AIModelSelection.fromSelectionValue(accountId("openrouter") + "|openai/gpt-5"),
             AiThinkingEffort.XHIGH,
             AiTemperature.of(0.2));
         when(configuration.getDefaultModelConfiguration()).thenReturn(modelConfiguration);
-        whenOpenAICompatibleProvider(
+        whenProvider(
             configuration,
-            OpenAICompatibleProvider.OPENROUTER,
+            AIProvider.OPENROUTER,
             "https://openrouter.ai/api/v1",
             "test-key");
 
@@ -61,13 +63,13 @@ public class AIChatModelFactoryTest {
     public void createChatLanguageModel_omitsOpenRouterTemperatureForModelDefault() throws Exception {
         AIProviderConfiguration configuration = mock(AIProviderConfiguration.class);
         AIModelConfiguration modelConfiguration = AIModelConfiguration.of(
-            AIModelSelection.fromSelectionValue("openrouter|openai/gpt-5"),
+            AIModelSelection.fromSelectionValue(accountId("openrouter") + "|openai/gpt-5"),
             AiThinkingEffort.XHIGH,
             AiTemperature.modelDefault());
         when(configuration.getDefaultModelConfiguration()).thenReturn(modelConfiguration);
-        whenOpenAICompatibleProvider(
+        whenProvider(
             configuration,
-            OpenAICompatibleProvider.OPENROUTER,
+            AIProvider.OPENROUTER,
             "https://openrouter.ai/api/v1",
             "test-key");
 
@@ -80,7 +82,7 @@ public class AIChatModelFactoryTest {
     public void createChatLanguageModel_resolvesRequestConfigurationOverDefaultsByField() throws Exception {
         AIProviderConfiguration configuration = mock(AIProviderConfiguration.class);
         AIModelConfiguration defaultConfiguration = AIModelConfiguration.of(
-            AIModelSelection.fromSelectionValue("openrouter|openai/gpt-5"),
+            AIModelSelection.fromSelectionValue(accountId("openrouter") + "|openai/gpt-5"),
             AiThinkingEffort.HIGH,
             AiTemperature.of(0.9));
         AIModelConfiguration requestConfiguration = AIModelConfiguration.of(
@@ -88,9 +90,9 @@ public class AIChatModelFactoryTest {
             AiThinkingEffort.NONE,
             null);
         when(configuration.getDefaultModelConfiguration()).thenReturn(defaultConfiguration);
-        whenOpenAICompatibleProvider(
+        whenProvider(
             configuration,
-            OpenAICompatibleProvider.OPENROUTER,
+            AIProvider.OPENROUTER,
             "https://openrouter.ai/api/v1",
             "test-key");
 
@@ -105,7 +107,7 @@ public class AIChatModelFactoryTest {
     public void createChatLanguageModel_usesRequestModelDefaultInsteadOfFallbackTemperature() throws Exception {
         AIProviderConfiguration configuration = mock(AIProviderConfiguration.class);
         AIModelConfiguration defaultConfiguration = AIModelConfiguration.of(
-            AIModelSelection.fromSelectionValue("openrouter|openai/gpt-5"),
+            AIModelSelection.fromSelectionValue(accountId("openrouter") + "|openai/gpt-5"),
             AiThinkingEffort.HIGH,
             AiTemperature.of(0.9));
         AIModelConfiguration requestConfiguration = AIModelConfiguration.of(
@@ -113,9 +115,9 @@ public class AIChatModelFactoryTest {
             null,
             AiTemperature.modelDefault());
         when(configuration.getDefaultModelConfiguration()).thenReturn(defaultConfiguration);
-        whenOpenAICompatibleProvider(
+        whenProvider(
             configuration,
-            OpenAICompatibleProvider.OPENROUTER,
+            AIProvider.OPENROUTER,
             "https://openrouter.ai/api/v1",
             "test-key");
 
@@ -127,15 +129,15 @@ public class AIChatModelFactoryTest {
 
     @Test
     public void createsEachOpenAICompatibleProviderWithOwnConfiguration() throws Exception {
-        for (OpenAICompatibleProvider provider : OpenAICompatibleProvider.values()) {
+        for (AIProvider provider : java.util.List.of(AIProvider.OPENAI, AIProvider.OPENROUTER, AIProvider.REQUESTY, AIProvider.CUSTOM)) {
             AIProviderConfiguration configuration = mock(AIProviderConfiguration.class);
             String modelName = provider.getProviderName() + "-model";
             whenDefaultModelConfiguration(configuration, provider.getProviderName(), modelName);
-            whenOpenAICompatibleProvider(
+            whenProvider(
                 configuration,
                 provider,
                 "https://" + provider.getProviderName() + ".example/v1",
-                provider == OpenAICompatibleProvider.CUSTOM ? "" : provider.getProviderName() + "-key");
+                provider == AIProvider.CUSTOM ? "" : provider.getProviderName() + "-key");
 
             ChatModel chatModel = AIChatModelFactory.createChatLanguageModel(configuration);
 
@@ -146,7 +148,7 @@ public class AIChatModelFactoryTest {
                 .isEqualTo("https://" + provider.getProviderName() + ".example/v1");
             @SuppressWarnings("unchecked")
             Map<String, String> headers = (Map<String, String>) fieldValue(openAiClient, "defaultHeaders");
-            if (provider == OpenAICompatibleProvider.CUSTOM) {
+            if (provider == AIProvider.CUSTOM) {
                 assertThat(headers).doesNotContainKey("Authorization");
             }
             else {
@@ -158,22 +160,21 @@ public class AIChatModelFactoryTest {
     }
 
     @Test
-    public void rejectsUnknownProviderIdentity() {
+    public void rejectsMissingConfiguration() {
         AIProviderConfiguration configuration = mock(AIProviderConfiguration.class);
         whenDefaultModelConfiguration(configuration, "unknown", "model");
 
         org.assertj.core.api.Assertions.assertThatThrownBy(
             () -> AIChatModelFactory.createChatLanguageModel(configuration))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("Unknown provider");
+            .hasMessageContaining("Model unavailable");
     }
 
     @Test
     public void createChatLanguageModel_setsMaxRetriesForGemini() throws Exception {
         AIProviderConfiguration configuration = mock(AIProviderConfiguration.class);
-        whenDefaultModelConfiguration(configuration, AIChatModelFactory.PROVIDER_NAME_GEMINI, "gemini-2.0-flash");
-        when(configuration.getGeminiKey()).thenReturn("test-key");
-        when(configuration.getGeminiServiceAddress()).thenReturn("https://generativelanguage.googleapis.com/v1beta");
+        whenDefaultModelConfiguration(configuration, "gemini", "gemini-2.0-flash");
+        whenProvider(configuration, AIProvider.GEMINI, AIChatModelFactory.DEFAULT_GEMINI_SERVICE_ADDRESS, "test-key");
 
         ChatModel chatModel = AIChatModelFactory.createChatLanguageModel(configuration);
 
@@ -184,12 +185,11 @@ public class AIChatModelFactoryTest {
     public void createChatLanguageModel_appliesGeminiTemperatureAndMappedThinkingLevel() throws Exception {
         AIProviderConfiguration configuration = mock(AIProviderConfiguration.class);
         AIModelConfiguration modelConfiguration = AIModelConfiguration.of(
-            AIModelSelection.fromSelectionValue("gemini|gemini-2.5-flash"),
+            AIModelSelection.fromSelectionValue(accountId("gemini") + "|gemini-2.5-flash"),
             AiThinkingEffort.MAX,
             AiTemperature.of(0.3));
         when(configuration.getDefaultModelConfiguration()).thenReturn(modelConfiguration);
-        when(configuration.getGeminiKey()).thenReturn("test-key");
-        when(configuration.getGeminiServiceAddress()).thenReturn("https://generativelanguage.googleapis.com/v1beta");
+        whenProvider(configuration, AIProvider.GEMINI, AIChatModelFactory.DEFAULT_GEMINI_SERVICE_ADDRESS, "test-key");
 
         ChatModel chatModel = AIChatModelFactory.createChatLanguageModel(configuration);
 
@@ -205,12 +205,11 @@ public class AIChatModelFactoryTest {
     public void createChatLanguageModel_omitsGeminiTemperatureForModelDefault() throws Exception {
         AIProviderConfiguration configuration = mock(AIProviderConfiguration.class);
         AIModelConfiguration modelConfiguration = AIModelConfiguration.of(
-            AIModelSelection.fromSelectionValue("gemini|gemini-2.5-flash"),
+            AIModelSelection.fromSelectionValue(accountId("gemini") + "|gemini-2.5-flash"),
             AiThinkingEffort.MAX,
             AiTemperature.modelDefault());
         when(configuration.getDefaultModelConfiguration()).thenReturn(modelConfiguration);
-        when(configuration.getGeminiKey()).thenReturn("test-key");
-        when(configuration.getGeminiServiceAddress()).thenReturn("https://generativelanguage.googleapis.com/v1beta");
+        whenProvider(configuration, AIProvider.GEMINI, AIChatModelFactory.DEFAULT_GEMINI_SERVICE_ADDRESS, "test-key");
 
         ChatModel chatModel = AIChatModelFactory.createChatLanguageModel(configuration);
 
@@ -221,12 +220,11 @@ public class AIChatModelFactoryTest {
     public void createChatLanguageModel_omitsGeminiThinkingForExplicitNone() throws Exception {
         AIProviderConfiguration configuration = mock(AIProviderConfiguration.class);
         AIModelConfiguration modelConfiguration = AIModelConfiguration.of(
-            AIModelSelection.fromSelectionValue("gemini|gemini-3-pro-preview"),
+            AIModelSelection.fromSelectionValue(accountId("gemini") + "|gemini-3-pro-preview"),
             AiThinkingEffort.NONE,
             null);
         when(configuration.getDefaultModelConfiguration()).thenReturn(modelConfiguration);
-        when(configuration.getGeminiKey()).thenReturn("test-key");
-        when(configuration.getGeminiServiceAddress()).thenReturn("https://generativelanguage.googleapis.com/v1beta");
+        whenProvider(configuration, AIProvider.GEMINI, AIChatModelFactory.DEFAULT_GEMINI_SERVICE_ADDRESS, "test-key");
 
         ChatModel chatModel = AIChatModelFactory.createChatLanguageModel(configuration);
 
@@ -236,9 +234,8 @@ public class AIChatModelFactoryTest {
     @Test
     public void createChatLanguageModel_keepsGemini3AutomaticThinkingWhenThinkingIsInherited() throws Exception {
         AIProviderConfiguration configuration = mock(AIProviderConfiguration.class);
-        whenDefaultModelConfiguration(configuration, AIChatModelFactory.PROVIDER_NAME_GEMINI, "gemini-3-pro-preview");
-        when(configuration.getGeminiKey()).thenReturn("test-key");
-        when(configuration.getGeminiServiceAddress()).thenReturn("https://generativelanguage.googleapis.com/v1beta");
+        whenDefaultModelConfiguration(configuration, "gemini", "gemini-3-pro-preview");
+        whenProvider(configuration, AIProvider.GEMINI, AIChatModelFactory.DEFAULT_GEMINI_SERVICE_ADDRESS, "test-key");
 
         ChatModel chatModel = AIChatModelFactory.createChatLanguageModel(configuration);
 
@@ -250,9 +247,8 @@ public class AIChatModelFactoryTest {
     @Test
     public void createChatLanguageModel_setsMaxRetriesForOllama() throws Exception {
         AIProviderConfiguration configuration = mock(AIProviderConfiguration.class);
-        whenDefaultModelConfiguration(configuration, AIChatModelFactory.PROVIDER_NAME_OLLAMA, "llama3.2");
-        when(configuration.getOllamaServiceAddress()).thenReturn("https://example.ollama.test");
-        when(configuration.getOllamaRequestHeaders()).thenReturn(Collections.emptyMap());
+        whenDefaultModelConfiguration(configuration, "ollama", "llama3.2");
+        whenProvider(configuration, AIProvider.OLLAMA, "https://example.ollama.test", "");
 
         ChatModel chatModel = AIChatModelFactory.createChatLanguageModel(configuration);
 
@@ -266,12 +262,11 @@ public class AIChatModelFactoryTest {
     public void createChatLanguageModel_appliesOllamaTemperatureAndThinkingEnabledForExplicitThinking() throws Exception {
         AIProviderConfiguration configuration = mock(AIProviderConfiguration.class);
         AIModelConfiguration modelConfiguration = AIModelConfiguration.of(
-            AIModelSelection.fromSelectionValue("ollama|llama3.2"),
+            AIModelSelection.fromSelectionValue(accountId("ollama") + "|llama3.2"),
             AiThinkingEffort.HIGH,
             AiTemperature.of(0.4));
         when(configuration.getDefaultModelConfiguration()).thenReturn(modelConfiguration);
-        when(configuration.getOllamaServiceAddress()).thenReturn("https://example.ollama.test");
-        when(configuration.getOllamaRequestHeaders()).thenReturn(Collections.emptyMap());
+        whenProvider(configuration, AIProvider.OLLAMA, "https://example.ollama.test", "");
 
         ChatModel chatModel = AIChatModelFactory.createChatLanguageModel(configuration);
         OllamaChatRequestParameters parameters =
@@ -285,12 +280,11 @@ public class AIChatModelFactoryTest {
     public void createChatLanguageModel_omitsOllamaTemperatureForModelDefault() throws Exception {
         AIProviderConfiguration configuration = mock(AIProviderConfiguration.class);
         AIModelConfiguration modelConfiguration = AIModelConfiguration.of(
-            AIModelSelection.fromSelectionValue("ollama|llama3.2"),
+            AIModelSelection.fromSelectionValue(accountId("ollama") + "|llama3.2"),
             AiThinkingEffort.HIGH,
             AiTemperature.modelDefault());
         when(configuration.getDefaultModelConfiguration()).thenReturn(modelConfiguration);
-        when(configuration.getOllamaServiceAddress()).thenReturn("https://example.ollama.test");
-        when(configuration.getOllamaRequestHeaders()).thenReturn(Collections.emptyMap());
+        whenProvider(configuration, AIProvider.OLLAMA, "https://example.ollama.test", "");
 
         ChatModel chatModel = AIChatModelFactory.createChatLanguageModel(configuration);
         OllamaChatRequestParameters parameters =
@@ -303,12 +297,11 @@ public class AIChatModelFactoryTest {
     public void createChatLanguageModel_disablesOllamaThinkingForExplicitNone() throws Exception {
         AIProviderConfiguration configuration = mock(AIProviderConfiguration.class);
         AIModelConfiguration modelConfiguration = AIModelConfiguration.of(
-            AIModelSelection.fromSelectionValue("ollama|llama3.2"),
+            AIModelSelection.fromSelectionValue(accountId("ollama") + "|llama3.2"),
             AiThinkingEffort.NONE,
             null);
         when(configuration.getDefaultModelConfiguration()).thenReturn(modelConfiguration);
-        when(configuration.getOllamaServiceAddress()).thenReturn("https://example.ollama.test");
-        when(configuration.getOllamaRequestHeaders()).thenReturn(Collections.emptyMap());
+        whenProvider(configuration, AIProvider.OLLAMA, "https://example.ollama.test", "");
 
         ChatModel chatModel = AIChatModelFactory.createChatLanguageModel(configuration);
         OllamaChatRequestParameters parameters =
@@ -320,9 +313,8 @@ public class AIChatModelFactoryTest {
     @Test
     public void createChatLanguageModel_setsAuthorizationHeaderForOllamaWhenConfigured() throws Exception {
         AIProviderConfiguration configuration = mock(AIProviderConfiguration.class);
-        whenDefaultModelConfiguration(configuration, AIChatModelFactory.PROVIDER_NAME_OLLAMA, "llama3.2");
-        when(configuration.getOllamaServiceAddress()).thenReturn("https://example.ollama.test");
-        when(configuration.getOllamaRequestHeaders()).thenReturn(Collections.singletonMap("Authorization", "Bearer token-123"));
+        whenDefaultModelConfiguration(configuration, "ollama", "llama3.2");
+        whenProvider(configuration, AIProvider.OLLAMA, "https://example.ollama.test", "token-123");
 
         ChatModel chatModel = AIChatModelFactory.createChatLanguageModel(configuration);
 
@@ -333,9 +325,8 @@ public class AIChatModelFactoryTest {
     @Test
     public void createChatLanguageModel_omitsAuthorizationHeaderForOllamaWhenNotConfigured() throws Exception {
         AIProviderConfiguration configuration = mock(AIProviderConfiguration.class);
-        whenDefaultModelConfiguration(configuration, AIChatModelFactory.PROVIDER_NAME_OLLAMA, "llama3.2");
-        when(configuration.getOllamaServiceAddress()).thenReturn("https://example.ollama.test");
-        when(configuration.getOllamaRequestHeaders()).thenReturn(Collections.emptyMap());
+        whenDefaultModelConfiguration(configuration, "ollama", "llama3.2");
+        whenProvider(configuration, AIProvider.OLLAMA, "https://example.ollama.test", "");
 
         ChatModel chatModel = AIChatModelFactory.createChatLanguageModel(configuration);
 
@@ -343,18 +334,17 @@ public class AIChatModelFactoryTest {
     }
 
 
-    private void whenOpenAICompatibleProvider(AIProviderConfiguration configuration,
-                                              OpenAICompatibleProvider provider,
+    private void whenProvider(AIProviderConfiguration configuration,
+                                              AIProvider provider,
                                               String serviceAddress,
                                               String apiKey) {
-        OpenAICompatibleProviderConfiguration providerConfiguration =
-            new OpenAICompatibleProviderConfiguration(
-                provider,
+        AIProviderSettings providerConfiguration =
+            new AIProviderSettings(accountId(provider.getProviderName()), "", provider,
                 serviceAddress,
                 serviceAddress + "/models",
                 apiKey,
                 AIModelListConfiguration.parse(""));
-        when(configuration.getOpenAICompatibleConfiguration(provider.getProviderName()))
+        when(configuration.getConfiguration(accountId(provider.getProviderName())))
             .thenReturn(providerConfiguration);
     }
 
@@ -362,7 +352,7 @@ public class AIChatModelFactoryTest {
                                                String providerName,
                                                String modelName) {
         AIModelConfiguration modelConfiguration = AIModelConfiguration.fromSelectionValue(
-            AIModelSelection.createSelectionValue(providerName, modelName));
+            accountId(providerName) + "|" + modelName);
         when(configuration.getDefaultModelConfiguration()).thenReturn(modelConfiguration);
     }
 

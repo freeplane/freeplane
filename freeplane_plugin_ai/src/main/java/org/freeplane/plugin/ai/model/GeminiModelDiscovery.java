@@ -26,8 +26,8 @@ public class GeminiModelDiscovery {
         this.metadataInterpreter = new OpenRouterModelMetadataInterpreter();
     }
 
-    public AIModelDiscoveryResult discover(AIProviderConfiguration configuration) {
-        if (configuration == null || !configuration.isGeminiConfigured()) {
+    public AIModelDiscoveryResult discover(AIProviderSettings configuration) {
+        if (configuration == null || !configuration.isConfigured()) {
             return AIModelDiscoveryResult.failed();
         }
         List<GeminiModelItem> candidates = new ArrayList<>();
@@ -51,7 +51,7 @@ public class GeminiModelDiscovery {
             AIModelCapabilities capabilities = metadataInterpreter.interpret(metadata);
             if (capabilities.isToolCapableTextModel()) {
                 discoveredModels.add(new DiscoveredAIModel(
-                    AIChatModelFactory.PROVIDER_NAME_GEMINI,
+                    configuration.getConfigurationId(),
                     modelName,
                     false,
                     capabilities));
@@ -60,8 +60,8 @@ public class GeminiModelDiscovery {
         return AIModelDiscoveryResult.success(discoveredModels);
     }
 
-    PageFetchResult fetchPage(AIProviderConfiguration configuration, String pageToken) {
-        String endpoint = appendPath(configuration.getGeminiServiceAddress(), "models")
+    PageFetchResult fetchPage(AIProviderSettings configuration, String pageToken) {
+        String endpoint = configuration.getModelsAddress()
             + "?pageSize=1000";
         if (pageToken != null && !pageToken.isEmpty()) {
             try {
@@ -76,7 +76,7 @@ public class GeminiModelDiscovery {
             connection.setRequestMethod("GET");
             connection.setConnectTimeout(5000);
             connection.setReadTimeout(10000);
-            connection.setRequestProperty("x-goog-api-key", configuration.getGeminiKey());
+            connection.setRequestProperty("x-goog-api-key", configuration.getApiKey());
             if (connection.getResponseCode() != HttpURLConnection.HTTP_OK) {
                 return PageFetchResult.failed();
             }
@@ -122,10 +122,6 @@ public class GeminiModelDiscovery {
             }
         }
         return false;
-    }
-
-    private String appendPath(String baseAddress, String path) {
-        return baseAddress.endsWith("/") ? baseAddress + path : baseAddress + "/" + path;
     }
 
     private String trimToNull(String value) {

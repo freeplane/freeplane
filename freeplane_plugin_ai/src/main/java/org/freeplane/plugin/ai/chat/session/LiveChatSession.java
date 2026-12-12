@@ -194,7 +194,7 @@ final class LiveChatSession {
             return null;
         }
         AIModelSelection selection = modelConfiguration.getModelSelection();
-        return AIModelSelection.createSelectionValue(selection.getProviderName(), selection.getModelName());
+        return selection.getSelectionValue();
     }
 
     private static AIModelConfiguration normalizeModelConfiguration(AIModelConfiguration modelConfiguration) {

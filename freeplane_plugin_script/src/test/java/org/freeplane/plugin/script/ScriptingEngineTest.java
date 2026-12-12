@@ -168,6 +168,11 @@ public class ScriptingEngineTest {
         }
 
         @Override
+        public boolean isPropertyPersistedInSecretsFile(String key) {
+            return false;
+        }
+
+        @Override
         public void persistPropertyInSecretsFile(String key) {
         }
     }

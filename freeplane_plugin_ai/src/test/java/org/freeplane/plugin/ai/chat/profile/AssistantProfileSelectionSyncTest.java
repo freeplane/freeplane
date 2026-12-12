@@ -1,5 +1,7 @@
 package org.freeplane.plugin.ai.chat.profile;
 
+import static org.freeplane.plugin.ai.model.ProviderTestAccounts.accountId;
+
 import dev.langchain4j.memory.ChatMemory;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -240,11 +242,11 @@ public class AssistantProfileSelectionSyncTest {
         LiveChatController liveChatController = mock(LiveChatController.class);
         AssistantProfileChatMemory chatMemory = AssistantProfileChatMemory.withMaxTokens(500);
         AIModelConfiguration activeConfiguration = AIModelConfiguration.of(
-            AIModelSelection.fromSelectionValue("openrouter|openai/gpt-4.1-mini"),
+            AIModelSelection.fromSelectionValue(accountId("openrouter") + "|openai/gpt-4.1-mini"),
             AiThinkingEffort.LOW,
             null);
         AIModelConfiguration newConfiguration = AIModelConfiguration.of(
-            AIModelSelection.fromSelectionValue("openrouter|openai/gpt-4.1-mini"),
+            AIModelSelection.fromSelectionValue(accountId("openrouter") + "|openai/gpt-4.1-mini"),
             AiThinkingEffort.HIGH,
             null);
         chatMemory.add(new AssistantProfileSwitchMessage(

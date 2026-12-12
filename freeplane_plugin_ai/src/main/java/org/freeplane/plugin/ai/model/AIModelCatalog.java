@@ -3,6 +3,8 @@ package org.freeplane.plugin.ai.model;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 public class AIModelCatalog {
     private final AIProviderConfiguration configuration;
@@ -55,45 +57,46 @@ public class AIModelCatalog {
 
     public List<AIModelDescriptor> getAvailableModels(boolean allowsRefresh) {
         List<AIModelDescriptor> descriptors = new ArrayList<>();
-        for (OpenAICompatibleProviderConfiguration providerConfiguration
-            : configuration.getOpenAICompatibleConfigurations()) {
-            if (providerConfiguration.isConfigured()) {
-                addOpenAICompatibleModels(descriptors, providerConfiguration, allowsRefresh);
-            }
-        }
-        if (configuration.isGeminiConfigured()) {
-            addGeminiModels(descriptors, allowsRefresh);
-        }
-        if (configuration.isOllamaConfigured()) {
-            addOllamaModels(descriptors, allowsRefresh);
+        List<AIProviderSettings> accounts = configuration.getConfigurations();
+        Map<UUID, String> labels = AIProviderConfiguration.labels(accounts);
+        for (AIProviderSettings account : accounts) {
+            if (account.isConfigured())
+                addModels(descriptors, account, labels.get(account.getConfigurationId()), allowsRefresh);
         }
         descriptors.sort(Comparator.comparing(AIModelDescriptor::getDisplayName));
         return descriptors;
     }
 
-    private void addOpenAICompatibleModels(List<AIModelDescriptor> descriptors,
-                                           OpenAICompatibleProviderConfiguration providerConfiguration,
-                                           boolean allowsRefresh) {
-        AIModelListConfiguration modelList = providerConfiguration.getModelListConfiguration();
-        if (modelList.isExplicit()) {
-            addExplicitModels(descriptors, providerConfiguration.getProviderName(), modelList);
+    private void addModels(List<AIModelDescriptor> descriptors, AIProviderSettings account, String label,
+                           boolean allowsRefresh) {
+        AIModelListConfiguration list = account.getModelListConfiguration();
+        if (list.isExplicit()) {
+            for (String model : list.getLiteralModelNames())
+                descriptors.add(createDescriptor(account.getConfigurationId(), label, model, false));
             return;
         }
-        AIModelCatalogCacheKey cacheKey = new AIModelCatalogCacheKey(
-            providerConfiguration.getProviderName(),
-            providerConfiguration.getModelsAddress(),
-            OpenRouterModelMetadataCatalog.MODELS_ADDRESS,
-            providerConfiguration.getApiKey());
-        AIModelDiscoveryResult result = state.getFresh(cacheKey);
+        AIModelCatalogCacheKey key = new AIModelCatalogCacheKey(account.getConfigurationId(),
+            account.getProvider().getProviderName(), account.getServiceAddress(), account.getModelsAddress(),
+            OpenRouterModelMetadataCatalog.MODELS_ADDRESS, account.getApiKey());
+        AIModelDiscoveryResult result = state.getFresh(key);
         if (result == null && allowsRefresh) {
-            result = discoverOpenAICompatibleModels(providerConfiguration);
-            record(cacheKey, result);
+            result = switch (account.getProvider()) {
+                case GEMINI -> geminiDiscovery.discover(account);
+                case OLLAMA -> ollamaDiscovery.discover(account);
+                default -> discoverOpenAICompatibleModels(account);
+            };
+            record(key, result);
         }
-        addAutomaticModels(descriptors, result, modelList);
+        if (result == null || !result.isSuccessful())
+            return;
+        for (DiscoveredAIModel model : result.getModels()) {
+            if (model.getCapabilities().isToolCapableTextModel() && list.accepts(model.getModelName()))
+                descriptors.add(createDescriptor(model.getConfigurationId(), label, model.getModelName(), model.isFreeModel()));
+        }
     }
 
     private AIModelDiscoveryResult discoverOpenAICompatibleModels(
-        OpenAICompatibleProviderConfiguration providerConfiguration) {
+        AIProviderSettings providerConfiguration) {
         AIModelDiscoveryResult directResult = openAICompatibleDiscovery.discover(providerConfiguration);
         if (!directResult.isSuccessful()) {
             return directResult;
@@ -114,72 +117,6 @@ public class AIModelCatalog {
         return AIModelDiscoveryResult.success(suitableModels);
     }
 
-    private void addGeminiModels(List<AIModelDescriptor> descriptors, boolean allowsRefresh) {
-        AIModelListConfiguration modelList = configuration.getGeminiModelListConfiguration();
-        if (modelList.isExplicit()) {
-            addExplicitModels(descriptors, AIChatModelFactory.PROVIDER_NAME_GEMINI, modelList);
-            return;
-        }
-        String modelsAddress = appendPath(configuration.getGeminiServiceAddress(), "models");
-        AIModelCatalogCacheKey cacheKey = new AIModelCatalogCacheKey(
-            AIChatModelFactory.PROVIDER_NAME_GEMINI,
-            modelsAddress,
-            OpenRouterModelMetadataCatalog.MODELS_ADDRESS,
-            configuration.getGeminiKey());
-        AIModelDiscoveryResult result = state.getFresh(cacheKey);
-        if (result == null && allowsRefresh) {
-            result = geminiDiscovery.discover(configuration);
-            record(cacheKey, result);
-        }
-        addAutomaticModels(descriptors, result, modelList);
-    }
-
-    private void addOllamaModels(List<AIModelDescriptor> descriptors, boolean allowsRefresh) {
-        AIModelListConfiguration modelList = configuration.getOllamaModelListConfiguration();
-        if (modelList.isExplicit()) {
-            addExplicitModels(descriptors, AIChatModelFactory.PROVIDER_NAME_OLLAMA, modelList);
-            return;
-        }
-        String tagsAddress = appendPath(configuration.getOllamaServiceAddress(), "api/tags");
-        String showAddress = appendPath(configuration.getOllamaServiceAddress(), "api/show");
-        AIModelCatalogCacheKey cacheKey = new AIModelCatalogCacheKey(
-            AIChatModelFactory.PROVIDER_NAME_OLLAMA,
-            tagsAddress,
-            showAddress + "|" + OpenRouterModelMetadataCatalog.MODELS_ADDRESS,
-            configuration.getOllamaApiKey());
-        AIModelDiscoveryResult result = state.getFresh(cacheKey);
-        if (result == null && allowsRefresh) {
-            result = ollamaDiscovery.discover(configuration);
-            record(cacheKey, result);
-        }
-        addAutomaticModels(descriptors, result, modelList);
-    }
-
-    private void addExplicitModels(List<AIModelDescriptor> descriptors,
-                                   String providerName,
-                                   AIModelListConfiguration modelList) {
-        for (String modelName : modelList.getLiteralModelNames()) {
-            descriptors.add(createDescriptor(providerName, modelName, false));
-        }
-    }
-
-    private void addAutomaticModels(List<AIModelDescriptor> descriptors,
-                                    AIModelDiscoveryResult result,
-                                    AIModelListConfiguration modelList) {
-        if (result == null || !result.isSuccessful()) {
-            return;
-        }
-        for (DiscoveredAIModel model : result.getModels()) {
-            if (model.getCapabilities().isToolCapableTextModel()
-                && modelList.accepts(model.getModelName())) {
-                descriptors.add(createDescriptor(
-                    model.getProviderName(),
-                    model.getModelName(),
-                    model.isFreeModel()));
-            }
-        }
-    }
-
     private void record(AIModelCatalogCacheKey cacheKey, AIModelDiscoveryResult result) {
         if (result.isSuccessful()) {
             state.recordSuccess(cacheKey, result.getModels());
@@ -189,27 +126,14 @@ public class AIModelCatalog {
         }
     }
 
-    private String metadataId(OpenAICompatibleProvider provider, String modelName) {
-        if (provider == OpenAICompatibleProvider.OPENAI) {
+    private String metadataId(AIProvider provider, String modelName) {
+        if (provider == AIProvider.OPENAI) {
             return "openai/" + modelName;
         }
         return modelName;
     }
 
-    private AIModelDescriptor createDescriptor(String providerName,
-                                               String modelName,
-                                               boolean freeModel) {
-        String displayName = AIModelDescriptor.providerDisplayName(providerName) + ": " + modelName;
-        if (freeModel) {
-            displayName += " (free)";
-        }
-        return new AIModelDescriptor(providerName, modelName, displayName, freeModel);
-    }
-
-    private String appendPath(String baseAddress, String path) {
-        if (baseAddress == null || baseAddress.isEmpty()) {
-            return "";
-        }
-        return baseAddress.endsWith("/") ? baseAddress + path : baseAddress + "/" + path;
+    private AIModelDescriptor createDescriptor(UUID id, String label, String model, boolean free) {
+        return new AIModelDescriptor(id, model, label + ": " + model + (free ? AIModelDescriptor.FREE_MODEL_SUFFIX : ""), free);
     }
 }

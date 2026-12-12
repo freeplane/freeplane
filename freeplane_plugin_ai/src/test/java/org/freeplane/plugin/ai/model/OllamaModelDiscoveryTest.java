@@ -1,5 +1,7 @@
 package org.freeplane.plugin.ai.model;
 
+import static org.freeplane.plugin.ai.model.ProviderTestAccounts.accountId;
+
 import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -76,15 +78,9 @@ public class OllamaModelDiscoveryTest {
         assertThat(discovery.connections.get(1).getRequestBody()).contains("\"model\":\"capable\"");
     }
 
-    private AIProviderConfiguration configuration(String apiKey) {
-        AIProviderConfiguration configuration = mock(AIProviderConfiguration.class);
-        when(configuration.isOllamaConfigured()).thenReturn(true);
-        when(configuration.getOllamaServiceAddress()).thenReturn("https://ollama.example");
-        when(configuration.getOllamaApiKey()).thenReturn(apiKey);
-        when(configuration.getOllamaRequestHeaders()).thenReturn(apiKey.isEmpty()
-            ? Collections.<String, String>emptyMap()
-            : Collections.singletonMap("Authorization", "Bearer " + apiKey));
-        return configuration;
+    private AIProviderSettings configuration(String apiKey) {
+        return new AIProviderSettings(accountId("ollama"), "", AIProvider.OLLAMA,
+            "https://ollama.example", "", apiKey, AIModelListConfiguration.parse(""));
     }
 
     private OpenAIModelItem toolCapable(String id) {

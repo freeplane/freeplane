@@ -4,17 +4,22 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Objects;
+import java.util.UUID;
 
 public final class AIModelCatalogCacheKey {
+    private final UUID configurationId;
+    private final String serviceAddress;
     private final String providerName;
     private final String modelsAddress;
     private final String metadataAddress;
     private final String authenticationFingerprint;
 
-    public AIModelCatalogCacheKey(String providerName,
+    public AIModelCatalogCacheKey(UUID configurationId, String providerName, String serviceAddress,
                                   String modelsAddress,
                                   String metadataAddress,
                                   String authentication) {
+        this.configurationId = configurationId;
+        this.serviceAddress = normalize(serviceAddress);
         this.providerName = normalize(providerName);
         this.modelsAddress = normalize(modelsAddress);
         this.metadataAddress = normalize(metadataAddress);
@@ -46,7 +51,9 @@ public final class AIModelCatalogCacheKey {
             return false;
         }
         AIModelCatalogCacheKey other = (AIModelCatalogCacheKey) object;
-        return providerName.equals(other.providerName)
+        return Objects.equals(configurationId, other.configurationId)
+            && serviceAddress.equals(other.serviceAddress)
+            && providerName.equals(other.providerName)
             && modelsAddress.equals(other.modelsAddress)
             && metadataAddress.equals(other.metadataAddress)
             && authenticationFingerprint.equals(other.authenticationFingerprint);
@@ -54,7 +61,7 @@ public final class AIModelCatalogCacheKey {
 
     @Override
     public int hashCode() {
-        return Objects.hash(providerName, modelsAddress, metadataAddress, authenticationFingerprint);
+        return Objects.hash(configurationId, serviceAddress, providerName, modelsAddress, metadataAddress, authenticationFingerprint);
     }
 
     private static String normalize(String value) {

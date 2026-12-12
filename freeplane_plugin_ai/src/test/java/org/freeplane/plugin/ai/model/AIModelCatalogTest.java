@@ -1,5 +1,7 @@
 package org.freeplane.plugin.ai.model;
 
+import static org.freeplane.plugin.ai.model.ProviderTestAccounts.accountId;
+
 import java.io.StringReader;
 import java.util.Arrays;
 import java.util.Collections;
@@ -19,24 +21,24 @@ import static org.mockito.Mockito.when;
 public class AIModelCatalogTest {
     @Test
     public void combinesEveryConfiguredProvider() {
-        List<OpenAICompatibleProviderConfiguration> providers = Arrays.asList(
-            automatic(OpenAICompatibleProvider.OPENAI, "https://openai.example", "a"),
-            automatic(OpenAICompatibleProvider.OPENROUTER, "https://openrouter.example", "b"),
-            automatic(OpenAICompatibleProvider.REQUESTY, "https://requesty.example", "c"),
-            automatic(OpenAICompatibleProvider.CUSTOM, "https://custom.example", ""));
+        List<AIProviderSettings> providers = Arrays.asList(
+            automatic(AIProvider.OPENAI, "https://openai.example", "a"),
+            automatic(AIProvider.OPENROUTER, "https://openrouter.example", "b"),
+            automatic(AIProvider.REQUESTY, "https://requesty.example", "c"),
+            automatic(AIProvider.CUSTOM, "https://custom.example", ""));
         AIProviderConfiguration configuration = configuration(providers);
         OpenAICompatibleModelDiscovery discovery = mock(OpenAICompatibleModelDiscovery.class);
-        when(discovery.discover(any(OpenAICompatibleProviderConfiguration.class)))
+        when(discovery.discover(any(AIProviderSettings.class)))
             .thenAnswer(invocation -> {
-                OpenAICompatibleProviderConfiguration provider = invocation.getArgument(0);
+                AIProviderSettings provider = invocation.getArgument(0);
                 return AIModelDiscoveryResult.success(Collections.singletonList(
-                    discovered(provider.getProviderName(), "same-model", supported())));
+                    discovered(provider.getProvider().getProviderName(), "same-model", supported())));
             });
 
         List<AIModelDescriptor> models = catalog(configuration, discovery, metadata(), state()).getAvailableModels(true);
 
-        assertThat(models).extracting(AIModelDescriptor::getProviderName)
-            .containsExactly("custom", "openai", "openrouter", "requesty");
+        assertThat(models).extracting(AIModelDescriptor::getConfigurationId)
+            .containsExactly(accountId("custom"), accountId("openai"), accountId("openrouter"), accountId("requesty"));
         assertThat(models).extracting(AIModelDescriptor::getDisplayName)
             .containsExactly(
                 "Custom: same-model",
@@ -47,19 +49,16 @@ public class AIModelCatalogTest {
 
     @Test
     public void explicitProviderSkipsDiscoveryAndMetadata() {
-        OpenAICompatibleProviderConfiguration provider = new OpenAICompatibleProviderConfiguration(
-            OpenAICompatibleProvider.OPENAI,
+        AIProviderSettings provider = new AIProviderSettings(accountId(AIProvider.OPENAI.getProviderName()), "", AIProvider.OPENAI,
             "https://openai.example/v1",
             "https://openai.example/v1/models",
             "key",
             AIModelListConfiguration.parse("gpt-explicit, gpt-*, second"));
-        AIProviderConfiguration configuration = configuration(Collections.singletonList(provider));
-        when(configuration.isGeminiConfigured()).thenReturn(true);
-        when(configuration.getGeminiModelListConfiguration())
-            .thenReturn(AIModelListConfiguration.parse("gemini-explicit"));
-        when(configuration.isOllamaConfigured()).thenReturn(true);
-        when(configuration.getOllamaModelListConfiguration())
-            .thenReturn(AIModelListConfiguration.parse("ollama-explicit"));
+        AIProviderSettings gemini = new AIProviderSettings(accountId("gemini"), "", AIProvider.GEMINI, "",
+            "", "key", AIModelListConfiguration.parse("gemini-explicit"));
+        AIProviderSettings ollama = new AIProviderSettings(accountId("ollama"), "", AIProvider.OLLAMA,
+            "https://ollama.example", "", "", AIModelListConfiguration.parse("ollama-explicit"));
+        AIProviderConfiguration configuration = configuration(Arrays.asList(provider, gemini, ollama));
         OpenAICompatibleModelDiscovery discovery = mock(OpenAICompatibleModelDiscovery.class);
         OpenRouterModelMetadataCatalog metadata = metadata();
         GeminiModelDiscovery geminiDiscovery = mock(GeminiModelDiscovery.class);
@@ -81,8 +80,8 @@ public class AIModelCatalogTest {
 
     @Test
     public void automaticOpenAIUsesExactDirectAndMetadataIntersection() {
-        OpenAICompatibleProviderConfiguration provider =
-            automatic(OpenAICompatibleProvider.OPENAI, "https://openai.example", "key");
+        AIProviderSettings provider =
+            automatic(AIProvider.OPENAI, "https://openai.example", "key");
         OpenAICompatibleModelDiscovery discovery = mock(OpenAICompatibleModelDiscovery.class);
         when(discovery.discover(provider)).thenReturn(AIModelDiscoveryResult.success(Arrays.asList(
             discovered("openai", "gpt-visible", AIModelCapabilities.UNKNOWN),
@@ -101,10 +100,10 @@ public class AIModelCatalogTest {
 
     @Test
     public void automaticOpenRouterAndRequestyUseNativeMetadata() throws Exception {
-        OpenAICompatibleProviderConfiguration openRouter =
-            automatic(OpenAICompatibleProvider.OPENROUTER, "https://openrouter.example", "router-key");
-        OpenAICompatibleProviderConfiguration requesty =
-            automatic(OpenAICompatibleProvider.REQUESTY, "https://requesty.example", "requesty-key");
+        AIProviderSettings openRouter =
+            automatic(AIProvider.OPENROUTER, "https://openrouter.example", "router-key");
+        AIProviderSettings requesty =
+            automatic(AIProvider.REQUESTY, "https://requesty.example", "requesty-key");
         OpenAICompatibleModelDiscovery parser = new OpenAICompatibleModelDiscovery();
         List<DiscoveredAIModel> openRouterModels = parser.parseResponse(new StringReader(
             "{\"data\":["
@@ -112,14 +111,14 @@ public class AIModelCatalogTest {
                 + "\"architecture\":{\"output_modalities\":[\"text\"]}},"
                 + "{\"id\":\"provider/no-tool\",\"supported_parameters\":[],"
                 + "\"architecture\":{\"output_modalities\":[\"text\"]}}]}"),
-            OpenAICompatibleProvider.OPENROUTER);
+            openRouter);
         List<DiscoveredAIModel> requestyModels = parser.parseResponse(new StringReader(
             "{\"data\":["
                 + "{\"id\":\"provider/chat-tool\",\"api\":\"chat\","
                 + "\"supports_tool_calling\":true},"
                 + "{\"id\":\"provider/image\",\"api\":\"image\","
                 + "\"supports_tool_calling\":true}]}"),
-            OpenAICompatibleProvider.REQUESTY);
+            requesty);
         OpenAICompatibleModelDiscovery discovery = mock(OpenAICompatibleModelDiscovery.class);
         when(discovery.discover(openRouter)).thenReturn(AIModelDiscoveryResult.success(openRouterModels));
         when(discovery.discover(requesty)).thenReturn(AIModelDiscoveryResult.success(requestyModels));
@@ -136,8 +135,8 @@ public class AIModelCatalogTest {
 
     @Test
     public void automaticCustomPrefersNativeMetadataThenOpenRouter() throws Exception {
-        OpenAICompatibleProviderConfiguration custom =
-            automatic(OpenAICompatibleProvider.CUSTOM, "https://custom.example", "");
+        AIProviderSettings custom =
+            automatic(AIProvider.CUSTOM, "https://custom.example", "");
         OpenAICompatibleModelDiscovery parser = new OpenAICompatibleModelDiscovery();
         List<DiscoveredAIModel> customModels = parser.parseResponse(new StringReader(
             "{\"data\":["
@@ -146,7 +145,7 @@ public class AIModelCatalogTest {
                 + "{\"id\":\"fallback\"},"
                 + "{\"id\":\"explicitly-unsupported\",\"supported_parameters\":[],"
                 + "\"architecture\":{\"output_modalities\":[\"text\"]}}]}"),
-            OpenAICompatibleProvider.CUSTOM);
+            custom);
         OpenAICompatibleModelDiscovery discovery = mock(OpenAICompatibleModelDiscovery.class);
         when(discovery.discover(custom)).thenReturn(AIModelDiscoveryResult.success(customModels));
         OpenRouterModelMetadataCatalog metadata = metadata();
@@ -163,10 +162,10 @@ public class AIModelCatalogTest {
 
     @Test
     public void providerFailureRemovesOnlyThatProvider() {
-        OpenAICompatibleProviderConfiguration openAI =
-            automatic(OpenAICompatibleProvider.OPENAI, "https://openai.example", "openai-key");
-        OpenAICompatibleProviderConfiguration requesty =
-            automatic(OpenAICompatibleProvider.REQUESTY, "https://requesty.example", "requesty-key");
+        AIProviderSettings openAI =
+            automatic(AIProvider.OPENAI, "https://openai.example", "openai-key");
+        AIProviderSettings requesty =
+            automatic(AIProvider.REQUESTY, "https://requesty.example", "requesty-key");
         OpenAICompatibleModelDiscovery discovery = mock(OpenAICompatibleModelDiscovery.class);
         when(discovery.discover(openAI)).thenReturn(AIModelDiscoveryResult.failed());
         when(discovery.discover(requesty)).thenReturn(AIModelDiscoveryResult.success(
@@ -176,18 +175,18 @@ public class AIModelCatalogTest {
             configuration(Arrays.asList(openAI, requesty)), discovery, metadata(), state())
             .getAvailableModels(true);
 
-        assertThat(models).extracting(AIModelDescriptor::getProviderName)
-            .containsExactly("requesty");
+        assertThat(models).extracting(AIModelDescriptor::getConfigurationId)
+            .containsExactly(accountId("requesty"));
     }
 
     @Test
     public void freshCacheAvoidsRequestsAndFailedRefreshClearsSource() {
         AtomicLong now = new AtomicLong(0);
         AIModelCatalogState state = new AIModelCatalogState(now::get, 100);
-        OpenAICompatibleProviderConfiguration firstConfiguration =
-            automatic(OpenAICompatibleProvider.REQUESTY, "https://requesty.one", "key");
-        OpenAICompatibleProviderConfiguration changedConfiguration =
-            automatic(OpenAICompatibleProvider.REQUESTY, "https://requesty.two", "key");
+        AIProviderSettings firstConfiguration =
+            automatic(AIProvider.REQUESTY, "https://requesty.one", "key");
+        AIProviderSettings changedConfiguration =
+            automatic(AIProvider.REQUESTY, "https://requesty.two", "key");
         OpenAICompatibleModelDiscovery discovery = mock(OpenAICompatibleModelDiscovery.class);
         when(discovery.discover(firstConfiguration)).thenReturn(AIModelDiscoveryResult.success(
             Collections.singletonList(discovered("requesty", "first", supported()))));
@@ -222,17 +221,16 @@ public class AIModelCatalogTest {
     }
 
     private AIProviderConfiguration configuration(
-        List<OpenAICompatibleProviderConfiguration> providerConfigurations) {
+        List<AIProviderSettings> providerConfigurations) {
         AIProviderConfiguration configuration = mock(AIProviderConfiguration.class);
-        when(configuration.getOpenAICompatibleConfigurations()).thenReturn(providerConfigurations);
+        when(configuration.getConfigurations()).thenReturn(providerConfigurations);
         return configuration;
     }
 
-    private OpenAICompatibleProviderConfiguration automatic(OpenAICompatibleProvider provider,
+    private AIProviderSettings automatic(AIProvider provider,
                                                               String serviceAddress,
                                                               String key) {
-        return new OpenAICompatibleProviderConfiguration(
-            provider,
+        return new AIProviderSettings(accountId(provider.getProviderName()), "", provider,
             serviceAddress,
             serviceAddress + "/models",
             key,
@@ -242,7 +240,7 @@ public class AIModelCatalogTest {
     private DiscoveredAIModel discovered(String provider,
                                          String model,
                                          AIModelCapabilities capabilities) {
-        return new DiscoveredAIModel(provider, model, false, capabilities);
+        return new DiscoveredAIModel(accountId(provider), model, false, capabilities);
     }
 
     private AIModelCapabilities supported() {

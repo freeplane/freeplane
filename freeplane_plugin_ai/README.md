@@ -4,17 +4,25 @@ Overview
 - Provides tool method stubs and configuration helpers for large language model integration using LangChain4j.
 - Focuses on structured tool calls and a chat workflow that can be wired to Freeplane actions later.
 
-OpenRouter key setup
-- Set `ai_openrouter_key=<openrouter-api-key>`
-- Optional service address override:
-  `ai_openrouter_service_address=<openrouter-service-address>`
-
-Local model setup with Ollama
-- Start Ollama and make sure the model is pulled.
-- Set `ai_ollama_service_address=<ollama-service-address>`
-- Optional remote token:
-  `ai_ollama_api_key=<ollama-api-key>`
-  (sent as `Authorization: Bearer <token>` only when non-empty)
+Configure providers
+- Open Preferences → Plugins → AI. On the AI providers row, click Configure.
+- Under **Select provider ▾**, choose OpenRouter and enter the API key. Change
+  the service address only if needed.
+- For Ollama, start Ollama, pull the model, then choose Ollama under
+  **Select provider ▾**. Enter the service address. An optional API key is sent
+  as `Authorization: Bearer <token>` only when non-empty.
+- To edit a configuration, click its name on the left or choose it under
+  **Select provider ▾**. To use another account of the same provider,
+  choose Add another under that provider.
+  Each configuration has its own address, key, and models. The display
+  name is optional. Renaming does not change model selections.
+- Click OK in Configure providers to return to Preferences, then OK in
+  Preferences to apply the changes.
+- Show provider name in model selector is checked by default, immediately
+  below AI providers. Clear it to hide the provider name in chat, assistant
+  profile and prompt model selectors. The selected account does not change.
+  If two accounts offer the same model ID, both entries remain in the list
+  and can look identical.
 
 MCP server authentication
 - Enable MCP server with `ai_mcp_server_enabled=true`.

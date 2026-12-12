@@ -34,12 +34,19 @@ public class AiModelSelection {
     }
 
     /**
-     * Selects a specific provider/model pair.
+     * Selects a model from a specific provider configuration.
      *
      * <p>Both names are trimmed and must be non-blank. Availability is checked when
      * the request starts.</p>
      *
-     * @param providerName provider identifier
+     * <p>A configuration UUID selects only that configuration. In Preferences →
+     * Plugins → AI, click Configure on the AI providers row.
+     * Select the configuration and click Copy UUID.
+     * For other inputs, Freeplane first looks for an exact configuration
+     * display name, then a built-in provider identifier such as {@code openrouter}.
+     * At each step the first match in Preferences order wins.</p>
+     *
+     * @param providerName configuration UUID, display name, or built-in provider identifier
      * @param modelName model identifier within the provider
      * @return explicit model selection
      */
@@ -59,9 +66,10 @@ public class AiModelSelection {
     }
 
     /**
-     * Returns the explicit provider name, or {@code null} for {@link #defaultModel()}.
+     * Returns the input to {@link #explicit(String, String)} before configuration lookup.
      *
-     * @return provider name, or {@code null}
+     * @return configuration UUID, display name, or built-in provider identifier,
+     *         or {@code null} for {@link #defaultModel()}
      */
     public String getProviderName() {
         return providerName;

@@ -1,5 +1,7 @@
 package org.freeplane.plugin.ai.chat.session;
 
+import static org.freeplane.plugin.ai.model.ProviderTestAccounts.accountId;
+
 import dev.langchain4j.memory.ChatMemory;
 import java.util.Collections;
 import java.util.List;
@@ -19,7 +21,7 @@ public class TranscriptMemoryMapperModelConfigurationTest {
     public void preservesProfileModelConfigurationThroughTranscriptMapping() {
         TranscriptMemoryMapper mapper = new TranscriptMemoryMapper();
         AIModelConfiguration modelConfiguration = AIModelConfiguration.of(
-            AIModelSelection.fromSelectionValue("openrouter|openai/gpt-4.1-mini"),
+            AIModelSelection.fromSelectionValue(accountId("openrouter") + "|openai/gpt-4.1-mini"),
             AiThinkingEffort.HIGH,
             AiTemperature.of(0.4));
         AssistantProfileSwitchMessage message = new AssistantProfileSwitchMessage(

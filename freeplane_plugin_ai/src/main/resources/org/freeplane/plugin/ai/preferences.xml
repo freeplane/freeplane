@@ -52,27 +52,6 @@
         <number name="ai_mcp_user_run_wait_timeout_seconds" min="1" max="3600" />
         <secret name="ai_mcp_token"/>
     </separator>
-    <separator name="ai_models">
-        <string name="ai_openai_service_address"/>
-        <secret name="ai_openai_key"/>
-        <textbox name="ai_openai_models" lines="5"/>
-        <string name="ai_openrouter_service_address"/>
-        <secret name="ai_openrouter_key"/>
-        <textbox name="ai_openrouter_models" lines="5"/>
-        <string name="ai_requesty_service_address"/>
-        <secret name="ai_requesty_key"/>
-        <textbox name="ai_requesty_models" lines="5"/>
-        <string name="ai_custom_service_address"/>
-        <string name="ai_custom_models_address"/>
-        <secret name="ai_custom_key"/>
-        <textbox name="ai_custom_models" lines="5"/>
-        <string name="ai_gemini_service_address"/>
-        <secret name="ai_gemini_key"/>
-        <textbox name="ai_gemini_models" lines="5"/>
-        <string name="ai_ollama_service_address"/>
-        <secret name="ai_ollama_api_key"/>
-        <textbox name="ai_ollama_models" lines="5"/>
-    </separator>
 </tab>
 </tabbed_pane>
 </preferences_structure>

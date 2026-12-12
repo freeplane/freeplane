@@ -1,5 +1,7 @@
 package org.freeplane.plugin.ai.model;
 
+import static org.freeplane.plugin.ai.model.ProviderTestAccounts.accountId;
+
 import java.io.IOException;
 import java.io.StringReader;
 import java.net.HttpURLConnection;
@@ -15,21 +17,21 @@ public class OpenAICompatibleModelDiscoveryTest {
         OpenAICompatibleModelDiscovery discovery = new OpenAICompatibleModelDiscovery();
         String payload = "{\"data\":[{\"id\":\"model-a\",\"unknown\":true},null,{\"id\":null}]}";
 
-        for (OpenAICompatibleProvider provider : OpenAICompatibleProvider.values()) {
-            List<DiscoveredAIModel> models = discovery.parseResponse(new StringReader(payload), provider);
+        for (AIProvider provider : java.util.List.of(AIProvider.OPENAI, AIProvider.OPENROUTER, AIProvider.REQUESTY, AIProvider.CUSTOM)) {
+            List<DiscoveredAIModel> models = discovery.parseResponse(new StringReader(payload), configuration(provider, "key"));
 
             assertThat(models).hasSize(1);
-            assertThat(models.get(0).getProviderName()).isEqualTo(provider.getProviderName());
+            assertThat(models.get(0).getConfigurationId()).isEqualTo(accountId(provider.getProviderName()));
             assertThat(models.get(0).getModelName()).isEqualTo("model-a");
         }
     }
 
     @Test
     public void usesProviderEndpointAndBearerCredential() {
-        for (OpenAICompatibleProvider provider : OpenAICompatibleProvider.values()) {
-            String key = provider == OpenAICompatibleProvider.CUSTOM ? "" : provider.name() + "-key";
+        for (AIProvider provider : java.util.List.of(AIProvider.OPENAI, AIProvider.OPENROUTER, AIProvider.REQUESTY, AIProvider.CUSTOM)) {
+            String key = provider == AIProvider.CUSTOM ? "" : provider.name() + "-key";
             RecordingDiscovery discovery = new RecordingDiscovery(200, "{\"data\":[]}");
-            OpenAICompatibleProviderConfiguration configuration = configuration(provider, key);
+            AIProviderSettings configuration = configuration(provider, key);
 
             AIModelDiscoveryResult result = discovery.discover(configuration);
 
@@ -45,7 +47,7 @@ public class OpenAICompatibleModelDiscoveryTest {
         }
         RecordingDiscovery authenticatedCustom = new RecordingDiscovery(200, "{\"data\":[]}");
 
-        authenticatedCustom.discover(configuration(OpenAICompatibleProvider.CUSTOM, "custom-key"));
+        authenticatedCustom.discover(configuration(AIProvider.CUSTOM, "custom-key"));
 
         assertThat(authenticatedCustom.connection.getRequestHeader("Authorization"))
             .isEqualTo("Bearer custom-key");
@@ -53,8 +55,8 @@ public class OpenAICompatibleModelDiscoveryTest {
 
     @Test
     public void distinguishesSuccessfulEmptyResponseFromFailure() {
-        OpenAICompatibleProviderConfiguration configuration =
-            configuration(OpenAICompatibleProvider.OPENAI, "key");
+        AIProviderSettings configuration =
+            configuration(AIProvider.OPENAI, "key");
 
         assertThat(new RecordingDiscovery(200, "{\"data\":[]}").discover(configuration).isSuccessful())
             .isTrue();
@@ -66,11 +68,10 @@ public class OpenAICompatibleModelDiscoveryTest {
             .isFalse();
     }
 
-    private OpenAICompatibleProviderConfiguration configuration(OpenAICompatibleProvider provider,
+    private AIProviderSettings configuration(AIProvider provider,
                                                                  String key) {
         String serviceAddress = "https://" + provider.getProviderName() + ".example/v1";
-        return new OpenAICompatibleProviderConfiguration(
-            provider,
+        return new AIProviderSettings(accountId(provider.getProviderName()), "", provider,
             serviceAddress,
             serviceAddress + "/models",
             key,

@@ -466,6 +466,8 @@ public abstract class ResourceController {
 
     abstract public void persistPropertyInSecretsFile(String key);
 
+    abstract public boolean isPropertyPersistedInSecretsFile(String key);
+
     public boolean isPropertySetByUser(String key) {
         return false;
     }

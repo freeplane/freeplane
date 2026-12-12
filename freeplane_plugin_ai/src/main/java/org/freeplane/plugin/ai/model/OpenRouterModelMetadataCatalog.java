@@ -32,7 +32,7 @@ public class OpenRouterModelMetadataCatalog {
         this.state = state;
         this.modelsAddress = modelsAddress;
         this.cacheKey = new AIModelCatalogCacheKey(
-            "openrouter-metadata", modelsAddress, modelsAddress, "");
+            null, "openrouter-metadata", "", modelsAddress, modelsAddress, "");
     }
 
     public OpenAIModelItem find(String providerQualifiedModelId) {

@@ -1,23 +1,26 @@
 package org.freeplane.plugin.ai.model;
 
 import java.util.Objects;
+import java.util.UUID;
 import org.freeplane.core.util.TextUtils;
 
 public class AIModelDescriptor {
-    private final String providerName;
+    public static final String FREE_MODEL_SUFFIX = " (free)";
+
+    private final UUID configurationId;
     private final String modelName;
     private final String displayName;
     private final boolean freeModel;
     private final boolean unavailable;
     private final boolean useCurrentModel;
 
-    public AIModelDescriptor(String providerName, String modelName, String displayName, boolean freeModel) {
-        this(providerName, modelName, displayName, freeModel, false, false);
+    public AIModelDescriptor(UUID configurationId, String modelName, String displayName, boolean freeModel) {
+        this(configurationId, modelName, displayName, freeModel, false, false);
     }
 
-    private AIModelDescriptor(String providerName, String modelName, String displayName,
+    private AIModelDescriptor(UUID configurationId, String modelName, String displayName,
                               boolean freeModel, boolean unavailable, boolean useCurrentModel) {
-        this.providerName = Objects.requireNonNull(providerName, "providerName");
+        this.configurationId = useCurrentModel ? null : Objects.requireNonNull(configurationId);
         this.modelName = Objects.requireNonNull(modelName, "modelName");
         this.displayName = Objects.requireNonNull(displayName, "displayName");
         this.freeModel = freeModel;
@@ -25,23 +28,22 @@ public class AIModelDescriptor {
         this.useCurrentModel = useCurrentModel;
     }
 
-    public static AIModelDescriptor unavailable(String providerName, String modelName) {
-        String availableDisplayName = providerDisplayName(providerName) + ": " + modelName;
+    public static AIModelDescriptor unavailable(UUID configurationId, String modelName) {
         return new AIModelDescriptor(
-            providerName,
+            configurationId,
             modelName,
-            TextUtils.format("ai_unavailable_format", availableDisplayName),
+            TextUtils.format("ai_unavailable_format", modelName),
             false,
             true,
             false);
     }
 
     public static AIModelDescriptor useCurrentModelOption(String displayName) {
-        return new AIModelDescriptor("", "", displayName, false, false, true);
+        return new AIModelDescriptor(null, "", displayName, false, false, true);
     }
 
-    public String getProviderName() {
-        return providerName;
+    public UUID getConfigurationId() {
+        return configurationId;
     }
 
     public String getModelName() {
@@ -68,7 +70,7 @@ public class AIModelDescriptor {
         if (useCurrentModel) {
             return "";
         }
-        return AIModelSelection.createSelectionValue(providerName, modelName);
+        return new AIModelSelection(configurationId, modelName).getSelectionValue();
     }
 
     @Override
@@ -76,18 +78,4 @@ public class AIModelDescriptor {
         return displayName;
     }
 
-    static String providerDisplayName(String providerName) {
-        OpenAICompatibleProvider openAICompatibleProvider =
-            OpenAICompatibleProvider.fromProviderName(providerName);
-        if (openAICompatibleProvider != null) {
-            return openAICompatibleProvider.getDisplayName();
-        }
-        if (AIChatModelFactory.PROVIDER_NAME_GEMINI.equals(providerName)) {
-            return "Gemini";
-        }
-        if (AIChatModelFactory.PROVIDER_NAME_OLLAMA.equals(providerName)) {
-            return "Ollama";
-        }
-        return providerName;
-    }
 }

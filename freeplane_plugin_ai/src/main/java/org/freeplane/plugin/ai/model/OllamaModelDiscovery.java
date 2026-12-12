@@ -27,8 +27,8 @@ public class OllamaModelDiscovery {
         this.metadataInterpreter = new OpenRouterModelMetadataInterpreter();
     }
 
-    public AIModelDiscoveryResult discover(AIProviderConfiguration configuration) {
-        if (configuration == null || !configuration.isOllamaConfigured()) {
+    public AIModelDiscoveryResult discover(AIProviderSettings configuration) {
+        if (configuration == null || !configuration.isConfigured()) {
             return AIModelDiscoveryResult.failed();
         }
         TagsFetchResult tagsResult = fetchTags(configuration);
@@ -44,7 +44,7 @@ public class OllamaModelDiscovery {
             }
             if (capabilities.isToolCapableTextModel()) {
                 discoveredModels.add(new DiscoveredAIModel(
-                    AIChatModelFactory.PROVIDER_NAME_OLLAMA,
+                    configuration.getConfigurationId(),
                     modelName,
                     false,
                     capabilities));
@@ -53,8 +53,8 @@ public class OllamaModelDiscovery {
         return AIModelDiscoveryResult.success(discoveredModels);
     }
 
-    TagsFetchResult fetchTags(AIProviderConfiguration configuration) {
-        String endpoint = appendPath(configuration.getOllamaServiceAddress(), "api/tags");
+    TagsFetchResult fetchTags(AIProviderSettings configuration) {
+        String endpoint = configuration.getModelsAddress();
         try {
             HttpURLConnection connection = openConnection(new URL(endpoint));
             configureConnection(connection, "GET", configuration.getOllamaRequestHeaders());
@@ -71,8 +71,8 @@ public class OllamaModelDiscovery {
         }
     }
 
-    ShowFetchResult fetchShow(AIProviderConfiguration configuration, String modelName) {
-        String endpoint = appendPath(configuration.getOllamaServiceAddress(), "api/show");
+    ShowFetchResult fetchShow(AIProviderSettings configuration, String modelName) {
+        String endpoint = configuration.endpoint("api/show");
         try {
             HttpURLConnection connection = openConnection(new URL(endpoint));
             configureConnection(connection, "POST", configuration.getOllamaRequestHeaders());
@@ -147,10 +147,6 @@ public class OllamaModelDiscovery {
         for (Map.Entry<String, String> header : headers.entrySet()) {
             connection.setRequestProperty(header.getKey(), header.getValue());
         }
-    }
-
-    private String appendPath(String baseAddress, String path) {
-        return baseAddress.endsWith("/") ? baseAddress + path : baseAddress + "/" + path;
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

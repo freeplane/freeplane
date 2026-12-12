@@ -1,5 +1,7 @@
 package org.freeplane.plugin.ai.chat.request;
 
+import static org.freeplane.plugin.ai.model.ProviderTestAccounts.accountId;
+
 import dev.langchain4j.memory.ChatMemory;
 import dev.langchain4j.model.chat.ChatModel;
 import java.util.concurrent.atomic.AtomicReference;
@@ -33,7 +35,7 @@ public class AIChatServiceFactoryTest {
              MockedConstruction<AIChatService> chatServices = mockConstruction(AIChatService.class)) {
             resourceController.when(ResourceController::getResourceController).thenReturn(mock(ResourceController.class));
             AIModelConfiguration modelConfiguration = AIModelConfiguration.fromSelectionValue(
-                "openrouter|openai/gpt-4.1-mini");
+                accountId("openrouter") + "|openai/gpt-4.1-mini");
             AIChatServiceFactory.createService(
                 mock(AIToolSet.class),
                 mock(ChatMemory.class),
@@ -47,7 +49,7 @@ public class AIChatServiceFactoryTest {
             );
 
             AIModelSelection selection = seenRequestConfiguration.get().getModelSelection();
-            assertThat(selection).isEqualTo(AIModelSelection.fromSelectionValue("openrouter|openai/gpt-4.1-mini"));
+            assertThat(selection).isEqualTo(AIModelSelection.fromSelectionValue(accountId("openrouter") + "|openai/gpt-4.1-mini"));
             assertThat(chatServices.constructed()).hasSize(1);
         }
     }
