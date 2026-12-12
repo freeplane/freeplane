@@ -198,6 +198,9 @@ public class LinkController extends SelectionController implements IExtension {
 		final INodeSelectionListener listener = new INodeSelectionListener() {
 			@Override
 			public void onDeselect(final NodeModel node) {
+				if (NodeLinks.getValidLink(node) != null) {
+					Controller.getCurrentController().getViewController().out("");
+				}
 			}
 
 			@Override
