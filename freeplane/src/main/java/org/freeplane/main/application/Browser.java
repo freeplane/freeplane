@@ -13,6 +13,7 @@ import org.freeplane.core.resources.ResourceController;
 import org.freeplane.core.util.Compat;
 import org.freeplane.core.util.Hyperlink;
 import org.freeplane.core.util.LogUtils;
+import org.freeplane.features.map.MapModel;
 import org.freeplane.features.mode.Controller;
 
 import com.sun.jna.Native;
@@ -55,13 +56,22 @@ public class Browser {
             if (!folder.isDirectory()) {
                 return false;
             }
-            Controller.exec(folderOpenCommand.commandFor(folder.getAbsolutePath()));
+            final String[] command = folderOpenCommand.commandFor(folder.getAbsolutePath(), currentMapFile());
+            if (command == null) {
+                return false;
+            }
+            Controller.exec(command);
             return true;
         }
         catch (Exception e) {
             LogUtils.warn("Failed to open folder with configured command", e);
             return false;
         }
+    }
+
+    private File currentMapFile() {
+        final MapModel map = Controller.getCurrentController().getMap();
+        return map == null ? null : map.getFile();
     }
 
     boolean shouldUseWindowsShellLauncher() {
