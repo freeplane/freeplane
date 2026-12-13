@@ -18,6 +18,8 @@
 				<boolean name="create_new_map_if_no_maps_are_loaded" />
 				<boolean name="experimental_file_locking_on" />
 				<boolean name="skip_template_selection" />
+				<string name="map_folder_open_command" />
+				<string name="folder_open_command" />
 			</separator>
 			<separator name="load">
 				<boolean name="monitor_external_mind_map_file_changes" />

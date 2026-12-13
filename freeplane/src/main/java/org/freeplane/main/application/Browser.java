@@ -26,7 +26,13 @@ public class Browser {
     static final String WINDOWS_SHELL_LAUNCHER_PROCESS_PROPERTY =
         "org.freeplane.main.application.Browser.windowsShellLauncherProcess";
 
+    static final String FOLDER_OPEN_COMMAND_PROPERTY = "folder_open_command";
+    static final String MAP_FOLDER_OPEN_COMMAND_PROPERTY = "map_folder_open_command";
+
     public void openDocument(final Hyperlink link) {
+        if (openFolderWithConfiguredCommand(link)) {
+            return;
+        }
         if (shouldUseWindowsShellLauncher()) {
             try {
                 openDocumentWithWindowsShellLauncher(link);
@@ -37,6 +43,47 @@ public class Browser {
             }
         }
         openDocumentDirect(link);
+    }
+
+    public void openMapDirectory(final File mapFile) {
+        final File folder = mapFile.getAbsoluteFile().getParentFile();
+        if (folder != null && openFolderWithCommand(MAP_FOLDER_OPEN_COMMAND_PROPERTY, folder, mapFile)) {
+            return;
+        }
+        openDocument(new Hyperlink(folder.toURI()));
+    }
+
+    private boolean openFolderWithConfiguredCommand(final Hyperlink link) {
+        if (!"file".equalsIgnoreCase(link.getScheme())) {
+            return false;
+        }
+        try {
+            return openFolderWithCommand(FOLDER_OPEN_COMMAND_PROPERTY, new File(preprocessUri(link)), null);
+        }
+        catch (Exception e) {
+            LogUtils.warn("Failed to open folder with configured command", e);
+            return false;
+        }
+    }
+
+    private boolean openFolderWithCommand(final String property, final File folder, final File mapFile) {
+        final FolderOpenCommand folderOpenCommand = new FolderOpenCommand(
+            ResourceController.getResourceController().getProperty(property, ""));
+        if (!folderOpenCommand.isDefined() || !folder.isDirectory()) {
+            return false;
+        }
+        try {
+            final String[] command = folderOpenCommand.commandFor(folder.getAbsolutePath(), mapFile);
+            if (command == null) {
+                return false;
+            }
+            Controller.exec(command);
+            return true;
+        }
+        catch (Exception e) {
+            LogUtils.warn("Failed to open folder with configured command", e);
+            return false;
+        }
     }
 
     boolean shouldUseWindowsShellLauncher() {
