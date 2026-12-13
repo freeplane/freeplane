@@ -21,9 +21,11 @@ package org.freeplane.view.swing.map.attribute;
 
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.geom.AffineTransform;
+import java.util.function.UnaryOperator;
 
 import javax.swing.BorderFactory;
 import javax.swing.Icon;
@@ -33,6 +35,7 @@ import javax.swing.table.DefaultTableCellRenderer;
 import org.freeplane.api.LengthUnit;
 import org.freeplane.api.Quantity;
 import org.freeplane.core.resources.ResourceController;
+import org.freeplane.core.ui.components.html.ScaledHTML;
 import org.freeplane.core.util.HtmlUtils;
 import org.freeplane.core.util.Hyperlink;
 import org.freeplane.core.util.TextUtils;
@@ -49,9 +52,23 @@ import org.freeplane.view.swing.map.MapView;
 class AttributeTableCellRenderer extends DefaultTableCellRenderer {
     private static final String EYE_ICON_KEY = "eye_icon";
     private static final Icon EYE_ICON = ResourceController.getResourceController().getIcon(EYE_ICON_KEY);
-	public AttributeTableCellRenderer() {
-		super();
-	}
+    private final UnaryOperator<Font> fontResolver;
+
+    public AttributeTableCellRenderer() {
+        this(null);
+    }
+
+    AttributeTableCellRenderer(UnaryOperator<Font> fontResolver) {
+        this.fontResolver = fontResolver;
+    }
+
+    @Override
+    protected void firePropertyChange(String property, Object oldValue, Object newValue) {
+        // The export-only renderer installs its HTML view after configuring the cell.
+        if (fontResolver != null && ("text".equals(property) || "font".equals(property) || "foreground".equals(property)))
+            return;
+        super.firePropertyChange(property, oldValue, newValue);
+    }
 
 	/**
 	 *
@@ -132,6 +149,8 @@ class AttributeTableCellRenderer extends DefaultTableCellRenderer {
 			setIcon(scaledIcon);
 		}
 		setText(text);
+        if (fontResolver != null)
+            ScaledHTML.updateUnscaledRenderer(this, attributeTable.originalFont(), fontResolver);
 		String toolTip = null;
 		if(link != null) {
 			final ViewerController viewerController = Controller.getCurrentModeController().getExtension(ViewerController.class);

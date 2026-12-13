@@ -31,6 +31,7 @@ import java.awt.Graphics2D;
 import java.awt.Insets;
 import java.awt.Point;
 import java.awt.Rectangle;
+import java.awt.Shape;
 import java.awt.Stroke;
 import java.awt.dnd.DropTargetDragEvent;
 import java.awt.dnd.DropTargetDropEvent;
@@ -508,7 +509,7 @@ public class MainView extends ZoomableLabel {
 
     public void updateFont(final NodeView node) {
         final Font font = NodeStyleController.getController(node.getMap().getModeController()).getFont(node.getNode(), node.getStyleOption());
-        setFont(UITools.scale(font));
+        setViewFont(UITools.scale(font));
 	}
 
 	void updateIcons(final NodeView nodeView) {
@@ -543,7 +544,7 @@ public class MainView extends ZoomableLabel {
 		}
 		if(TagLocation.BESIDE_NODES == map.getTagLocation()
 				&& (MapView.showsTagsOnMinimizedNodes() || ! nodeView.isShortened())) {
-		    for (final TagIcon icon : iconController.getTagIcons(node)) {
+		    for (final TagIcon icon : iconController.getTagIcons(node, nodeView.getMap()::resolveFont)) {
 		        iconImages.addTag(icon);
 		    }
 		}
@@ -1039,6 +1040,11 @@ public class MainView extends ZoomableLabel {
 
 	public NodeGeometryModel getShapeConfiguration() {
 		return painter.getShapeConfiguration();
+	}
+
+	/** The closed node border in local coordinates, or the node bounds for a Fork. */
+	public Shape getPaintedShape() {
+		return painter.getPaintedShape();
 	}
 
 	@Override

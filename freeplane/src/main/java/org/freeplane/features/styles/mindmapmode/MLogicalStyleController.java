@@ -25,6 +25,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 
@@ -164,13 +165,28 @@ public class MLogicalStyleController extends LogicalStyleController {
 	}
 
 	private static class StyleRemover implements INodeChangeListener {
-		public StyleRemover() {
+		private final ThreadLocal<NodeModel> preserveLocalFormatting = new ThreadLocal<>();
+
+		void withoutRemoving(NodeModel node, Runnable change) {
+			final NodeModel previous = preserveLocalFormatting.get();
+			preserveLocalFormatting.set(node);
+			try {
+				change.run();
+			}
+			finally {
+				if (previous == null)
+					preserveLocalFormatting.remove();
+				else
+					preserveLocalFormatting.set(previous);
+			}
 		}
 
 		@Override
 		public void nodeChanged(final NodeChangeEvent event) {
-			final ModeController modeController = Controller.getCurrentModeController();
 			final NodeModel node = event.getNode();
+			if (preserveLocalFormatting.get() == node)
+				return;
+			final ModeController modeController = Controller.getCurrentModeController();
 			final MapModel map = node.getMap();
 			if (modeController == null || map.isUndoActionRunning()) {
 				return;
@@ -236,6 +252,7 @@ public class MLogicalStyleController extends LogicalStyleController {
 
 	final private List<AFreeplaneAction> actions;
 	private final ModeController modeController;
+	private final StyleRemover styleRemover = new StyleRemover();
 
 	public MLogicalStyleController(ModeController modeController) {
 		super(modeController);
@@ -304,7 +321,7 @@ public class MLogicalStyleController extends LogicalStyleController {
 
 	public void initM() {
 		final ModeController modeController = Controller.getCurrentModeController();
-		modeController.getMapController().addUINodeChangeListener(new StyleRemover());
+		modeController.getMapController().addUINodeChangeListener(styleRemover);
 		modeController.registerExtensionCopier(new ExtensionCopier());
 		modeController.addAction(new RedefineStyleAction());
 		modeController.addAction(new RedefineStyleUpdateTemplateAction());
@@ -438,10 +455,23 @@ public class MLogicalStyleController extends LogicalStyleController {
 	}
 
 	public void setStyle(final NodeModel node, final IStyle style) {
+		assignStyleToNode(node, style, true);
+	}
+
+	public void assignStyle(IStyle style, boolean removeOverridingLocalFormatting) {
+		for (NodeModel node : Controller.getCurrentModeController().getMapController().getSelectedNodes()) {
+			if (removeOverridingLocalFormatting)
+				setStyle(node, style);
+			else
+				assignStyleToNode(node, style, false);
+		}
+	}
+
+	private void assignStyleToNode(NodeModel node, IStyle style, boolean removeOverridingLocalFormatting) {
 		final ModeController modeController = Controller.getCurrentModeController();
 		final IStyle oldStyle = LogicalStyleModel.getStyle(node);
-		if (oldStyle != null && oldStyle.equals(style) || oldStyle == style) {
-			modeController.getMapController().nodeChanged(node, LogicalStyleModel.class, oldStyle, style);
+		if (Objects.equals(oldStyle, style)) {
+			notifyStyleChanged(modeController, node, oldStyle, style, removeOverridingLocalFormatting);
 			return;
 		}
 		final IActor actor = new IActor() {
@@ -471,12 +501,21 @@ public class MLogicalStyleController extends LogicalStyleController {
 			        else{
 			            node.removeExtension(LogicalStyleModel.class);
 			        }
-			        modeController.getMapController().nodeChanged(node, LogicalStyleModel.class, oldStyle, style);
+			        notifyStyleChanged(modeController, node, oldStyle, style, removeOverridingLocalFormatting);
 			    });
 			    selectActions();
 			}
 		};
 		modeController.execute(actor, node.getMap());
+	}
+
+	private void notifyStyleChanged(ModeController modeController, NodeModel node, IStyle oldStyle, IStyle style,
+	                                boolean removeOverridingLocalFormatting) {
+		final Runnable notify = () -> modeController.getMapController().nodeChanged(node, LogicalStyleModel.class, oldStyle, style);
+		if (removeOverridingLocalFormatting)
+			notify.run();
+		else
+			styleRemover.withoutRemoving(node, notify);
 	}
 
 	public void copyStyleExtensions(final IStyle style, final NodeModel target) {

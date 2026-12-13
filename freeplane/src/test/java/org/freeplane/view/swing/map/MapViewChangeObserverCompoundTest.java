@@ -14,7 +14,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.freeplane.features.ui.IMapViewChangeListener;
 import org.junit.Test;
 
-public class MapViewChangeObserverCompoundTest {
+public class MapViewChangeObserverCompoundTest extends MapViewTitleTestSupport {
 
 	@Test
 	public void notYetShowingMapViewStillDeliversAfterViewDisplayedToListenerAddedBeforeItIsShown() {

@@ -74,8 +74,8 @@ public class EdgeStyleControlGroup implements ControlGroup {
         
         @Override
         void adjustForStyle(NodeModel node) {
-            StylePropertyAdjuster.adjustPropertyControl(node, mSetEdgeStyle);
-            StylePropertyAdjuster.adjustPropertyControl(node, mEdgeStyle);
+            StylePropertyAdjuster.adjustPropertyControl(node, mSetEdgeStyle, false);
+            StylePropertyAdjuster.adjustPropertyControl(node, mEdgeStyle, false);
         }
 	}
 	

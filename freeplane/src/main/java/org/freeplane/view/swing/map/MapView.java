@@ -63,6 +63,7 @@ import java.util.Vector;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 
 import javax.swing.JComponent;
 import javax.swing.JOptionPane;
@@ -830,6 +831,8 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
         private void fireSelectionChanged() {
             if(selectionChanged) {
                 selectionChanged = false;
+                if(ConnectorView.disableControlPoints(MapView.this))
+                    repaint(getVisibleRect());
                 if (isSelected()) {
                     updateSelectionDrivenFolding();
                     if(selection.selectedNode != null)
@@ -1359,6 +1362,27 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
         return null;
     }
 
+    public ConnectorView detectConnectorControlPoint(final Point p) {
+        final ConnectorView view = selectedConnectorView();
+        return view != null && view.controlPointAt(p) != null ? view : null;
+    }
+
+    public ConnectorView detectSelectedConnector(final Point p) {
+        final ConnectorView view = selectedConnectorView();
+        return view != null && view.detectCollision(p, false) ? view : null;
+    }
+
+    private ConnectorView selectedConnectorView() {
+        final ConnectorModel selected = ConnectorView.selectedConnector(this);
+        if (selected != null && arrowLinkViews != null) {
+            for (final ILinkView arrowView : arrowLinkViews) {
+                if (arrowView instanceof ConnectorView && arrowView.getConnector() == selected)
+                    return (ConnectorView) arrowView;
+            }
+        }
+        return null;
+    }
+
     public Object detectObject(final Point p) {
         Object view = detectView(p);
         if(view instanceof ILinkView)
@@ -1734,7 +1758,7 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
 	}
 
 	public boolean isSelected(final NodeView n) {
-		if(isPrinting() || (! selectedsValid &&
+		if(isPrinting() || ConnectorView.showsControlPoints(this) || (! selectedsValid &&
 				(selection.selectedNode == null || ! SwingUtilities.isDescendingFrom(selection.selectedNode, this)  || ! selection.selectedNode.getContent().isVisible())))
 			return false;
 		return selection.contains(n);
@@ -2577,6 +2601,10 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
 		return new Point(x, y);
 	}
 
+	public boolean paintsConnectorsBehindNodes() {
+		return paintConnectorsBehind;
+	}
+
 	@Override
 	protected void paintChildren(final Graphics g) {
 	    final PaintingMode paintModes[];
@@ -2653,8 +2681,10 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
 		finally{
 			g2.setColor(color);
 		}
-		for (final NodeView selected : getSelection()) {
-			highlightSelected(g2, selected, paintModes);
+		if (!ConnectorView.showsControlPoints(this)) {
+			for (final NodeView selected : getSelection()) {
+				highlightSelected(g2, selected, paintModes);
+			}
 		}
     }
 
@@ -2700,7 +2730,8 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
 					final ILinkView arrowLink;
 					final boolean areBothNodesVisible = sourceView != null && targetView != null
 							&& sourceView.isContentVisible() && targetView.isContentVisible();
-					boolean b = sourceView != null && sourceView.isSelected() || targetView != null && targetView.isSelected();
+					boolean b = sourceView != null && sourceView.isSelected() || targetView != null && targetView.isSelected()
+							|| ConnectorView.selectedConnector(this) == ref;
                     final boolean showsConnectorLinesOrArrows = showsConnectorLinesOrArrows(b);
 					if(showsConnectorLinesOrArrows) {
 						LinkController linkController = LinkController.getController(getModeController());
@@ -2807,7 +2838,7 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
 	}
 
 	private void paintSelecteds(final Graphics2D g) {
-		if (!MapView.drawsRectangleForSelection || isPrinting()) {
+		if (!MapView.drawsRectangleForSelection || isPrinting() || ConnectorView.showsControlPoints(this)) {
 			return;
 		}
 		final Color c = g.getColor();
@@ -2870,12 +2901,31 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
 		}
     }
 
-    <T> T withPreservedExportState(Supplier<T> operation) {
-        return mapScroller.withPreservedState(() -> nodeViewFolder.withPreservedState(
-                () -> filterNodeViewFolder.withPreservedState(() -> preserveExportState(operation))));
+    private UnaryOperator<Font> fontResolver;
+
+    public UnaryOperator<Font> fontResolver() {
+        return fontResolver;
     }
 
-    private <T> T preserveExportState(Supplier<T> operation) {
+    public Font resolveFont(Font font) {
+        return fontResolver == null ? font : fontResolver.apply(font);
+    }
+
+    <T> T withPreservedExportState(Supplier<T> operation) {
+        return withPreservedExportState(null, operation);
+    }
+
+    <T> T withPreservedExportState(UnaryOperator<Font> resolver, Supplier<T> operation) {
+        return mapScroller.withPreservedState(() -> nodeViewFolder.withPreservedState(
+                () -> filterNodeViewFolder.withPreservedState(() -> preserveExportState(resolver, operation))));
+    }
+
+    private <T> T preserveExportState(UnaryOperator<Font> resolver, Supplier<T> operation) {
+        UnaryOperator<Font> savedResolver = fontResolver;
+        Vector<ILinkView> savedArrowLinkViews = arrowLinkViews;
+        String savedShowConnectors = showConnectors;
+        boolean savedHideSingleEndConnectors = hideSingleEndConnectors;
+        boolean savedPaintConnectorsBehind = paintConnectorsBehind;
         float savedZoom = zoom;
         PaintingPurpose savedPurpose = paintingPurpose;
         PaintingMode savedMode = paintingMode;
@@ -2893,8 +2943,10 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
         try {
             selectedsValid = true;
             scrollsViewAfterLayout = false;
+            fontResolver = resolver;
             return operation.get();
         } finally {
+            fontResolver = savedResolver;
             try {
                 setZoom(savedZoom);
                 paintingPurpose = savedPurpose;
@@ -2907,6 +2959,10 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
                 paintingMode = savedMode;
                 isPreparedForPrinting = savedPrepared;
                 fitMap = savedFitMap;
+                arrowLinkViews = savedArrowLinkViews;
+                showConnectors = savedShowConnectors;
+                hideSingleEndConnectors = savedHideSingleEndConnectors;
+                paintConnectorsBehind = savedPaintConnectorsBehind;
                 boundingRectangle = savedPrintingBounds;
                 setBounds(savedBounds);
                 if (viewport != null)
@@ -2954,20 +3010,33 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
      * Call preparePrinting() before printing and endPrinting() after printing
      * to minimize calculation efforts.
      */
-	public void preparePrinting() {
-		paintingPurpose = PaintingPurpose.PRINTING;
-		if (!isPreparedForPrinting) {
-			isPreparedForPrinting = true;
-			updatePrintedNodes();
-			fitMap = FitMap.valueOf();
-			if (backgroundComponent != null && fitMap == FitMap.BACKGROUND) {
-				boundingRectangle = getBackgroundImageInnerBounds();
-			}
-			else {
-				boundingRectangle = getInnerBounds();
-			}
-		}
-	}
+    public void preparePrinting() {
+        preparePrinting(false);
+    }
+
+    void preparePrintingForExport() {
+        isPreparedForPrinting = false;
+        preparePrinting(true);
+    }
+
+    private void preparePrinting(boolean refreshAllNodes) {
+        paintingPurpose = PaintingPurpose.PRINTING;
+        if (!isPreparedForPrinting) {
+            isPreparedForPrinting = true;
+            if (refreshAllNodes) {
+                updateAllNodeViews();
+                layoutForExport();
+            } else {
+                updatePrintedNodes();
+            }
+            fitMap = FitMap.valueOf();
+            if (backgroundComponent != null && fitMap == FitMap.BACKGROUND) {
+                boundingRectangle = getBackgroundImageInnerBounds();
+            } else {
+                boundingRectangle = getInnerBounds();
+            }
+        }
+    }
 
 	private void updatePrintedNodes() {
 		if (zoom == 1f) {
@@ -2977,6 +3046,12 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
 			}
 		} else
 			updatePrintedSelectedNodes();
+	}
+
+	public void updateSelectedNodesAppearance() {
+		if(! drawsRectangleForSelection)
+			selection.selectedSet.forEach(n -> n.update(UpdateCause.SELECTION));
+		repaintVisible();
 	}
 
 	private void updatePrintedSelectedNodes() {

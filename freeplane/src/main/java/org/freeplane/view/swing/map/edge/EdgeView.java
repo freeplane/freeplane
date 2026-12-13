@@ -66,15 +66,25 @@ public abstract class EdgeView {
 
 
     public EdgeView(final NodeView source, final NodeView target, final Component paintedComponent, boolean highlightsAscendantEdge) {
+        this(source, target, paintedComponent, highlightsAscendantEdge, false);
+    }
+
+    protected EdgeView(final NodeView source, final NodeView target, final Component paintedComponent,
+            boolean highlightsAscendantEdge, boolean startsAtNodeCenter) {
         this.source = source;
         this.target = target;
-		this.highlightsAscendantEdge = highlightsAscendantEdge;
+        this.highlightsAscendantEdge = highlightsAscendantEdge;
         createStart();
+        if (startsAtNodeCenter) {
+            MainView mainView = source.getMainView();
+            start = shapeStart = new Point(mainView.getWidth() / 2, mainView.getHeight() / 2);
+        }
         UITools.convertPointToAncestor(target.getMainView(), end, paintedComponent);
         UITools.convertPointToAncestor(source.getMainView(), start, paintedComponent);
-        if(start != shapeStart && shapeStart != null)
-        	UITools.convertPointToAncestor(source.getMainView(), shapeStart, paintedComponent);
-        align(start, end);
+        if (start != shapeStart && shapeStart != null)
+            UITools.convertPointToAncestor(source.getMainView(), shapeStart, paintedComponent);
+        if (!startsAtNodeCenter)
+            align(start, end);
     }
 
     public void setShapeStart(Point shapeStart) {

@@ -59,7 +59,6 @@
 				<boolean name="indentTextOutput" />
 				<boolean name="indentationUsesTabsInTextOutput" />
 				<boolean name="org.freeplane.plugin.svg.export.pdf.convert_text_to_shapes"/>
-				<boolean name="org.freeplane.plugin.svg.export.svg.embed_fonts"/>
 			</separator>
 			<separator name="hyperlink_types">
 				<radiobuttons name="links">

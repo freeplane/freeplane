@@ -19,14 +19,13 @@
  */
 package org.freeplane.view.swing.map.edge;
 
+import java.awt.BasicStroke;
 import java.awt.Component;
 import java.awt.Graphics2D;
 import java.awt.Point;
 import java.awt.Stroke;
-import java.awt.geom.GeneralPath;
-import java.awt.geom.Path2D;
-import java.awt.geom.Point2D;
 
+import org.freeplane.core.ui.components.UITools;
 import org.freeplane.view.swing.map.NodeView;
 import org.freeplane.view.swing.map.link.CollisionDetector;
 
@@ -35,71 +34,36 @@ import org.freeplane.view.swing.map.link.CollisionDetector;
  */
 public class SharpBezierEdgeView extends SharpEdgeView {
 	private static final float XCTRL = 12;
-	Point2D.Float one, two;
-	public SharpBezierEdgeView(NodeView source, NodeView target, Component paintedComponent, boolean highlightsAscendantEdge) {
-	    super(source, target, paintedComponent, highlightsAscendantEdge);
-    }
+	private SharpBezierGeometry geometry;
+
+	SharpBezierEdgeView(NodeView source, NodeView target, Component paintedComponent,
+			boolean highlightsAscendantEdge, boolean startsAtNodeCenter) {
+		super(source, target, paintedComponent, highlightsAscendantEdge, startsAtNodeCenter);
+	}
 
 	@Override
 	public Stroke getStroke() {
-		return getStroke(0);
+		return UITools.createStroke(SharpEdgeBase.OUTLINE_STROKE, getDash(), BasicStroke.JOIN_ROUND);
 	}
 
 	@Override
 	protected void draw(final Graphics2D g) {
-		final GeneralPath graph = update();
-		g.fill(graph);
-		g.draw(graph);
+		paintShape(g, update().shape(), true);
 	}
 
-	private GeneralPath update() {
-        final Point startControlPoint = getControlPoint(getStartConnectorLocation());
-        final float zoom = getMap().getZoom();
-        final float zoomedXCTRL = zoom * XCTRL;
-        final float xctrl = startControlPoint.x * zoomedXCTRL;
-        final float yctrl = startControlPoint.y * zoomedXCTRL;
-        final Point endControlPoint = getControlPoint(getEndConnectorLocation());
-        final float w = (getWidth() / 2f + 1) * zoom;
-        final float w2 = w / 2;
-        final int deltaX = getDeltaX();
-        final int deltaY = getDeltaY();
-        final float childXctrl = deltaX > 0 ? endControlPoint.y * w2 : -endControlPoint.y * w2;
-        final float childYctrl = deltaY > 0 ? endControlPoint.x * w2 : -endControlPoint.x * w2;
-
-		one = new Point2D.Float(shapeStart.x + xctrl, shapeStart.y + yctrl);
-		two = new Point2D.Float(end.x - xctrl, end.y - yctrl);
-
-		final GeneralPath graph = new GeneralPath();
-
-		if(start != shapeStart) {
-			graph.moveTo(start.x  + deltaX, start.y + deltaY);
-			graph.lineTo(start.x  - deltaX, start.y - deltaY);
-			graph.lineTo(shapeStart.x - deltaX, shapeStart.y - deltaY);
-		}
-		else {
-			graph.moveTo(shapeStart.x - deltaX, shapeStart.y - deltaY);
-		}
-		graph.curveTo(one.x - deltaX, one.y - deltaY,
-		          two.x - childXctrl, two.y - childYctrl,
-		          end.x - childXctrl/4, end.y - childYctrl/4);
-
-		graph.lineTo(end.x + childXctrl/4, end.y + childYctrl/4);
-		graph.curveTo(two.x + childXctrl, two.y + childYctrl,
-		          one.x + deltaX, one.y + deltaY,
-		          shapeStart.x + deltaX, shapeStart.y + deltaY);
-
-		graph.closePath();
-
-		return graph;
+	private SharpBezierGeometry update() {
+		final int[] endDirection = SharpEdgeBase.direction(getEndConnectorLocation());
+		final float endHalfWidth = SharpEdgeBase.endHalfWidth(targetBorderWidth());
+		geometry = new SharpBezierGeometry(startPoint(), endPoint(), endDirection[0], endDirection[1],
+				startHalfWidth(), endHalfWidth, getMap().getZoom() * XCTRL, sourceShape());
+		return geometry;
 	}
 
 	@Override
 	public boolean detectCollision(final Point p) {
-		final Path2D line = new Path2D.Float();
-		line.moveTo(start.x, start.y);
-		if(start != shapeStart)
-			line.lineTo(shapeStart.x, shapeStart.y);
-		line.curveTo(one.x, one.y, two.x, two.y, end.x, end.y);
-		return new CollisionDetector().detectCollision(p, line);
+		if (isClippedAtSource(p))
+			return false;
+		final SharpBezierGeometry current = geometry != null ? geometry : update();
+		return new CollisionDetector().detectCollision(p, current.centerLine());
 	}
 }

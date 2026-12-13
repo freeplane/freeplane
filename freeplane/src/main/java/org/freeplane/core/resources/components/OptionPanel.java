@@ -19,6 +19,7 @@ package org.freeplane.core.resources.components;
 
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
+import java.awt.GridBagLayout;
 import java.awt.GridLayout;
 import java.awt.dnd.DropTarget;
 import java.awt.event.ActionEvent;
@@ -32,6 +33,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
 import java.text.MessageFormat;
+import java.util.List;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Enumeration;
@@ -48,6 +50,8 @@ import javax.swing.JDialog;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTabbedPane;
+import javax.swing.UIManager;
+import javax.swing.border.EmptyBorder;
 import javax.swing.event.ChangeEvent;
 import javax.swing.event.ChangeListener;
 import javax.swing.filechooser.FileNameExtensionFilter;
@@ -59,14 +63,17 @@ import org.dpolivaev.mnemonicsetter.MnemonicSetter;
 import org.freeplane.api.swing.JFileChooser;
 import org.freeplane.core.resources.ResourceController;
 import org.freeplane.core.resources.components.IValidator.ValidationResult;
+import org.freeplane.core.ui.AFreeplaneAction;
 import org.freeplane.core.ui.FileOpener;
 import org.freeplane.core.ui.LabelAndMnemonicSetter;
 import org.freeplane.core.ui.components.UITools;
 import org.freeplane.core.util.Compat;
 import org.freeplane.core.util.LogUtils;
 import org.freeplane.core.util.TextUtils;
+import org.freeplane.features.commandsearch.CommandSearchAction;
 import org.freeplane.features.mode.Controller;
 
+import com.formdev.flatlaf.FlatLaf;
 import com.jgoodies.forms.builder.ButtonBarBuilder;
 import com.jgoodies.forms.factories.Borders;
 
@@ -143,11 +150,13 @@ class OptionPanel {
 		final Iterator<IPropertyControl> iterator = controls.iterator();
 		int tabIndex = 0;
 		PropertyPane propertyPane = null;
+		final List<PropertyPane> propertyPanes = new ArrayList<>();
 		while (iterator.hasNext()) {
 			final IPropertyControl control = iterator.next();
             if (control instanceof TabProperty) {
 				final TabProperty newTab = (TabProperty) control;
 				propertyPane = new PropertyPane(newTab.getLayout());
+				propertyPanes.add(propertyPane);
 				propertyPane.border(Borders.DIALOG);
 				final JScrollPane bottomComponent = new JScrollPane(propertyPane);
 				UITools.setScrollbarIncrement(bottomComponent);
@@ -169,6 +178,8 @@ class OptionPanel {
 			    propertyPane.addProperty(control);
 			}
 		}
+		for (final PropertyPane pane : propertyPanes)
+			CollapsibleSections.install(pane, "preferences", () -> {});
 		tabbedPane.addChangeListener(new ChangeListener() {
 			@Override
 			public void stateChanged(final ChangeEvent event) {
@@ -177,6 +188,7 @@ class OptionPanel {
 			}
 		});
 		centralPanel.add(tabbedPane);
+		installSearchButton(tabbedPane);
 		if (selectedPanel != null && tabStringToIndexMap.containsKey(selectedPanel)) {
 			// Without the containsKey call the loading of the tab "behaviour"/"behavior" gives a nullpointer exception
 			tabbedPane.setSelectedIndex(tabStringToIndexMap.get(selectedPanel));
@@ -252,6 +264,38 @@ class OptionPanel {
 		MnemonicSetter.INSTANCE.setComponentMnemonics(buttonPanel);
 		topDialog.getContentPane().add(buttonPanel, BorderLayout.SOUTH);
 
+	}
+
+	private void installSearchButton(JTabbedPane tabs) {
+		JButton searchButton = new JButton(TextUtils.getText("OptionPanel.search_button"),
+				ResourceController.getResourceController().getIcon("FindAction.icon"));
+		searchButton.setFocusable(false);
+		searchButton.addActionListener(event -> {
+			AFreeplaneAction action = Controller.getCurrentModeController().getAction(CommandSearchAction.KEY);
+			if (action instanceof CommandSearchAction) {
+				((CommandSearchAction) action).showForPreferences(topDialog,
+						(tabIdentifier, propertyName) -> showProperty(tabs, tabIdentifier, propertyName));
+			}
+		});
+		if (UIManager.getLookAndFeel() instanceof FlatLaf) {
+			JPanel buttonPanel = new JPanel(new GridBagLayout());
+			buttonPanel.setOpaque(false);
+			buttonPanel.setBorder(new EmptyBorder(2, 5, 2, 5));
+			buttonPanel.add(searchButton);
+			tabs.putClientProperty("JTabbedPane.trailingComponent", buttonPanel);
+		} else {
+			JPanel searchBar = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+			searchBar.add(searchButton);
+			topDialog.getContentPane().add(searchBar, BorderLayout.NORTH);
+		}
+	}
+
+	private void showProperty(JTabbedPane tabs, String tabIdentifier, String propertyName) {
+		Integer tabIndex = tabStringToIndexMap.get(tabIdentifier);
+		if (tabIndex != null) {
+			tabs.setSelectedIndex(tabIndex);
+			highlight(propertyName);
+		}
 	}
 
 	public void highlight(String selectedProperty)
@@ -330,8 +374,7 @@ class OptionPanel {
 		for (final IPropertyControl control : controls) {
 			if (control instanceof PropertyBean) {
 				final PropertyBean bean = (PropertyBean) control;
-				final String name = bean.getName();
-				final String value = properties.getProperty(name);
+				final String value = bean.readValueFromPreferencesFile(properties);
 				if(value != null) {
 					bean.setValue(value);
 					bean.cancelPendingUserPropertyRemoval();

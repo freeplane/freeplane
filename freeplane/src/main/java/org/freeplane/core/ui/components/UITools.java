@@ -701,7 +701,7 @@ public class UITools {
 	static {
 		float factor = Defaults.DEFAULT_FONT_SCALING_FACTOR;
 		try {
-	        factor = UITools.getScaleFactor();
+	        factor = UITools.getScaleFactor(ResourceController.getResourceController());
 	        LengthUnit.setScalingFactor(factor);
         }
         catch (Exception e) {
@@ -710,8 +710,14 @@ public class UITools {
 	}
 	private static JTabbedPane FREEPLANE_TABBED_PANEL;
 
-	private static float getScaleFactor() {
-			final ResourceController resourceController = ResourceController.getResourceController();
+    static float getScaleFactor(ResourceController resourceController) {
+        if (Boolean.getBoolean("org.freeplane.windows.nativeDpiScaling")) {
+            if (!Compat.isJavaVersionLessThan(Compat.JAVA_VERSION_15)) {
+                OptionPanelBuilder.hidePropertyByDefault(MONITOR_SIZE_INCHES_PROPERTY);
+            }
+            // Convert points to logical pixels; Java applies the monitor DPI scale when painting.
+            return 96f / 72f * resourceController.getIntProperty("display_scale") / 100f;
+        }
 			int windowX = resourceController.getIntProperty("appwindow_x", 0);
 			int windowY = resourceController.getIntProperty("appwindow_y", 0);
 			final GraphicsConfiguration graphicsConfiguration = findGraphicsConfiguration(windowX, windowY);

@@ -81,8 +81,8 @@ public class BorderWidthAndBorderWidthMatchesEdgeControlGroup implements Control
         
         @Override
         void adjustForStyle(NodeModel node) {
-            StylePropertyAdjuster.adjustPropertyControl(node, mSetBorderWidthMatchesEdgeWidth);
-            StylePropertyAdjuster.adjustPropertyControl(node, mBorderWidthMatchesEdgeWidth);
+            StylePropertyAdjuster.adjustPropertyControl(node, mSetBorderWidthMatchesEdgeWidth, false);
+            StylePropertyAdjuster.adjustPropertyControl(node, mBorderWidthMatchesEdgeWidth, false);
             if(!MapStyleModel.isStyleNode(node) || mBorderWidthMatchesEdgeWidth.isEnabled())
                 enableOrDisableBorderWidthControls();
         }
@@ -112,8 +112,8 @@ public class BorderWidthAndBorderWidthMatchesEdgeControlGroup implements Control
         
         @Override
         void adjustForStyle(NodeModel node) {
-            StylePropertyAdjuster.adjustPropertyControl(node, mSetBorderWidth);
-            StylePropertyAdjuster.adjustPropertyControl(node, mBorderWidth);
+            StylePropertyAdjuster.adjustPropertyControl(node, mSetBorderWidth, false);
+            StylePropertyAdjuster.adjustPropertyControl(node, mBorderWidth, false);
             if(!MapStyleModel.isStyleNode(node) || mBorderWidth.isEnabled())
                 enableOrDisableBorderWidthControls();
         }

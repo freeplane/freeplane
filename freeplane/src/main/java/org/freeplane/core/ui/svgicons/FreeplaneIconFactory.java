@@ -1,5 +1,6 @@
 package org.freeplane.core.ui.svgicons;
 
+import java.awt.Color;
 import java.awt.Graphics;
 import java.awt.image.BufferedImage;
 import java.net.URL;
@@ -62,6 +63,10 @@ public class FreeplaneIconFactory {
 				return new SVGIconCreator(url).createIcon();
 			}
 		});
+	}
+
+	public static Color resolveSVGAccentColor(Color color) {
+		return SVGIconCreator.resolveSVGAccentColor(color);
 	}
 
 	public static ImageIcon toImageIcon(Icon icon) {

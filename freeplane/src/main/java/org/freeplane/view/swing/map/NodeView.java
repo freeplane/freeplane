@@ -2057,7 +2057,7 @@ public class NodeView extends JComponent implements INodeView, EdgeColorContext 
         final ModeController modeController = getMap().getModeController();
         if(TagLocation.UNDER_NODES == getMap().getTagLocation()){
             IconController iconController = IconController.getController(modeController);
-            final List<TagIcon> tagIcons = iconController.getTagIcons(viewedNode);
+            final List<TagIcon> tagIcons = iconController.getTagIcons(viewedNode, map::resolveFont);
             MapViewIconListComponent component = (MapViewIconListComponent) getContent(NodeView.TAG_VIEWER_POSITION);
             if(component == null && tagIcons.isEmpty())
                 return;

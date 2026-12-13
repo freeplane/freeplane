@@ -2,6 +2,7 @@ package org.freeplane.plugin.svg;
 
 import java.util.Hashtable;
 
+import org.freeplane.core.resources.components.OptionPanelBuilder;
 import org.freeplane.core.ui.CaseSensitiveFileNameExtensionFilter;
 import org.freeplane.core.util.TextUtils;
 import org.freeplane.features.export.mindmapmode.ExportController;
@@ -19,6 +20,7 @@ public class Activator implements BundleActivator {
 	 * @see org.osgi.framework.BundleActivator#start(org.osgi.framework.BundleContext)
 	 */
 	public void start(final BundleContext context) throws Exception {
+		SvgExportFonts.configureLogging();
 		registerMindMapModeExtension(context);
 	}
 
@@ -28,10 +30,16 @@ public class Activator implements BundleActivator {
 		context.registerService(IModeControllerExtensionProvider.class.getName(),
 		    new IModeControllerExtensionProvider() {
 			    public void installExtension(ModeController modeController, CommandLineOptions options) {
+                    SvgTextOutput.migratePreference(modeController.getController().getResourceController());
 			    	final ExportController exportController = ExportController.getController(modeController);
 			    	exportController.addMapExportEngine(new CaseSensitiveFileNameExtensionFilter("pdf", TextUtils.getText("export_pdf_text")), new ExportPdf());
 			    	exportController.addMapExportEngine(new CaseSensitiveFileNameExtensionFilter("svg", TextUtils.getText("export_svg_text")), new ExportSvg());
                     exportController.addMapExportEngine(new CaseSensitiveFileNameExtensionFilter("html", TextUtils.getText("export_dynamic_svg_text")), new ExportDynamicSvg());
+                    if (MModeController.MODENAME.equals(modeController.getModeName())) {
+                        OptionPanelBuilder preferences = ((MModeController) modeController).getOptionPanelBuilder();
+                        SvgTextOutputProperty.register(preferences);
+                        SvgReplacementFontProperty.register(preferences);
+                    }
 				    final ViewerController extension = modeController
 				        .getExtension(ViewerController.class);
 				    if(extension != null)
