@@ -13,7 +13,6 @@ import org.freeplane.core.resources.ResourceController;
 import org.freeplane.core.util.Compat;
 import org.freeplane.core.util.Hyperlink;
 import org.freeplane.core.util.LogUtils;
-import org.freeplane.features.map.MapModel;
 import org.freeplane.features.mode.Controller;
 
 import com.sun.jna.Native;
@@ -28,6 +27,7 @@ public class Browser {
         "org.freeplane.main.application.Browser.windowsShellLauncherProcess";
 
     static final String FOLDER_OPEN_COMMAND_PROPERTY = "folder_open_command";
+    static final String MAP_FOLDER_OPEN_COMMAND_PROPERTY = "map_folder_open_command";
 
     public void openDocument(final Hyperlink link) {
         if (openFolderWithConfiguredCommand(link)) {
@@ -45,18 +45,35 @@ public class Browser {
         openDocumentDirect(link);
     }
 
+    public void openMapDirectory(final File mapFile) {
+        final File folder = mapFile.getAbsoluteFile().getParentFile();
+        if (folder != null && openFolderWithCommand(MAP_FOLDER_OPEN_COMMAND_PROPERTY, folder, mapFile)) {
+            return;
+        }
+        openDocument(new Hyperlink(folder.toURI()));
+    }
+
     private boolean openFolderWithConfiguredCommand(final Hyperlink link) {
-        final FolderOpenCommand folderOpenCommand = new FolderOpenCommand(
-            ResourceController.getResourceController().getProperty(FOLDER_OPEN_COMMAND_PROPERTY, ""));
-        if (!folderOpenCommand.isDefined() || !"file".equalsIgnoreCase(link.getScheme())) {
+        if (!"file".equalsIgnoreCase(link.getScheme())) {
             return false;
         }
         try {
-            final File folder = new File(preprocessUri(link));
-            if (!folder.isDirectory()) {
-                return false;
-            }
-            final String[] command = folderOpenCommand.commandFor(folder.getAbsolutePath(), currentMapFile());
+            return openFolderWithCommand(FOLDER_OPEN_COMMAND_PROPERTY, new File(preprocessUri(link)), null);
+        }
+        catch (Exception e) {
+            LogUtils.warn("Failed to open folder with configured command", e);
+            return false;
+        }
+    }
+
+    private boolean openFolderWithCommand(final String property, final File folder, final File mapFile) {
+        final FolderOpenCommand folderOpenCommand = new FolderOpenCommand(
+            ResourceController.getResourceController().getProperty(property, ""));
+        if (!folderOpenCommand.isDefined() || !folder.isDirectory()) {
+            return false;
+        }
+        try {
+            final String[] command = folderOpenCommand.commandFor(folder.getAbsolutePath(), mapFile);
             if (command == null) {
                 return false;
             }
@@ -67,11 +84,6 @@ public class Browser {
             LogUtils.warn("Failed to open folder with configured command", e);
             return false;
         }
-    }
-
-    private File currentMapFile() {
-        final MapModel map = Controller.getCurrentController().getMap();
-        return map == null ? null : map.getFile();
     }
 
     boolean shouldUseWindowsShellLauncher() {
