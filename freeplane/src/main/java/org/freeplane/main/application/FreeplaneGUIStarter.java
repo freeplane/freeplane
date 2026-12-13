@@ -191,6 +191,7 @@ public class FreeplaneGUIStarter implements FreeplaneStarter {
 			SwingUtilities.invokeAndWait(new Runnable() {
 				@Override
 				public void run() {
+					WindowsTaskbarIdentity.installProcessIdentity();
 					FrameController.setLookAndFeel(lookandfeel);
 					final GraphicsConfiguration storedFrameGraphicsConfiguration = ApplicationViewController
 					    .getStoredFrameGraphicsConfiguration();
@@ -321,6 +322,7 @@ public class FreeplaneGUIStarter implements FreeplaneStarter {
 				splash = null;
 				ToolTipManager.sharedInstance().setDismissDelay(12000);
 				frame.setVisible(true);
+				WindowsTaskbarIdentity.applyTo(frame);
 				if (extendedState != frame.getExtendedState()) {
 					frame.setExtendedState(extendedState);
 				}

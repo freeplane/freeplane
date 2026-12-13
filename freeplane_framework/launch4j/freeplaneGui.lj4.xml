@@ -20,6 +20,7 @@
     <maxVersion>23.999</maxVersion>
     <opt>-XX:+IgnoreUnrecognizedVMOptions</opt>
     <opt>-Dorg.freeplane.userfpdir=&quot;%APPDATA%\\Freeplane&quot;</opt>
+    <opt>-Dorg.freeplane.windows.launcher.exe=&quot;%EXEFILE%&quot;</opt>
     <opt>-Djava.security.manager=allow</opt>
     <opt>-Djbr.java.io.use.nio=false</opt>
     <opt>--add-exports=java.desktop/sun.awt.shell=ALL-UNNAMED</opt>
