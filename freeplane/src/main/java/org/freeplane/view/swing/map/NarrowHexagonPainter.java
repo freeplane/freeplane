@@ -64,9 +64,13 @@ class NarrowHexagonPainter extends VariableInsetsPainter {
 
 
 	@Override
+	Polygon getPaintedShape() {
+		return getPaintedShape(PaintOperation.DRAW);
+	}
+
+	@Override
 	void paintNodeShape(final Graphics2D g) {
-		Polygon polygon = getPaintedShape(PaintOperation.DRAW);
-		g.draw(polygon);
+		g.draw(getPaintedShape());
 	}
 
 	Polygon getPaintedShape(PaintOperation operation) {

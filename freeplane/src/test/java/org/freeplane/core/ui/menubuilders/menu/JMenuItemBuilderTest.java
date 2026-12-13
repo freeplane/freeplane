@@ -7,8 +7,15 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.freeplane.core.ui.svgicons.DisabledButtonIconTest.paint;
+import static org.freeplane.core.ui.svgicons.DisabledButtonIconTest.solidIcon;
+import static org.freeplane.core.ui.svgicons.DisabledButtonIconTest.withLookAndFeel;
 
+import java.awt.Color;
+import java.awt.Dimension;
 import java.util.Collections;
+import javax.swing.ButtonGroup;
+import javax.swing.Icon;
 import javax.swing.Action;
 import javax.swing.JMenu;
 import javax.swing.JMenuItem;
@@ -27,6 +34,7 @@ import org.freeplane.core.ui.menubuilders.generic.Entry;
 import org.freeplane.core.ui.menubuilders.generic.EntryAccessor;
 import org.freeplane.core.ui.menubuilders.generic.EntryPopupListener;
 import org.freeplane.core.ui.menubuilders.generic.ResourceAccessor;
+import org.freeplane.core.ui.svgicons.DisabledButtonIconTest.RecordingLookAndFeel;
 import org.freeplane.core.util.Compat;
 import org.hamcrest.CoreMatchers;
 import org.junit.Before;
@@ -77,6 +85,49 @@ public class JMenuItemBuilderTest {
 		acceleratebleActionProvider = new AcceleratebleActionProvider();
 		menuActionGroupBuilder = new JMenuItemBuilder(popupListener, accelerators, acceleratebleActionProvider,
 		    resourceAccessorMock);
+	}
+
+	@Test
+	public void paintsDisabledIconsAcrossMenuBuilders() throws Exception {
+		RecordingLookAndFeel style = new RecordingLookAndFeel(Color.RED);
+		withLookAndFeel(style, () -> {
+			Icon source = solidIcon(16, 16, Color.BLUE);
+			when(action.getValue(Action.SMALL_ICON)).thenReturn(source);
+			when(resourceAccessorMock.getBooleanProperty(EntryAccessor.SHOW_MENU_ICONS_PROPERTY, true)).thenReturn(true);
+			EntryAccessor accessor = new EntryAccessor(resourceAccessorMock);
+			accessor.setComponent(menuEntry, menu);
+			menuEntry.addChild(actionEntry);
+			menuActionGroupBuilder.visit(actionEntry);
+			JMenuItem actionItem = (JMenuItem) accessor.getComponent(actionEntry);
+
+			when(action.isSelectable()).thenReturn(true);
+			MenuActionComponentProvider regularMenus = new MenuActionComponentProvider(accelerators,
+					acceleratebleActionProvider, resourceAccessorMock);
+			JMenuItem checkBox = (JMenuItem) regularMenus.createComponent(actionEntry);
+			MenuRadioActionComponentProvider radioMenus = new MenuRadioActionComponentProvider(accelerators,
+					acceleratebleActionProvider, resourceAccessorMock, new ButtonGroup());
+			JMenuItem radio = (JMenuItem) radioMenus.createComponent(actionEntry);
+
+			Entry submenuEntry = new Entry();
+			submenuEntry.setName("menu");
+			accessor.setIcon(submenuEntry, source);
+			menuEntry.addChild(submenuEntry);
+			menuActionGroupBuilder.visit(submenuEntry);
+			JMenuItem submenu = (JMenuItem) accessor.getComponent(submenuEntry);
+			for (JMenuItem item : new JMenuItem[] {actionItem, checkBox, radio, submenu}) {
+				item.setEnabled(false);
+				paint(item, 1.25);
+			}
+			org.assertj.core.api.Assertions.assertThat(style.inputSizes).containsExactly(
+					new Dimension(20, 20), new Dimension(20, 20), new Dimension(20, 20), new Dimension(20, 20));
+
+			when(resourceAccessorMock.getBooleanProperty(EntryAccessor.SHOW_MENU_ICONS_PROPERTY, true)).thenReturn(false);
+			JMenuItem itemWithHiddenIcon = (JMenuItem) regularMenus.createComponent(actionEntry);
+			itemWithHiddenIcon.setEnabled(false);
+			paint(itemWithHiddenIcon, 1.25);
+			org.assertj.core.api.Assertions.assertThat(itemWithHiddenIcon.getIcon()).isNull();
+			org.assertj.core.api.Assertions.assertThat(style.inputSizes).hasSize(4);
+		});
 	}
 
 	@Test

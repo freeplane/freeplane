@@ -222,7 +222,7 @@ class NodeViewFactory {
 							noteView = NodeViewFactory.getInstance().createNoteViewer();
 							nodeView.addContent(noteView, NodeView.NOTE_VIEWER_POSITION);
 						}
-						noteView.setFont(map.getNoteFont());
+						noteView.setViewFont(map.getNoteFont());
 						noteView.setComponentOrientation(nodeView.getMainView().getComponentOrientation());
 						noteView.setForeground(map.getNoteForeground());
 						final Color noteBackground = map.getNoteBackground();
@@ -294,7 +294,7 @@ class NodeViewFactory {
 				detailContent.setTextRenderingIcon(null);
 			}
 			else {
-				detailContent.setFont(map.getDetailFont());
+				detailContent.setViewFont(map.getDetailFont());
 				detailContent.setHorizontalAlignment(map.getDetailHorizontalAlignment());
 				detailContent.setIcon(ArrowIcon.UP);
 				String text;

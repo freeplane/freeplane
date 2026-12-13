@@ -69,8 +69,8 @@ class MinNodeWidthControlGroup implements ControlGroup {
 
         @Override
         void adjustForStyle(NodeModel node) {
-            StylePropertyAdjuster.adjustPropertyControl(node, mSetMinNodeWidth);
-            StylePropertyAdjuster.adjustPropertyControl(node, mMinNodeWidth);
+            StylePropertyAdjuster.adjustPropertyControl(node, mSetMinNodeWidth, false);
+            StylePropertyAdjuster.adjustPropertyControl(node, mMinNodeWidth, false);
         }
 	}
 

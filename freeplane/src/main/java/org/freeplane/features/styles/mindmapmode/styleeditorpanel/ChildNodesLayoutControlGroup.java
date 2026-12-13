@@ -67,8 +67,8 @@ class ChildNodesLayoutControlGroup implements ControlGroup {
 
         @Override
         void adjustForStyle(NodeModel node) {
-            StylePropertyAdjuster.adjustPropertyControl(node, mSetChildNodesLayout);
-            StylePropertyAdjuster.adjustPropertyControl(node, mChildNodesLayout);
+            StylePropertyAdjuster.adjustPropertyControl(node, mSetChildNodesLayout, false);
+            StylePropertyAdjuster.adjustPropertyControl(node, mChildNodesLayout, false);
         }
 	}
 

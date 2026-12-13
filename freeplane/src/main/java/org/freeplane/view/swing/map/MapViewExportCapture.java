@@ -1,15 +1,22 @@
 package org.freeplane.view.swing.map;
 
+import java.awt.Font;
 import java.awt.Graphics2D;
+import java.awt.Rectangle;
+import java.awt.geom.Rectangle2D;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.function.UnaryOperator;
 
+import javax.swing.Icon;
 import javax.swing.SwingUtilities;
 
+import org.freeplane.core.ui.components.MultipleImageIcon;
+import org.freeplane.features.link.NodeLinks;
 import org.freeplane.features.map.EncryptionModel;
 import org.freeplane.features.map.NodeModel;
 import org.freeplane.features.map.SummaryNode;
@@ -26,9 +33,25 @@ public final class MapViewExportCapture {
      * The context and its native views may only be used inside the callback.
      */
     public <T> T capture(Function<ExportContext, T> capture) {
+        return capture(null, capture);
+    }
+
+    public <T> T capture(UnaryOperator<Font> fontResolver, Function<ExportContext, T> capture) {
+        requireEventDispatchThread();
+        return view.withPreservedExportState(fontResolver, () -> capturePreservingFolding(capture));
+    }
+
+    public <T> T capturePrinting(UnaryOperator<Font> fontResolver, Function<Rectangle, T> capture) {
+        requireEventDispatchThread();
+        return view.withPreservedExportState(fontResolver, () -> {
+            view.preparePrintingForExport();
+            return capture.apply(view.getInnerBounds());
+        });
+    }
+
+    private void requireEventDispatchThread() {
         if (!SwingUtilities.isEventDispatchThread())
             throw new IllegalStateException("Export capture requires the Swing event dispatch thread");
-        return view.withPreservedExportState(() -> capturePreservingFolding(capture));
     }
 
     private <T> T capturePreservingFolding(Function<ExportContext, T> capture) {
@@ -97,12 +120,17 @@ public final class MapViewExportCapture {
             this.initialFolding = Collections.unmodifiableMap(new LinkedHashMap<>(initialFolding));
         }
 
-        public void paintNode(NodeView node, Graphics2D graphics) {
+        public Rectangle2D paintNode(NodeView node, Graphics2D graphics) {
             if (!active || !SwingUtilities.isEventDispatchThread())
                 throw new IllegalStateException("Export context is only valid during capture");
             if (!nodes.contains(node))
                 throw new IllegalArgumentException("Node is outside export scope");
+            MainView mainView = node.getMainView();
+            Icon icon = mainView.isEnabled() ? mainView.getIcon() : mainView.getDisabledIcon();
+            if (icon instanceof MultipleImageIcon && NodeLinks.getValidLink(node.getNode()) != null)
+                return ((MultipleImageIcon) icon).captureLinkIconBounds(() -> root.getMap().paintNodeForExport(node, graphics));
             root.getMap().paintNodeForExport(node, graphics);
+            return null;
         }
     }
 }

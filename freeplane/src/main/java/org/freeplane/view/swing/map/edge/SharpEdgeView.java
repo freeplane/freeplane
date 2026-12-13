@@ -24,55 +24,98 @@ package org.freeplane.view.swing.map.edge;
  * May 8, 2011
  */
 import java.awt.Component;
+import java.awt.Graphics2D;
+import java.awt.Point;
+import java.awt.Rectangle;
+import java.awt.Shape;
+import java.awt.geom.AffineTransform;
+import java.awt.geom.Area;
+import java.awt.geom.Point2D;
 
+import org.freeplane.core.ui.components.UITools;
+import org.freeplane.features.nodestyle.NodeStyleShape;
 import org.freeplane.view.swing.map.MainView;
+import org.freeplane.view.swing.map.MainView.ConnectorLocation;
 import org.freeplane.view.swing.map.NodeView;
 
 public abstract class SharpEdgeView extends EdgeView {
-    private int deltaY;
-    private int deltaX;
+    private final boolean startsAtNodeCenter;
+    private final Point sourceOrigin;
 
-    protected int getDeltaY() {
-        return deltaY;
+    protected SharpEdgeView(NodeView source, NodeView target, Component paintedComponent,
+            boolean highlightsAscendantEdge, boolean startsAtNodeCenter) {
+        super(source, target, paintedComponent, highlightsAscendantEdge, startsAtNodeCenter);
+        this.startsAtNodeCenter = startsAtNodeCenter;
+        final MainView view = source.getMainView();
+        if (startsAtNodeCenter) {
+            sourceOrigin = new Point(start.x - view.getWidth() / 2, start.y - view.getHeight() / 2);
+        }
+        else {
+            sourceOrigin = new Point();
+            UITools.convertPointToAncestor(view, sourceOrigin, paintedComponent);
+        }
     }
 
-    protected int getDeltaX() {
-        return deltaX;
+    protected final Point2D.Float startPoint() {
+        return new Point2D.Float(start.x, start.y);
     }
 
-	public SharpEdgeView(NodeView source, NodeView target, Component paintedComponent, boolean highlightsAscendantEdge) {
-	    super(source, target, paintedComponent, highlightsAscendantEdge);
+    protected final Point2D.Float endPoint() {
+        final MainView view = getTarget().getMainView();
+        // A Fork underline is painted to the full width; its right connector is the last pixel inside it.
+        final int x = getEndConnectorLocation() == ConnectorLocation.RIGHT
+                && view.getShapeConfiguration().getShape() == NodeStyleShape.fork ? end.x + 1 : end.x;
+        return new Point2D.Float(x, end.y);
     }
 
-    @Override
-    protected void createStart() {
-             super.createStart();
-             final int delta = getMap().getZoomed(getWidth() + 1);
-             if (getSource().isRoot()) {
-                 final MainView mainView = getSource().getMainView();
-                 final double w = mainView.getWidth() / 2;
-                 final double x0 = start.x - w;
-                 final double w2 = w * w;
-                 final double x02 = x0 * x0;
-                 if (Double.compare(w2, x02) == 0) {
-                     deltaX = 0;
-                     deltaY = delta;
-                 }
-                 else {
-                     final int h = mainView.getHeight() / 2;
-                     final int y0 = start.y - h;
-                     final double k = h / w * x0 / Math.sqrt(w2 - x02);
-                     final double dx = delta / Math.sqrt(1 + k * k);
-                     deltaX = (int) dx;
-                     deltaY = (int) (k * dx);
-                     if (y0 > 0) {
-                         deltaY = -deltaY;
-                     }
-                 }
-             }
-             else {
-                 deltaX = 0;
-                 deltaY = delta;
-             }
-       }
+    protected final float startHalfWidth() {
+        return getMap().getZoomed(getWidth() + 1);
+    }
+
+    protected final float targetBorderWidth() {
+        return getTarget().getMainView().getPaintedBorderWidth();
+    }
+
+    protected final Shape sourceShape() {
+        return startsAtNodeCenter ? paintedSourceShape() : null;
+    }
+
+    protected final void paintShape(Graphics2D g, Shape shape, boolean drawsOutline) {
+        final Graphics2D graphics = clipsAtSource() ? clipAtSource(g, shape) : g;
+        try {
+            graphics.fill(shape);
+            if (drawsOutline)
+                graphics.draw(shape);
+        }
+        finally {
+            if (graphics != g)
+                graphics.dispose();
+        }
+    }
+
+    protected final boolean isClippedAtSource(Point p) {
+        return clipsAtSource() && paintedSourceShape().contains(p);
+    }
+
+    private boolean clipsAtSource() {
+        return !startsAtNodeCenter && !getMap().paintsConnectorsBehindNodes();
+    }
+
+    private Shape paintedSourceShape() {
+        return AffineTransform.getTranslateInstance(sourceOrigin.x, sourceOrigin.y)
+                .createTransformedShape(getSource().getMainView().getPaintedShape());
+    }
+
+    private Graphics2D clipAtSource(Graphics2D g, Shape shape) {
+        final Rectangle bounds = shape.getBounds();
+        bounds.grow(1, 1);
+        final Shape sourceShape = paintedSourceShape();
+        if (!sourceShape.intersects(bounds))
+            return g;
+        final Area clip = new Area(bounds);
+        clip.subtract(new Area(sourceShape));
+        final Graphics2D clipped = (Graphics2D) g.create();
+        clipped.clip(clip);
+        return clipped;
+    }
 }

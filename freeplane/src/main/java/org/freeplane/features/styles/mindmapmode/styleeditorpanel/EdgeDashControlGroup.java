@@ -73,8 +73,8 @@ public class EdgeDashControlGroup implements ControlGroup {
 
         @Override
         void adjustForStyle(NodeModel node) {
-            StylePropertyAdjuster.adjustPropertyControl(node, mSetEdgeDash);
-            StylePropertyAdjuster.adjustPropertyControl(node, mEdgeDash);
+            StylePropertyAdjuster.adjustPropertyControl(node, mSetEdgeDash, false);
+            StylePropertyAdjuster.adjustPropertyControl(node, mEdgeDash, false);
         }
 	}
 

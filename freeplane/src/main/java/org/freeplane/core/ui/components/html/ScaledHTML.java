@@ -21,13 +21,16 @@ package org.freeplane.core.ui.components.html;
 
 import java.awt.ComponentOrientation;
 import java.awt.Container;
+import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Rectangle;
 import java.awt.Shape;
 import java.awt.font.TextAttribute;
+import java.io.IOException;
 import java.io.Reader;
 import java.io.StringReader;
 import java.net.URL;
+import java.util.function.UnaryOperator;
 
 import javax.swing.JComponent;
 import javax.swing.JLabel;
@@ -40,11 +43,80 @@ import javax.swing.text.Position;
 import javax.swing.text.View;
 import javax.swing.text.ViewFactory;
 import javax.swing.text.html.HTMLDocument;
+import javax.swing.text.html.HTMLEditorKit;
+import javax.swing.text.html.ImageView;
 import javax.swing.text.html.StyleSheet;
 
 import org.freeplane.core.util.HtmlUtils;
 
 public class ScaledHTML extends BasicHTML{
+    public static final String FONT_RESOLVER_PROPERTY = "htmlFontResolver";
+
+    private static final class FontSettings {
+        final Font original;
+        final UnaryOperator<Font> resolver;
+
+        FontSettings(Font original, UnaryOperator<Font> resolver) {
+            this.original = original;
+            this.resolver = resolver;
+        }
+    }
+
+    public static void setFontResolver(JLabel label, Font original, UnaryOperator<Font> resolver) {
+        FontSettings old = (FontSettings) label.getClientProperty(FONT_RESOLVER_PROPERTY);
+        if (resolver == null ? old != null : old == null || old.resolver != resolver || !old.original.equals(original)) {
+            label.putClientProperty(FONT_RESOLVER_PROPERTY, resolver == null ? null : new FontSettings(original, resolver));
+        }
+    }
+
+    private static final ViewFactory UNSCALED_FACTORY = new HTMLEditorKit.HTMLFactory() {
+        @Override
+        public View create(Element element) {
+            View view = super.create(element);
+            if (view instanceof ImageView)
+                ((ImageView) view).setLoadsSynchronously(true);
+            return view;
+        }
+    };
+
+    public static void updateUnscaledRenderer(JLabel label, Font original, UnaryOperator<Font> fontResolver) {
+        View oldView = (View) label.getClientProperty(BasicHTML.propertyKey);
+        View renderer = null;
+        String text = label.getText();
+        if (isHTMLString(text)) {
+            HTMLEditorKit kit = new HTMLEditorKit();
+            StyleSheet styles = new ScaledStyleSheet(fontResolver, false);
+            styles.addStyleSheet(kit.getStyleSheet());
+            styles.addRule(styleChanges);
+            styles.addRule("body {" + new CssRuleBuilder().withCSSFont(original).withColor(label.getForeground()) + "}");
+            HTMLDocument document = new HTMLDocument(styles);
+            document.setPreservesUnknownTags(false);
+            document.setAsynchronousLoadPriority(Integer.MAX_VALUE);
+            Object base = label.getClientProperty(documentBaseKey);
+            if (base instanceof URL)
+                document.setBase((URL) base);
+            try (Reader reader = new StringReader(text)) {
+                kit.read(reader, document, 0);
+            } catch (IOException | BadLocationException e) {
+                throw new IllegalStateException(e);
+            }
+            renderer = new Renderer(label, UNSCALED_FACTORY, UNSCALED_FACTORY.create(document.getDefaultRootElement()));
+        }
+        if (oldView != null)
+            for (int i = 0; i < oldView.getViewCount(); i++)
+                oldView.getView(i).setParent(null);
+        label.putClientProperty(BasicHTML.propertyKey, renderer);
+    }
+
+    static Font originalFont(JLabel label) {
+        FontSettings settings = (FontSettings) label.getClientProperty(FONT_RESOLVER_PROPERTY);
+        return settings == null ? label.getFont() : settings.original;
+    }
+
+    static UnaryOperator<Font> fontResolver(JLabel label) {
+        FontSettings settings = (FontSettings) label.getClientProperty(FONT_RESOLVER_PROPERTY);
+        return settings == null ? null : settings.resolver;
+    }
 	/**  Set the document-wide run direction so GlyphView and TextLayout
 	 *   apply the Unicode BiDi algorithm with the right base level.  */
 

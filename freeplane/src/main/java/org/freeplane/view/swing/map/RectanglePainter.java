@@ -23,6 +23,8 @@ import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Graphics2D;
 import java.awt.Insets;
+import java.awt.Rectangle;
+import java.awt.Shape;
 
 import org.freeplane.api.Dash;
 import org.freeplane.features.nodestyle.NodeGeometryModel;
@@ -34,9 +36,14 @@ class RectanglePainter extends ShapedPainter {
 	}
 
 	@Override
+	Shape getPaintedShape() {
+		return borderBounds();
+	}
+
+	@Override
 	void paintNodeShape(final Graphics2D g) {
-		final int zoomedEdgeWidth = mainView.getPaintedBorderWidth();
-		g.drawRect(zoomedEdgeWidth / 2, zoomedEdgeWidth / 2, mainView.getWidth() - zoomedEdgeWidth, mainView.getHeight() - zoomedEdgeWidth);
+		final Rectangle bounds = borderBounds();
+		g.drawRect(bounds.x, bounds.y, bounds.width, bounds.height);
 	}
 
 	@Override

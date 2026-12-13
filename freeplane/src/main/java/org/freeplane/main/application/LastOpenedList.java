@@ -34,6 +34,7 @@ import java.util.Collections;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.StringTokenizer;
+import java.util.function.Consumer;
 
 import javax.swing.Action;
 import javax.swing.JOptionPane;
@@ -319,13 +320,68 @@ public class LastOpenedList implements IMapViewChangeListener, IMapChangeListene
 		return file;
 	}
 
-	void openLastMapOnStart() {
-		if (mapSelectedOnStart != null) {
-			safeOpen(mapSelectedOnStart);
-		}
+	void openLastMapOnStart(final List<URL> notRestoredMapUrls, final Consumer<File> afterReopened) {
+		final List<RecentFile> toReopen = notRestoredMaps(notRestoredMapUrls);
+		if (mapSelectedOnStart != null)
+			toReopen.add(mapSelectedOnStart);
+		RecentFileOpening.reopenAll(toReopen, this::open,
+		    this::askWhatToDoWithUnopenedFile,
+		    recentFile -> placeWithoutFailing(afterReopened, recentFile),
+		    recentFile -> {
+		        lastOpenedList.remove(recentFile);
+		        updateMenus();
+		    });
+		selectPreviouslySelectedMap();
 		String lastMode = ResourceController.getResourceController().getProperty(LAST_MODE);
 		if(lastMode != null && ! lastMode.equals( Controller.getCurrentModeController().getModeName()))
 		    Controller.getCurrentController().selectMode(lastMode);
+	}
+
+	private void selectPreviouslySelectedMap() {
+		if (mapSelectedOnStart == null)
+			return;
+		final File file = fileOf(mapSelectedOnStart);
+		if (file == null)
+			return;
+		try {
+			tryToChangeToMapView(Compat.fileToUrl(file));
+		}
+		catch (MalformedURLException exception) {
+			LogUtils.warn(exception);
+		}
+	}
+
+	private void placeWithoutFailing(final Consumer<File> afterReopened, final RecentFile recentFile) {
+		try {
+			afterReopened.accept(fileOf(recentFile));
+		}
+		catch (RuntimeException exception) {
+			LogUtils.warn(exception);
+		}
+	}
+
+	private List<RecentFile> notRestoredMaps(final List<URL> notRestoredMapUrls) {
+		final List<File> notRestoredFiles = new ArrayList<File>();
+		for (URL url : notRestoredMapUrls) {
+			final File file = Compat.urlToFile(url);
+			if (file != null)
+				notRestoredFiles.add(file);
+		}
+		return NotRestoredMaps.toReopen(new ArrayList<RecentFile>(lastOpenedList), this::fileOf, notRestoredFiles,
+		    mapSelectedOnStart);
+	}
+
+	private String displayedPath(final RecentFile recentFile) {
+		final File file = fileOf(recentFile);
+		return file != null ? file.getPath() : recentFile.restorable;
+	}
+
+	private File fileOf(final RecentFile recentFile) {
+		final StringTokenizer tokens = new StringTokenizer(recentFile.restorable, ":");
+		if (!tokens.hasMoreTokens())
+			return null;
+		tokens.nextToken();
+		return createFileFromRestorable(tokens);
 	}
 
 	private void restore() {
@@ -354,28 +410,32 @@ public class LastOpenedList implements IMapViewChangeListener, IMapChangeListene
     }
 
 	public void safeOpen(final RecentFile recentFile) {
-		try {
-			open(recentFile);
+		final boolean remove = RecentFileOpening.shouldRemoveFromList(() -> open(recentFile),
+		    exception -> askWhatToDoWithUnopenedFile(recentFile, exception));
+		if (remove) {
+			lastOpenedList.remove(recentFile);
+			updateMenus();
 		}
-		catch (final Exception ex) {
-			LogUtils.warn(ex);
-			final String message = TextUtils.format("remove_file_from_list_on_error", recentFile.restorable);
-			UITools.showFrame();
-			final Component frame = UITools.getMenuComponent();
-			JTextArea messageArea = new JTextArea(message);
-			messageArea.setLineWrap(true);
-			messageArea.setWrapStyleWord(true);
-			messageArea.setColumns(Math.min(80, message.length() + 5));
-			messageArea.setEditable(false);
-			messageArea.setSize(messageArea.getPreferredSize());
-			final int remove = JOptionPane.showConfirmDialog(frame,
-					messageArea,
-					"Freeplane", JOptionPane.YES_NO_OPTION);
-			if (remove == JOptionPane.YES_OPTION) {
-				lastOpenedList.remove(recentFile);
-				updateMenus();
-			}
-		}
+	}
+
+	private RecentFileOpening.Choice askWhatToDoWithUnopenedFile(final RecentFile recentFile, final Exception exception) {
+		LogUtils.warn(exception);
+		final String message = TextUtils.format("recent_file_open_failed", displayedPath(recentFile));
+		UITools.showFrame();
+		final Component frame = UITools.getMenuComponent();
+		JTextArea messageArea = new JTextArea(message);
+		messageArea.setLineWrap(true);
+		messageArea.setWrapStyleWord(true);
+		messageArea.setColumns(Math.min(80, message.length() + 5));
+		messageArea.setEditable(false);
+		messageArea.setSize(messageArea.getPreferredSize());
+		final Object[] options = {
+		        TextUtils.getText("recent_file_open_failed.retry"),
+		        TextUtils.getText("recent_file_open_failed.remove"),
+		        TextUtils.getText("recent_file_open_failed.keep")};
+		final int selected = JOptionPane.showOptionDialog(frame, messageArea, "Freeplane",
+		    JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, options, options[0]);
+		return RecentFileOpening.Choice.ofOptionIndex(selected);
 	}
 
 	public void saveProperties() {

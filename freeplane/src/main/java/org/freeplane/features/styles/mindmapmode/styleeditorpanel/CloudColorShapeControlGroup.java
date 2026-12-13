@@ -109,9 +109,9 @@ public class CloudColorShapeControlGroup implements ControlGroup {
         
         @Override
         void adjustForStyle(NodeModel node) {
-            StylePropertyAdjuster.adjustPropertyControl(node, mSetCloud);
-            StylePropertyAdjuster.adjustPropertyControl(node, mCloudColor);
-            StylePropertyAdjuster.adjustPropertyControl(node, mCloudShape);
+            StylePropertyAdjuster.adjustPropertyControl(node, mSetCloud, false);
+            StylePropertyAdjuster.adjustPropertyControl(node, mCloudColor, false);
+            StylePropertyAdjuster.adjustPropertyControl(node, mCloudShape, false);
         }
 	}
 	

@@ -123,6 +123,11 @@ public class MEdgeController extends EdgeController {
 				delta.setWidth(width);
 				deltaFound = true;
 			}
+			final Dash dash = fromStyle.getDash();
+			if (dash != null && whichStyle.getDash() == null) {
+				delta.setDash(dash);
+				deltaFound = true;
+			}
 			if(deltaFound)
 				from.addExtension(delta);
 		}

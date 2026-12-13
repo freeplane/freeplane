@@ -49,6 +49,10 @@ public class AssignStyleAction extends AMultipleNodeAction {
     }
 
 	private static String actionName(final IStyle style) {
+			return actionKey(style);
+    }
+
+	public static String actionKey(final IStyle style) {
 			return "AssignStyleAction." + StyleTranslatedObject.toKeyString(style);
     }
 
