@@ -74,9 +74,7 @@ public class GeminiModelDiscovery {
         try {
             HttpURLConnection connection = openConnection(new URL(endpoint));
             connection.setRequestMethod("GET");
-            connection.setConnectTimeout(5000);
-            connection.setReadTimeout(10000);
-            connection.setRequestProperty("x-goog-api-key", configuration.getApiKey());
+            AIDiscoveryRequest.configure(connection, configuration);
             if (connection.getResponseCode() != HttpURLConnection.HTTP_OK) {
                 return PageFetchResult.failed();
             }

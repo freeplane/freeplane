@@ -19,7 +19,7 @@ public final class AIProviderSettings {
         this.configurationId = Objects.requireNonNull(configurationId);
         this.provider = Objects.requireNonNull(provider);
         this.displayName = displayName.isBlank() ? provider.getDisplayName() : displayName.trim();
-        this.serviceAddress = serviceAddress.isBlank() ? provider.getDefaultAddress() : serviceAddress.trim();
+        this.serviceAddress = serviceAddress.strip();
         this.modelsAddress = provider == AIProvider.CUSTOM && !modelsAddress.isBlank()
             ? modelsAddress.trim() : endpoint(provider == AIProvider.OLLAMA ? "api/tags" : "models");
         this.apiKey = apiKey.trim();
@@ -55,7 +55,7 @@ public final class AIProviderSettings {
     }
 
     public boolean isConfigured() {
-        return provider.requiresAddress() ? !serviceAddress.isEmpty() : !apiKey.isEmpty();
+        return !serviceAddress.isEmpty() && (provider.requiresAddress() || !apiKey.isEmpty());
     }
 
     public boolean sameService(AIProviderSettings other) {

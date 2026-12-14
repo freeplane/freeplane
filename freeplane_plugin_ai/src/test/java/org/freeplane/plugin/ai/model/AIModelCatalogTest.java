@@ -54,8 +54,8 @@ public class AIModelCatalogTest {
             "https://openai.example/v1/models",
             "key",
             AIModelListConfiguration.parse("gpt-explicit, gpt-*, second"));
-        AIProviderSettings gemini = new AIProviderSettings(accountId("gemini"), "", AIProvider.GEMINI, "",
-            "", "key", AIModelListConfiguration.parse("gemini-explicit"));
+        AIProviderSettings gemini = new AIProviderSettings(accountId("gemini"), "", AIProvider.GEMINI,
+            AIProvider.GEMINI.getDefaultAddress(), "", "key", AIModelListConfiguration.parse("gemini-explicit"));
         AIProviderSettings ollama = new AIProviderSettings(accountId("ollama"), "", AIProvider.OLLAMA,
             "https://ollama.example", "", "", AIModelListConfiguration.parse("ollama-explicit"));
         AIProviderConfiguration configuration = configuration(Arrays.asList(provider, gemini, ollama));
@@ -76,6 +76,29 @@ public class AIModelCatalogTest {
         assertThat(models).extracting(AIModelDescriptor::getModelName)
             .containsExactly("gemini-explicit", "ollama-explicit", "gpt-explicit", "second");
         verifyNoInteractions(discovery, metadata, geminiDiscovery, ollamaDiscovery);
+    }
+
+    @Test
+    public void clearingTheChatAddressBlocksCachedModelsAndDiscoveryAtAnExplicitUrl() {
+        String address = "https://service.example";
+        AIProviderSettings active = automatic(AIProvider.CUSTOM, address, "key");
+        AIProviderConfiguration configuration = configuration(List.of(active));
+        OpenAICompatibleModelDiscovery discovery = mock(OpenAICompatibleModelDiscovery.class);
+        when(discovery.discover(active)).thenReturn(AIModelDiscoveryResult.success(List.of(
+            discovered("custom", "cached", supported()))));
+        OpenRouterModelMetadataCatalog metadata = metadata();
+        AIModelCatalog catalog = catalog(configuration, discovery, metadata, state());
+        assertThat(catalog.getAvailableModels(true)).extracting(AIModelDescriptor::getModelName).containsExactly("cached");
+        assertThat(catalog.getAvailableModels(false)).hasSize(1);
+
+        AIProviderSettings cleared = new AIProviderSettings(active.getConfigurationId(), "", AIProvider.CUSTOM,
+            "", active.getModelsAddress(), "key", AIModelListConfiguration.parse(""));
+        when(configuration.getConfigurations()).thenReturn(List.of(cleared));
+
+        assertThat(catalog.getAvailableModels(false)).isEmpty();
+        assertThat(catalog.getAvailableModels(true)).isEmpty();
+        verify(discovery, times(1)).discover(any());
+        verifyNoInteractions(metadata);
     }
 
     @Test

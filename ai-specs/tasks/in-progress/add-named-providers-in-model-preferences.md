@@ -5,28 +5,67 @@
   or add their own named OpenAI-compatible provider. Let users show or
   hide provider names in model selectors. In Preferences → Plugins → AI,
   the **Configure** button on the **AI providers** row opens the
-  Configure providers dialog.
-  Under Select provider in that dialog, accept one pasted JSON object for a
-  configuration that uses a chat API format Freeplane already supports.
-  The publisher need not be listed in Freeplane. Store a display name for
-  each configuration in the new properties.
+  Configure providers dialog. In Select provider, group OpenAI,
+  OpenRouter, Requesty and Custom under OpenAI-compatible. They share
+  one chat API format. Their predefined configurations supply defaults
+  for discovery settings that users can change independently. Gemini
+  also supplies editable discovery and supplementary metadata settings.
+  Check text output and tool calling only during model discovery.
+  One Capability source setting selects the source of capability
+  information or disables checks without disabling discovery.
+  Manually choosing None keeps the discovery filter visible, editable
+  and active until the user changes or clears it.
+  When published discovery settings omit the source, use the supplied
+  supplementary catalog, or OpenRouter if no such catalog is supplied.
+  Reject a pasted supplementary catalog if the same JSON explicitly
+  selects a different source or disables capability checks.
+  Show the discovery URL even when derived from the service address.
+  Manually clearing that URL disables discovery but preserves the
+  other discovery settings. Reset restores the default URL.
+  In that dialog, let users paste one JSON object to create a provider
+  configuration or update an explicitly selected configuration. An
+  update keeps the reference to the predefined configuration. The
+  chat API format must already be supported. The publisher need not be
+  listed in Freeplane. Store a display name for each configuration in
+  the new properties.
 - **Motivation:** AI models repeats the service address, key, and models
   fields even for providers the user has never used. Issue #3084 shows
   why a provider name is useful in the model selector without requiring
   another settings block to be visible to everyone.
-- **Constraints:** Each provider configuration has a stable UUID. Use the
-  UUID, not the editable display name, to reference the configuration,
-  including when selecting one of its models. The display name may be empty.
+- **Constraints:** A predefined configuration supplied by Freeplane has a
+  stable provider identifier. Each user configuration has its own stable
+  UUID. Use that UUID, not the provider identifier or editable display
+  name, for saved model selections. The display name may be empty.
+  The service address shown in Configure providers is the address
+  used for requests. An explicitly blank address disables use of the
+  configuration. Never carry an existing API key to a different chat
+  service origin. Use one key deletion question when a key is present
+  and the service address gains, loses or changes origin.
+  An interrupted save must not pair a changed service address with
+  an earlier API key on restart.
+  Preserve existing keys when both key UUIDs are absent. Do not assign
+  them until the first key replacement or clearing. Keep the core
+  property-file writer unchanged.
   Do not integrate AI/ML API into Freeplane, list it under Select provider,
   or promote it in bundled examples or user documentation.
+- **Analysis:**
+  - Protect API keys before making discovery configurable so that new
+    discovery destinations cannot receive a key from another origin.
+  - Make discovery configurable before adding JSON creation and updates
+    so that users can inspect and edit the same settings manually. Each
+    subtask includes its own tests and documentation.
 - **Design:**
 
   **Configure providers — UI mockups**
 
-  Views 01–04 show manual configuration. Views 05–08 show the JSON-paste
-  subtask: Select provider → Paste JSON…, a validation error, the corrected
-  JSON, and the editable configuration. The example uses a fictional
-  service. Its JSON illustrates the UI, not a finalized file format.
+  Views 01–04 show manual configuration through the OpenAI-compatible
+  submenu, including existing configurations and Add another.
+  Views 05–08 show creation
+  through Select provider → Paste JSON…, a validation error, the corrected
+  JSON, and the editable configuration. The selected configuration's
+  header shows Update from JSON… beside Copy UUID and Delete. The
+  example uses a fictional service. Its JSON illustrates the UI,
+  not a finalized file format.
 
   ![Manual configuration and Paste JSON](../../mockups/configure-providers.svg)
 
@@ -1109,55 +1148,2905 @@
       the Swing event thread to read the configuration properties together.
       Only the property read requires that wait, not the network request.
 
-## Subtask: Add a provider configuration by pasting its settings
+## Subtask: Protect API keys when service addresses change
+
+- **Status:** review
+- **Scope:** Protect the API key of each existing or manually added
+  configuration when editing or resetting its service address, saving
+  settings, restarting Freeplane and requesting model lists.
+  Manual creation and address reset show the predefined service
+  address, if any. Manually clearing the address leaves it blank for
+  every provider. The configuration remains editable and can be saved,
+  but offers no models and makes no requests until an address is set.
+  With an existing key, ask the same question about deleting it when
+  setting the first service address, changing the origin or clearing
+  the address. Declining keeps the previous pending address and key.
+  Check a manual address edit when it ends, not while typing. Check
+  a reset immediately. Cancel and window close discard the current
+  dialog's edits without prompting for key deletion.
+  Preserve existing keys on upgrade when neither file has a key UUID.
+  Once a key is assigned, replaced or cleared, check for matching
+  UUIDs across the two files on restart. Never send or restore a
+  mismatched key.
+  Never send the chat API key to another discovery origin.
+- **Motivation:** The editor can retain a key after changing its
+  destination. A visibly empty address can also conceal a request
+  to a predefined service.
+- **Scenario:** A user changes an OpenRouter configuration to another
+  service and supplies that service's key. Resetting the address would restore
+  OpenRouter's origin. Freeplane asks before clearing the new key.
+  Declining leaves the other service's address and key intact. Confirming
+  restores the OpenRouter address with an empty key field. Manually
+  entering the OpenRouter address has the same effect. No prompt
+  appears during typing. When the user moves to the key field, Freeplane
+  asks before the user enters a replacement. Clicking Cancel or closing
+  Configure providers directly from the address field instead discards
+  the edit without asking.
+
+  An OpenRouter configuration initially shows
+  `https://openrouter.ai/api/v1`. The user enters a key, then deletes
+  the address. Typing a replacement at the same origin before leaving
+  the field keeps the key without prompting. Leaving the field blank
+  instead prompts to clear the key. Declining restores the address and
+  key. Confirming leaves both blank. After saving and restarting, the
+  address is still blank and the configuration makes no requests.
+  Resetting the address visibly restores the OpenRouter address.
+  For Custom and Ollama, reset shows an empty address because neither
+  has a predefined service address. If the user enters a key first
+  and then sets the address, Freeplane asks the same question:
+  **Delete the API key?** No leaves the address blank and keeps the key.
+  Yes accepts the address and clears the key. The user can then enter
+  the key for that address.
+
+  After upgrading, the user can still use the existing key without
+  entering it again. Renaming the configuration and restarting does
+  not change the key. The user then confirms a new chat origin and
+  clears the old key for the first time. Saving
+  stops after the new address is saved but before the old key is
+  removed from the secrets file. On restart Freeplane treats the key
+  as absent. It never sends the old key to the new origin. If a key
+  is required, the user must enter one before using the configuration.
+  Other configurations with matching settings and keys still work.
+- **Glossary:**
+  - **Origin:** the scheme, host and effective port of a URL.
+    - An omitted port uses the scheme's default port. Different paths
+      on the same origin do not change where the key may be sent.
+    - Compare each discovery request with the chat service address of
+      the same configuration.
+    - Compare the current and proposed chat service origins when a
+      manual edit or reset would change the address of an entry with
+      a key. The same rule applies to the later JSON update action.
+    - A blank address has no origin. Setting the first address or
+      clearing the address is not a same-origin edit.
+
+  ```mermaid
+  flowchart LR
+    chat[Chat service address] -->|defines| origin[Chat service origin]
+    request[Discovery request] -->|has| target[Request origin]
+    origin -->|compared with| target
+    target -->|different| omit[Omit chat API key]
+    target -->|same| use[Use configured chat API key if present]
+  ```
+
+  ```mermaid
+  flowchart TD
+    paste[Validated JSON update] -->|proposes address| key{Existing API key}
+    edit[Manual edit] -->|when editing ends| key
+    edit -->|cancel or close| discard[Discard edits without prompting]
+    reset[Address reset] -->|check default immediately| key
+    key -->|no| accept[Accept address without prompting]
+    key -->|yes| change{Origin added or changed or removed}
+    change -->|no| keep[Accept address and keep key]
+    change -->|yes| ask{Delete the API key?}
+    ask -->|Yes| clear[Accept address and clear key]
+    ask -->|No| retain[Keep current address and key]
+  ```
+
+- **Constraints:** Keep the existing provider choices, key requirements
+  and model discovery behavior except for address and key protection.
+  Preferences Load keeps its own rules for retaining a local key.
+  The later discovery and JSON subtasks reuse these protections.
+- **Briefing:** The AI plugin owns the Configure providers dialog, the
+  settings for each configuration UUID, model discovery and chat clients.
+  Preferences Load merges by configuration UUID. Installation properties
+  and secrets are saved in two separate writes.
+- **Research:**
+
+  ```plantuml
+  @startuml
+  set separator none
+  package org.freeplane.plugin.ai {
+    class "AIProviderConfigurationControl" as P {
+      + loadProperties(Properties properties): void
+    }
+    package model {
+      enum "AIProvider" as A {
+        + fields(): List<String>
+      }
+      class "AIProviderConfiguration" as C {
+        + savedProperties(): Map<String, String>
+        + getConfigurations(): List<AIProviderSettings>
+      }
+      class "AIProviderSettings" as S {
+        + getServiceAddress(): String
+        + getModelsAddress(): String
+        + sameService(AIProviderSettings other): boolean
+      }
+      class "AIModelListConfiguration" as L {
+        {static} + parse(String value): AIModelListConfiguration
+        + isExplicit(): boolean
+        + accepts(String modelName): boolean
+      }
+      P --> A : editable and imported fields
+      P --> C : pending copy of saved settings
+      P --> S : compares addresses on Load
+      C --> S : reads each listed UUID
+      S --> L : model list
+    }
+  }
+  @enduml
+  ```
+
+  The editor displays the provider default for an absent service
+  address property but displays an explicitly blank value as blank.
+  Reset displays the default and removes the property. In contrast,
+  `AIProviderConfiguration.settings()` passes an empty string for an
+  absent property. `AIProviderSettings` substitutes the provider
+  default for any blank address. Only Custom and Ollama have an empty
+  default. The editor writes edits to a copy of the pending properties.
+  Reset of a service address leaves the pending key unchanged.
+  The document listener writes each service address change
+  and leaves the API key in that copy. The Configure button handler
+  transfers the copy to Preferences only on `JOptionPane.OK_OPTION`.
+  Preferences Load replaces the pending properties for each imported UUID
+  and restores the local key only for an unchanged provider and unchanged
+  effective service and discovery addresses.
+  `ProviderConfigurationPreferencesTest` exercises both dialogs, Load,
+  Save and restart. The Configure providers section of
+  `freeplane_plugin_ai/README.md` describes manual setup. No project
+  glossary or living document list was found.
+
+  `ApplicationPropertyStore.saveProperties()` writes `auto.properties`
+  and then `secrets.properties` in separate try blocks. A failed
+  write does not prevent the other attempt. The configuration UUID
+  stays unchanged when the user replaces a key or changes origin.
+  It cannot distinguish an old key from its replacement. The existing
+  event-thread snapshot prevents a partial in-memory read, not a
+  mismatch between the files at restart.
+  `ResourceController.persistPropertyInSecretsFile(String key)` routes
+  a named property to the secrets file. Both files are read through
+  the same property names, so the two copies need distinct names.
+  `OptionPanel` uses `getProperties()` for Save and separate changes and
+  removals for OK. `ProviderConfigurationUpgradeTest` already simulates
+  an interrupted save by restoring an earlier complete secrets file.
+
+  `AIProviderSettings.isConfigured()` checks the service address for
+  Custom and Ollama and the key for all other providers.
+  `AiRequestConfigurationResolver` uses `AIProvider.requiresAddress()`
+  to choose the missing setting in its error. `AIModelCatalog` and
+  `AIChatModelFactory` both check `isConfigured()`. The existing test
+  `AIProviderConfigurationTest.providerActivationUsesItsOwnRequiredField`
+  covers provider defaults. `AIProviderConfiguration.migrateAccounts()`
+  also uses `AIProvider.fields()` to find fixed properties on upgrade.
+
+  OpenAI-compatible discovery sends a nonempty key as a bearer token
+  to the model-list address. Gemini sends `x-goog-api-key` and pages
+  through results. Ollama lists models at `api/tags` and checks each
+  model at `api/show` under the service address, using an optional
+  bearer token. The discovery clients do not set a redirect policy on
+  their HTTP connections.
+- **Analysis:**
+  - Always ask whether to delete the key, never whether to keep it,
+    so that Yes and No have the same meaning for every address change
+    requiring confirmation. Include a first address because a key
+    entered or migrated without an address has no known origin.
+  - Distinguish clearing a service address from resetting it so that
+    the editor shows the address Freeplane actually uses. An explicit
+    blank disables use of the configuration rather than silently
+    redirecting requests to the predefined service.
+  - Require confirmation to clear the key when the effective address
+    becomes blank so that a later address cannot inherit a key left
+    without its original origin.
+  - Check a manual address change when editing ends so that intermediate
+    text does not prompt and the user can supply a replacement key
+    before saving. Check resets immediately. Do not prompt on Cancel
+    or window close because neither accepts the edit.
+  - Declining key deletion preserves the complete pending address and
+    key so that the user's previous edits are not lost.
+  - On key assignment, replacement or clearing, store the same new
+    random UUID in both files because they can contain different saves
+    for the same configuration. Never use a mismatched key. This needs
+    neither a stored hash of the key nor another copy of the origin.
+  - Preserve an existing key with both UUIDs absent until its first
+    replacement or clearing because an interruption while assigning
+    UUIDs on upgrade could otherwise disable an unchanged key.
+  - Send the chat API key only for discovery at the chat service origin
+    so that a publisher cannot direct it to a different origin. Do not
+    offer a permission override or a separate discovery key.
+- **Design:**
+
+  ```plantuml
+  @startuml
+  set separator none
+  package org.freeplane.plugin.ai {
+    class "<plain>**±**</plain> AIProviderConfigurationControl" as Control {
+      + <plain>**±**</plain> loadProperties(Properties properties): void
+      + <plain>**±**</plain> getProperties(): Map<String, String>
+      + <plain>**±**</plain> getChangedProperties(): Map<String, String>
+      + <plain>**±**</plain> getRemovedProperties(): Set<String>
+    }
+    class "<plain>**±**</plain> AIProviderConfigurationControl.Editor" as Editor
+    package model {
+      class "<plain>**±**</plain> AIProviderConfiguration" as Configuration {
+        + <plain>**±**</plain> register(UUID id): void
+        + <plain>**±**</plain> savedProperties(): Map<String, String>
+        {static} + <plain>**±**</plain> settings(\nMap<String, String> values,\nUUID id\n)\n: AIProviderSettings
+        + <plain>**±**</plain> migrate(): void
+      }
+      class "<plain>**±**</plain> AIProviderSettings" as Settings {
+        + <plain>**=**</plain> getProvider(): AIProvider
+        + <plain>**±**</plain> isConfigured(): boolean
+      }
+    }
+    package chat.request {
+      class "<plain>**±**</plain> AiRequestConfigurationResolver" as Resolver {
+        + <plain>**±**</plain> resolve(String selectedModelOverride): Issue
+      }
+    }
+    Resolver --> Settings : missing setting
+    Control --> Editor : copy per opening
+    Editor --> Configuration : preview by UUID
+    Configuration --> Settings : resolve overrides
+  }
+  @enduml
+  ```
+
+  - In `AIProviderConfigurationControl.Editor`, apply one origin check
+    to manual service address edits and resets. Compare the effective
+    address of the selected pending entry with the proposed effective
+    address before accepting the change. For reset, use the referenced
+    predefined configuration's default address. Keep Preferences Load
+    separate. Keep the key without prompting on same-origin changes,
+    including path changes. Without a key, do not prompt.
+  - Keep the service address text being edited separate from the last
+    accepted pending address for that UUID. Do not check intermediate
+    document changes. Finish the edit when leaving the field for another
+    field or action. Resolve the origin check before accepting a key
+    edit, switching configurations or transferring the editor's values
+    on OK, including keyboard actions. Check once
+    per completed edit, not again on the subsequent action.
+  - Check a reset immediately against the last accepted address. Do
+    not first accept intermediate text that the reset replaces. On
+    Configure providers Cancel or window close, discard the editor copy
+    without checking an unfinished edit. Focus changes caused by
+    dismissal must not trigger confirmation.
+  - Distinguish absence of `ai_provider_<uuid>_service_address` from
+    an explicit empty value in the editor and
+    `AIProviderConfiguration.settings()`. Use the referenced provider's
+    default only for an absent property. Manual creation displays it.
+    Reset displays it and removes the override. `AIProviderSettings`
+    must not replace a blank address with a default.
+  - On completion of a manual edit, represent empty or whitespace-only
+    input by an explicit empty string for every provider. Keep it
+    distinct from a removal through selection changes, both OK actions,
+    restart and Preferences Save and Load. Never substitute a default
+    for it in discovery or chat. Reset remains available.
+  - Clearing means changing a previously nonblank address to blank
+    through a completed manual edit or a reset to an empty default.
+    A reset to a nonblank default requires the ordinary origin check.
+    An invalid nonblank URL is not a cleared address.
+  - With an existing key, ask **Delete the API key?** when setting the
+    first address, changing the origin or clearing the address. Use
+    this exact question for manual edits and resets. Show the previous
+    and proposed origins above it. For a blank address, state that
+    the address is or will be empty instead of displaying an origin.
+    Never display the key. Do not prompt if both addresses are blank.
+  - Yes applies the address change and clears the key together in
+    the pending entry. Allow a replacement key before committing.
+  - No preserves the complete previous pending address and
+    key, including unsaved edits. Restore the address field and its
+    reset state. A manual edit or reset changes nothing else.
+    Use only the retained address after refusal. If it is blank, make
+    no requests. Only Configure providers OK followed by Preferences OK
+    commits the update.
+  - Require a nonblank address in `AIProviderSettings.isConfigured()`
+    for every provider in addition to its current key requirement.
+    Do not offer literal or cached models, run discovery or send chat
+    requests without an address. Report a missing address before
+    a missing key in `AiRequestConfigurationResolver`.
+
+  ```plantuml
+  @startuml
+  participant AIProviderConfigurationControl as Control
+  participant OptionPanel as Preferences
+  participant ApplicationPropertyStore as Store
+  database "auto.properties" as Ordinary
+  database "secrets.properties" as Secrets
+  group Preferences OK after key replacement or clearing
+    Preferences -> Control : getChangedProperties()
+    Control --> Preferences : same new random UUID for both files
+    Preferences -> Control : getRemovedProperties()
+    Preferences -> Preferences : pass values and removals to feedback
+  end
+  group Normal save
+    Store -> Ordinary : settings and key UUID
+    Store -> Secrets : key or removal and matching key UUID
+  end
+  @enduml
+  ```
+
+  ```plantuml
+  @startuml
+  participant AIProviderConfiguration as Config
+  participant ResourceController as Resources
+  loop each listed configuration on restart
+    Config -> Resources : read both local key UUID properties
+    alt both absent
+      Config -> Config : preserve existing key and fixed-key recovery rules
+    else both valid and equal
+      Config -> Config : use only the current key if present
+    else one absent, either malformed or values unequal
+      Config -> Config : treat key as absent and skip fixed-key recovery
+    end
+  end
+  @enduml
+  ```
+
+  - Under `ai_provider_<uuid>_`, store `key_uuid` in `auto.properties`
+    and `secret_key_uuid` alongside `key` in `secrets.properties`.
+    In `AIProviderConfiguration.register()`, protect both properties
+    for reading and modification and register the latter for secrets
+    persistence. Neither has a default. Use a random UUID independent
+    of the configuration UUID, migration UUID, key and service origin.
+  - If neither UUID property exists, preserve the existing key. Apply
+    the first subtask's fixed-key migration and recovery rules only
+    in this case. Migrating or recovering a key is not a new assignment.
+    Leave both properties absent through ordinary saves, restarts and
+    edits that keep the key. An empty UUID property is not absent.
+  - Assign the same new UUID to both properties when the user supplies,
+    replaces or clears a key, including the first replacement or
+    clearing after upgrade. Keep both values after clearing, even when the
+    key property is removed. This distinguishes a confirmed deletion
+    from the previous save. Include resets, confirmed origin changes
+    and key removal during Preferences Load. Re-entering the same key
+    after a confirmed clear still needs a new UUID. Preserve both
+    values when retaining a key, including after a declined change.
+    Delete both with the configuration.
+  - Keep changes together in the pending copy. Do not generate UUIDs
+    on each property read. Only Preferences OK applies changes and
+    removals. Neither Cancel nor Preferences Save commits them. Exclude
+    both local UUID properties from `getProperties()` for export and
+    ignore both on Load. Preserve the local pair when Load retains
+    the key or the key was already absent. Compare provider identifier
+    and both effective addresses for retention, not just the origin.
+  - Before recovery of fixed keys, editor display, discovery or chat,
+    check the pair per listed configuration in `AIProviderConfiguration`.
+    When at least one property exists, never recover an obsolete fixed
+    key, even if a matching pair records a clearing. Keep the existing
+    obsolete-key cleanup. Use a stored UUID-based key only if both UUIDs
+    are valid and equal. For an incomplete, malformed or unequal
+    pair, treat the key as absent even for optional authentication.
+    Never repair a mismatch by copying one UUID to the other, pairing
+    the old key with a fresh UUID or recovering an obsolete fixed key.
+    A subsequent user-supplied key establishes a new matching pair.
+    This checks consistency between complete file writes. It does not
+    protect against deliberate modification of both files.
+  - Retain the event-thread snapshot of settings before background
+    discovery. Keep network traffic out of both dialogs.
+
+  ```plantuml
+  @startuml
+  set separator none
+  package org.freeplane.plugin.ai.model {
+    class "<plain>**±**</plain> OpenAICompatibleModelDiscovery" as OpenAI {
+      + <plain>**±**</plain> discover(\nAIProviderSettings configuration\n)\n: AIModelDiscoveryResult
+    }
+    class "<plain>**±**</plain> GeminiModelDiscovery" as Gemini {
+      + <plain>**±**</plain> discover(\nAIProviderSettings configuration\n)\n: AIModelDiscoveryResult
+    }
+    class "<plain>**±**</plain> OllamaModelDiscovery" as Ollama {
+      + <plain>**±**</plain> discover(\nAIProviderSettings configuration\n)\n: AIModelDiscoveryResult
+    }
+    class "<plain>**+**</plain> AIDiscoveryRequest" as Request {
+      {static} ~ <plain>**+**</plain> configure(\nHttpURLConnection connection,\nAIProviderSettings configuration\n)\n: void
+      {static} + <plain>**+**</plain> sameOrigin(String first, String second): boolean
+    }
+    OpenAI --> Request : model list
+    Gemini --> Request : each page
+    Ollama --> Request : each request
+  }
+  @enduml
+  ```
+
+  - For every configuration, compare the effective chat service origin
+    with each discovery destination, including supplementary metadata.
+    Compare schemes and hosts case-insensitively and compare numeric
+    ports using HTTP 80 and HTTPS 443 when omitted. Do not compare
+    paths or resolve DNS aliases.
+  - Keep the existing authentication headers for a matching origin.
+    Otherwise send the discovery request without the chat API key.
+    Never forward the key to a different origin through a redirect or
+    retry, including when discovery requires authentication. Do not clear
+    the configured chat key merely because discovery omits it. This rule
+    governs requests, not key retention on Preferences Load.
+  - Use the same origin comparison for address edits and all discovery
+    requests. Configure each connection before sending it, including
+    each Gemini page and Ollama details request. Use the actual request
+    URL, not the initial discovery URL. Send no authentication header
+    for an empty key. For same-origin authentication use the provider's
+    existing header. Prevent automatic forwarding of credentials.
+  - **Living documents:**
+    - `freeplane_plugin_ai/README.md` — users configuring providers;
+      update: explain when discovery omits the chat API key.
+      Describe the same key deletion question and both answers when
+      setting the first address with a key already present, changing
+      origins or clearing the address. Explain that an upgrade preserves
+      existing keys, but an interrupted key change can require re-entry.
+      Explain that clearing the service address disables the configuration
+      while reset displays the default.
+
+- **Test specification:**
+  - **Automated tests:**
+    - **±** `ProviderConfigurationPreferencesTest`
+      - **+** `replacingOrClearingAKeyChangesBothLocalUuids`:
+        start without a key and separately with an upgraded key and
+        neither key UUID. Enter a key or clear the upgraded key as
+        the first change. Accept both dialogs and inspect both files.
+        Verify two equal UUIDs distinct from the configuration UUID.
+        Replace the key and then clear it. Check a fresh matching pair
+        after each save, including with the key removed. Check Cancel,
+        a path-only edit and declined deletion leave the saved pair
+        unchanged. Confirm an origin change and re-enter the same text
+        before saving; the UUID must change. Delete the configuration
+        and check both UUID properties are gone.
+      - **+** `preferencesFilesCannotSupplyKeyUuids`: verify Save omits
+        the key and both local UUIDs. Load a file supplying all three.
+        On an unchanged service preserve only the local values. When
+        Load drops a local key, expect a new matching local pair and
+        no key after both files are saved.
+      - **±** `fieldResetAffectsOnlyTheChosenAccountField`: use an
+        address differing from its default only by path. Reset it and
+        verify no prompt, the key and all other fields unchanged, and
+        the usual Preferences Cancel and OK behavior.
+      - **+** `firstServiceAddressRequiresConfirmationToClearTheKey`:
+        start with a migrated Custom key and no service address. Repeat
+        with a key just entered while the address is blank. Enter the
+        first address. Check the prompt identifies the blank previous
+        address and new origin without revealing the key. Expect the
+        same question as for a change of origin: **Delete the API key?**
+        No keeps the blank address and key. Retry and answer Yes.
+        Verify the new address and empty key survive both OK actions
+        and restart. Repeat with an OpenRouter configuration with an
+        explicitly blank address and a key, using address reset to
+        restore its nonblank default.
+      - **+** `resetToAnotherOriginRequiresConfirmationToClearTheKey`:
+        update an OpenRouter entry to another service and enter a new
+        key. Click the service address reset. Check both origins appear
+        without the key. Check the same deletion question. Answer No
+        and verify address, reset availability
+        and key are unchanged. Retry and confirm. Verify the default
+        address and blank key, with no change to other fields or entries.
+        Check Cancel discards the reset and both OK actions followed by
+        restart persist the reset without the previous key.
+      - **+** `clearingTheEffectiveAddressRequiresConfirmationWithAKey`:
+        start with entries for all six providers with addresses and
+        keys. Delete the address or enter only spaces and leave the
+        field. For Custom and Ollama also repeat with reset. Verify
+        the prompt asks the same deletion question and identifies the old
+        origin and empty destination without showing the key. Decline to keep
+        both values. Confirm to clear both, accept both dialogs and
+        restart to check neither returns. Repeat without a key and
+        verify no prompt.
+      - **+** `clearingAnAddressKeepsItBlankUntilReset`: create an
+        OpenRouter entry and verify its predefined address is visible.
+        Clear the address. Switch entries, save and restart. Verify the
+        field and stored value are empty, not absent. Repeat through
+        Preferences Save and Load. Click
+        reset and verify the default is visible and used after saving.
+      - **+** `blankServiceAddressBlocksModelsAndRequests`: clear a
+        predefined address. Save and restart.
+        Verify no literal or cached models, no discovery or metadata
+        requests and no chat client for a saved selection. Check the
+        error identifies the missing address.
+      - **+** `manualAddressCheckWaitsUntilEditingEnds`: type a new
+        origin into the focused service address field in several steps
+        with an existing key. Delete all text and retype a same-origin
+        address without leaving the field. Expect no prompt. Change
+        the origin and check for exactly one prompt before entering
+        a replacement key. Repeat with a selection
+        change and keyboard acceptance of the dialog.
+        Verify each action sees only the resolved address and key for
+        the correct UUID. Click reset during an edit and verify only
+        the reset destination is checked, immediately.
+      - **+** `discardingAnAddressEditDoesNotPromptForKeyDeletion`:
+        with an existing key, type a new origin and directly click
+        Cancel or close the window. Verify no prompt. Reopen Configure
+        providers and check the previous pending address and key.
+      - **+** `manualOriginChangeRequiresConfirmationToClearTheKey`:
+        edit the service address with a pending key. Change only the
+        path and verify no prompt. Change the port, verify the question
+        is **Delete the API key?** and answer No.
+        Check the edited path, original port and key remain. Retry and
+        confirm. Verify the new port and cleared key, then enter a
+        replacement key and verify only that key reaches the new origin
+        after both OK actions. Repeat without a key and verify no prompt.
+    - **±** `ProviderConfigurationUpgradeTest`
+      - **=** `restartBetweenPropertyWritesRecoversOnlyTheOriginalKey`:
+        verify interrupted fixed-key migration still restores the
+        original key only to its original configuration.
+      - **+** `upgradeKeepsExistingKeysWithoutAssigningKeyUuids`:
+        upgrade a fixed key and separately an existing UUID-based key
+        without either key UUID. Rename the configuration and save.
+        Restart twice. Verify the key still works, both UUID properties
+        remain absent and the configuration UUID is stable.
+      - **+** `matchingKeyUuidsAfterClearingPreventFixedKeyRecovery`:
+        after a confirmed clear, leave a matching pair, no UUID-based
+        key and an obsolete fixed key for the original account. Verify
+        restart removes the obsolete key without restoring it.
+      - **+** `inconsistentKeyUuidsPreventKeyRecovery`: combine
+        complete ordinary and secrets files from opposite sides of a
+        key change, in both orders. Also try one missing or malformed
+        UUID. Include an obsolete fixed key for the original account.
+        Restart twice with a save between restarts. Verify no key in
+        the editor or effective settings for this UUID, no fixed-key
+        recovery and no effect on another matching configuration.
+        Supply a replacement key and verify it survives restart.
+      - **=** `independentUpgradesDoNotShareAccountUuids`: verify
+        independent installations using the same provider get distinct
+        UUIDs and Preferences Load appends rather than overwrites.
+    - **±** `AIProviderConfigurationTest`
+      - **+** `onlyAnAbsentServiceAddressUsesThePredefinedDefault`:
+        compare OpenRouter configurations with a supplied key and an
+        absent, empty or whitespace-only address property. Verify only
+        the first resolves to the predefined address and can be used.
+    - **±** `ProviderConfigurationRequestTest`
+      - **+** `interruptedOriginChangeNeverSendsThePreviousKey`:
+        save a confirmed origin change to another loopback server and
+        restore the previous complete secrets file. Cover both an
+        upgraded key without UUIDs and a key with a matching pair.
+        Restart. With a required key verify no discovery or chat
+        requests. For Custom with an optional key, verify discovery
+        and chat at the new origin carry no authentication.
+        Repeat after a replacement key was entered
+        before the interrupted save. Never transmit the old key.
+      - **+** `discoveryOnAnotherPortOmitsTheChatKey`: use two loopback
+        servers on different ports and a Custom model-list URL.
+        Return a model with text and tool support in the second server's
+        response. Verify discovery reaches that server without the key,
+        the model is offered and authenticated chat reaches only the first.
+      - **+** `discoveryRedirectCannotForwardTheChatKeyToAnotherOrigin`:
+        redirect a discovery request from the chat origin to a second
+        server. Verify the first receives the key and no request to the
+        second carries it. Check bearer and Gemini API key headers.
+    - **±** `OpenAICompatibleModelDiscoveryTest`
+      - **+** `discoverySendsTheKeyOnlyToTheChatServiceOrigin`: inspect
+        outgoing requests. Vary only the scheme, host or port and verify
+        the key is absent. Verify it is sent for different paths, host
+        case and omitted versus explicit default ports on the same origin.
+
+- **Implementation notes:**
+  - **Interpretations:**
+    - A nonblank address with no identifiable HTTP or HTTPS origin
+      appears as **Unknown origin** in the deletion question. It does
+      not count as an empty address or establish a same-origin match.
+    - A key hidden by a UUID mismatch can still exist in the secrets
+      file. Clearing a replacement must remove that stored key before
+      a new matching pair can make it usable. Loading a deleted
+      configuration whose key survived an interrupted deletion also
+      records a clearing, not a new association with that key.
+  - **Tradeoffs:**
+    - Authenticated discovery does not follow automatic redirects,
+      including same-origin redirects. This prevents the HTTP client
+      from forwarding authentication headers before Freeplane can
+      compare the next destination with the chat service origin.
+
+## Subtask: Make model discovery configurable
 
 - **Status:** backlog
-- **Scope:** A provider publishes one JSON object outside Freeplane. In
-  Configure providers, the user pastes it under Select provider. The JSON
-  specifies the chat API format used at the supplied service address.
-  The `name` field is the editable display name; it does not select the
-  chat API format. Let users edit the model list and discovery settings
-  on the right for both manually added and pasted configurations. Start
-  with the provider defaults or pasted values. Allow the user to add a
-  discovery URL, model-ID patterns, or a supported metadata filter even
-  when the configuration did not originally specify them.
+- **Scope:** In Select provider, group OpenAI,
+  OpenRouter, Requesty and Custom under OpenAI-compatible. Gemini and
+  Ollama remain top-level choices. Keep existing configurations and Add
+  another under the corresponding provider.
+  Make API key required editable independently of chat API format.
+  A configuration missing a required key can be saved and edited, but
+  offers no models and makes no discovery or chat requests.
+  Let users edit literal model IDs and wildcard patterns in Models.
+  Let them edit the discovery URL and metadata filter separately.
+  Show the default discovery URL derived from the current service
+  address. Clearing Discovery URL disables discovery without disabling
+  chat or changing Models. Keep the metadata filter, additional headers
+  and supplementary metadata settings inactive until a discovery URL
+  is supplied again. Reset visibly restores the derived URL.
+  Let users edit catalog headers, metadata filters, capability sources,
+  supplementary metadata and lookup prefixes independently. Apply
+  conditions case-sensitively to each original entry before extracting
+  IDs. Never infer the source from metadata or retry via another source.
+  On upgrade, preserve each existing Custom configuration's discovery
+  URL and model list. Use OpenRouter as the default source of
+  capability information, as for new Custom configurations.
 
-  - `models` alone: offer exactly the listed IDs without discovery or
+  Once the service address and any required key are present:
+
+  - A nonempty list containing only literal IDs: offer exactly those IDs
+    without discovery or capability checks. Keep all configured
+    discovery settings for later use.
+  - Discovery absent or disabled: offer only literal IDs without
+    capability checks. Keep wildcard patterns in Models but leave them
+    inactive. An empty list or a list of patterns alone offers no models.
+  - Discovery configured and the list empty: offer all discovered models
+    that pass the configured discovery conditions.
+  - Discovery configured and the list contains at least one wildcard
+    pattern: run discovery. Offer only models that pass the checks and
+    match any literal ID or pattern. Do not fall back to literal IDs if
+    no models pass.
+
+  Keep public headers separate for each catalog. Never forward the
+  chat API key to another origin.
+- **Motivation:** The chat API format does not determine how a service
+  describes models. A literal ID in a mixed list currently prevents
+  discovery and makes all wildcard patterns inactive.
+- **Scenario:** A user chooses Select provider → OpenAI-compatible →
+  OpenRouter. Freeplane starts a configuration with OpenRouter settings.
+  The user can later follow the same path to open that configuration
+  or choose Add another. Both user configurations reference the same
+  predefined configuration, OpenRouter, identified by `openrouter`.
+  Each has its own UUID. Renaming one does not change either identifier.
+  Requesty and OpenAI have their own predefined configurations under
+  the same chat API format. Custom starts without a service address.
+
+  Both OpenRouter configurations use their own discovery responses
+  as the source of capability information, not a second catalog.
+  The first configuration's metadata filter checks for `text` in
+  `architecture.output_modalities` and `tools` in `supported_parameters`.
+  An array containing only `Tools` does not match `tools`.
+  The user changes Capability source from Discovery response to None.
+  Both conditions remain visible and editable. A model with text output
+  but no tool support is still excluded. The user removes the `tools`
+  condition. The model now passes the remaining text condition.
+  Clearing the filter removes that condition too.
+
+  The second uses a catalog with different metadata. Its filter is
+  `"match": {"output": "text", "features.functions": true}`. An entry
+  with text output but `functions` set to false is excluded. Only the
+  second configuration uses these conditions.
+  The second catalog requires an additional header. The user
+  configures `X-Catalog-Version` with the value `2`.
+  Freeplane sends it when requesting that catalog, not in chat.
+  The user then selects Supplementary metadata as the capability
+  source. The supplementary catalog specifies the same header with value
+  `1`. Its requests carry only `1`, not `2`. Without that supplementary
+  header, those requests carry neither value.
+  The user can also change supplementary metadata lookup and
+  the model ID used for that lookup without changing the ID sent to chat.
+
+  An OpenAI configuration discovers `gpt-example` and looks up
+  `openai/gpt-example` in the supplementary catalog. The discovery
+  catalog lists the ID without capabilities. The supplementary metadata
+  must indicate both text output and tool calling. If the matching
+  entry is absent, Freeplane does not offer the model. If it passes,
+  the model selector and chat use `gpt-example`, not the prefixed ID.
+
+  A user opens Gemini after upgrading. The discovery filter requires
+  `generateContent` in `supportedGenerationMethods`. For a matching
+  entry named `models/gemini-example`, Freeplane checks the text and
+  tool conditions on `google/gemini-example` in OpenRouter. Chat
+  uses `gemini-example`.
+
+  A user adds Ollama. Freeplane lists installed models using `/api/tags`
+  and checks each model's capabilities using `/api/show`. If that
+  request fails or supplies no capabilities, Freeplane does not offer
+  the model or contact OpenRouter. The user changes Capability source
+  from Ollama model details to None.
+  Discovery still lists installed models but no longer requests
+  `/api/show`. The user then clears Discovery URL and enters a literal
+  ID. Freeplane offers that ID without either request.
+
+  A manually created OpenRouter configuration shows
+  `https://openrouter.ai/api/v1/models` in Discovery URL. The user
+  edits the filter, selects Supplementary metadata, supplies the
+  catalog URL and conditions, then clears only
+  Discovery URL and saves. After restart the field is still blank.
+  With `chat-*, special` in Models, only `special` is offered. Neither
+  catalog is contacted. Resetting Discovery URL displays the derived
+  URL. After both OK actions, discovery uses the retained filter,
+  headers, supplementary metadata settings and model list.
+
+  An existing Custom configuration has a model-list address and
+  `chat-*, special` in Models. After upgrade, discovery uses that
+  catalog and the default OpenRouter capability check. If OpenRouter
+  confirms both capabilities for `chat-small` but has no entry for
+  `special`, Freeplane offers only `chat-small`.
+  Neither the discovery URL nor the list changes. With only `special`
+  in the saved list at upgrade, Freeplane offers it without a request.
+
+- **Glossary:**
+  - **Chat API format:** the protocol used to send chat requests.
+    - OpenAI, OpenRouter, Requesty and Custom default to OpenAI-compatible
+      Chat Completions. Gemini and Ollama default to their native formats.
+    - A shared format does not imply a shared service address, key
+      requirement, discovery behavior or configuration UUID.
+  - **Predefined configuration:** the defaults Freeplane supplies
+    for a provider choice, including editable discovery settings.
+    - Its provider identifier is stable across installations. It has
+      no UUID. Its identifier is distinct from the chat API format:
+      for example, `openrouter` defaults to the format `openai`.
+  - **User configuration:** an editable entry in Configure providers.
+    - Its UUID identifies one entry, even when several entries refer
+      to the same predefined configuration.
+    - A JSON update can change the effective chat API format without
+      changing that reference. A field reset uses the defaults of the
+      referenced predefined configuration. Clearing the service address
+      manually is not a reset.
+
+  ```mermaid
+  flowchart LR
+    first[First user configuration] -->|has| a[First UUID]
+    second[Second user configuration] -->|has| b[Second UUID]
+    first -->|references| router[Predefined OpenRouter configuration]
+    second -->|references| router
+    router -->|identified by| id[Stable provider identifier]
+  ```
+
+  ```mermaid
+  flowchart LR
+    openai[OpenAI] -->|defaults to| compatible[OpenAI-compatible Chat Completions]
+    router[OpenRouter] -->|defaults to| compatible
+    requesty[Requesty] -->|defaults to| compatible
+    custom[Custom] -->|defaults to| compatible
+    gemini[Gemini] -->|defaults to| nativeGemini[Native Gemini]
+    ollama[Ollama] -->|defaults to| nativeOllama[Native Ollama]
+  ```
+
+  - **API key required:** whether Freeplane requires a nonblank key to
+    use this configuration.
+    - The checkbox and the JSON boolean `apiKeyRequired` specify the
+      requirement, not the key.
+    - An optional key can still be supplied. The requirement does not
+      change which discovery requests may carry the key.
+
+  ```mermaid
+  flowchart LR
+    address{Service address present} -->|no| blocked[No models or requests]
+    address -->|yes| required{API key required}
+    required -->|yes| key{Key present}
+    key -->|no| blocked
+    key -->|yes| ready[Configuration can be used]
+    required -->|no| ready
+  ```
+
+  - **Discovery URL:** the address used to request the model list.
+    - The editor displays the derived URL or the explicitly supplied
+      URL. A cleared field disables discovery, not the configuration.
+    - Manual clearing preserves the other discovery settings. A JSON
+      update replaces them with the complete supplied `modelDiscovery`
+      object or removes them if the object is absent.
+    - Reset restores derivation from the current service address.
+
+  ```mermaid
+  flowchart TD
+    field[Discovery URL] -->|default or reset| derive[Derive from service address]
+    field -->|entered manually| explicit[Use supplied URL]
+    field -->|pasted with discovery settings| replace[Replace all discovery settings]
+    replace -->|use pasted address| explicit
+    field -->|cleared manually| disabled[Disable discovery]
+    disabled -->|preserve| inactive[Other discovery settings remain inactive]
+    derive -->|address present| show[Show discovery URL]
+    derive -->|address absent| blank[Show empty field]
+    explicit -->|display| show
+    disabled -->|display| blank
+  ```
+
+  - **Capability source:** the setting that selects where Freeplane
+    obtains information about text output and tool calling, or disables
     capability checks.
-  - `modelDiscovery` alone: offer the models returned by discovery that
-    pass its filters and the existing capability checks.
-  - Both: run discovery as above, then offer only IDs in `models` that
-    survived discovery. A listed ID that was not returned or did not
-    pass the checks is not offered, even if no IDs remain.
-  - Neither: use standard discovery for the selected chat API format.
+    - None disables the check.
+    - Discovery response requires at least one condition in
+      `modelDiscovery.match`. Supplementary metadata as the source
+      requires at least one in `modelDiscovery.supplementaryMetadata.match`.
+      Neither filter can replace the other.
+    - Metadata filters select entries. They never select the source.
+  - **Capability check:** conditions for text output and tool calling
+    evaluated against the selected source. A failed check or request
+    does not change that source.
+    - No discovery means no capability check, even for a literal ID.
+    - None disables the capability check, not the discovery filter.
+      A condition on tool support still applies until edited or removed.
+      Omitting the source does not disable checks.
 
-  `modelDiscovery` accepts a discovery URL, optional `match`, and optional
-  `*` or `?` model-ID patterns. For an OpenAI-format `data` array, apply
-  `match` to each entry before reading its `id`. Every specified field
-  must exist at the top level of the entry and equal the supplied string
-  exactly. Keep only matching entries, then apply the existing capability
-  checks and model-ID patterns. Without `match`, skip only the field
-  comparisons. Changing the discovery URL must not silently send an
-  existing API key to another service.
-  Pasting adds and selects a new entry in the list and shows its settings
-  on the right. The user enters their own API key if needed. Use the same
-  Configure providers and Preferences OK and Cancel rules as for manual
-  additions. Pasting does not change existing configurations or unrelated
-  preferences.
-- **Motivation:** A provider can give its users working settings without
-  requiring Freeplane to distribute or advertise the provider.
-- **Constraints:** Use JSON, not Java properties, for pasting. Services
-  that use the same chat API format use the same value. Differences in
-  model discovery do not create separate chat API formats. The JSON has neither
-  a UUID nor an API key; each paste creates a configuration with a new
-  UUID. Do not ship the publisher's configuration or merge provider-specific
-  code from issue #3084.
+  ```mermaid
+  flowchart TD
+    discovery{Using discovery} -->|no| literals[Only literal IDs without checks]
+    discovery -->|yes| filter{Matches discovery filter if set}
+    filter -->|no| exclude[Exclude model]
+    filter -->|yes| source{Capability source}
+    source -->|None| eligible[Apply Models]
+    source -->|OpenRouter| router[OpenRouter catalog]
+    source -->|Discovery response| direct[Discovery entry]
+    source -->|Ollama model details| details[Model details]
+    source -->|Supplementary metadata| catalog[Configured supplementary catalog]
+    router -->|supplies metadata for| check[Capability check]
+    direct -->|supplies metadata for| check
+    details -->|supplies metadata for| check
+    catalog -->|supplies metadata for| check
+    check -->|missing information or failed check| exclude
+    check -->|passes| eligible
+  ```
+
+  - **Supplementary metadata:** model information from a second catalog
+    specified by `modelDiscovery.supplementaryMetadata` or supplied
+    by the default OpenRouter capability check.
+    - The supplementary catalog has its own filter and additional
+      headers. Neither catalog inherits the other's headers.
+    - With a capability check on discovery and no supplementary
+      catalog, Freeplane does not consult a second catalog.
+    - A configured supplementary catalog can exclude a discovered model
+      but cannot add one or replace its ID.
+    - `modelDiscovery.modelIdPrefix` changes the lookup ID only, for
+      either OpenRouter or a supplied supplementary catalog. For Gemini,
+      the predefined prefix `google/` applies after removing the Gemini
+      response's leading `models/` from the name.
+
+  ```mermaid
+  flowchart TD
+    direct[Discovery catalog] -->|apply discovery filter| entries[Matching entries]
+    entries -->|OpenAI-compatible ID| ids[Discovered model IDs]
+    entries -->|Gemini name without resource prefix| ids
+    ids -->|use effective settings| configured{Supplementary catalog in use}
+    configured -->|no| list[Model list filter]
+    configured -->|yes| lookup[Lookup IDs]
+    prefix[Optional prefix from discovery settings] -->|prepend to form| lookup
+    lookup -->|require matching IDs in| extra[Filtered supplementary catalog]
+    extra -->|retain original discovery IDs| list
+  ```
+
+- **Constraints:** Depends on Protect API keys when service addresses
+  change. Reuse its origin check for every configurable destination
+  and retain its handling of cleared service addresses. This subtask
+  covers manual configuration, upgrades and Preferences Save and Load,
+  not the JSON actions.
+- **Briefing:** The AI plugin owns the Configure providers dialog, the
+  settings for each configuration UUID, model discovery and chat clients.
+- **Research:**
+
+  `AIProviderConfigurationControl.Editor` builds Select provider choices
+  in `providerMenu()` by iterating over `AIProvider.values()` at one
+  level. It finds existing entries by provider, not by chat API format.
+  `AIProviderConfiguration.resolveScriptConfiguration()` looks up
+  display names before provider identifiers. The stored `provider`
+  property also identifies the original provider on migration retries.
+  Only Custom exposes `models_address`.
+  `AIProviderSettings` uses that value when nonblank. Otherwise, for
+  Custom it appends `/models` to a nonempty service address, avoiding
+  a duplicate slash. An empty service address gives no derived URL.
+
+  The editor and Load iterate over `AIProvider.fields()`, which also
+  determines the fixed properties examined by migration. In contrast,
+  registration and reading saved UUID properties use a separate list
+  in `AIProviderConfiguration`. Extending the former list for the
+  editor would also change which old installations create entries.
+  The discovery clients already use Jackson for JSON.
+
+  `AIChatModelFactory` and `AIModelCatalog` select clients by
+  `AIProviderSettings.getProvider()`. The editor also uses that provider
+  for the header and field reset defaults.
+
+  ```plantuml
+  @startuml
+  participant AIModelCatalog as C
+  participant AIModelListConfiguration as L
+  participant AIModelCatalogState as S
+  participant OpenAICompatibleModelDiscovery as D
+  participant OpenRouterModelMetadataCatalog as M
+  C -> L : isExplicit()
+  alt explicit
+    C -> L : getLiteralModelNames()
+  else automatic, OpenAI-compatible
+    C -> S : getFresh(key)
+    alt cache miss and refresh allowed
+      C -> D : discover(account)
+      D --> C : IDs and native capabilities
+      opt unknown capability and none unsupported
+        C -> M : find(metadataId)
+      end
+      C -> S : record success or failure
+    end
+    C -> L : accepts(modelName) for tool-capable text models
+  end
+  @enduml
+  ```
+
+  `AIModelListConfigurationTest.literalEntryMakesWholeValueExplicit`
+  covers the existing comma- or newline-separated Models field: one
+  literal ID makes all wildcard entries inactive. Empty and wildcard-only
+  values use discovery. A Custom configuration can therefore have both
+  a saved model-list address and literal IDs without making a discovery
+  request. `AIModelCatalogTest.explicitProviderSkipsDiscoveryAndMetadata`
+  checks the explicit case.
+
+  `AIChatModelFactory` uses `OpenAiChatModel` for OpenAI, OpenRouter,
+  Requesty and Custom, `GoogleAiGeminiChatModel` for Gemini and
+  `OllamaChatModel` for Ollama. The four OpenAI-compatible providers
+  differ in how discovery interprets capabilities. Custom checks for
+  OpenRouter and Requesty metadata in the response. The OpenAI-compatible
+  parser reads the `data` array into `OpenAIModelItem` objects. It does not
+  filter arbitrary top-level fields before extracting IDs. The discovery
+  cache key includes the UUID, provider, addresses and a fingerprint of
+  the key, but no metadata filter.
+
+  `OpenAICompatibleModelDiscovery` adds `HTTP-Referer` and `X-Title`
+  only for OpenRouter. `OpenRouterModelMetadataCatalog` sets the same
+  two headers on its own requests. The OpenRouter interpreter checks
+  for `text` in
+  `architecture.output_modalities` and `tools` in `supported_parameters`.
+  Requesty uses `api` and `supports_tool_calling`. Both interpreters
+  currently use `equalsIgnoreCase` for string values. Their respective
+  tests use lowercase `tools`, `text` and `chat` and do not test case
+  differences. OpenAI supplies no capabilities from the direct response.
+  For supplementary lookup,
+  `AIModelCatalog.metadataId()` prepends `openai/` only for OpenAI.
+  `OpenRouterModelMetadataCatalog` fetches the catalog without the
+  chat key and looks up the resulting ID locally. In
+  `AIModelCatalog.discoverOpenAICompatibleModels()` an unknown capability
+  triggers this lookup unless another capability is unsupported.
+  `GeminiModelDiscovery` accepts only `models` entries whose
+  `supportedGenerationMethods` includes `generateContent`. It strips
+  a leading `models/` from the name and looks up each candidate with
+  a `google/` prefix. Its response type discards unknown metadata fields.
+  `GeminiModelDiscoveryTest` verifies pagination, key transmission and
+  exact supplementary IDs but supplies no supplementary match for the
+  entry missing `generateContent`, so either check could exclude it.
+  `OllamaModelDiscovery` checks for `completion` and `tools` in
+  `api/show`. A failed request or missing or empty capabilities cause
+  a lookup in OpenRouter. `OllamaModelDiscoveryTest` verifies this
+  behavior in `showFailureUsesExactOpenRouterFallback`.
+
+  Only the model discovery and catalog code consumes the separate
+  capability values. `AIModelCatalog` always requires both, even after
+  the client has already checked them. `OpenAIModelItem.isFreeModel()`
+  also reads the two prices; that behavior is independent of capabilities.
+  `OpenRouterModelMetadataCatalog` caches by URL without a UUID or
+  authentication fingerprint and indexes entries by ID before filtering.
+  `AIModelCatalogState` keeps results for 30 minutes. Changing the key
+  does not evict the earlier entry. `ChatModelSelector` schedules a
+  pending refresh rather than displaying a superseded worker result.
+
 - **Analysis:**
+  - Group OpenAI, OpenRouter, Requesty and Custom under OpenAI-compatible
+    in Select provider and use one internal chat API format because
+    their differences concern predefined settings and discovery, not
+    the chat protocol.
+  - Use the existing stable provider identifiers for predefined
+    configurations because they already distinguish Freeplane's choices
+    across installations and preserve script compatibility. Reserve
+    UUIDs for individual user configurations.
+  - Preserve the discovery URL and model list on Custom upgrades
+    because they are user settings. Do not infer a configured check
+    from the format of a catalog response.
+  - Allow provider-defined discovery headers so that a publisher can
+    specify public request metadata without a Freeplane release.
+    Exclude authentication, cookies, transport and routing headers so
+    that these settings cannot override Freeplane's credential handling
+    or HTTP request destination.
+  - Configure additional headers separately for each catalog because
+    their requirements can differ even on the same origin. Never copy
+    headers from one catalog to the other.
   - Make discovery settings editable in Configure providers because the
     source of a configuration does not determine how the user can edit it.
-  - When discovery and a model list are both configured, use the list to
-    narrow the discovery results, not to add models or bypass checks.
+  - Show the derived discovery URL so that users can see the catalog
+    destination. An explicit clear disables discovery; only a reset
+    restores derivation. A blank field must not hide a catalog request.
+  - Preserve the other discovery settings when the user manually clears
+    Discovery URL because editing one field should not erase independent
+    edits. Do not use the retained settings while discovery is disabled.
+  - Make additional discovery headers, capability interpretation,
+    supplementary metadata lookup and its model ID mapping independently
+    configurable because the chat API format does not determine how a
+    service describes models. Predefined configurations supply defaults
+    rather than forcing those settings by provider identifier.
+  - Supply Gemini's generation method filter and OpenRouter lookup as
+    editable defaults so that existing configurations keep both checks
+    and a publisher can replace either without a Gemini-specific schema.
+  - Choose the source of capability information from the configuration,
+    independently of metadata filters, because field names do not tell
+    Freeplane which service should supply that information. Never
+    switch sources after a failed check or request.
+  - Use one Capability source selector and the corresponding
+    `modelDiscovery.capabilitySource` field so that selecting `none`
+    disables checks without a separate boolean that could contradict
+    the selected source.
+  - Run capability checks only during discovery because manually
+    listed IDs offered without discovery do not depend on catalog data.
+  - Let users and publishers disable checks independently of discovery
+    so that private models can be offered without capability metadata
+    or a request to an external source.
+  - Keep the complete discovery filter when switching from Discovery
+    response to None because Freeplane cannot distinguish conditions
+    about capabilities from other publisher-defined conditions.
+  - Use Ollama's own `/api/show` as its predefined source so that
+    installed models can be checked without contacting OpenRouter.
+  - Compare metadata field names, string values and array elements
+    case-sensitively in all `match` filters because the provider can
+    assign different meanings to differently capitalized values.
+    Do not add a case-sensitivity setting.
+  - Give discovery and supplementary metadata independent `match`
+    conditions because the catalogs can use different fields. Require
+    both catalogs to match whenever supplementary metadata is configured
+    so that a complete discovery entry cannot bypass the second filter.
+  - Use the same field comparisons for capability checks and other
+    metadata conditions because both inspect a catalog entry. Allow
+    publisher-defined fields and expected values without a Freeplane
+    release.
+  - Make API key required editable per configuration because services
+    sharing a chat API format can have different key requirements.
+    Preserve the existing provider defaults. A new generic OpenAI-
+    compatible configuration does not require a key by default.
+  - Require a nonempty `modelDiscovery.match` when the capability source
+    is `discovery` because otherwise no condition would distinguish the
+    check from `none`. Keep the discovery filter optional for other sources.
+  - Require a nonempty `modelDiscovery.supplementaryMetadata.match`
+    when the supplied catalog is the capability source because a model
+    ID alone does not establish text output and tool calling. The same
+    rule applies whether the source is explicit or inferred.
+  - Without discovery, offer only literal IDs because wildcard patterns
+    filter discovered IDs. Keep the patterns so that configuring
+    discovery later activates them without another edit to Models.
+  - When discovery is configured, an empty list or any wildcard pattern
+    calls for discovery because a single literal must not suppress the
+    patterns in a mixed list.
+  - When discovery runs, accept a match against any literal ID or
+    wildcard pattern so that users can select model families and
+    individual models in a single list. A match cannot add models or
+    bypass discovery checks.
   - Match metadata before extracting model IDs because entries for
     different APIs can share the same ID. A match such as
     `{"type":"openai/chat-completions"}` identifies a chat entry;
     it does not establish tool-calling support.
+- **Design:**
+
+  ```plantuml
+  @startuml
+  set separator none
+  package org.freeplane.plugin.ai {
+    class "<plain>**±**</plain> AIProviderConfigurationControl" as Control {
+      + <plain>**±**</plain> loadProperties(Properties properties): void
+      + <plain>**±**</plain> getProperties(): Map<String, String>
+      + <plain>**±**</plain> getChangedProperties(): Map<String, String>
+      + <plain>**±**</plain> getRemovedProperties(): Set<String>
+    }
+    class "<plain>**±**</plain> AIProviderConfigurationControl.Editor" as Editor
+    package model {
+      class "<plain>**±**</plain> AIProviderConfiguration" as Configuration {
+        + <plain>**±**</plain> register(UUID id): void
+        + <plain>**±**</plain> savedProperties(): Map<String, String>
+        {static} + <plain>**±**</plain> settings(\nMap<String, String> values,\nUUID id\n)\n: AIProviderSettings
+      }
+      class "<plain>**±**</plain> AIProviderSettings" as Settings {
+        + <plain>**=**</plain> getProvider(): AIProvider
+        + <plain>**+**</plain> getChatApiFormat(): AIChatApiFormat
+        + <plain>**+**</plain> isApiKeyRequired(): boolean
+        + <plain>**±**</plain> isConfigured(): boolean
+        + <plain>**+**</plain> getDiscovery(): AIModelDiscoverySettings
+        + <plain>**±**</plain> getModelsAddress(): String
+      }
+      enum "<plain>**±**</plain> AIProvider" as Provider {
+        + <plain>**-**</plain> requiresAddress(): boolean
+        + <plain>**=**</plain> fields(): List<String>
+        + <plain>**+**</plain> getDefaultChatApiFormat(): AIChatApiFormat
+        + <plain>**+**</plain> isApiKeyRequiredByDefault(): boolean
+      }
+      enum "<plain>**+**</plain> AIChatApiFormat" as Format {
+        <plain>**+**</plain> OPENAI
+        <plain>**+**</plain> GEMINI
+        <plain>**+**</plain> OLLAMA
+      }
+    }
+    Control --> Editor : copy per opening
+    Editor --> Configuration : preview by UUID
+    Configuration --> Settings : resolve overrides
+    Settings --> Provider : predefined configuration
+    Provider --> Format : default
+    Settings --> Format : effective
+  }
+  @enduml
+  ```
+
+  ```plantuml
+  @startuml
+  set separator none
+  package org.freeplane.plugin.ai {
+    package chat.request {
+      class "<plain>**±**</plain> AiRequestConfigurationResolver" as Resolver {
+        + <plain>**±**</plain> resolve(String selectedModelOverride): Issue
+      }
+    }
+    package model {
+      class "<plain>**±**</plain> AIChatModelFactory" as Factory {
+        {static} + <plain>**±**</plain> createChatLanguageModel(\nAIProviderConfiguration configuration,\nAIModelConfiguration requestConfiguration\n)\n: ChatModel
+      }
+      class "<plain>**±**</plain> AIProviderSettings" as Settings {
+        + <plain>**+**</plain> getChatApiFormat(): AIChatApiFormat
+        + <plain>**±**</plain> isConfigured(): boolean
+        + <plain>**+**</plain> getDiscovery(): AIModelDiscoverySettings
+      }
+    }
+    Resolver --> Settings : missing setting
+    Factory --> Settings : activation and format
+  }
+  @enduml
+  ```
+
+  ```plantuml
+  @startuml
+  set separator none
+  package org.freeplane.plugin.ai.model {
+      class "<plain>**±**</plain> AIProviderSettings" as Settings
+      class "<plain>**+**</plain> AIModelDiscoverySettings" as Discovery {
+        ~ <plain>**+**</plain> AIModelCatalogSettings discovery
+        ~ <plain>**+**</plain> AICapabilitySource capabilitySource
+        ~ <plain>**+**</plain> String modelIdPrefix
+        ~ <plain>**+**</plain> AIModelCatalogSettings supplementaryMetadata
+      }
+      class "<plain>**+**</plain> AIModelCatalogSettings" as Catalog {
+        ~ <plain>**+**</plain> String url
+        ~ <plain>**+**</plain> Map<String, String> headers
+        ~ <plain>**+**</plain> JsonNode match
+        ~ <plain>**+**</plain> matches(JsonNode entry): boolean
+      }
+      enum "<plain>**+**</plain> AICapabilitySource" as Source {
+        <plain>**+**</plain> OPENROUTER
+        <plain>**+**</plain> DISCOVERY
+        <plain>**+**</plain> OLLAMA
+        <plain>**+**</plain> SUPPLEMENTARY_METADATA
+        <plain>**+**</plain> NONE
+      }
+      class "<plain>**±**</plain> AIModelCatalogCacheKey" as Key {
+        + <plain>**±**</plain> AIModelCatalogCacheKey(AIProviderSettings settings)
+        + <plain>**±**</plain> equals(Object object): boolean
+        + <plain>**±**</plain> hashCode(): int
+      }
+      Key -down-> Settings : snapshot without key text
+      Settings *-- Discovery
+      Discovery *-- Catalog : discovery and supplementary metadata
+      Discovery --> Source : one choice
+  }
+  @enduml
+  ```
+
+  - Keep `AIProvider.fields()` confined to identifying the original fixed
+    fields. Use one UUID property list for registration and saved values.
+    Load only importable fields. Never import the key. Retain UUID order,
+    secret registration and event-thread snapshot before background
+    discovery. Keep network traffic out of both dialogs.
+  - Under `ai_provider_<uuid>_`, store `models_address` for an explicit
+    URL. Use `discovery_disabled=true` with no URL for an explicit clear
+    of Discovery URL. With neither, derive the address. A legacy
+    blank Custom model-list address therefore still means derive.
+    Entering a URL or resetting it removes the disabled flag.
+  - Store `discovery_match`, `discovery_headers`, `model_id_prefix`,
+    `supplementary_url`, `supplementary_match` and `supplementary_headers`
+    under the same prefix. Store filters and headers as JSON objects,
+    never as comma-separated strings. Removing an override by reset
+    restores its default. Do not copy resolved defaults into unrelated
+    fields.
+  - Represent the three chat API formats in `AIChatApiFormat`.
+    `AIProvider` identifies predefined configurations, not a separate
+    chat implementation per provider. Group menu choices by their
+    default formats, not by the effective formats of user configurations.
+  - Use the effective chat API format in `AIChatModelFactory`
+    and `AIModelCatalog` for client selection and in
+    `AIModelCatalogCacheKey` to separate discovery results by format.
+  - Keep `ai_provider_<uuid>_provider` as the reference from a user
+    configuration to its predefined configuration. The six provider
+    identifiers remain `openai`, `openrouter`, `requesty`, `custom`,
+    `gemini` and `ollama`. Do not assign UUIDs to predefined
+    configurations. Preserve the existing migration and script lookup
+    rules. Preferences Load still matches user configurations by UUID,
+    never by provider identifier.
+  - Do not merge UUIDs or reorder accounts.
+  - In `AIProviderConfigurationControl.Editor.providerMenu()`, show
+    OpenAI-compatible, Gemini and Ollama. The submenu contains
+    OpenAI, OpenRouter, Requesty and Custom in that order. Do not
+    duplicate them at the top level. For each of the six choices, keep
+    direct creation when absent and otherwise show its existing entries
+    in Preferences order followed by Add another. Never group accounts
+    just because they share a chat API format.
+  - Use these defaults when no requirement is stored: true for OpenAI,
+    OpenRouter, Requesty and Gemini; false for Custom and Ollama.
+  - In Configure providers show an API key required checkbox below API
+    key. Store its value as the non-secret UUID property
+    `ai_provider_<uuid>_api_key_required`. Use the usual field reset,
+    pending edits, OK, Cancel and Preferences Save and Load rules.
+    Do not introduce a fixed property for migration. Changing the
+    checkbox neither sets nor clears the secret.
+  - `AIProviderSettings.isConfigured()` requires a nonblank effective
+    service address and, only if API key required is checked, a nonblank
+    key. Check this before offering any models, including literal IDs
+    and cached results, or making discovery or chat requests.
+    `AiRequestConfigurationResolver` reports the missing address or
+    required key based on the actual values, not the provider type.
+    A supplied optional key follows the same authentication and origin
+    rules as a required key.
+  - In Configure providers show Discovery URL for every provider.
+    Use the same URL in the editor and `AIProviderSettings.getModelsAddress()`.
+    For the default, append `/models` for OpenAI-compatible and Gemini
+    formats or `/api/tags` for Ollama to the current service address
+    with one separating slash. With no service address there is no
+    derived URL. Display the result without storing a manual override.
+  - Keep three cases distinct across edits, both OK actions, restart
+    and Preferences Save and Load. The derived URL follows accepted
+    service address changes. An explicit URL, including one supplied
+    by JSON, stays fixed. An explicitly cleared URL stays blank with
+    discovery disabled even if the service address changes. Reset
+    removes the override or disabled state and shows the current
+    derived URL. Do not start discovery from the editor or clear the
+    chat key on a discovery URL change.
+  - Manual clearing changes only the discovery URL. Preserve the filter,
+    both catalogs' headers, supplementary URL, prefix and supplementary
+    filter, including pending edits. Persist them through both OK actions,
+    restart and Preferences Save and Load. While disabled, consult
+    neither catalog nor its cache. Reuse the retained settings when
+    a manual URL entry or reset supplies a URL and discovery runs.
+  - Show one Capability source selector in Configure providers.
+
+    | Value | Capability source | Information used |
+    |---|---|---|
+    | `openrouter` | OpenRouter | OpenRouter catalog |
+    | `discovery` | Discovery response | The discovery entry |
+    | `ollama` | Ollama model details | The model's `/api/show` response |
+    | `supplementaryMetadata` | Supplementary metadata | Configured catalog |
+    | `none` | None | No capability check |
+
+    Store the choice as the non-secret UUID property
+    `ai_provider_<uuid>_capability_source`. Preserve the selection
+    through editing, both OK actions, restart and Preferences Save and
+    Load. Reset restores the predefined source. Manual clearing of
+    Discovery URL retains the source inactive.
+  - On a manual switch from Discovery response to None, keep the
+    discovery filter visible, editable and unchanged, including pending
+    edits and predefined conditions. Accept an empty filter with None.
+    Apply every remaining condition, even one testing text output or
+    tool calling. Do not classify or remove conditions by field name.
+  - With None, run configured discovery and apply its filter and Models.
+    Require no additional capability evidence. Do not fetch capability
+    information or reuse cached capability exclusions.
+  - When checks are enabled, resolve the source of capability information
+    before discovery. Use the same source in the editor and at runtime.
+    Do not inspect `match` or model metadata to choose it. Changing
+    the source invalidates cached and pending results from the old
+    source even if the discovery URL and filters stay unchanged.
+    Use these predefined sources for manual creation and upgrades:
+
+    | Predefined configuration | Source of capability information |
+    |---|---|
+    | OpenAI, Gemini, Custom | `openrouter` |
+    | OpenRouter, Requesty | `discovery` |
+    | Ollama | `ollama` |
+
+    An absent source property uses the predefined source.
+  - Validate the editor copy before closing on OK. Keep invalid text
+    editable and identify the affected configuration and field. Do not
+    rebuild effective settings from incomplete text on each keystroke.
+    Use the same validators for discovery conditions and headers in
+    the manual editor and Preferences Load. Validate imported provider
+    values on a copy before merging by UUID. Retain the existing Load
+    rule for the local key.
+  - Require a nonempty discovery filter for Discovery response and
+    a nonempty supplementary filter and URL for Supplementary metadata.
+    Validate the conditions without guessing which provider fields
+    describe capabilities.
+  - Accept `modelDiscovery.headers` and
+    `modelDiscovery.supplementaryMetadata.headers` as independent
+    optional objects mapping HTTP field names to literal string values.
+    Check duplicates separately in each object. Compare header names
+    case-insensitively for duplicates and exclusions. Reject invalid
+    HTTP field names, line breaks in values, non-string values and
+    headers for authentication, cookies, HTTP transport or routing.
+    Apply the same restrictions to manual edits and Preferences Load.
+    Identify the header without echoing its value.
+  - Use only the requested catalog's additional headers. Do not merge
+    the two sets or forward either to chat. Keep both editable and
+    persist them independently for each configuration. Separate cached
+    catalog results for different header values, even at the same URL.
+    Treat headers as non-secret configuration values. Do not substitute
+    credentials into them. Only Freeplane supplies authentication,
+    subject to the origin check. The OpenRouter discovery defaults are
+    `HTTP-Referer: https://github.com/freeplane/freeplane` and
+    `X-Title: Freeplane`.
+
+  ```plantuml
+  @startuml
+  set separator none
+  package org.freeplane.plugin.ai.model {
+    class "<plain>**±**</plain> AIModelCatalog" as Catalog {
+      + <plain>**±**</plain> getAvailableModels(\nboolean allowsRefresh\n)\n: List<AIModelDescriptor>
+    }
+    class "<plain>**±**</plain> AIModelListConfiguration" as ListConfig {
+      {static} + <plain>**±**</plain> parse(String value): AIModelListConfiguration
+      + <plain>**=**</plain> isExplicit(): boolean
+      + <plain>**±**</plain> accepts(String modelName): boolean
+    }
+    class "<plain>**±**</plain> AIModelCatalogState" as Cache {
+      ~ <plain>**+**</plain> activate(AIModelCatalogCacheKey key): AIModelCatalogCacheKey
+      ~ <plain>**+**</plain> invalidate(UUID id): void
+      + <plain>**=**</plain> getFresh(\nAIModelCatalogCacheKey cacheKey\n)\n: AIModelDiscoveryResult
+      + <plain>**±**</plain> recordSuccess(\nAIModelCatalogCacheKey cacheKey,\nList<DiscoveredAIModel> models\n)\n: void
+      + <plain>**±**</plain> recordFailure(AIModelCatalogCacheKey cacheKey): void
+    }
+    Catalog --> ListConfig : literal IDs or filter
+    Catalog --> Cache : eligible models by UUID
+  }
+  @enduml
+  ```
+
+  ```plantuml
+  @startuml
+  set separator none
+  package org.freeplane.plugin.ai.model {
+    class "<plain>**±**</plain> AIModelCatalog" as Catalog
+    class "<plain>**±**</plain> OpenAICompatibleModelDiscovery" as OpenAI {
+      + <plain>**±**</plain> discover(\nAIProviderSettings configuration\n)\n: AIModelDiscoveryResult
+      ~ <plain>**+**</plain> supplementaryIds(\nAIProviderSettings configuration\n)\n: Set<String>
+    }
+    class "<plain>**±**</plain> GeminiModelDiscovery" as Gemini {
+      + <plain>**±**</plain> discover(\nAIProviderSettings configuration\n)\n: AIModelDiscoveryResult
+    }
+    class "<plain>**±**</plain> OllamaModelDiscovery" as Ollama {
+      + <plain>**±**</plain> discover(\nAIProviderSettings configuration\n)\n: AIModelDiscoveryResult
+      ~ <plain>**+**</plain> supportsTextAndTools(\nAIProviderSettings configuration,\nString modelName\n)\n: boolean
+    }
+    class "<plain>**±**</plain> AIDiscoveryRequest" as Request {
+      {static} ~ <plain>**±**</plain> configure(\nHttpURLConnection connection,\nAIProviderSettings configuration,\nMap<String, String> headers\n)\n: void
+      {static} + <plain>**=**</plain> sameOrigin(String first, String second): boolean
+    }
+    Catalog --> OpenAI : data entries
+    Catalog --> Gemini : pages
+    Catalog --> Ollama : tags or model details
+    OpenAI --> Request : each catalog
+    Gemini --> Request : each page
+    Ollama --> Request : each request
+  }
+  @enduml
+  ```
+
+  ```plantuml
+  @startuml
+  participant AIModelCatalog as C
+  participant AIModelCatalogState as Cache
+  participant OpenAICompatibleModelDiscovery as Data
+  participant GeminiModelDiscovery as Gemini
+  participant OllamaModelDiscovery as Ollama
+  loop each configured UUID
+    alt literal-only list or no discovery URL
+      C -> Cache : invalidate(UUID) without reading results
+      C -> C : offer literal IDs only
+    else discovery
+      C -> Cache : activate(key), then getFresh(active key)
+      alt fresh
+        Cache --> C : eligible models
+      else refresh allowed
+        alt OpenAI-compatible
+          C -> Data : discover(settings)
+        else Gemini
+          C -> Gemini : discover(settings)
+        else Ollama
+          C -> Ollama : discover(settings)
+        end
+        opt successful discovery with matching entries
+          alt OpenRouter or Supplementary metadata
+            C -> Data : supplementaryIds(settings)
+            C -> C : intersect using lookup IDs only
+          else Ollama model details
+            C -> Ollama : supportsTextAndTools(settings, modelName) per candidate
+          else Discovery response or None
+            C -> C : no further request
+          end
+        end
+        C -> Cache : record current result or failure
+      end
+      C -> C : filter original IDs by Models
+    end
+  end
+  @enduml
+  ```
+
+  ```plantuml
+  @startuml
+  set separator none
+  package org.freeplane.plugin.ai.model {
+    interface "<plain>**-**</plain> OpenAIModelMetadataInterpreter" as Interpreter {
+      + <plain>**-**</plain> interpret(OpenAIModelItem modelItem): AIModelCapabilities
+    }
+    class "<plain>**-**</plain> OpenRouterModelMetadataInterpreter" as Router
+    class "<plain>**-**</plain> RequestyModelMetadataInterpreter" as Requesty
+    class "<plain>**-**</plain> OpenRouterModelMetadataCatalog" as Metadata {
+      {static} + <plain>**-**</plain> String MODELS_ADDRESS
+      + <plain>**-**</plain> find(String providerQualifiedModelId): OpenAIModelItem
+    }
+    class "<plain>**-**</plain> OpenAIModelItem" as Item {
+      + <plain>**-**</plain> getId(): String
+      + <plain>**-**</plain> isFreeModel(): boolean
+    }
+    class "<plain>**-**</plain> AIModelCapabilities" as Capabilities {
+      + <plain>**-**</plain> isToolCapableTextModel(): boolean
+      + <plain>**-**</plain> hasUnknownCapability(): boolean
+      + <plain>**-**</plain> hasUnsupportedCapability(): boolean
+    }
+    enum "<plain>**-**</plain> CapabilitySupport" as Support
+    class "<plain>**±**</plain> DiscoveredAIModel" as Model {
+      + <plain>**±**</plain> DiscoveredAIModel(\nUUID configurationId,\nString modelName,\nboolean freeModel\n)
+      + <plain>**-**</plain> getCapabilities(): AIModelCapabilities
+      + <plain>**-**</plain> withCapabilities(\nAIModelCapabilities replacementCapabilities\n)\n: DiscoveredAIModel
+    }
+  }
+  @enduml
+  ```
+
+  - Apply conditions to Jackson trees before extracting IDs. The three
+    discovery clients read their respective list formats. Use one
+    reader for both OpenAI-compatible and supplementary `data` arrays.
+    Preserve the free-model indication from the discovery entry alone:
+    both `pricing.prompt` and `pricing.completion` must parse as zero.
+    Do not copy prices or IDs from supplementary metadata.
+  - Check capabilities in one place in `AIModelCatalog` after the list
+    request succeeds. Discovery response needs no second pass over
+    entries already filtered. For an external source, fetch one catalog
+    per refresh with candidates and compare against its matching IDs
+    locally. A missing or malformed required array or failed list or
+    catalog request fails discovery for this UUID only. A successful
+    empty array is not a request failure. Neither case triggers a retry
+    with another source. Do not represent unchecked models as having
+    known capabilities. Remove the fixed interpreters and the separate
+    OpenRouter-only cache and lookup.
+  - Pass each connection's additional headers to `AIDiscoveryRequest`.
+    Keep the per-request origin check and use the effective chat API
+    format's authentication header. Do not copy additional list headers
+    into Ollama details.
+  - Cache only the resulting eligible models, before filtering by Models.
+    Compare UUID, chat API format, service address, key fingerprint,
+    discovery URL, source, applicable lookup prefix and both effective
+    catalogs' URLs, conditions and headers by value. Do not retain the
+    key or a mutable reference to the editor. Keep the existing expiry
+    and cache-only reads. A changed identity replaces the active key
+    instance for this UUID. Reuse that instance only while unchanged.
+    Invalidate on deactivation, deletion or bypass of discovery.
+    Accept success or failure only for the still-active instance, even
+    after a change back to equal settings. Keep the pending refresh
+    check in `ChatModelSelector` before displaying worker results.
+  - In `OllamaModelDiscovery`, when using Ollama's own capability
+    information, list models at the discovery URL and request
+    `/api/show` under the service address for each candidate. Require
+    `completion` and `tools` by default. A failed request or absent
+    capabilities exclude that candidate without an OpenRouter lookup.
+    Do not request `/api/show` when checks are disabled or another
+    source is selected.
+  - Express OpenAI's
+    supplementary lookup as explicit settings in the predefined
+    configuration: `https://openrouter.ai/api/v1/models`, prefix
+    `openai/`, the OpenRouter filter and the two OpenRouter headers
+    on the supplementary request only. Configure the same headers
+    independently on OpenRouter's own discovery request. Preserve the
+    OpenRouter and Requesty filters as defaults.
+  - For manually created Gemini configurations and upgrades from fixed
+    or UUID settings, default to the derived discovery URL and
+    `"match": {"supportedGenerationMethods": {"contains": "generateContent"}}`.
+    Use the same supplementary URL, filter and headers as OpenAI with
+    `modelDiscovery.modelIdPrefix` set to `google/` instead of `openai/`.
+    Expose each setting for editing and reset. Do not infer either check
+    from the effective chat format.
+  - In `GeminiModelDiscovery`, keep pagination and apply authentication
+    and discovery headers to each page under the same origin and header
+    rules as the first page. Evaluate the configured discovery filter
+    on each original `models` entry, including fields not previously
+    mapped. Remove the hardcoded generation method check and OpenRouter
+    lookup. Require a nonblank model name, remove a leading `models/`
+    and skip empty IDs. Use this ID for Models, selection and chat.
+    Apply the configured prefix only for supplementary lookup.
+  - For Custom, keep the existing effective discovery URL and the
+    stored Models value when migrating fixed properties or loading
+    existing UUID configurations. Preserve the distinction between an
+    explicit URL and the URL derived from the service address. Use
+    OpenRouter by default. Do not infer the source from OpenRouter
+    or Requesty fields in the response.
+  - Apply the effective discovery settings of each UUID in
+    `OpenAICompatibleModelDiscovery`, `GeminiModelDiscovery` and
+    `AIModelCatalog`. Keep additional headers separate
+    from authentication. Apply model ID mapping only to supplementary
+    lookup, never to the selected or requested model ID. Do not reuse
+    discovery results after an effective discovery setting changes.
+  - Each `match` is an object. Require nonempty path segments and
+    either a string, a boolean or an object containing only `contains`
+    with a string or boolean operand. Reject other comparisons at
+    the offending path. Use exact array element equality for `contains`.
+  - Evaluate each catalog's `match` independently before collecting IDs.
+    Use each `data` entry for OpenAI-compatible discovery and supplementary
+    catalogs, and each `models` entry for Gemini discovery. Require all
+    specified fields on the same entry. A missing field fails the
+    condition. A dot in a field path separates nested object
+    fields. Compare a string or boolean directly without converting
+    between types. Use `{"contains":"tools"}` to require an array
+    element, not a substring. Match every field path segment and string
+    value, including array elements, case-sensitively in both catalogs.
+    Never use one catalog to satisfy the
+    other catalog's conditions.
+  - Apply the optional prefix only to lookups in OpenRouter or a
+    supplied supplementary catalog. Prepend the string to
+    the discovered ID for exact comparison with IDs passing the external
+    catalog's filter. With no prefix, compare IDs unchanged. Require a
+    matching entry even when discovery already confirms both capabilities.
+    A supplementary entry alone cannot add a model. Keep the original
+    ID for Models, selection, saved references, script requests and chat.
+  - Use the same editable prefix for both catalog choices. Include it
+    in the effective discovery cache key. Reset restores the predefined
+    prefix.
+  - For OpenRouter, show the default URL, headers and conditions for text
+    output and tool calling in Configure providers. Use the same
+    catalog and filter as for OpenAI's supplementary lookup. Do not
+    inherit the previous catalog's headers or ID mapping. Include the
+    source and effective conditions in discovery cache identity.
+    Apply both filters and require matching IDs.
+  - When the resolved source is not `openrouter`, do not add a default
+    catalog.
+    Missing fields, rejected entries and failed requests never trigger
+    an alternative lookup. With no effective supplementary catalog,
+    neither request one nor use cached or late results from one.
+  - Represent the OpenRouter and Requesty defaults with the same
+    case-sensitive `match` conditions available to publishers and users.
+    OpenRouter uses both array conditions:
+    `"architecture.output_modalities": {"contains": "text"}` and
+    `"supported_parameters": {"contains": "tools"}`.
+    Requesty uses `"api": "chat"` and `"supports_tool_calling": true`.
+  - For every configuration, `AIModelListConfiguration` treats the list
+    as explicit only if it has at least one literal ID and no wildcard
+    patterns. Retain both kinds of entries in a mixed list. Do not
+    rewrite existing lists on upgrade.
+  - `AIModelCatalog` checks for an explicit list or disabled discovery
+    before consulting the discovery cache. In either case, offer only
+    the literal IDs without capability checks, discovery or metadata
+    lookup, including on refresh and after restart. Never invoke a
+    capability check for a literal ID offered without discovery, even
+    when a source is configured. Ignore late results.
+    An explicit list does not remove configured discovery settings.
+    With discovery disabled, retain patterns in the editable and saved
+    list, never offer them as IDs and offer no models if the list has
+    no literal IDs. Use those patterns when discovery is configured.
+  - Otherwise use configured discovery for empty, wildcard-only and
+    mixed lists, including after clearing an explicit list or adding a
+    wildcard pattern. For each model passing the configured discovery
+    conditions, accept an empty list or a match against any entry. Compare
+    the complete discovered ID, not the configuration display name.
+    Keep literal ID and wildcard matching case-sensitive.
+    Multiple matches for one model do not create additional entries.
+  - **Living documents:**
+    - `freeplane_plugin_ai/README.md` — users configuring providers;
+      update: show the OpenAI-compatible submenu and its four choices,
+      distinguish the predefined configuration used for field resets
+      from the effective chat API format used for requests. Explain
+      API key required and discovery,
+      including how to use `match` for nested fields, boolean values
+      and array membership to check text output and tool calling.
+      State that `match` is case-sensitive, including the predefined
+      OpenRouter and Requesty filters.
+      Explain that discovery headers are public, saved and exported,
+      not a place for API keys or other credentials. Describe excluded
+      headers and show how to configure OpenRouter headers separately
+      for discovery and supplementary metadata.
+      List the five choices and each predefined configuration's source.
+      Show the required conditions for Discovery response and
+      Supplementary metadata.
+      Explain when the default check contacts OpenRouter.
+      Show how to set a prefix for either external catalog. Distinguish
+      the lookup ID from the ID used in Models and chat.
+      Show how to disable checks in Configure providers while
+      retaining discovery. Explain that selecting None leaves the
+      discovery filter active. Use OpenRouter to show how to remove
+      its tool condition to include models without tool support.
+      Without discovery there are no capability checks.
+      Explain why a failed Ollama check no longer contacts OpenRouter.
+      Show how to replace that check, including for Gemini, and
+      distinguish it from retrying a failed check.
+      Distinguish clearing the service address from clearing Discovery
+      URL, which disables only discovery. Explain how resetting or
+      entering a URL reuses retained settings.
+      Explain how the default check affects upgraded Custom configurations.
+
+- **Test specification:**
+  - **Automated tests:**
+    - **±** `ProviderConfigurationPreferencesTest`
+      - **+** `selectProviderGroupsOnlyTheOpenAiCompatibleChoices`:
+        open Select provider. Verify the top level contains only
+        OpenAI-compatible, Gemini and Ollama in order. Open the submenu
+        and check OpenAI, OpenRouter, Requesty and Custom in order.
+        Select each and verify its own
+        service address and API key requirement. Verify Gemini and
+        Ollama remain directly selectable.
+      - **±** `choosingAnExistingConfigurationDoesNotAddAnother`:
+        open OpenAI-compatible → OpenRouter with another provider of
+        that format configured. Verify only OpenRouter entries appear.
+        Select one and check its UUID, then use Add another and rename
+        the new entry. Accept both dialogs and restart. Verify both
+        entries reference `openrouter` with distinct UUIDs and separate
+        settings. Check the original selection still refers to its UUID.
+      - **±** `customConfigurationsKeepSeparateNamesAndModelListAddresses`:
+        select Custom and Add another through OpenAI-compatible at
+        non-default scale. Verify separate names and discovery URLs
+        survive restart.
+      - **+** `apiKeyRequiredIsEditablePerConfiguration`: add two
+        Custom configurations and check API key required for one.
+        Toggle and reset the checkbox,
+        verifying the other configuration and both keys are unchanged.
+        Check Cancel, OK, restart and Preferences Save and Load preserve
+        the distinction between the exported requirement and the secret.
+      - **±** `clearingAnAddressKeepsItBlankUntilReset`: repeat with
+        API key required unchecked for OpenRouter.
+      - **±** `blankServiceAddressBlocksModelsAndRequests`: repeat with
+        API key required unchecked for a predefined address.
+      - **+** `discoveryResponseRequiresAFilterInConfigureProviders`:
+        select Discovery response, clear the discovery conditions and
+        click OK. Verify the editor identifies the missing filter and
+        stays open. Add a valid condition and verify OK accepts it.
+      - **+** `selectingNoneKeepsTheDiscoveryFilterUntilEdited`:
+        start with OpenRouter's predefined Discovery response filter.
+        Select None. Verify both conditions remain visible and editable.
+        Accept both dialogs and restart. Return text models with and
+        without tools and a model without text. Verify only the text
+        model with tools is offered. Remove the tools condition, switch
+        to Discovery response and back to None before saving. Verify
+        the pending text condition alone remains. After saving, both
+        text models are offered. Clear the filter, save and restart.
+        Verify all three are offered, with no supplementary requests.
+      - **+** `geminiDiscoveryDefaultsCanBeEditedIndependently`: add
+        Gemini, check the derived URL, generation method filter and
+        OpenRouter settings. Select None manually and verify the
+        discovery filter remains. Reset the source and verify OpenRouter
+        returns.
+      - **+** `supplementaryMetadataRequiresAFilterInConfigureProviders`:
+        with Supplementary metadata selected, clear its filter while
+        keeping the discovery filter. Verify OK identifies the missing
+        supplementary filter and leaves the editor open. Add a valid
+        condition and verify OK accepts the settings.
+      - **+** `discoveryOverridesApplyOnlyToTheEditedConfiguration`:
+        create two OpenRouter configurations. Change the additional
+        headers, capability interpretation, supplementary lookup and
+        model ID mapping for one. Verify the other retains its defaults.
+        Check Cancel discards the edits and both OK actions followed
+        by restart preserve them. Verify manual edits and Preferences
+        Load cannot send excluded headers, for either catalog.
+      - **+** `discoveryUrlShowsTheDerivedAddressUntilOverridden`:
+        verify the displayed URLs for OpenAI-compatible, Gemini and
+        Ollama configurations with service addresses with and without
+        trailing slashes. Change the service address and check the
+        derived URL follows it. Enter a separate URL and verify it stays
+        fixed through another address change. Reset and verify the
+        displayed URL and actual discovery destination agree.
+      - **+** `clearingDiscoveryUrlKeepsOtherDiscoverySettingsInactive`:
+        clear Discovery URL with a key and `chat-*, special` in Models.
+        Check Cancel discards the edit. Repeat and accept both dialogs.
+        Restart, change the service path and round-trip Preferences
+        Save and Load. Verify the field stays blank, only `special`
+        is offered, no catalog is requested and the key is unchanged.
+        Reset and check the derived URL is visible before saving.
+        Verify discovery resumes only after both OK actions.
+      - **+** `restoringDiscoveryUrlReusesTheRetainedSettings`:
+        edit both filters, supplementary URL, prefix and both sets of
+        headers before manually clearing Discovery URL. Save, restart
+        and exercise Preferences Save and Load. Check no cached models
+        appear and neither catalog is contacted. Restore discovery by
+        reset and, separately, by entering a URL. Check actual headers,
+        supplementary lookup ID and offered IDs reflect retained edits.
+    - **±** `ProviderConfigurationUpgradeTest`
+      - **+** `geminiUpgradeKeepsBothDiscoveryChecks`: upgrade fixed
+        and existing UUID Gemini settings. Verify the derived URL uses
+        the configured service, both filters match the predefined
+        settings and the supplementary catalog uses OpenRouter with
+        its headers and `google/` prefix. Replace the lookup with a
+        discovery capability check and restart. Verify the upgrade
+        does not restore the lookup.
+      - **+** `customUpgradePreservesDiscoveryAndUsesTheDefaultCapabilityCheck`:
+        start with fixed Custom properties and, separately, existing
+        UUID properties. Use a mixed model list and test both an explicit
+        model-list address and an address derived from the service.
+        Upgrade and restart twice. Verify the same effective URL,
+        explicit or derived as before, including a previously blank
+        Custom model-list address that meant derive from the service.
+        Check the unchanged stored list, stable UUID and default
+        OpenRouter check after each restart. No discovery filter is
+        inferred from provider metadata.
+    - **±** `AIProviderConfigurationTest`
+      - **+** `predefinedConfigurationsChooseTheirCapabilitySources`:
+        check OpenAI, Gemini and Custom use OpenRouter, OpenRouter
+        and Requesty use their discovery responses and Ollama uses
+        its own model details. Verify editing a filter alone cannot
+        change the source.
+      - **+** `absentKeyRequirementPreservesProviderDefaults`: load
+        all six providers with addresses, no keys and no stored
+        requirement. Verify only Custom and Ollama are configured.
+        Override each requirement and verify the opposite result.
+        Verify an empty effective address still prevents use.
+    - **±** `AiRequestConfigurationResolverTest`
+      - **+** `customConfigurationReportsMissingRequiredKey`: select
+        a Custom configuration with an address and a required but blank
+        key. Check the configuration error identifies the key, not the
+        address. Make the key optional and verify the error disappears.
+    - **±** `AIModelListConfigurationTest`
+      - **±** `literalEntryMakesWholeValueExplicit`: rename to
+        `mixedListUsesDiscoveryAndMatchesLiteralIdsAndPatterns`. Parse
+        `openai/*, exact-model, exact-model, other?model`. Check automatic
+        mode, matches for the literal and both patterns, and rejection
+        of an unrelated ID, `Exact-model` and `OpenAI/gpt-5`.
+      - **=** `emptyAndWildcardOnlyValuesUseAutomaticMode`: verify
+        automatic mode and wildcard matching for existing lists.
+    - **-** `OpenRouterModelMetadataInterpreterTest`
+      - **-** `requiresToolsAndTextOutput`: replaced by
+        `configuredFieldsCanDescribeOpenRouterAndRequestyMetadata`.
+    - **-** `RequestyModelMetadataInterpreterTest`
+      - **-** `requiresChatApiAndToolCalling`: replaced by
+        `configuredFieldsCanDescribeOpenRouterAndRequestyMetadata`.
+    - **-** `OpenRouterModelMetadataCatalogTest`
+      - **-** `matchesOnlyExactProviderQualifiedIds`: covered by
+        `metadataIdMappingLeavesTheDiscoveredIdUnchanged` with exact,
+        unqualified and partial IDs.
+      - **-** `failedRefreshMakesMetadataUnavailable`: replaced by
+        `failedSupplementaryRefreshDoesNotReuseExpiredResults`.
+    - **±** `AIModelCatalogCacheKeyTest`
+      - **±** `authenticationFingerprintIsNonReversibleCacheIdentity`:
+        construct keys from settings. Retain equality for identical
+        settings, separation for changed credentials and the 64-digit
+        fingerprint without the secret.
+    - **±** `AIModelCatalogTest`
+      - **+** `failedSupplementaryRefreshDoesNotReuseExpiredResults`:
+        expire a successful lookup, then fail only the supplementary
+        request. Verify the previously eligible ID is absent on refresh
+        and on a cache-only read. An unrelated UUID stays available.
+      - **±** `automaticOpenAIUsesExactDirectAndMetadataIntersection`:
+        verify only `openai/gpt-visible` matches `gpt-visible` with
+        the predefined prefix. Exclude an ID missing from OpenRouter.
+      - **±** `automaticOpenRouterAndRequestyUseNativeMetadata`:
+        verify each predefined filter rejects the incompatible entries
+        and no supplementary catalog is requested.
+      - **±** `automaticCustomPrefersNativeMetadataThenOpenRouter`:
+        rename to `customDiscoveryDefaultsToOpenRouter`.
+        With a discovery URL alone and then with only a `type` filter,
+        require matching OpenRouter metadata for both capabilities.
+        Reject missing IDs and entries failing either catalog's filter.
+        Respond with capability fields in discovery and verify their
+        presence does not change the source. Add conditions matching
+        those fields and check OpenRouter is still the source.
+      - **+** `disablingCapabilityChecksIgnoresCachedAndLateExclusions`:
+        discover an ID absent from the capability catalog. Disable
+        checks, keeping discovery and filters unchanged. Verify the ID
+        appears without a capability lookup and a late exclusion does
+        not hide it. Re-enable checks and verify the unchecked result
+        cannot bypass the check.
+      - **+** `changingOnlyTheCapabilitySourceRechecksModels`: with
+        identical discovery responses and filters, change the source
+        from OpenRouter to the discovery response. Use a model passing
+        the filter but missing from OpenRouter. Verify it becomes
+        available and neither cached nor late results reverse the change.
+      - **+** `failedCapabilityChecksDoNotTriggerOpenRouterLookup`:
+        configure capability checks on discovery. Return entries with
+        matching, missing and contradictory fields. Verify only the
+        matching entry is offered and no OpenRouter request occurs.
+        Repeat with failed discovery and verify no OpenRouter request.
+      - **+** `differentSupplementaryHeadersKeepCatalogResultsSeparate`:
+        use the same supplementary URL with different header values
+        returning disjoint IDs. Verify each configuration offers only
+        the IDs matched with its own headers, including on cache hits.
+      - **+** `removingSupplementaryMetadataIgnoresCachedAndLateResults`:
+        start with Supplementary metadata and a discovery filter that
+        a model passes. The supplementary catalog excludes it. Select
+        Discovery response with the same discovery filter and remove
+        the supplementary catalog. Verify the model appears, no
+        external lookup runs and a late result cannot exclude it again.
+      - **+** `changingCapabilitySettingsRechecksCachedModels`: discover
+        a model, then change only the capability interpretation so that
+        the response no longer establishes tool support. With no
+        supplementary metadata, verify the model is no longer offered.
+      - **+** `configuredSupplementaryMetadataRequiresBothCatalogsToMatch`:
+        use independent filters and discovery entries that already
+        confirm both capabilities. Include one ID passing both filters,
+        one absent from each catalog and one failing each filter in
+        turn. Repeat with a required field missing from each catalog.
+        Vary the case of a field name, string value and array element
+        in each catalog separately. Reject each case mismatch. Only
+        the ID passing both filters is offered. With Supplementary
+        metadata selected as the capability source, repeat without a
+        discovery filter. Require the ID in both catalogs and reject
+        an ID present in both if its supplementary conditions fail.
+      - **+** `metadataIdMappingLeavesTheDiscoveredIdUnchanged`: use
+        OpenRouter and then a supplied supplementary catalog. For
+        each, change only `modelDiscovery.modelIdPrefix` with a cached
+        result. Check the new lookup ID determines eligibility and
+        the original ID is filtered and offered. Also verify omission
+        of the prefix compares unchanged IDs.
+      - **±** `explicitProviderSkipsDiscoveryAndMetadata`: use only
+        literal IDs for the explicit lists. With OpenAI, Gemini and
+        Ollama checks enabled, verify the catalog offers the listed IDs
+        without discovery, capability checks or metadata requests.
+      - **+** `mixedModelListCannotBypassDiscoveryChecks`: enable
+        discovery with a filter requiring tool support and a list of
+        `chat-*`, `special` and `missing`. Return only `chat-image` and
+        `special`, both without tool support. Verify
+        discovery runs and the catalog offers no models, including no
+        fallback to either literal ID.
+    - **±** `ProviderConfigurationRequestTest`
+      - **+** `sharedChatFormatPreservesProviderLookupAndRouting`:
+        configure OpenAI, OpenRouter, Requesty and Custom with distinct
+        names, keys and loopback addresses. Resolve each by its provider
+        identifier. Verify each request uses OpenAI-compatible Chat
+        Completions with that entry's UUID, address, key and model ID.
+      - **+** `missingRequiredKeyBlocksModelsDiscoveryAndChat`: use a
+        loopback service with a required key. Verify no literal or
+        discovered models are offered and no requests reach the server
+        with a blank key, including for a saved selection. Supply a key
+        and verify authenticated discovery and chat. Make it optional
+        and check the key still travels to that origin. Remove it and
+        verify the service receives requests without authentication.
+      - **+** `existingCustomConfigurationDiscoversOnlyForNonliteralOrEmptyLists`:
+        load existing Custom settings with a loopback model-list address.
+        Check a literal-only list makes no request. For empty, wildcard-only
+        and mixed lists, return IDs with missing metadata, an empty
+        `supported_parameters` array or `supports_tool_calling: false`.
+        Supply matching OpenRouter metadata for only some IDs using
+        a test catalog. Verify the model list and the default check
+        both apply regardless of the discovery capability fields.
+        Verify the saved list is unchanged.
+      - **±** `discoveryOnAnotherPortOmitsTheChatKey`: repeat with
+        None selected for capability checks.
+      - **+** `eachCatalogReceivesOnlyItsOwnHeaders`: configure two
+        loopback catalog URLs with distinct values for the same header
+        and a separate header unique to each. Check both requests and
+        verify chat receives none of these headers. Repeat on the same
+        origin and with headers omitted from either catalog. Verify the
+        other catalog's headers are never inherited.
+      - **+** `supplementaryLookupKeepsTheChatKeyAtTheChatService`:
+        select `"capabilitySource": "supplementaryMetadata"` and
+        configure supplementary conditions for text output and tool
+        calling. Serve discovery at the chat origin and supplementary
+        metadata on another port. Verify the second server receives no key.
+        Set `modelDiscovery.modelIdPrefix` to `openai/`. Match
+        `gpt-example` to `openai/gpt-example` and check the selection,
+        script request and authenticated chat request use `gpt-example`.
+        Verify no additional OpenRouter lookup.
+      - **+** `removingGeminiSupplementaryMetadataStopsCatalogRequests`:
+        serve two Gemini pages with one ID each and a supplementary
+        catalog on another port matching just one prefixed ID. Check
+        both pages receive the key, the other port receives no key,
+        and only the matched ID is offered. Replace supplementary
+        metadata with a discovery capability check both models pass
+        and refresh. Check both IDs appear with no further
+        supplementary request. Verify chat uses the unprefixed ID.
+    - **±** `OllamaModelDiscoveryTest`
+      - **±** `retainsCompletionModelsWithTools`: use the predefined
+        source and require both capabilities without a second catalog.
+      - **±** `showFailureUsesExactOpenRouterFallback`: rename to
+        `missingOllamaCapabilitiesExcludeOnlyThatModelWithoutOpenRouter`.
+        Return a failed details request, absent and empty capabilities,
+        then both capabilities for another model. Verify only the last
+        model is offered and no OpenRouter lookup occurs.
+      - **+** `disabledCapabilityChecksRequestOnlyOllamaTags`: disable
+        checks and return a named model from `/api/tags`. Verify it
+        is offered without `/api/show` or OpenRouter requests.
+      - **+** `openRouterSourceSkipsOllamaModelDetails`: choose
+        OpenRouter for capabilities. Verify the list is requested,
+        no details request is sent and the OpenRouter check determines
+        which listed models remain.
+    - **±** `GeminiModelDiscoveryTest`
+      - **±** `discoversAllPagesAndUsesExactGoogleMetadata`: exercise
+        the predefined filters. Preserve checks for pagination,
+        authentication and exact IDs. Supply matching supplementary
+        metadata for a model lacking `generateContent` and check it
+        is still excluded. Also exclude a model passing the first
+        filter but missing from the supplementary catalog.
+      - **±** `failedListRequestFailsDiscovery`: keep the failure and
+        absence of supplementary lookup with the configurable catalog.
+      - **+** `geminiUsesOnlyTheConfiguredDiscoveryFilter`: keep
+        a supplementary capability check that passes. Replace the
+        generation method filter with a condition on a different field,
+        then omit it. Check an entry without `supportedGenerationMethods`
+        can match, a mismatched field excludes it only with the filter,
+        and missing names never yield models.
+      - **+** `crossOriginGeminiPagesReceiveHeadersWithoutTheKey`:
+        check each page receives the configured discovery headers
+        without `x-goog-api-key` or supplementary headers.
+    - **±** `OpenAICompatibleModelDiscoveryTest`
+      - **±** `parsesStandardModelResponseForEveryProviderIdentity`:
+        with no discovery filter, keep each UUID, skip null entries
+        and missing IDs and ignore unrelated fields. Verify both prices
+        zero mark a model free; missing or nonzero prices do not.
+      - **+** `matchRequiresAllConditionsOnTheSameEntry`: return
+        two entries with the same ID. One supports only text output,
+        the other only tool calling. Check neither matches. Include
+        another entry with both array elements and verify it matches.
+        Verify `"tools-extra"` does not match `{"contains":"tools"}`.
+      - **+** `configuredFieldsCanDescribeOpenRouterAndRequestyMetadata`:
+        apply each predefined `match` filter to a Custom configuration.
+        Vary one condition at a time and verify which entries match
+        for arrays, strings and booleans. Check `Text`, `Tools` and
+        `Chat` fail where the defaults require `text`, `tools` and
+        `chat`. Repeat with the predefined configurations.
+      - **+** `discoveryHeadersFollowTheConfiguration`: compare two
+        OpenRouter configurations, one with the default `HTTP-Referer`
+        and `X-Title` and one without them. Verify the outgoing headers
+        differ as configured and same-origin authentication still works.
+
+## Subtask: Add or update a provider configuration by pasting its settings
+
+- **Status:** backlog
+- **Scope:** A provider publishes one JSON object outside Freeplane. In
+  Configure providers, Select provider → Paste JSON… creates a new
+  configuration. Update from JSON… in the selected configuration's
+  header updates only that configuration.
+
+  Require `chatApiFormat` and `serviceAddress`. Allow a change of
+  format or origin without changing the configuration UUID, name or
+  predefined configuration. Apply the same Models and discovery rules
+  as in Make model discovery configurable. Validate the entire object
+  before applying any field. Replace Models and API key required only
+  when supplied. Replace discovery settings as a whole; omission
+  disables discovery and removes even inactive settings.
+  Creating adds and selects a new entry with no API key. Updating changes
+  only the selected entry. If a JSON update sets the first address or
+  changes the origin with an existing key, ask the same key deletion
+  question as for a manual change. On refusal, keep the current service
+  address and API key but apply the other settings eligible for update.
+  Keep the key if the chat service origin is unchanged. Show the settings
+  on the right for review. The user enters their own API key if needed.
+  Apply the same Configure providers and Preferences OK and Cancel rules
+  as for manual edits. Leave all other configurations and unrelated
+  preferences alone.
+- **Motivation:** A provider can give its users working settings without
+  requiring Freeplane to distribute or advertise the provider.
+- **Scenario:** A provider publishes settings for its OpenAI-compatible
+  service. In Configure providers, the user chooses Select provider →
+  Paste JSON…,
+  pastes the settings and clicks OK. With `"chatApiFormat": "openai"`
+  and `"name": "Example"`, Freeplane adds a Custom configuration named
+  Example. The provider specifies `"apiKeyRequired": true`. The right
+  side shows API key required checked and the API key field empty.
+  If the user saves now, Example offers no models until the user enters
+  a key. Another OpenAI-compatible service that needs no key can use
+  the same chat API format with API key required unchecked.
+  The user renames Example to Work. Later, the user selects Work,
+  clicks Update from JSON… beside Copy UUID and Delete, and pastes
+  revised JSON that still names Example but omits `apiKeyRequired`.
+  Work keeps its name and UUID, and API key required stays checked.
+  A later update with `"apiKeyRequired": false` unchecks it without
+  deleting the user's key.
+
+  If a revision misspells `modelDiscovery` as `modelDiscovey`, Freeplane
+  identifies the unknown field instead of removing discovery settings.
+  If the revision contains two `serviceAddress` fields, Freeplane reports
+  the duplicate instead of choosing one address. The user can correct
+  the JSON without losing pending edits.
+
+  A pasted service address or discovery URL such as
+  `http://api.example.org/v1` produces a validation error. The user can
+  correct it to `https://api.example.org/v1`. A local service address
+  such as `http://localhost:11434` is also accepted.
+
+  The provider specifies `["chat-*"]` and publishes its catalog at a
+  different origin from its chat service. The user reviews the settings,
+  enters a key and accepts Configure providers and Preferences. Freeplane
+  requests the catalog without the key. The provider specifies only
+  `"match": {"type": "chat"}` and omits both `capabilitySource` and
+  `supplementaryMetadata`.
+  Two IDs match the pattern, but only one has type `chat`. Capability
+  source shows OpenRouter. Freeplane offers that ID
+  only if OpenRouter confirms text output and tool calling. Neither
+  catalog receives the chat key. Chat still uses the key at the chat
+  service. The separate OpenRouter configuration is
+  unchanged. Cancelling Preferences instead would discard the new
+  configuration and key.
+
+  The publisher adds `"headers": {"X-Catalog-Version": "2"}` in
+  `modelDiscovery`. Freeplane sends it to the discovery catalog only.
+  A pasted `Authorization` header is rejected before the update takes
+  effect.
+
+  The publisher adds a supplementary catalog at
+  `https://example.org/metadata` but still omits `capabilitySource`.
+  With only the URL, Freeplane reports that
+  `modelDiscovery.supplementaryMetadata.match` is missing. The existing
+  discovery filter on `type` does not supply the missing conditions.
+  The user adds `"match": {"supportsText": true, "supportsTools": true}`
+  inside `supplementaryMetadata`. Capability source now shows
+  Supplementary metadata. Freeplane uses
+  the two published catalogs without also contacting OpenRouter.
+  If the publisher keeps that catalog but selects OpenRouter, Discovery
+  response, Ollama model details or None, Freeplane identifies the
+  conflicting fields and leaves the JSON editable without changing the
+  selected configuration.
+
+  A private catalog lists `chat-local` without capability information.
+  The publisher sets `"capabilitySource": "none"`, retaining the
+  `chat` type filter and `chat-*` pattern. Capability source shows
+  None. Freeplane offers `chat-local` if it
+  matches both, without consulting OpenRouter. It still excludes
+  entries of another type and IDs outside the pattern.
+
+  An OpenRouter configuration has a discovery filter, headers,
+  supplementary catalog settings and `chat-*, special` in Models.
+  The user then accepts a JSON update with only a URL inside
+  `modelDiscovery` and no `models` field. Discovery now uses that URL
+  without the previous filter, additional headers or supplementary
+  catalog settings. The default OpenRouter capability check applies.
+  Models still contains `chat-*, special`.
+
+  The user pastes a revision with the same discovery settings and two
+  literal IDs instead of the pattern. Freeplane keeps the discovery URL
+  and metadata filter but offers both IDs without requesting the catalog.
+  Clearing Models or adding a wildcard pattern would resume discovery.
+
+  With the two IDs still in Models, the user pastes a revision with
+  `"modelDiscovery": {}`. Freeplane reports that `modelDiscovery.url`
+  is required and leaves the configuration unchanged. The user removes
+  the entire `modelDiscovery` field. The revision now omits both
+  `models` and `modelDiscovery`. Freeplane removes the discovery URL
+  and metadata filter, keeps both IDs and offers them without requesting
+  the catalog, even after restart. The user changes Models to
+  `chat-*, special`. Only `special` is offered.
+
+  A later revision supplies `modelDiscovery` but omits `models`.
+  Freeplane resumes discovery with the user's list. Of three models
+  passing the checks, `chat-small` matches the retained pattern,
+  `special` matches the literal ID and `other` is not offered.
+  The user's API key and saved model references stay unchanged.
+
+  The user pastes the same discovery settings with
+  `"models": ["chat-*, special"]`. Freeplane identifies the invalid
+  entry and leaves the pending list unchanged. The user corrects it to
+  `"models": ["chat-*", "special"]`. A later revision with the same
+  discovery settings and `"models": []` clears the list. All three
+  discovered models passing the checks are now offered.
+
+  The provider changes `chatApiFormat` from `openai` to `gemini` at the
+  same origin. Work remains under Custom with the same UUID, but chat
+  uses Gemini. Freeplane keeps the key without asking, just as it does
+  for a path change from `/v1` to `/v2`. If the selected model is no
+  longer offered, it remains selected but unavailable.
+
+  A later update changes the host. Freeplane shows the old and new
+  origins and asks for confirmation before clearing the key. After
+  confirmation the editor shows the new address and an empty key field.
+  If the user declines instead, the editor keeps the current address
+  and key but applies the revised model list and discovery URL.
+  Cancelling Preferences discards the entire pending update in either case.
+
+  Another publisher can specify Gemini's predefined OpenRouter lookup by
+  setting `"capabilitySource": "openrouter"` and
+  `"modelIdPrefix": "google/"` directly in `modelDiscovery`, without
+  supplying a second catalog URL. Chat uses `gemini-example`.
+  The user pastes an update selecting `"capabilitySource": "discovery"`
+  with a discovery URL but no `match`. Freeplane identifies the missing
+  `modelDiscovery.match` instead of reusing the old generation method
+  filter. The user adds conditions for text output and tool calling.
+  Freeplane now offers `gemini-example` if it satisfies those conditions,
+  without contacting OpenRouter.
+  If a required field is missing, Freeplane excludes the model
+  rather than trying OpenRouter.
+
+- **Glossary:**
+  - **Capability source:** use the choices defined in Make model
+    discovery configurable. For published settings:
+    - The selector corresponds to `modelDiscovery.capabilitySource`.
+      If omitted in a discovery object, the source is the supplied
+      supplementary catalog or, in its absence, OpenRouter. The value
+      `none` disables the check.
+    - With a supplied supplementary catalog, the only permitted explicit
+      choice is Supplementary metadata. None also conflicts with a
+      supplied catalog.
+
+  ```mermaid
+  flowchart TD
+    paste[Published discovery settings] -->|check for source| explicit{Source supplied}
+    explicit -->|yes| conflict{Supplied catalog but a different source or None}
+    conflict -->|yes| reject[Reject paste]
+    conflict -->|no| choice{Specified source}
+    choice -->|Discovery response| direct{Discovery conditions supplied}
+    direct -->|no| reject
+    direct -->|yes| chosen[Use selected source]
+    choice -->|Other valid choice| chosen
+    choice -->|Supplementary metadata| extra{Supplementary catalog with conditions}
+    explicit -->|no| catalog{Supplementary catalog supplied}
+    catalog -->|yes| extra
+    catalog -->|no| defaultSource[Use OpenRouter]
+    extra -->|no| reject
+    extra -->|yes| supplied[Use supplied catalog]
+  ```
+
+- **Constraints:** Use JSON, not Java properties, for pasting. Services
+  that use the same chat API format use the same value. Differences in
+  model discovery do not create separate chat API formats. The JSON
+  contains neither a UUID nor an API key. Creation assigns a new UUID.
+  An update keeps the selected configuration's UUID and provider
+  identifier. Never use a pasted name or address to choose an existing
+  configuration. Do not ship the
+  publisher's configuration or merge provider-specific code from issue
+  #3084.
+  Depends on Make model discovery configurable for the editable
+  settings, their persistence and discovery behavior. Reuse Protect
+  API keys when service addresses change for address changes and key
+  clearing, including interrupted saves.
+- **Briefing:** The AI plugin owns the Configure providers dialog, the
+  settings for each configuration UUID, model discovery and chat clients.
+  Preferences Load merges saved configurations by UUID. Pasting a
+  publisher's JSON is a separate operation.
+- **Research:**
+  The editor's `showSelection()` builds the header with
+  Copy UUID and Delete for the selected UUID. With no selection the
+  editor shows no header.
+  The discovery clients already use Jackson for JSON.
+- **Analysis:**
+  - Keep creation under Select provider → Paste JSON… and put Update
+    from JSON… beside Copy UUID and Delete so that users choose the
+    operation and its target before pasting. Updating preserves the
+    configuration referenced by saved model selections.
+  - Use the pasted `name` only on creation so that a provider update
+    cannot overwrite names users choose to distinguish configurations.
+  - Require `chatApiFormat` and `serviceAddress` for both creation and
+    updates so that the provider can publish one configuration for both
+    operations without relying on existing settings.
+  - Accept exactly `openai`, `gemini` and `ollama` because these identify
+    the three supported chat API formats. OpenRouter and Requesty use
+    `openai`, not separate provider-specific values.
+  - Keep the predefined configuration reference on every JSON update
+    so that changing the service origin or chat API format does not
+    move the entry in Select provider, redirect provider identifier
+    lookup or change field reset defaults. Apply the JSON update rules
+    independently of that reference.
+  - Create a Custom configuration for `openai` because Custom supports
+    OpenAI-compatible chat without inferring a predefined service from
+    a name or address.
+  - Reject unknown fields so that misspelled settings cannot silently
+    trigger the rules for omitted fields. Allow provider-defined names
+    in each catalog's `match` because they identify catalog metadata.
+  - Reject duplicate fields in every object so that no value silently
+    overrides another.
+  - Require HTTPS for all pasted addresses except
+    that HTTP is allowed for `localhost` and loopback addresses so that
+    local services can use HTTP without accepting unencrypted remote
+    addresses from a publisher.
+  - Allow a change of `chatApiFormat` independently of key retention
+    because one origin can support multiple chat API formats with the
+    same key.
+  - Apply the same key deletion confirmation to JSON updates, manual
+    address edits and address resets in Configure providers because
+    any of these can redirect a key to another chat service origin.
+  - If the user declines key deletion, keep the current chat service
+    address and key so that the rest of the update can still be applied.
+  - Retain `supplementaryMetadata` because publishers may need a
+    different external catalog. Do not require this object for
+    `openrouter` because Freeplane already supplies the catalog URL,
+    headers and capability conditions.
+  - Put `modelIdPrefix` directly in `modelDiscovery` because both
+    OpenRouter and a supplied supplementary catalog can use a lookup
+    prefix, but an explicit OpenRouter choice excludes the
+    `supplementaryMetadata` object.
+  - Reject a supplied `supplementaryMetadata` catalog with any explicit
+    `capabilitySource` other than `supplementaryMetadata` because a
+    configuration has only one source. Do not silently ignore the
+    catalog or perform a check the publisher disabled.
+  - When a publisher omits `capabilitySource`, use the supplied
+    supplementary catalog so that Freeplane does not contact a third
+    catalog. Default to OpenRouter only when both settings are absent.
+  - Preserve the current API key requirement when an update omits
+    `apiKeyRequired` so that unrelated changes do not override the
+    user's setting or silently apply a different provider default.
+  - Only the user supplies or replaces the API key because the provider
+    publishes the JSON for multiple users.
+  - Require one nonblank string per ID or pattern in the JSON array
+    because Models would split an entry containing a comma or line
+    break. Accept an empty array so a publisher can clear the list
+    without changing the meaning of omission.
+  - Keep the model list editable after every paste. Replace even a
+    user-edited list when the provider supplies `models`; otherwise
+    preserve it so that unrelated updates keep the user's choices.
+  - Replace all discovery settings with a supplied `modelDiscovery`
+    object so that previous headers, filters and supplementary metadata
+    cannot silently affect the publisher's configuration.
+  - When the JSON omits `modelDiscovery`, disable discovery and remove
+    its settings so that a later discovery configuration cannot reuse
+    an obsolete URL or filter.
+  - Require a nonempty `modelDiscovery.url` whenever `modelDiscovery`
+    is present because discovery needs an explicit destination. Neither
+    an empty object nor a metadata filter alone specifies a URL.
+  - Use only `models` for literal IDs and wildcard patterns so that
+    discovery has one model-ID filter, not two independent filters.
+  - A nonempty literal-only list skips discovery even when the JSON
+    supplies `modelDiscovery` so that literal IDs work the same way
+    in pasted, manual and existing configurations. Retain the discovery
+    settings for later changes to the list.
+- **Design:**
+
+  ```plantuml
+  @startuml
+  set separator none
+  package org.freeplane.plugin.ai {
+    class "<plain>**±**</plain> AIProviderConfigurationControl" as Control
+    class "<plain>**±**</plain> AIProviderConfigurationControl.Editor" as Editor
+    package model {
+      class "<plain>**+**</plain> AIProviderJson" as Json {
+        {static} + <plain>**+**</plain> parse(String json): AIProviderJson
+        + <plain>**+**</plain> create(UUID id): Map<String, String>
+        + <plain>**+**</plain> update(\nUUID id,\nMap<String, String> pending\n)\n: Map<String, String>
+      }
+    }
+    Control --> Editor : copy per opening
+    Editor --> Json : paste
+  }
+  @enduml
+  ```
+
+  ```plantuml
+  @startuml
+  actor User
+  participant "Configure providers" as Editor
+  participant AIProviderJson as Json
+  participant AIProviderConfiguration as Config
+  participant "Preferences" as Prefs
+  User -> Editor : Paste JSON… or Update from JSON… for selected UUID
+  loop until accepted or cancelled
+    Editor -> Json : parse(json)
+    alt invalid
+      Json --> Editor : location and error, no changes
+    else valid
+      alt create
+        Editor -> Json : create(new UUID)
+        Editor -> Config : register(new UUID)
+        Editor -> Editor : append and select
+      else update
+        Editor -> Json : update(selected UUID, pending values)
+        opt existing key and (first address or changed origin)
+          Editor -> User : Delete the API key?
+          User --> Editor : Yes clears key, No retains address and key
+        end
+        Editor -> Editor : replace only this UUID's proposed settings
+      end
+    end
+  end
+  opt Configure providers OK after validation
+    Editor -> Prefs : transfer pending values
+    opt Preferences OK
+      Prefs -> Prefs : apply changes and removals
+    end
+  end
+  @enduml
+  ```
+
+  - Keep the paste dialog inside the AI plugin. Use a multiline JSON
+    editor and the same OK and Cancel actions for both operations.
+    OK validates exactly one object with the plugin's Jackson parser,
+    strict duplicate detection and rejection of trailing tokens. Report
+    syntax errors at the line and column and select the affected text.
+    For field errors show the path or index. Keep the text and target
+    available for correction. Cancel and window close discard the paste.
+  - `AIProviderJson` has no access to Swing, the property store or
+    the network. Parse without coercion. Keep absent fields distinct
+    from explicit false, empty strings, objects and lists. Reject null
+    rather than treating it as omission. Optional `name` is a string;
+    a missing or blank name on creation uses the provider label for
+    display without making the label the stored name.
+  - Build a separate proposed map for one UUID. Never mutate the input
+    map or copy a key from JSON. Resolve the address and key together
+    in the editor before installing the proposal. Refresh labels,
+    selection and fields from the accepted values. Use the existing
+    property change and removal comparison for Preferences OK.
+  - Use the same validators for discovery conditions and headers as
+    Configure providers and Preferences Load. Never accept either local
+    key UUID in published JSON.
+  - Accept only `name`, `chatApiFormat`, `serviceAddress`, `apiKeyRequired`,
+    `models` and `modelDiscovery` at the top level. Validate the fields
+    in `modelDiscovery` by exact name: `url`, `match`, `capabilitySource`,
+    `modelIdPrefix`, `headers` and `supplementaryMetadata`. Inside either
+    `match`, accept provider-defined metadata names instead of a fixed list.
+    Accept only `url`, `match` and `headers` in `supplementaryMetadata`.
+  - Accept `modelDiscovery.headers` and
+    `modelDiscovery.supplementaryMetadata.headers` as independent
+    optional objects mapping HTTP field names to literal string values.
+    Check duplicates separately in each object. Compare header names
+    case-insensitively for duplicates and exclusions. Reject invalid
+    HTTP field names, line breaks in values, non-string values and
+    headers for authentication, cookies, HTTP transport or routing.
+    Reject invalid pasted headers before applying any field or asking
+    to clear a key. Identify the header without echoing its value.
+  - Detect duplicate field names within each JSON object during parsing,
+    before a later value can replace an earlier one. This includes
+    `match` and repeated fields with identical values. Report the unknown
+    or duplicate field and its location, keep the JSON editable and
+    leave the pending entry unchanged. Do not apply omission rules or
+    prompt for key deletion on invalid input.
+  - Validate both required top-level fields, `chatApiFormat` and
+    `serviceAddress`, before creating or updating an entry. Report a
+    missing field by name. Never substitute a default or a value from the
+    selected configuration. Leave pending settings unchanged on failure.
+  - Validate `chatApiFormat` as an exact, case-sensitive string on
+    creation and update. Route `openai` to OpenAI-compatible Chat
+    Completions, `gemini` to native Gemini and `ollama` to native Ollama
+    through `AIChatModelFactory`. Neither the display name nor discovery
+    settings select the chat client. Report other values as errors at
+    `chatApiFormat` without changing the pending configuration.
+  - Store the effective format supplied by JSON separately as the
+    non-secret property `ai_provider_<uuid>_chat_api_format`. Use the
+    predefined format for existing entries without that property.
+    Include the property in Preferences Save and Load, not in fixed
+    property migration. Use the effective format in `AIChatModelFactory`
+    and `AIModelCatalog` for client selection and in
+    `AIModelCatalogCacheKey` to separate discovery results by format.
+  - Never replace `provider` on Update from JSON…. Use it for menu
+    placement, provider identifier lookup and individual field reset
+    defaults. Do not reapply those defaults over updated values or
+    settings removed by the omission rules. Apply the mapping from
+    format to predefined configuration only on creation.
+  - Do not merge UUIDs or reorder accounts.
+  - For creation, map `openai` to `AIProvider.CUSTOM` (stored as
+    `custom`), `gemini` to `AIProvider.GEMINI` and `ollama` to
+    `AIProvider.OLLAMA`. Do not infer a built-in provider from the
+    display name, chat service address or discovery URL.
+  - Accept `apiKeyRequired` only as a JSON boolean. Apply a supplied
+    value to the selected configuration on update or to the new one on
+    creation. When creating without the field, use the provider default:
+    true for OpenAI, OpenRouter, Requesty and Gemini; false for Custom
+    (including pasted `openai`) and Ollama. Use those defaults for
+    existing configurations with no stored requirement.
+  - If an update omits `apiKeyRequired`, preserve the effective checkbox
+    value before the update, including pending edits and inherited
+    values. A format change does not change the predefined configuration
+    or its default requirement. Do not treat false as omission.
+  - On creation and update, a supplied `modelDiscovery` must be an
+    object with a nonblank string `url`.
+    Never infer a missing URL from the chat service, provider defaults
+    or saved settings. Validate even when a literal-only list would skip
+    discovery. Report a missing or blank URL as an error at
+    `modelDiscovery.url` before applying any field or prompting for key
+    deletion. Keep the JSON available for correction.
+  - Require at least one valid condition in the selected catalog's
+    own filter. For `discovery` check `modelDiscovery.match`. For
+    `supplementaryMetadata`, explicit or inferred, check
+    `modelDiscovery.supplementaryMetadata.match`. Reject a missing,
+    empty or non-object required filter. Neither the other catalog's
+    filter nor pending or predefined conditions satisfy this requirement.
+    Identify the full path of the invalid filter before applying any
+    field or prompting for key deletion, even for a literal-only list.
+  - On creation and update, validate `serviceAddress`, `modelDiscovery.url`
+    and `modelDiscovery.supplementaryMetadata.url` independently when
+    present. Require absolute URLs with a host.
+    Allow HTTPS. Allow HTTP only for the host `localhost` (ignoring
+    case), an IPv4 loopback address in `127.0.0.0/8` or the IPv6
+    loopback address `::1`. Check the parsed host, not a string prefix
+    or a DNS lookup. Reject all other schemes and non-loopback HTTP
+    addresses, including private network addresses. Identify the invalid
+    field before changing pending settings or asking to clear a key.
+  - In `AIProviderConfigurationControl.Editor.providerMenu()`, append
+    a separator and Paste JSON… (`ai_paste_json`) after Ollama.
+  - Select provider → Paste JSON… always
+    creates a new entry, even with a configuration selected or a matching
+    name. On acceptance append a fresh UUID, select the new entry and
+    start with an empty API key. Use the supplied `name` as the initial
+    display name.
+  - In `showSelection()`, place Update from JSON… (`ai_update_from_json`)
+    immediately before Copy UUID and Delete in the selected entry's
+    header. With no selection, show none of these actions. Open the same
+    paste dialog for both operations. For an update, target only the
+    UUID selected at the time of the click.
+    Do not write the `name` property, whether or not the JSON contains
+    `name`. Preserve the pending value, including unsaved edits, an
+    empty name or an unset property. Do not copy a display-only label
+    into the property. Keep the list position and saved model references.
+    Do not append an entry or select a different model.
+    Cancelling the paste leaves the pending settings unchanged.
+  - Apply a supported change of `chatApiFormat` to the same UUID even
+    when the user declines key deletion and keeps the current address.
+    After Preferences OK, use the new chat API format for requests.
+    Preserve the saved UUID and model ID. If the resulting model list
+    no longer offers the selected model, show it as unavailable without
+    selecting a replacement.
+  - Finish any manual service address edit before starting an update.
+    Use the required JSON address on creation. A blank JSON
+    `serviceAddress` remains invalid and never triggers key deletion.
+    For validated updates, compare the proposed address against the
+    selected pending entry using the manual origin check. Use exactly
+    the same question and answers, including for a first address.
+    If the origin is unchanged, retain the key without prompting, even
+    if the chat API format, chat path or discovery URL changes. If no
+    key is present, there is no key deletion to confirm.
+    Declining key deletion is not cancelling the paste: apply the other
+    settings eligible for update in either case.
+    After refusal use only the retained address, never the rejected
+    origin. If the retained address is blank, make no requests.
+    Only Configure providers OK followed by Preferences OK commits
+    the update.
+  - Keep the API key and Models fields editable after creation and
+    updates. Never populate the API key from JSON. If `models` is absent,
+    keep the current list, including pending edits. If present, replace
+    the list rather than appending to it.
+  - On creation and update, validate `models` as a JSON array, without
+    coercion. Each decoded element must be a nonblank string containing
+    neither commas nor line breaks, including escaped CR and LF. Check
+    before trimming or joining. Reject the entire paste on any invalid
+    element. Identify `models` or the failing index, such as `models[1]`,
+    before applying changes or prompting to delete a key.
+  - Map each literal ID or wildcard pattern to one entry in Models.
+    An empty array clears the field. Leave the existing comma and
+    newline separators for manual entry unchanged.
+    Use `modelDiscovery.url` for the discovery URL and
+    `modelDiscovery.match` for the metadata filter. Do not read, store
+    or display a second set of ID patterns.
+  - For OpenAI-compatible and Gemini discovery, accept an optional
+    `modelDiscovery.supplementaryMetadata` object with its own required
+    nonblank `url`, optional `headers` and required nonempty `match`.
+    Reject `modelDiscovery.supplementaryMetadata.modelIdPrefix` as unknown.
+  - Accept `modelDiscovery.capabilitySource` only as one of the five
+    exact strings in Make model discovery configurable.
+    Reject invalid values before changing the pending configuration or
+    prompting for key deletion. Selecting `supplementaryMetadata` needs
+    a valid `modelDiscovery.supplementaryMetadata` object.
+    On creation and update, reject `modelDiscovery.supplementaryMetadata`
+    together with an explicit `modelDiscovery.capabilitySource` of
+    `openrouter`, `discovery`, `ollama` or `none`. With a supplied catalog,
+    accept only omission of the source or explicit `supplementaryMetadata`.
+    Check the supplied fields, not URL equality, inherited values or
+    the current pending catalog. Identify both fields and keep the JSON
+    editable. Validate even when a literal-only list skips discovery.
+    Use an explicit `capabilitySource` as supplied.
+    If omitted, the presence of `supplementaryMetadata` selects that
+    catalog; only its absence selects `openrouter`. Validate the entire
+    discovery object against the selected source before storing the
+    choice. An invalid catalog never selects OpenRouter. Ignore the
+    previous choice, pending catalog, predefined source and chat API
+    format. Show the resolved choice in the editor.
+    Do not apply either default if the whole discovery object is absent.
+  - Accept `modelDiscovery.modelIdPrefix` as an optional string. Apply
+    it to OpenRouter or supplementary metadata lookup, whether the
+    source was explicit or inferred. An inferred catalog uses the same
+    URL, filter, headers and prefix as the explicit choice. Omission
+    means no prefix even for an entry with a predefined prefix. Reset
+    restores the predefined prefix.
+  - When a pasted `modelDiscovery` omits `supplementaryMetadata`, remove
+    the previous supplementary URL, headers and filter. Do not restore
+    those overrides on restart. Keep any `modelIdPrefix` supplied
+    directly in the replacement discovery object. Resolve the source
+    of capability information from the replacement.
+  - Accept `"capabilitySource": "openrouter"` without a
+    `supplementaryMetadata` object. As when both fields are omitted,
+    show the default OpenRouter URL, headers and conditions for text
+    output and tool calling in Configure providers. Use the same
+    catalog and filter as for OpenAI's supplementary lookup. Do not
+    inherit the previous catalog's headers or ID mapping. Include the
+    source and effective conditions in discovery cache identity.
+    Apply both filters and require matching IDs.
+  - After validating the entire paste, replace discovery settings
+    together in the pending entry, independently of `models`, even for
+    a literal-only list. Do not merge either catalog's `headers` or
+    `match` with old entries. Omitted settings, including
+    `modelDiscovery.modelIdPrefix`, retain no previous, inactive or
+    predefined values. A URL alone enables discovery there without additional
+    discovery headers or a discovery filter. The default OpenRouter
+    capability check applies separately. Omitting the whole
+    `modelDiscovery` object disables discovery and removes all discovery
+    settings. Do not retain disabled copies.
+    Remove the corresponding saved values only after both OK actions.
+    Keep patterns in `models` subject to the separate model list rule.
+    Do not infer discovery from an empty list, wildcard patterns or a
+    default model-list address when the paste has disabled it.
+    On omission retain only `discovery_disabled=true` among discovery
+    settings. On replacement use explicit empty objects or an empty
+    prefix to suppress inherited settings.
+  - **Living documents:**
+    - `freeplane_plugin_ai/README.md` — users configuring providers;
+      update: explain creation and updates with JSON, API key required
+      and discovery, including the rules for preserving names, UUIDs,
+      predefined configurations and keys.
+      Show one ID or pattern per `models` array element. Distinguish
+      omitting the list from clearing it with an empty array.
+      List the five `modelDiscovery.capabilitySource` values and each
+      predefined configuration's choice. Show how omitting the field
+      selects a supplied supplementary catalog or otherwise OpenRouter.
+      For a supplied catalog, show both permitted forms: omit the
+      source or select `supplementaryMetadata`. Explain why all other
+      explicit choices conflict. Distinguish both omission cases from
+      `none` and omitting discovery entirely.
+      Show the nonempty `match` required in the discovery or
+      supplementary catalog when it supplies capability information,
+      including when a supplementary catalog is selected by omission.
+      Show how to specify additional headers and `match` independently
+      for each catalog.
+      Show `modelDiscovery.modelIdPrefix` with
+      OpenRouter and with a supplied supplementary catalog. Distinguish
+      the lookup ID from the ID used in Models and chat.
+      Show how to disable checks in JSON while retaining discovery.
+      Explain key deletion confirmation and which values are updated
+      on refusal. A JSON update replaces the entire discovery
+      configuration or removes it if `modelDiscovery` is absent.
+
+- **Test specification:**
+  - **Automated tests:**
+    - **+** `AIProviderJsonTest`
+      - **+** `requiresOneCompleteObject`: reject empty input, an array,
+        a scalar, null, malformed JSON, a second object and trailing
+        non-whitespace. Verify syntax errors include line and column.
+      - **+** `optionalNameMustBeAString`: reject null and non-string
+        values on creation and update. Accept missing and blank names.
+      - **+** `suppliedCatalogConflictsWithEveryOtherCapabilitySource`:
+        use valid discovery and supplementary URLs and nonempty filters
+        in both catalogs. Reject `openrouter`, `discovery`, `ollama` and
+        `none` with that supplementary object. Check the error identifies
+        both fields, including when its URL equals OpenRouter's. Omit
+        the source and then select `supplementaryMetadata` explicitly.
+        Verify both forms select the supplied catalog.
+      - **+** `conditionsRequireSupportedComparisons`: reject non-object
+        filters, unsupported comparisons and extra fields beside
+        `contains` in either catalog. Verify the full error path.
+      - **+** `addressesAllowHttpOnlyForLocalhostAndLoopback`:
+        vary the service and both catalog URLs separately. Accept
+        HTTPS for `api.example.org` and HTTP for `localhost`, `LOCALHOST`,
+        `127.0.0.1`, `127.0.0.2` and `[::1]`. Reject HTTP for
+        `api.example.org`, `localhost.example.org`, `127.0.0.1.example.org`,
+        `192.168.1.1` and `[::2]`. Reject relative paths, absent hosts
+        and non-HTTP(S) URLs. Check the offending field for each.
+      - **+** `rejectsInvalidHeadersInEitherCatalog`: try mixed-case
+        `Authorization`, `Proxy-Authorization`, `X-Goog-Api-Key`, `Cookie`,
+        `Host`, `Content-Length`, `Transfer-Encoding` and `Connection`.
+        Try a malformed name, a line break in a value, a non-string
+        value and two spellings differing only in case. Check the
+        error identifies the header without revealing its value.
+      - **+** `modelsRequireOneIdOrPatternPerString`: reject a scalar,
+        object and null instead of an array. Put a blank string,
+        whitespace, number, boolean, null, object, array, comma or
+        escaped CR or LF after a valid first element. Expect `models`
+        or `models[1]`. Accept an empty list and separate literal and
+        wildcard strings.
+    - **±** `ProviderConfigurationPreferencesTest`
+      - **+** `syntaxErrorKeepsThePasteEditable`: submit the missing
+        comma from view 06. Verify the affected line is highlighted,
+        the text remains editable and no entry is added. Correct the
+        comma and accept in the same dialog. Verify exactly one new
+        entry. Cancel Configure providers and verify no persisted change.
+      - **+** `unknownFieldsPreventCreationAndUpdate`: paste JSON with
+        `modelDiscovey`, `apiKey`, `uuid`, either local key UUID
+        or `modelDiscovery.patterns`
+        in separate attempts. Verify each error identifies the field,
+        no entry is created and existing discovery settings and pending
+        edits remain unchanged. Correct the JSON and verify a provider
+        metadata name such as `endpoint_type` is accepted inside `match`.
+      - **+** `providerDefinedHeadersApplyOnlyToDiscovery`: paste
+        `X-Catalog-Version` with value `2`, edit it to `3`, accept both
+        dialogs and restart. Check the discovery request carries `3`,
+        chat does not, and Preferences Save and Load keep the value.
+      - **+** `invalidDiscoveryHeadersPreventCreationAndUpdate`:
+        paste a forbidden header on creation and, in the supplementary
+        catalog, on update to another origin. Expect a field error
+        without revealing values, changing pending entries, prompting
+        to clear a key or making a request.
+      - **+** `duplicateFieldsAreRejectedInEveryObject`: repeat
+        `serviceAddress`, either catalog URL or a metadata name inside
+        either `match` in separate pastes. Use identical and different
+        values. Allow the same field name once in each catalog's filter.
+        Check the error identifies the repeated field and its location,
+        the JSON remains editable and no change or key prompt occurs.
+      - **+** `creationAndUpdatesRequireChatApiFormatAndServiceAddress`:
+        try both operations with each required field omitted in turn
+        and with only `models`. Check the error identifies the missing
+        field, no entry is added and the selected entry, including
+        pending edits and its key, is unchanged. Supply the missing
+        fields and verify the same JSON works for both operations.
+      - **±** `apiKeyRequiredIsEditablePerConfiguration`: paste two
+        `openai` configurations, one with `apiKeyRequired: true` and one
+        omitting the field. Check only the first checkbox is selected.
+        Apply an update with false. Toggle and reset the checkbox,
+        verifying the other configuration and both keys are unchanged.
+        Check Cancel, OK, restart and Preferences Save and Load preserve
+        the distinction between the exported requirement and the secret.
+      - **+** `omittingApiKeyRequiredKeepsTheCurrentRequirement`: update
+        a configuration with an unsaved checkbox change and omit
+        `apiKeyRequired`. Check the pending value survives. Repeat for
+        inherited true and false when changing a Gemini entry to use
+        the Ollama format and vice versa. Accept both dialogs and restart.
+        Verify the original requirement persists in each case. Supply
+        the opposite boolean and verify it takes effect without changing
+        the key at the same origin.
+      - **+** `apiKeyRequiredRejectsNonBooleanValues`: try a quoted
+        boolean, a number and null. Verify a field error, no new entry
+        and no change to pending settings.
+      - **+** `pastingOpenAiFormatAlwaysCreatesACustomConfiguration`:
+        create configurations using `openai` with the names and service
+        addresses of OpenAI, OpenRouter and Requesty, and with an
+        unrelated name and address. Use literal IDs without discovery.
+        Verify each is listed under Custom, keeps its supplied name
+        and address, and has provider `custom` after restart.
+      - **+** `pastedChatApiFormatSelectsTheChatClient`: create
+        configurations using `openai`, `gemini` and `ollama` with the same
+        display name and literal model ID. Enter keys and accept both
+        dialogs. After restart select each entry and verify its loopback
+        server receives the corresponding chat request path, model ID
+        and authentication header. Repeat after changing the format
+        of an existing entry.
+      - **+** `unsupportedChatApiFormatsPreventCreationAndUpdate`:
+        try `openrouter`, `requesty`, `custom`, `OpenAI`, an unknown value
+        and a non-string value. Check the error identifies
+        `chatApiFormat`, no entry is created and the selected entry
+        keeps its pending settings.
+      - **+** `modelDiscoveryRequiresANonblankUrlOnCreationAndUpdate`:
+        paste an empty discovery object, one containing only `match`
+        and one with an empty, whitespace-only, null or numeric `url`.
+        Try creation and an update with an existing discovery URL, a
+        literal-only list and a changed chat origin. Verify the error
+        identifies `modelDiscovery.url`, no key prompt appears, no entry
+        is created and all pending settings remain unchanged. Supply a
+        valid URL in the same dialog and retry successfully with and
+        without `match` when the capability source is OpenRouter.
+      - **+** `discoveryCapabilitySourceRequiresANonemptyDiscoveryMatch`:
+        paste a discovery URL and `"capabilitySource": "discovery"` on
+        creation without `match` and on update with `"match": {}`.
+        Include a pending filter, a literal-only list and a changed
+        origin with a key on update. Verify the error identifies
+        `modelDiscovery.match`, no key prompt appears and nothing is
+        created or changed. Correct the filter in the same dialog and
+        verify the supplied conditions replace the pending ones.
+      - **+** `pastedAddressesAllowHttpOnlyForLocalhostAndLoopback`:
+        on creation and update, paste a remote HTTP service address
+        and then an invalid catalog URL. Verify the field error,
+        unchanged pending settings, no key prompt and no request.
+        Correct to HTTPS and to loopback HTTP in the same dialog.
+      - **+** `updateFromJsonEditsOnlyTheSelectedConfiguration`:
+        open Configure providers at a non-default display scale with no
+        entries. Verify Select provider lists OpenAI-compatible,
+        Gemini, Ollama, a separator and Paste JSON… in order and no
+        update button is shown. Add two configurations and switch between them.
+        Check Update from JSON…, Copy UUID and Delete appear together
+        without clipping or overlap. Click Update from JSON… for each
+        selection, paste distinct settings and verify only that entry
+        changes. Cancel another update and verify no pending edits change.
+      - **+** `pastingANewConfigurationNeverReplacesTheSelectedOne`:
+        select an existing configuration and create another from JSON
+        with the same name and service address. Check the original is
+        unchanged and the new entry has a different UUID and no key.
+      - **+** `pastedNameSetsOnlyTheInitialDisplayName`: create Example
+        from JSON. Rename it to Work and select it while another entry
+        is named Example. Apply revised JSON naming Example. Verify only
+        Work receives the new settings and keeps its pending name and
+        UUID. Accept both dialogs and restart to check persistence.
+        Repeat with a blank name and with the name property unset,
+        supplying and omitting `name` on update. Check neither value is
+        replaced by the pasted name or a display-only label.
+      - **+** `pastedUpdateChangesOnlyTheSelectedConfiguration`: select
+        the second of two entries with the same name. Edit its model
+        list, then paste JSON with a different list for the same chat
+        service. Check the pasted list replaces the edited list. Accept both
+        dialogs and restart. Verify the replacement persists, the first
+        entry is untouched and the order, UUIDs, API key and saved model
+        reference are unchanged.
+      - **+** `jsonUpdateKeepsThePredefinedConfigurationForResets`:
+        update an OpenRouter entry without a key to another origin
+        using `openai`, `apiKeyRequired: false` and no discovery. Save
+        and restart. Verify the same UUID remains under OpenRouter,
+        not Custom, with the supplied address, optional key and no
+        discovery. Reset the address and check the OpenRouter default
+        returns without changing the other fields. Reset the key
+        requirement and verify its OpenRouter default returns.
+      - **+** `sameOriginUpdateKeepsTheKeyWithoutConfirmation`: change
+        the chat path and, separately, the discovery URL through JSON.
+        Verify no key deletion prompt appears and the same chat key
+        remains after both OK actions and restart.
+      - **+** `sameOriginFormatChangeKeepsTheKeyAndSavedSelection`:
+        update an OpenRouter entry to the Gemini format at the same
+        origin. Check no key deletion prompt appears. Accept both
+        dialogs and restart. Verify the UUID, provider identifier,
+        menu placement and key are unchanged. Verify discovery and
+        chat use Gemini rather than the old format or its cached models.
+        Check Preferences Save and Load preserve the provider identifier
+        and effective format separately. Repeat with a revised
+        model list that omits the selected ID. Check the original UUID
+        and ID remain selected but unavailable, with no replacement.
+      - **±** `manualAddressCheckWaitsUntilEditingEnds`: also check
+        the pending edit finishes once before Update from JSON… opens.
+      - **+** `changingChatOriginRequiresConfirmationToClearTheKey`:
+        update a configuration with a key. Verify the prompt shows both
+        origins and no key. Confirm and check the new address and empty
+        key field. Verify the saved key is unchanged before Preferences
+        OK and after Cancel in either dialog. Accept both dialogs and
+        restart to verify the new address and removal of the old key.
+        Repeat with a blank previous address and an existing key.
+        Verify both cases ask **Delete the API key?** as for manual edits.
+        Repeat with no key and verify no deletion prompt appears.
+      - **+** `decliningKeyDeletionKeepsTheAddressAndAppliesOtherSettings`:
+        edit the chat address and key, then paste an update with a new
+        chat origin, a discovery URL at that origin and a wildcard pattern.
+        Decline key deletion. Check the pending address and key remain
+        intact and the new list and discovery URL appear. Accept both
+        dialogs and restart. Verify the resulting settings and that the
+        discovery server receives no key. Repeat with Preferences Cancel
+        and verify no changes persist. Also decline an update's key
+        deletion when both the chat origin and chat API format change.
+        Verify the new format applies with the current address and key.
+        Repeat with a key but no previous address. No keeps the blank
+        address and key, applies the other eligible settings and makes
+        no requests.
+      - **+** `invalidModelsPreventCreationAndUpdate`: paste a scalar
+        on creation and a comma inside the second entry on update.
+        Verify the error identifies `models` or `models[1]`, keeps the
+        JSON editable, creates nothing and changes no pending value.
+        Include a changed origin and a key; expect no confirmation.
+        Correct to separate literal and wildcard strings and retry.
+      - **+** `emptyModelsArrayClearsThePendingList`: replace a pending
+        list with `[]` and keep the discovery settings. Verify Models
+        is blank and all eligible discovered IDs are offered after
+        both OK actions and restart. Repeat without discovery and verify
+        no models are offered. Check creation accepts `[]` as well.
+      - **+** `pastedUpdateWithoutModelsKeepsPendingModelList`: create
+        an entry from JSON, edit its model list and enter a key. Apply
+        JSON for the same chat service without `models`. Check the
+        edited list and key remain. Cancel another paste and check all
+        pending fields. Edit both fields again, accept both dialogs and
+        verify the user's latest values after restart.
+      - **+** `pastedCapabilitySourceSelectsTheCorrespondingChoice`:
+        paste each of the five values with its applicable settings and
+        check the selected item. Change the selection manually and
+        verify Cancel discards it. Keep the editor at a non-default
+        scale and check that all choices are readable and selectable.
+      - **+** `omittingCapabilitySourceSelectsTheSuppliedCatalog`:
+        create a configuration with a supplementary URL and nonempty
+        supplementary filter but no `capabilitySource`. Verify
+        Supplementary metadata is selected.
+        Update an entry set to None with the same JSON. Verify the
+        same selection and supplied catalog after both OK actions,
+        restart and Preferences Save and Load. Paste just a discovery
+        URL inside `modelDiscovery` and verify OpenRouter replaces the
+        previous choice and the old supplementary settings are gone.
+      - **+** `omittingBothSourceAndCatalogSelectsOpenRouter`:
+        edit an Ollama entry to select None. Paste an update with
+        only a URL inside `modelDiscovery`. Verify OpenRouter is
+        selected after both OK actions and restart. Reset the field and
+        verify Ollama model details returns. On creation with the same
+        JSON verify omission has the same effect as explicitly choosing
+        `openrouter` without `supplementaryMetadata`. Verify the displayed
+        OpenRouter URL, headers and conditions agree in both cases.
+      - **+** `conflictingCatalogLeavesThePasteEditable`:
+        paste a valid `supplementaryMetadata` object with an explicit
+        `openrouter` on creation and `none` on update. Include
+        a literal-only list and an update changing the chat origin
+        with an existing key. Verify both fields are identified, the
+        JSON remains editable and there is no creation, pending change,
+        key prompt or request. Remove only the supplied catalog and
+        verify the paste succeeds even if the entry previously used
+        a supplementary catalog.
+      - **+** `invalidCapabilitySourceLeavesPendingSettingsUnchanged`:
+        try an unknown value on creation and a boolean on update with
+        a new chat origin and an existing key. Verify the error names
+        `modelDiscovery.capabilitySource`, with no creation, edits or
+        key prompt. Also try `supplementaryMetadata` without its catalog.
+      - **+** `disablingCapabilityChecksKeepsDiscoveryAndFiltersActive`:
+        paste `"capabilitySource": "none"` with a discovery URL,
+        a type filter and a pattern. Verify the editor shows checks
+        disabled. Accept both dialogs, restart and round-trip Preferences
+        Save and Load. Verify a matching private model without capability
+        metadata is offered, the type and pattern still exclude other
+        models and there is no OpenRouter request. Enable checks manually,
+        cancel and verify checks remain disabled.
+      - **+** `withoutDiscoveryOnlyLiteralIdsAreOffered`: create
+        configurations without `modelDiscovery` using literal-only,
+        mixed, wildcard-only and empty model lists. Accept both dialogs,
+        refresh and restart. Verify only literal IDs are offered, none
+        for the last two lists, with no discovery, capability checks
+        or metadata requests, including for a predefined source.
+        Reopen Models and verify the patterns remain. Apply an update
+        adding discovery without `models` and verify the retained
+        patterns filter the returned IDs.
+      - **±** `geminiDiscoveryDefaultsCanBeEditedIndependently`: add
+        Gemini, check the derived URL, generation method filter and
+        OpenRouter settings. Select None manually and verify the
+        discovery filter remains. Reset the source and verify OpenRouter
+        returns. Paste a Gemini update with only a discovery URL.
+        Verify the generation method filter is gone and the default
+        capability check is visible after both OK actions and restart.
+        Check the same behavior on creation from JSON.
+      - **+** `supplementaryMetadataRequiresItsOwnUrl`: try creation
+        and update with a valid discovery URL, a nonempty supplementary
+        filter and a missing or blank supplementary URL. Omit
+        `capabilitySource` and repeat with
+        `supplementaryMetadata` selected explicitly. Check the error
+        identifies the nested URL and leaves pending settings unchanged
+        rather than selecting OpenRouter.
+      - **+** `supplementaryCapabilitySourceRequiresItsOwnMatch`:
+        paste a valid discovery filter and supplementary URL with no
+        supplementary filter and no explicit source. Verify creation
+        fails at `modelDiscovery.supplementaryMetadata.match`. On update,
+        explicitly select `supplementaryMetadata`, supply an empty
+        supplementary filter and change the chat origin with a key.
+        Check the same error, unchanged pending values, no key prompt
+        and no request. Supply valid supplementary conditions in the
+        same dialog and verify the corrected paste is accepted.
+      - **+** `pastedModelIdPrefixWorksWithEitherExternalCatalog`:
+        paste Gemini discovery settings with `"modelIdPrefix": "google/"`
+        beside `"capabilitySource": "openrouter"`. Verify the displayed
+        prefix. Update to a supplied supplementary catalog with another
+        prefix at the same level. Then switch back to OpenRouter with
+        a new prefix and no supplementary object. Verify that prefix
+        survives both OK actions, restart and Preferences Save and Load.
+        Omit the prefix on the next paste and check it remains empty
+        after restart until reset restores `google/`.
+      - **+** `invalidModelIdPrefixPreventsCreationAndUpdate`: paste
+        a non-string prefix at `modelDiscovery.modelIdPrefix` and,
+        separately, a string at `modelDiscovery.supplementaryMetadata.modelIdPrefix`.
+        Verify the offending field is identified, the JSON can be
+        corrected and no pending settings change or key prompt appears.
+      - **+** `pastedCatalogsKeepSeparateFilters`: paste two catalog
+        URLs, distinct filters and a lookup prefix. Edit only the
+        supplementary filter. Accept both dialogs and restart. Verify
+        each URL retains its own filter and the prefix is preserved.
+      - **+** `pastedDiscoveryUrlReplacesEditsAndShowsTheDefaultCapabilityCheck`:
+        edit both catalogs' filters and headers and the lookup prefix.
+        Paste an update with only `url` inside `modelDiscovery` and
+        omit `models`. Check the URL and pending Models list remain
+        but previous edits disappear. Check the default OpenRouter
+        destination and conditions are visible. Verify Cancel restores
+        the prior settings. Repeat with the same and changed URLs,
+        accept both dialogs and restart. Verify the default check
+        applies without reusing any previous edits.
+      - **+** `pastedCatalogFiltersAndHeadersReplaceRatherThanMerge`:
+        update both catalogs with fewer filter fields and headers,
+        omitting the previous prefix. Check only the supplied conditions
+        and headers apply and supplementary lookup uses unprefixed IDs.
+      - **+** `discoveryCapabilityCheckReplacesTheSupplementaryCatalog`:
+        update an entry with both catalogs by pasting a discovery URL,
+        a nonempty discovery filter and `"capabilitySource": "discovery"`
+        without `supplementaryMetadata`. Verify the previous
+        supplementary settings disappear. Cancel and check both remain.
+        Repeat, accept both dialogs and restart. Check the discovery
+        filter still applies and no supplementary settings or requests
+        return, even if the predefined configuration specifies them.
+      - **+** `pastedMatchChecksNestedBooleanAndStringFields`: paste
+        `"capabilitySource": "discovery"` with
+        `"match": {"output": "text", "features.functions": true}`.
+        Return matching metadata and entries with a different output,
+        boolean false or the string `"true"` instead of boolean true.
+        Save and restart. Without supplementary metadata, verify only
+        a model satisfying both checks is offered. Edit the expected
+        output in Configure providers and verify the offered IDs change.
+      - **±** `discoveryOverridesApplyOnlyToTheEditedConfiguration`:
+        repeat the two-configuration check using Update from JSON….
+      - **+** `pastedLiteralIdsSkipDiscoveryButKeepItsSettings`:
+        paste a discovery URL, metadata filter and two literal IDs.
+        Accept both dialogs, refresh and restart. Verify both IDs are
+        offered without discovery or metadata requests. Check the URL
+        and filter remain editable. Clear Models and verify discovery
+        uses the saved URL and filter. Paste the literal list and
+        discovery settings again. Verify cached results do not replace
+        the two IDs. Add a wildcard and verify discovery filters the
+        mixed list using the retained settings.
+      - **+** `omittingModelDiscoveryRemovesSettingsAndStopsDiscovery`:
+        configure a discovery URL and metadata filter with an empty
+        list. Discover one model. Paste JSON omitting both
+        `modelDiscovery` and `models`. Check the editor clears the
+        discovery settings. Cancel and verify the saved settings remain.
+        Repeat and accept both dialogs. Verify the saved URL and filter
+        are absent and no cached models or new discovery requests appear
+        on refresh or restart. Configure a new discovery URL and verify
+        discovery uses it without the old filter. Repeat after manually
+        clearing Discovery URL with headers and supplementary settings
+        still present. Verify the paste removes these too and that
+        entering a URL does not restore them.
+      - **+** `pastedModelPatternsFilterIdsFromTheDiscoveryUrl`: paste
+        a discovery URL, a metadata filter and `"models": ["chat-*"]`.
+        Verify Models shows `chat-*` and no separate pattern field
+        appears. Change Models to `chat-?`, accept both dialogs and
+        restart. Return tool-capable text models `chat-a`, `chat-ab`
+        and `other` matching the metadata filter, and `chat-b` failing
+        it. Verify only `chat-a` is offered for this configuration.
+      - **+** `mixedModelListOffersLiteralAndWildcardMatches`: paste
+        discovery settings requiring text output and
+        `["chat-*", "special", "chat-small"]` as `models`. Accept both
+        dialogs. Return eligible models
+        `chat-large`, `special`, `chat-small` and `other`, plus `chat-image`
+        without text support. Verify the selector offers exactly the first
+        three, once each, including after restart.
+    - **±** `ProviderConfigurationRequestTest`
+      - **+** `providerLookupUsesTheUpdatedChatFormat`: give an
+        OpenRouter configuration a distinct name and change its format
+        to Gemini. Resolve `openrouter` from a script. Verify the same
+        UUID and a Gemini request to the updated service, not an
+        OpenAI-compatible request.
+      - **±** `supplementaryLookupKeepsTheChatKeyAtTheChatService`:
+        repeat with pasted supplementary settings, first selecting
+        `supplementaryMetadata` explicitly and then omitting the source.
+        Verify identical requests and offered IDs, and no additional
+        OpenRouter lookup.

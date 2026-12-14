@@ -14,7 +14,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 
 public class OllamaModelDiscovery {
     private final ObjectMapper objectMapper;
@@ -57,7 +56,8 @@ public class OllamaModelDiscovery {
         String endpoint = configuration.getModelsAddress();
         try {
             HttpURLConnection connection = openConnection(new URL(endpoint));
-            configureConnection(connection, "GET", configuration.getOllamaRequestHeaders());
+            connection.setRequestMethod("GET");
+            AIDiscoveryRequest.configure(connection, configuration);
             if (connection.getResponseCode() != HttpURLConnection.HTTP_OK) {
                 return TagsFetchResult.failed();
             }
@@ -75,7 +75,8 @@ public class OllamaModelDiscovery {
         String endpoint = configuration.endpoint("api/show");
         try {
             HttpURLConnection connection = openConnection(new URL(endpoint));
-            configureConnection(connection, "POST", configuration.getOllamaRequestHeaders());
+            connection.setRequestMethod("POST");
+            AIDiscoveryRequest.configure(connection, configuration);
             connection.setRequestProperty("Content-Type", "application/json");
             connection.setDoOutput(true);
             byte[] requestBody = objectMapper.writeValueAsBytes(
@@ -136,17 +137,6 @@ public class OllamaModelDiscovery {
             }
         }
         return CapabilitySupport.UNSUPPORTED;
-    }
-
-    private void configureConnection(HttpURLConnection connection,
-                                     String requestMethod,
-                                     Map<String, String> headers) throws IOException {
-        connection.setRequestMethod(requestMethod);
-        connection.setConnectTimeout(5000);
-        connection.setReadTimeout(10000);
-        for (Map.Entry<String, String> header : headers.entrySet()) {
-            connection.setRequestProperty(header.getKey(), header.getValue());
-        }
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

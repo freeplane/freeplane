@@ -47,6 +47,26 @@ public class AIProviderConfigurationTest {
     }
 
     @Test
+    public void onlyAnAbsentServiceAddressUsesThePredefinedDefault() {
+        ResourceController resources = mock(ResourceController.class);
+        configureIds(resources, "openrouter");
+        var id = accountId("openrouter");
+        String prefix = AIProviderConfiguration.prefix(id);
+        when(resources.getProperty(prefix + "key")).thenReturn("key");
+        when(resources.getProperty(prefix + "service_address")).thenReturn(null, "", "   ");
+        AIProviderConfiguration configuration = configurationWith(resources);
+
+        AIProviderSettings inherited = configuration.getConfiguration(id);
+        assertThat(inherited.getServiceAddress()).isEqualTo(AIProvider.OPENROUTER.getDefaultAddress());
+        assertThat(inherited.isConfigured()).isTrue();
+        for (AIProviderSettings cleared : List.of(configuration.getConfiguration(id), configuration.getConfiguration(id))) {
+            assertThat(cleared.getServiceAddress()).isEmpty();
+            assertThat(cleared.getModelsAddress()).isEmpty();
+            assertThat(cleared.isConfigured()).isFalse();
+        }
+    }
+
+    @Test
     public void providerActivationUsesItsOwnRequiredField() {
         ResourceController resources = mock(ResourceController.class);
         configureIds(resources, "openai", "openrouter", "requesty", "custom", "gemini", "ollama");

@@ -25,7 +25,8 @@ public class AIProviderConfiguration {
     private static final String AI_SELECTED_MODEL_PROPERTY = "ai_selected_model";
     public static final String AI_THINKING_EFFORT_PROPERTY = "ai_thinking_effort";
     public static final String AI_TEMPERATURE_PROPERTY = "ai_temperature";
-    private static final List<String> FIELDS = List.of("provider", "name", "service_address", "models_address", "models", "key");
+    private static final List<String> FIELDS = List.of("provider", "name", "service_address", "models_address", "models",
+        "key", "key_uuid", "secret_key_uuid");
 
     private final ResourceController resourceController;
 
@@ -72,6 +73,7 @@ public class AIProviderConfiguration {
         for (String suffix : FIELDS)
             resourceController.securePropertyForReadingAndModification(prefix + suffix);
         resourceController.persistPropertyInSecretsFile(prefix + "key");
+        resourceController.persistPropertyInSecretsFile(prefix + "secret_key_uuid");
     }
 
     public Map<String, String> savedProperties() {
@@ -79,14 +81,24 @@ public class AIProviderConfiguration {
         String list = resourceController.getProperty(IDS);
         values.put(IDS, list == null ? "" : list);
         for (UUID id : ids(list)) {
+            String prefix = prefix(id);
             for (String suffix : FIELDS) {
-                String property = prefix(id) + suffix;
+                String property = prefix + suffix;
                 String value = resourceController.getProperty(property);
                 if (value != null)
                     values.put(property, value);
             }
+            if (!keyUuidsMatch(values.get(prefix + "key_uuid"), values.get(prefix + "secret_key_uuid")))
+                values.remove(prefix + "key");
         }
         return values;
+    }
+
+    private static boolean keyUuidsMatch(String ordinary, String secret) {
+        if (ordinary == null && secret == null)
+            return true;
+        UUID id = parseUuid(ordinary);
+        return id != null && id.equals(parseUuid(secret));
     }
 
     public static AIProviderSettings settings(Map<String, String> values, UUID id) {
@@ -95,7 +107,7 @@ public class AIProviderConfiguration {
         if (provider == null)
             return null;
         return new AIProviderSettings(id, values.getOrDefault(prefix + "name", ""), provider,
-            values.getOrDefault(prefix + "service_address", ""),
+            values.getOrDefault(prefix + "service_address", provider.getDefaultAddress()),
             values.getOrDefault(prefix + "models_address", ""), values.getOrDefault(prefix + "key", ""),
             AIModelListConfiguration.parse(values.get(prefix + "models")));
     }
@@ -187,6 +199,8 @@ public class AIProviderConfiguration {
             UUID id = originalId(migrationId, provider.getProviderName());
             String prefix = prefix(id);
             if (ids.contains(id) && provider.getProviderName().equals(resourceController.getProperty(prefix + "provider"))
+                && resourceController.getProperty(prefix + "key_uuid") == null
+                && resourceController.getProperty(prefix + "secret_key_uuid") == null
                 && !resourceController.isPropertySetByUser(prefix + "key"))
                 resourceController.setProperty(prefix + "key", resourceController.getProperty(oldKey));
             resourceController.removeUserProperty(oldKey);

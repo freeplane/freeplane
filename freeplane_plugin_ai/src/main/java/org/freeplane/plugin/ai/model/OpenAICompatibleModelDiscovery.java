@@ -32,11 +32,7 @@ public class OpenAICompatibleModelDiscovery {
         try {
             HttpURLConnection connection = openConnection(new URL(configuration.getModelsAddress()));
             connection.setRequestMethod("GET");
-            connection.setConnectTimeout(5000);
-            connection.setReadTimeout(10000);
-            if (!configuration.getApiKey().isEmpty()) {
-                connection.setRequestProperty("Authorization", "Bearer " + configuration.getApiKey());
-            }
+            AIDiscoveryRequest.configure(connection, configuration);
             if (configuration.getProvider() == AIProvider.OPENROUTER) {
                 connection.setRequestProperty("HTTP-Referer", "https://github.com/freeplane/freeplane");
                 connection.setRequestProperty("X-Title", "Freeplane");

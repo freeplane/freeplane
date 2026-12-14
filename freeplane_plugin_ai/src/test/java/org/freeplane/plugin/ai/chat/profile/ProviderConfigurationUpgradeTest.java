@@ -118,6 +118,100 @@ public class ProviderConfigurationUpgradeTest {
     }
 
     @Test
+    public void upgradeKeepsExistingKeysWithoutAssigningKeyUuids() throws Exception {
+        UUID migrated = upgradeRouter();
+        UUID existing = app.add("openrouter", "Existing", "https://service.example", "key", "same");
+        for (UUID id : List.of(migrated, existing))
+            app.resources.setProperty(prefix(id) + "name", "Renamed");
+        for (int restart = 0; restart < 2; restart++) {
+            app.save();
+            app.restart();
+            for (UUID id : List.of(migrated, existing)) {
+                assertThat(app.configuration.getConfiguration(id).getApiKey()).isEqualTo("key");
+                assertThat(app.resources.getProperty(prefix(id) + "key_uuid")).isNull();
+                assertThat(app.resources.getProperty(prefix(id) + "secret_key_uuid")).isNull();
+            }
+        }
+    }
+
+    @Test
+    public void matchingKeyUuidsAfterClearingPreventFixedKeyRecovery() throws Exception {
+        UUID id = upgradeRouter();
+        app.resources.removeUserProperty(prefix(id) + "key");
+        String cleared = UUID.randomUUID().toString();
+        storeKeyUuids(id, cleared, cleared);
+        leaveObsoleteKey();
+        app.save();
+
+        app.restart();
+
+        assertThat(app.configuration.getConfiguration(id).getApiKey()).isEmpty();
+        assertThat(app.resources.isPropertySetByUser(OLD_KEY)).isFalse();
+    }
+
+    @Test
+    public void inconsistentKeyUuidsPreventKeyRecovery() throws Exception {
+        UUID id = upgradeRouter();
+        UUID other = app.add("openrouter", "Other", "https://other.example", "other", "");
+        String original = UUID.randomUUID().toString();
+        String replacement = UUID.randomUUID().toString();
+        storeKeyUuids(other, original, original);
+        for (String oldFile : List.of("secrets.properties", "auto.properties")) {
+            storeKeyUuids(id, original, original);
+            app.resources.setProperty(prefix(id) + "key", "old");
+            app.save();
+            Path file = app.directory.resolve(oldFile);
+            byte[] before = Files.readAllBytes(file);
+            storeKeyUuids(id, replacement, replacement);
+            app.resources.setProperty(prefix(id) + "key", "replacement");
+            leaveObsoleteKey();
+            app.save();
+            Files.write(file, before);
+            assertKeyUnavailable(id, other);
+        }
+        for (String invalid : List.of("", "not-a-uuid", "1-1-1-1-1")) {
+            storeKeyUuids(id, invalid, invalid);
+            leaveObsoleteKey();
+            app.save();
+            assertKeyUnavailable(id, other);
+        }
+        for (String missing : List.of("secret_key_uuid", "key_uuid")) {
+            storeKeyUuids(id, original, original);
+            app.resources.removeUserProperty(prefix(id) + missing);
+            app.resources.removeUserProperty(prefix(id) + "key");
+            leaveObsoleteKey();
+            app.save();
+            assertKeyUnavailable(id, other);
+        }
+        app.resources.setProperty(prefix(id) + "key", "new");
+        storeKeyUuids(id, replacement, replacement);
+        app.save();
+        app.restart();
+        assertThat(app.configuration.getConfiguration(id).getApiKey()).isEqualTo("new");
+    }
+
+    private void assertKeyUnavailable(UUID id, UUID other) throws Exception {
+        for (int restart = 0; restart < 2; restart++) {
+            app.restart();
+            assertThat(app.configuration.savedProperties()).doesNotContainKey(prefix(id) + "key");
+            assertThat(app.configuration.getConfiguration(id).getApiKey()).isEmpty();
+            assertThat(app.resources.isPropertySetByUser(OLD_KEY)).isFalse();
+            assertThat(app.configuration.getConfiguration(other).getApiKey()).isEqualTo("other");
+            app.save();
+        }
+    }
+
+    private void leaveObsoleteKey() {
+        app.resources.persistPropertyInSecretsFile(OLD_KEY);
+        app.resources.setProperty(OLD_KEY, "obsolete");
+    }
+
+    private void storeKeyUuids(UUID id, String ordinary, String secret) {
+        app.resources.setProperty(prefix(id) + "key_uuid", ordinary);
+        app.resources.setProperty(prefix(id) + "secret_key_uuid", secret);
+    }
+
+    @Test
     public void retryPreservesAnExistingUuidKey() throws Exception {
         UUID id = upgradeRouter();
         for (String current : List.of("replacement", "")) {

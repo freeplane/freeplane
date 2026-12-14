@@ -54,6 +54,31 @@ public class OpenAICompatibleModelDiscoveryTest {
     }
 
     @Test
+    public void discoverySendsTheKeyOnlyToTheChatServiceOrigin() {
+        assertThat(authorization("HTTPS://API.example/v1", "https://api.example:443/models")).isEqualTo("Bearer key");
+        for (String service : List.of("https://API.example/v1", "http://API.example/v1")) {
+            boolean https = service.startsWith("https:");
+            String scheme = https ? "https" : "http";
+            String port = https ? "443" : "80";
+            String catalog = scheme + "://api.example";
+            assertThat(authorization(service, catalog + "/models")).isEqualTo("Bearer key");
+            assertThat(authorization(service, catalog + ":" + port + "/models")).isEqualTo("Bearer key");
+            assertThat(authorization(catalog + ":" + port, service)).isEqualTo("Bearer key");
+            assertThat(authorization(service, catalog + ":8080/models")).isNull();
+            assertThat(authorization(service, scheme + "://other.example/models")).isNull();
+            assertThat(authorization(service, (https ? "http" : "https") + "://api.example:" + port)).isNull();
+        }
+    }
+
+    private String authorization(String service, String catalog) {
+        RecordingDiscovery discovery = new RecordingDiscovery(200, "{\"data\":[]}");
+        AIProviderSettings settings = new AIProviderSettings(accountId("custom"), "", AIProvider.CUSTOM,
+            service, catalog, "key", AIModelListConfiguration.parse(""));
+        assertThat(discovery.discover(settings).isSuccessful()).isTrue();
+        return discovery.connection.getRequestHeader("Authorization");
+    }
+
+    @Test
     public void distinguishesSuccessfulEmptyResponseFromFailure() {
         AIProviderSettings configuration =
             configuration(AIProvider.OPENAI, "key");

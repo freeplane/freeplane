@@ -16,6 +16,17 @@ Configure providers
   choose Add another under that provider.
   Each configuration has its own address, key, and models. The display
   name is optional. Renaming does not change model selections.
+- Clearing the service address disables the configuration. Reset restores
+  the predefined address, which is empty for Custom and Ollama.
+- If a key is present, setting the first address, changing the service
+  origin or clearing the address prompts **Delete the API key?** This also
+  applies to reset. Yes accepts the change and clears the key. No keeps
+  the previous address and key. Changing only the path keeps the key.
+  Model discovery sends the key only to the same origin (scheme, host
+  and effective port) as the chat service.
+- Upgrading preserves existing keys. If saving a key change is interrupted
+  and the settings and secrets files no longer match, Freeplane treats
+  that key as absent. Check the service address before re-entering the key.
 - Click OK in Configure providers to return to Preferences, then OK in
   Preferences to apply the changes.
 - Show provider name in model selector is checked by default, immediately

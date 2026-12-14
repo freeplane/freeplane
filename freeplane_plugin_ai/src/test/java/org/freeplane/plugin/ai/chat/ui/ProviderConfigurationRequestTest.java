@@ -11,6 +11,7 @@ import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -125,6 +126,86 @@ public class ProviderConfigurationRequestTest {
         second.assertChat("Bearer second-key");
         assertThat(first.calls).hasSize(2);
         assertThat(second.calls).hasSize(2);
+    }
+
+    @Test
+    public void discoveryOnAnotherPortOmitsTheChatKey() throws Exception {
+        UUID id = app.add("custom", "Custom", first.url(), "chat-key", "");
+        app.resources.setProperty(prefix(id) + "models_address", second.url() + "/models");
+
+        select(id);
+        send(null);
+
+        assertThat(second.calls).containsExactly(new Call("/models", null, ""));
+        first.assertChat("Bearer chat-key");
+        assertThat(first.calls).hasSize(1);
+    }
+
+    @Test
+    public void discoveryRedirectCannotForwardTheChatKeyToAnotherOrigin() {
+        first.redirect = second.url() + "/models";
+        for (String provider : List.of("openrouter", "gemini")) {
+            first.protocol = second.protocol = provider;
+            UUID id = app.add(provider, "Redirect", first.url(), "chat-key", "");
+
+            catalog.getAvailableModels(true);
+
+            first.assertDiscovery("/models", provider.equals("gemini") ? "chat-key" : "Bearer chat-key");
+            assertThat(second.calls).allMatch(call -> call.key() == null);
+            app.delete(id);
+            first.calls.clear();
+            second.calls.clear();
+        }
+    }
+
+    @Test
+    public void interruptedOriginChangeNeverSendsThePreviousKey() throws Exception {
+        for (String provider : List.of("openrouter", "custom")) {
+            for (String previousUuid : List.of("", UUID.randomUUID().toString())) {
+                for (String replacement : List.of("", "new-key")) {
+                    app.open(app.newFolder().toPath());
+                    app.migrate();
+                    UUID id = app.add(provider, "Changed", first.url(), "previous", "");
+                    app.configuration.setSelectedModelValue(id + "|same");
+                    if (!previousUuid.isEmpty())
+                        setKeyUuids(id, previousUuid);
+                    app.save();
+                    var secrets = app.directory.resolve("secrets.properties");
+                    byte[] previous = Files.readAllBytes(secrets);
+                    app.resources.setProperty(prefix(id) + "service_address", second.url());
+                    setKeyUuids(id, UUID.randomUUID().toString());
+                    if (replacement.isEmpty())
+                        app.resources.removeUserProperty(prefix(id) + "key");
+                    else
+                        app.resources.setProperty(prefix(id) + "key", replacement);
+                    app.save();
+                    Files.write(secrets, previous);
+
+                    app.restart();
+                    var models = localCatalog(app.configuration).getAvailableModels(true);
+
+                    if (provider.equals("openrouter")) {
+                        assertThat(models).isEmpty();
+                        assertThatThrownBy(() -> send(null)).isInstanceOf(IllegalArgumentException.class);
+                        assertThat(second.calls).isEmpty();
+                    }
+                    else {
+                        assertThat(models).extracting(AIModelDescriptor::getConfigurationId).containsExactly(id);
+                        send(null);
+                        second.assertDiscovery("/models", null);
+                        second.assertChat(null);
+                        assertThat(second.calls).hasSize(2);
+                    }
+                    assertThat(first.calls).isEmpty();
+                    second.calls.clear();
+                }
+            }
+        }
+    }
+
+    private void setKeyUuids(UUID id, String value) {
+        app.resources.setProperty(prefix(id) + "key_uuid", value);
+        app.resources.setProperty(prefix(id) + "secret_key_uuid", value);
     }
 
     @Test
@@ -294,6 +375,7 @@ public class ProviderConfigurationRequestTest {
         private final CountDownLatch started = new CountDownLatch(1);
         private volatile CountDownLatch release = new CountDownLatch(0);
         private volatile String protocol = "openrouter";
+        private volatile String redirect;
 
         Service() throws IOException {
             server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -333,6 +415,11 @@ public class ProviderConfigurationRequestTest {
                     : new ObjectMapper().readTree(exchange.getRequestBody()).path("model").asText();
                 calls.add(new Call(path, key, model));
                 started.countDown();
+                if (redirect != null) {
+                    exchange.getResponseHeaders().set("Location", redirect);
+                    exchange.sendResponseHeaders(302, -1);
+                    return;
+                }
                 try {
                     release.await(8, TimeUnit.SECONDS);
                 }

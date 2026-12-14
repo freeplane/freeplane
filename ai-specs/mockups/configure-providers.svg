@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
-     width="860" height="4404" viewBox="0 0 860 4404" role="img" aria-labelledby="title desc">
+     width="860" height="4392" viewBox="0 0 860 4392" role="img" aria-labelledby="title desc">
   <title id="title">Configure providers — dialog mockups</title>
   <desc id="desc">Views 01–04 show adding and editing provider configurations manually.
     Views 05–08 show Paste JSON, a missing comma, the corrected JSON and the resulting
@@ -47,7 +47,12 @@
     <g id="reset" stroke="#45596b" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none">
       <path d="M-7 -1a7 7 0 1 1 1 5M-7 -7v6h6"/>
     </g>
+    <g id="checked-key-required">
+      <path d="M432 251l4 4 7-9" fill="none" stroke="#286ba7" stroke-width="2.2"/>
+    </g>
     <g id="editor">
+      <rect x="412" y="56" width="170" height="32" rx="4" class="button"/>
+      <text x="497" y="77" class="center">Update from JSON…</text>
       <rect x="591" y="56" width="112" height="32" rx="4" class="button"/>
       <text x="647" y="77" class="center">Copy UUID</text>
       <rect x="712" y="56" width="82" height="32" rx="4" class="button"/>
@@ -65,24 +70,53 @@
       <rect x="757" y="201" width="37" height="32" rx="3" class="button"/>
       <path d="M765 217q10-14 21 0-11 14-21 0Z" fill="none" stroke="#336c9d" stroke-width="1.6"/>
       <circle cx="775.5" cy="217" r="3.5" fill="#336c9d"/>
+      <text x="391" y="256" class="label">API key required</text>
+      <rect x="429" y="243" width="17" height="17" rx="3" class="field"/>
+    </g>
+    <g id="capability-source">
+      <text x="391" y="5" class="label">Capability source</text>
+      <use xlink:href="#reset" x="411" class="disabled"/>
+      <rect x="429" y="-16" width="365" height="32" rx="3" class="field"/>
+      <path d="M770 -3l6 6 6-6" fill="none" stroke="#324151" stroke-width="1.7"/>
+    </g>
+    <g id="discovery-fields">
+      <text x="391" y="288" class="label">Discovery URL</text>
+      <rect x="429" y="267" width="365" height="32" rx="3" class="field"/>
+      <use xlink:href="#capability-source" y="319"/>
+      <text x="391" y="360" class="label">Models</text>
+      <rect x="429" y="339" width="365" height="32" rx="3" class="field"/>
     </g>
     <g id="openrouter">
       <use xlink:href="#editor"/>
       <text x="248" y="78" class="heading">OpenRouter</text>
       <use xlink:href="#reset" x="411" y="173" class="disabled"/>
       <text x="438" y="178">https://openrouter.ai/api/v1</text>
-      <text x="391" y="266" class="label">Models</text>
-      <use xlink:href="#reset" x="411" y="261" class="disabled"/>
-      <rect x="429" y="245" width="365" height="120" rx="3" class="field"/>
+      <use xlink:href="#reset" x="411" y="251" class="disabled"/>
+      <use xlink:href="#checked-key-required"/>
+      <use xlink:href="#discovery-fields"/>
+      <use xlink:href="#reset" x="411" y="283" class="disabled"/>
+      <text x="438" y="288">https://openrouter.ai/api/v1/models</text>
+      <text x="438" y="324">Discovery response</text>
+      <use xlink:href="#reset" x="411" y="355" class="disabled"/>
     </g>
     <g id="provider-menu">
-      <rect x="21" y="96" width="208" height="200" rx="5" fill="#162c46" opacity=".14"/>
-      <rect x="18" y="92" width="208" height="200" rx="5" fill="#fff" stroke="#a5afbb"/>
-      <text x="34" y="118">OpenAI</text>
-      <text x="34" y="182">Requesty</text>
-      <text x="34" y="214">Gemini</text>
-      <text x="34" y="246">Ollama</text>
-      <text x="34" y="278">Custom</text>
+      <rect x="21" y="96" width="216" height="145" rx="5" fill="#162c46" opacity=".14"/>
+      <rect x="18" y="92" width="216" height="145" rx="5" fill="#fff" stroke="#a5afbb"/>
+      <text x="34" y="150">Gemini</text>
+      <text x="34" y="182">Ollama</text>
+      <path d="M26 195H226" class="rule"/>
+    </g>
+    <g id="compatible-menu">
+      <use xlink:href="#provider-menu"/>
+      <rect x="22" y="96" width="208" height="32" rx="3" class="selection"/>
+      <text x="34" y="118">OpenAI-compatible</text>
+      <path d="M213 107l5 5-5 5" fill="none" stroke="#324151" stroke-width="1.7"/>
+      <text x="34" y="220">Paste JSON…</text>
+      <rect x="235" y="96" width="166" height="136" rx="5" fill="#162c46" opacity=".14"/>
+      <rect x="232" y="92" width="166" height="136" rx="5" fill="#fff" stroke="#a5afbb"/>
+      <text x="248" y="118">OpenAI</text>
+      <text x="248" y="182">Requesty</text>
+      <text x="248" y="214">Custom</text>
     </g>
     <rect id="selected" x="20" width="204" height="33" rx="2" class="selection"/>
     <g id="two-accounts">
@@ -108,11 +142,11 @@
         <text x="34" y="107">{</text>
         <text x="34" y="151">  "chatApiFormat": "openai",</text>
         <text x="34" y="173">  "serviceAddress": "https://api.example.org/v1",</text>
-        <text x="34" y="195">  "models": ["chat-small", "chat-large"],</text>
-        <text x="34" y="217">  "modelDiscovery": {</text>
-        <text x="34" y="239">    "url": "https://api.example.org/catalog",</text>
-        <text x="34" y="261">    "match": {"type": "chat"},</text>
-        <text x="34" y="283">    "patterns": ["chat-*"]</text>
+        <text x="34" y="195">  "apiKeyRequired": true,</text>
+        <text x="34" y="217">  "models": ["chat-*"],</text>
+        <text x="34" y="239">  "modelDiscovery": {</text>
+        <text x="34" y="261">    "url": "https://api.example.org/catalog",</text>
+        <text x="34" y="283">    "match": {"type": "chat"}</text>
         <text x="34" y="305">  }</text>
         <text x="34" y="327">}</text>
       </g>
@@ -120,13 +154,13 @@
     </g>
   </defs>
 
-  <rect width="860" height="4404" fill="#e9eef4"/>
+  <rect width="860" height="4392" fill="#e9eef4"/>
   <g transform="translate(24 54)">
     <text class="number" y="-18">01</text>
     <text class="caption" x="38" y="-17">Adding the first provider</text>
     <use xlink:href="#frame"/>
-    <use xlink:href="#provider-menu"/>
-    <text x="34" y="150">OpenRouter</text>
+    <use xlink:href="#compatible-menu"/>
+    <text x="248" y="150">OpenRouter</text>
   </g>
 
   <g transform="translate(24 574)">
@@ -134,16 +168,16 @@
     <text class="caption" x="38" y="-17">Opening the existing OpenRouter configuration or adding another</text>
     <use xlink:href="#frame"/>
     <use xlink:href="#existing-openrouter"/>
-    <use xlink:href="#provider-menu"/>
-    <rect x="22" y="128" width="200" height="32" rx="3" class="selection"/>
-    <text x="34" y="150">OpenRouter</text>
-    <path d="M204 139l5 5-5 5" fill="none" stroke="#324151" stroke-width="1.7"/>
-    <rect x="227" y="118" width="198" height="80" rx="5" fill="#162c46" opacity=".14"/>
-    <rect x="224" y="114" width="198" height="80" rx="5" fill="#fff" stroke="#a5afbb"/>
-    <text x="239" y="140">OpenRouter</text>
-    <path d="M232 154H414" class="rule"/>
-    <rect x="228" y="158" width="190" height="32" rx="3" class="selection"/>
-    <text x="239" y="180">Add another</text>
+    <use xlink:href="#compatible-menu"/>
+    <rect x="236" y="128" width="158" height="32" rx="3" class="selection"/>
+    <text x="248" y="150">OpenRouter</text>
+    <path d="M377 139l5 5-5 5" fill="none" stroke="#324151" stroke-width="1.7"/>
+    <rect x="399" y="128" width="198" height="80" rx="5" fill="#162c46" opacity=".14"/>
+    <rect x="396" y="124" width="198" height="80" rx="5" fill="#fff" stroke="#a5afbb"/>
+    <text x="411" y="150">OpenRouter</text>
+    <path d="M404 164H586" class="rule"/>
+    <rect x="400" y="168" width="190" height="32" rx="3" class="selection"/>
+    <text x="411" y="190">Add another</text>
   </g>
 
   <g transform="translate(24 1094)">
@@ -159,7 +193,7 @@
 
   <g transform="translate(24 1614)">
     <text class="number" y="-18">04</text>
-    <text class="caption" x="38" y="-17">Custom configuration with a separate model-list address</text>
+    <text class="caption" x="38" y="-17">Custom configuration with a separate discovery URL</text>
     <use xlink:href="#frame"/>
     <use xlink:href="#two-accounts"/>
     <use xlink:href="#selected" y="167"/>
@@ -170,14 +204,13 @@
     <use xlink:href="#reset" x="411" y="173"/>
     <text x="438" y="178">http://localhost:8080/v1</text>
     <use xlink:href="#reset" x="411" y="217" class="disabled"/>
-    <text x="391" y="266" class="label">Model-list address</text>
-    <use xlink:href="#reset" x="411" y="261"/>
-    <rect x="429" y="245" width="365" height="32" rx="3" class="field"/>
-    <text x="438" y="266">http://localhost:8080/catalog/models</text>
-    <text x="391" y="310" class="label">Models</text>
-    <use xlink:href="#reset" x="411" y="305"/>
-    <rect x="429" y="289" width="365" height="76" rx="3" class="field"/>
-    <text x="438" y="310">local-*</text>
+    <use xlink:href="#reset" x="411" y="251" class="disabled"/>
+    <use xlink:href="#discovery-fields"/>
+    <use xlink:href="#reset" x="411" y="283"/>
+    <text x="438" y="288">http://localhost:8080/catalog/models</text>
+    <text x="438" y="324">OpenRouter</text>
+    <use xlink:href="#reset" x="411" y="355"/>
+    <text x="438" y="360">local-*</text>
   </g>
 
   <g transform="translate(24 2134)">
@@ -186,13 +219,10 @@
     <use xlink:href="#frame"/>
     <use xlink:href="#existing-openrouter"/>
     <use xlink:href="#provider-menu"/>
-    <text x="34" y="150">OpenRouter</text>
-    <path d="M204 139l5 5-5 5" fill="none" stroke="#324151" stroke-width="1.7"/>
-    <rect x="21" y="293" width="208" height="46" rx="5" fill="#162c46" opacity=".14"/>
-    <path d="M18 285V330Q18 335 23 335H221Q226 335 226 330V285" fill="#fff" stroke="#a5afbb"/>
-    <path d="M26 292H218" class="rule"/>
-    <rect x="22" y="299" width="200" height="32" rx="3" class="selection"/>
-    <text x="34" y="321">Paste JSON…</text>
+    <text x="34" y="118">OpenAI-compatible</text>
+    <path d="M213 107l5 5-5 5" fill="none" stroke="#324151" stroke-width="1.7"/>
+    <rect x="22" y="198" width="208" height="32" rx="3" class="selection"/>
+    <text x="34" y="220">Paste JSON…</text>
   </g>
 
   <g transform="translate(24 2654)">
@@ -216,45 +246,47 @@
   <g transform="translate(24 3694)">
     <text class="number" y="-18">08</text>
     <text class="caption" x="38" y="-17">Reviewing the pasted configuration before entering an API key</text>
-    <rect x="1" y="4" width="812" height="680" rx="8" fill="#253d5b" opacity=".1"/>
-    <rect width="812" height="680" rx="7" fill="#f5f6f8" stroke="#a5afbb"/>
+    <rect x="1" y="4" width="812" height="668" rx="8" fill="#253d5b" opacity=".1"/>
+    <rect width="812" height="668" rx="7" fill="#f5f6f8" stroke="#a5afbb"/>
     <use xlink:href="#frame-header"/>
-    <rect x="18" y="99" width="208" height="502" rx="3" class="field"/>
+    <rect x="18" y="99" width="208" height="490" rx="3" class="field"/>
     <text x="32" y="123">OpenRouter</text>
     <use xlink:href="#selected" y="134"/>
     <text x="32" y="156">Example</text>
     <use xlink:href="#editor"/>
-    <text x="248" y="78" class="heading">Chat API format: OpenAI</text>
+    <text x="248" y="68" class="heading">Chat API format:</text>
+    <text x="248" y="88">OpenAI-compatible</text>
     <text x="438" y="134">Example</text>
     <use xlink:href="#reset" x="411" y="173"/>
     <text x="438" y="178">https://api.example.org/v1</text>
     <use xlink:href="#reset" x="411" y="217" class="disabled"/>
-    <text x="248" y="275" class="title">Model discovery</text>
-    <path d="M392 270H794" class="rule"/>
+    <use xlink:href="#reset" x="411" y="251"/>
+    <use xlink:href="#checked-key-required"/>
+    <text x="248" y="307" class="title">Model discovery</text>
+    <path d="M392 302H794" class="rule"/>
     <g class="label">
-      <text x="391" y="317">Discovery URL</text>
-      <text x="391" y="361">Match field</text>
-      <text x="391" y="405">Model ID patterns</text>
-      <text x="391" y="493">Models</text>
+      <text x="391" y="349">Discovery URL</text>
+      <text x="391" y="393">Match field</text>
+      <text x="391" y="473">Supplementary URL</text>
+      <text x="391" y="517">Models</text>
     </g>
-    <use xlink:href="#reset" x="411" y="312"/>
-    <rect x="429" y="296" width="365" height="32" rx="3" class="field"/>
-    <text x="438" y="317">https://api.example.org/catalog</text>
-    <use xlink:href="#reset" x="411" y="356"/>
-    <rect x="429" y="340" width="149" height="32" rx="3" class="field"/>
-    <text x="438" y="361">type</text>
-    <text x="591" y="361">Value</text>
-    <rect x="645" y="340" width="149" height="32" rx="3" class="field"/>
-    <text x="654" y="361">chat</text>
-    <use xlink:href="#reset" x="411" y="400"/>
-    <rect x="429" y="384" width="365" height="68" rx="3" class="field"/>
-    <text x="438" y="405">chat-*</text>
-    <use xlink:href="#reset" x="411" y="488"/>
-    <rect x="429" y="472" width="365" height="81" rx="3" class="field"/>
-    <text x="438" y="493">chat-small</text>
-    <text x="438" y="515">chat-large</text>
-    <text x="429" y="576">Only listed models that pass discovery</text>
-    <text x="429" y="596">are offered.</text>
-    <use xlink:href="#frame-footer" y="236"/>
+    <use xlink:href="#reset" x="411" y="344"/>
+    <rect x="429" y="328" width="365" height="32" rx="3" class="field"/>
+    <text x="438" y="349">https://api.example.org/catalog</text>
+    <use xlink:href="#reset" x="411" y="388"/>
+    <rect x="429" y="372" width="149" height="32" rx="3" class="field"/>
+    <text x="438" y="393">type</text>
+    <text x="591" y="393">Value</text>
+    <rect x="645" y="372" width="149" height="32" rx="3" class="field"/>
+    <text x="654" y="393">chat</text>
+    <use xlink:href="#capability-source" y="432"/>
+    <text x="438" y="437">OpenRouter</text>
+    <text x="438" y="473">https://openrouter.ai/api/v1/models</text>
+    <use xlink:href="#reset" x="411" y="512"/>
+    <rect x="429" y="496" width="365" height="49" rx="3" class="field"/>
+    <text x="438" y="517">chat-*</text>
+    <text x="429" y="568">Only discovered models matching the</text>
+    <text x="429" y="588">model list are offered.</text>
+    <use xlink:href="#frame-footer" y="224"/>
   </g>
 </svg>

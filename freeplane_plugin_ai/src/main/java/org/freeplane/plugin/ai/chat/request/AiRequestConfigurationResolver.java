@@ -29,7 +29,7 @@ public class AiRequestConfigurationResolver {
                 TextUtils.format("ai_unavailable_format", selection.getModelName()));
         if (settings.isConfigured())
             return null;
-        String missingSetting = settings.getProvider().requiresAddress() ? "service address" : "key";
+        String missingSetting = settings.getServiceAddress().isEmpty() ? "service address" : "key";
         return new Issue(AiRequestStatus.CONFIGURATION_ERROR,
             "Missing " + settings.getDisplayName() + " " + missingSetting + " setting.");
     }
