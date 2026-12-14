@@ -3264,11 +3264,13 @@
 
 ## Subtask: Add or update a provider configuration by pasting its settings
 
-- **Status:** backlog
+- **Status:** review
 - **Scope:** A provider publishes one JSON object outside Freeplane. In
   Configure providers, Select provider → Paste JSON… creates a new
   configuration. Update from JSON… in the selected configuration's
-  header updates only that configuration.
+  header updates only that configuration. Provide a publisher guide and
+  a machine-readable JSON Schema alongside the AI plugin. Link to them
+  from the instructions for Freeplane users.
 
   Require `chatApiFormat` and `serviceAddress`. Allow a change of
   format or origin without changing the configuration UUID, name or
@@ -3293,8 +3295,8 @@
   requiring Freeplane to distribute or advertise the provider.
 - **Scenario:** A provider publishes settings for its OpenAI-compatible
   service. In Configure providers, the user chooses Select provider →
-  Paste JSON…,
-  pastes the settings and clicks OK. With `"chatApiFormat": "openai"`
+  Paste JSON…, pastes the settings and clicks OK.
+  With `"chatApiFormat": "openai"`
   and `"name": "Example"`, Freeplane adds a Custom configuration named
   Example. Whether the provider omits `apiKeyRequired` or specifies
   `true`, the editor shows API key required checked and the key empty.
@@ -3444,23 +3446,109 @@
   contains neither a UUID nor an API key. Creation assigns a new UUID.
   An update keeps the selected configuration's UUID and provider
   identifier. Never use a pasted name or address to choose an existing
-  configuration. Do not ship the
-  publisher's configuration or merge provider-specific code from issue
-  #3084.
+  configuration. Do not ship the publisher's configuration or merge
+  provider-specific code from issue #3084.
   Depends on Make model discovery configurable for the editable
   settings, their persistence and discovery behavior. Reuse Protect
   API keys when service addresses change for address changes and key
   clearing, including interrupted saves.
-- **Briefing:** The AI plugin owns the Configure providers dialog, the
-  settings for each configuration UUID, model discovery and chat clients.
-  Preferences Load merges saved configurations by UUID. Pasting a
-  publisher's JSON is a separate operation.
+- **Briefing:** The AI plugin owns Configure providers. Its editor
+  keeps pending properties and unfinished table rows by configuration
+  UUID. Preferences Load merges configurations by UUID. Pasting a
+  publisher's JSON is a separate operation. The predefined configuration
+  currently supplies both the chat API format and field reset defaults.
 - **Research:**
-  The editor's `showSelection()` builds the header with
-  Copy UUID and Delete for the selected UUID. With no selection the
-  editor shows no header.
-  The discovery clients already use Jackson for JSON.
+
+  ```plantuml
+  @startuml
+  set separator none
+  package org.freeplane.plugin.ai {
+    class "AIProviderConfigurationControl" as Control {
+      + getProperties(): Map<String, String>
+      + loadProperties(Properties properties): void
+      + getRemovedProperties(): Set<String>
+    }
+    class "AIProviderConfigurationControl.Editor" as Editor
+    package model {
+      class "AIProviderConfiguration" as Config {
+        {static} + FIELDS: List<String>
+        {static} + settings(\nMap<String, String> values,\nUUID id\n)\n: AIProviderSettings
+        + register(UUID id): void
+      }
+      class "AIProviderSettings" as Account {
+        + getProvider(): AIProvider
+        + getChatApiFormat(): AIChatApiFormat
+        + sameService(AIProviderSettings other): boolean
+      }
+      enum "AIProvider" as Provider {
+        + getDefaultChatApiFormat(): AIChatApiFormat
+      }
+      class "AIModelDiscoverySettings" as Discovery {
+        {static} ~ resolve(\nAIProvider provider,\nString address,\nboolean disabled,\nFunction<String, String> value\n)\n: AIModelDiscoverySettings
+        + validate(): void
+      }
+    }
+    Control --> Editor : copy per opening
+    Editor --> Config : selected UUID
+    Config --> Account : builds
+    Config --> Discovery : resolves settings
+    Account --> Provider : delegates format
+    Discovery --> Provider : derives URL by default format
+  }
+  @enduml
+  ```
+
+  - The UUID field list drives registration, saved properties and
+    Preferences Load. Save excludes the key and both local key UUIDs.
+    Load validates a copy before merging. Keeping a local key requires
+    equal provider identifiers and equal effective service and discovery
+    addresses. Load is not an update from a publisher.
+  - The header, chat client, discovery client, authentication and cache
+    key already read the effective format. There is no format override.
+    Menu grouping and script lookup use the predefined configuration.
+  - Jackson already checks duplicates and trailing tokens in stored
+    catalog objects. Catalog validation identifies a property and
+    offending name, not a location in a publisher's JSON document.
+
+  ```plantuml
+  @startuml
+  actor User
+  participant "Configure providers" as Editor
+  participant "Preferences" as Prefs
+  User -> Editor : select or add a configuration
+  Editor -> Editor : show format, Copy UUID and Delete
+  User -> Editor : edit a catalog cell
+  User -> Editor : switch configurations
+  Editor -> Editor : finish edits and keep rows by UUID
+  User -> Editor : OK
+  Editor -> Editor : serialize edited rows into a copy
+  Editor -> Editor : validate every configuration
+  alt invalid
+    Editor --> User : show affected configuration and field
+  else valid
+    Editor -> Prefs : transfer pending settings
+  end
+  @enduml
+  ```
+
+  - Edited rows are separate from the property map. Replacing just the
+    properties leaves those rows able to overwrite the replacement on
+    OK. Manual address confirmation currently updates the visible key
+    field, whose listener changes the key and both local key UUIDs.
+  - `ProviderConfigurationPreferencesTest` exercises the modal editor,
+    focused cells, Save, Load and restart. Its menu assertion ends at
+    Ollama. `ProviderConfigurationRequestTest` captures chat and catalog
+    requests on loopback servers.
+  - `freeplane_plugin_ai/README.md`: Configure providers, Models and
+    discovery, Capability source, and Filters and headers describe
+    manual editing only. The repository has no provider configuration
+    schema or JSON Schema validator dependency. The AI plugin tests
+    already inspect schema data. No project glossary or living document
+    list was found.
 - **Analysis:**
+  - Keep the JSON Schema and publisher guide with the AI plugin so
+    that publishers can refer to the contract for a specific release.
+    Keep the user instructions in the plugin README.
   - Keep creation under Select provider → Paste JSON… and put Update
     from JSON… beside Copy UUID and Delete so that users choose the
     operation and its target before pasting. Updating preserves the
@@ -3554,12 +3642,68 @@
         + <plain>**+**</plain> create(UUID id): Map<String, String>
         + <plain>**+**</plain> update(\nUUID id,\nMap<String, String> pending\n)\n: Map<String, String>
       }
+      class "<plain>**=**</plain> AIModelCatalogSettings" as Catalog {
+        {static} ~ <plain>**=**</plain> parse(\nString prefix,\nString url,\nString headers,\nString conditions\n)\n: AIModelCatalogSettings
+      }
+      enum "<plain>**=**</plain> AICapabilitySource" as Source {
+        {static} ~ <plain>**=**</plain> parse(String value): AICapabilitySource
+      }
     }
     Control --> Editor : copy per opening
     Editor --> Json : paste
+    Json --> Catalog : validate each catalog
+    Json --> Source : check explicit choice
   }
   @enduml
   ```
+
+  ```plantuml
+  @startuml
+  set separator none
+  package org.freeplane.plugin.ai.model {
+    class "<plain>**±**</plain> AIProviderConfiguration" as Config {
+      {static} + <plain>**±**</plain> FIELDS: List<String>
+      {static} + <plain>**±**</plain> settings(\nMap<String, String> values,\nUUID id\n)\n: AIProviderSettings
+      + <plain>**=**</plain> register(UUID id): void
+    }
+    enum "<plain>**±**</plain> AIChatApiFormat" as Format {
+      <plain>**=**</plain> OPENAI
+      <plain>**=**</plain> GEMINI
+      <plain>**=**</plain> OLLAMA
+      {static} ~ <plain>**+**</plain> parse(String value): AIChatApiFormat
+    }
+    class "<plain>**±**</plain> AIProviderSettings" as Account {
+      + <plain>**±**</plain> AIProviderSettings(\nUUID configurationId,\nString displayName,\nAIProvider provider,\nAIChatApiFormat chatApiFormat,\nString serviceAddress,\nAIModelDiscoverySettings discovery,\nString apiKey,\nboolean apiKeyRequired,\nAIModelListConfiguration modelListConfiguration\n)
+      + <plain>**=**</plain> getProvider(): AIProvider
+      + <plain>**±**</plain> getChatApiFormat(): AIChatApiFormat
+      + <plain>**=**</plain> sameService(AIProviderSettings other): boolean
+    }
+    class "<plain>**±**</plain> AIModelDiscoverySettings" as Discovery {
+      {static} ~ <plain>**±**</plain> resolve(\nAIProvider provider,\nAIChatApiFormat chatApiFormat,\nString address,\nboolean disabled,\nFunction<String, String> value\n)\n: AIModelDiscoverySettings
+      + <plain>**=**</plain> validate(): void
+    }
+    Config --> Format : resolve once per UUID
+    Config --> Discovery : pass provider and format
+    Config --> Account : build effective settings
+    Account --> Discovery : discovery settings
+  }
+  @enduml
+  ```
+
+  - Add `chat_api_format` to the UUID field list. Store the exact
+    JSON string, not the display label, as the non-secret property
+    `ai_provider_<uuid>_chat_api_format`. Resolve a missing property
+    from the predefined configuration, including on older Preferences
+    Load. Reject an unrecognized stored value on Load before merging
+    any provider settings. Leave fixed-property migration unchanged.
+  - Keep the existing Load key checks. Compare provider identifier
+    and both effective addresses, including a derived Discovery URL.
+    A format change with all three unchanged retains the local key.
+    Save and Load must preserve the format independently of `provider`.
+  - Derive Discovery URL from the current service address and effective
+    format on reset: `/api/tags` for Ollama, `/models` otherwise. Keep
+    the predefined configuration for other reset defaults. Do not
+    derive a URL while discovery is explicitly disabled.
 
   ```plantuml
   @startuml
@@ -3568,7 +3712,8 @@
   participant AIProviderJson as Json
   participant AIProviderConfiguration as Config
   participant "Preferences" as Prefs
-  User -> Editor : Paste JSON… or Update from JSON… for selected UUID
+  User -> Editor : Paste JSON… or\nUpdate from JSON…\nfor selected UUID
+  Editor -> Editor : finish manual address\nand cell edits
   loop until accepted or cancelled
     Editor -> Json : parse(json)
     alt invalid
@@ -3579,42 +3724,63 @@
         Editor -> Config : register(new UUID)
         Editor -> Editor : append and select
       else update
-        Editor -> Json : update(selected UUID, pending values)
+        Editor -> Json : update(selected UUID,\npending values)
         opt existing key and (first address or changed origin)
           Editor -> User : Delete the API key?
-          User --> Editor : Yes clears key, No retains address and key
+          User --> Editor : Yes clears key\nNo retains address and key
         end
-        Editor -> Editor : replace only this UUID's proposed settings
+        Editor -> Editor : replace settings and discard\nthis UUID's old catalog rows
       end
     end
   end
   opt Configure providers OK after validation
     Editor -> Prefs : transfer pending values
     opt Preferences OK
-      Prefs -> Prefs : apply changes and removals
+      Prefs -> Prefs : apply changes\nand removals
     end
   end
   @enduml
   ```
 
   - Keep the paste dialog inside the AI plugin. Use a multiline JSON
-    editor and the same OK and Cancel actions for both operations.
+    editor with scrolling and the same OK and Cancel actions for both
+    operations. Use the existing display scale and available screen
+    bounds. Keep the header and its actions visible without overlap,
+    including at a non-default scale. Use English translation resources
+    for the actions, instruction and errors. Show that the input is one
+    configuration without an API key or UUID, as in views 05–08.
     OK validates exactly one object with the plugin's Jackson parser,
     strict duplicate detection and rejection of trailing tokens. Report
-    syntax errors at the line and column and select the affected text.
-    For field errors show the path or index. Keep the text and target
-    available for correction. Cancel and window close discard the paste.
+    syntax errors at the one-based line and column and select the
+    affected line. Preserve field locations while parsing so that an
+    unknown or repeated field can be located even in a nested object.
+    Show the full path or array index for field errors. Use the parsed
+    field name and location, not parser messages containing input
+    values. Keep the text and target available for correction.
+    Cancel and window close discard only this paste.
   - `AIProviderJson` has no access to Swing, the property store or
     the network. Parse without coercion. Keep absent fields distinct
     from explicit false, empty strings, objects and lists. Reject null
     rather than treating it as omission. Optional `name` is a string;
     a missing or blank name on creation uses the provider label for
     display without making the label the stored name.
-  - Build a separate proposed map for one UUID. Never mutate the input
-    map or copy a key from JSON. Resolve the address and key together
-    in the editor before installing the proposal. Refresh labels,
-    selection and fields from the accepted values. Use the existing
-    property change and removal comparison for Preferences OK.
+  - Build a separate proposed property map for one UUID, excluding
+    the order property. For an update start with that UUID's pending
+    properties, including local key properties. Do not mutate the input.
+    Reuse the manual origin comparison and confirmation in the editor.
+    On Yes clear the key with a fresh matching pair of local key UUIDs.
+    On No restore the exact pending address property, including absence
+    or explicit blank. Preserve both key UUIDs whenever keeping the key.
+  - Finish the focused cell into its existing draft without validating
+    the old rows. Only an accepted update discards the selected UUID's
+    drafts and replaces its properties, including removals. Rebuild the
+    fields even if selection did not change. Creation, errors and paste
+    dismissal preserve every existing draft. Retain all other UUIDs'
+    drafts through the normal Configure providers validation.
+  - Refresh labels and selection from the accepted values. Do not run
+    discovery, issue chat requests or change model selection while
+    pasting. Use the existing change and removal comparison for
+    Preferences OK.
   - Use the same validators for discovery conditions and headers as
     Configure providers and Preferences Load. Never accept either local
     key UUID in published JSON.
@@ -3624,6 +3790,11 @@
     `modelIdPrefix`, `headers` and `supplementaryMetadata`. Inside either
     `match`, accept provider-defined metadata names instead of a fixed list.
     Accept only `url`, `match` and `headers` in `supplementaryMetadata`.
+  - Each `match` is an object. Use nonblank dot-separated path segments.
+    Each operand is a string or boolean, either directly for equality
+    or inside an object containing only `contains` for array membership.
+    All conditions must match the same entry, case-sensitively and
+    without type conversion.
   - Accept `modelDiscovery.headers` and
     `modelDiscovery.supplementaryMetadata.headers` as independent
     optional objects mapping HTTP field names to literal string values.
@@ -3649,18 +3820,13 @@
     through `AIChatModelFactory`. Neither the display name nor discovery
     settings select the chat client. Report other values as errors at
     `chatApiFormat` without changing the pending configuration.
-  - Store the effective format supplied by JSON separately as the
-    non-secret property `ai_provider_<uuid>_chat_api_format`. Use the
-    predefined format for existing entries without that property.
-    Include the property in Preferences Save and Load, not in fixed
-    property migration. Use the effective format in `AIChatModelFactory`
-    and `AIModelCatalog` for client selection and in
-    `AIModelCatalogCacheKey` to separate discovery results by format.
-  - Never replace `provider` on Update from JSON…. Use it for menu
-    placement, provider identifier lookup and individual field reset
-    defaults. Do not reapply those defaults over updated values or
-    settings removed by the omission rules. Apply the mapping from
-    format to predefined configuration only on creation.
+  - Use the effective format for the header, chat client, discovery
+    response format, authentication and cache identity. A format-only
+    change must not reuse models cached for the previous format.
+  - Never replace `provider` on Update from JSON…. Preserve menu
+    placement, provider identifier lookup and predefined field defaults.
+    Do not overwrite pasted values with those defaults. Apply the
+    mapping from format to predefined configuration only on creation.
   - Do not merge UUIDs or reorder accounts.
   - For creation, map `openai` to `AIProvider.CUSTOM` (stored as
     `custom`), `gemini` to `AIProvider.GEMINI` and `ollama` to
@@ -3692,22 +3858,23 @@
     field or prompting for key deletion, even for a literal-only list.
   - On creation and update, validate `serviceAddress`, `modelDiscovery.url`
     and `modelDiscovery.supplementaryMetadata.url` independently when
-    present. Require absolute URLs with a host.
+    present. Require nonblank strings containing absolute URLs with
+    a host.
     Allow HTTPS. Allow HTTP only for the host `localhost` (ignoring
     case), an IPv4 loopback address in `127.0.0.0/8` or the IPv6
     loopback address `::1`. Check the parsed host, not a string prefix
     or a DNS lookup. Reject all other schemes and non-loopback HTTP
     addresses, including private network addresses. Identify the invalid
     field before changing pending settings or asking to clear a key.
-  - In `AIProviderConfigurationControl.Editor.providerMenu()`, append
-    a separator and Paste JSON… (`ai_paste_json`) after Ollama.
+  - In Select provider, append a separator and Paste JSON…
+    (`ai_paste_json`) after Ollama.
   - Select provider → Paste JSON… always
     creates a new entry, even with a configuration selected or a matching
     name. On acceptance append a fresh UUID, select the new entry and
     start with an empty API key. Use the supplied `name` as the initial
     display name.
-  - In `showSelection()`, place Update from JSON… (`ai_update_from_json`)
-    immediately before Copy UUID and Delete in the selected entry's
+  - Place Update from JSON… (`ai_update_from_json`) immediately
+    before Copy UUID and Delete in the selected entry's
     header. With no selection, show none of these actions. Open the same
     paste dialog for both operations. For an update, target only the
     UUID selected at the time of the click.
@@ -3734,14 +3901,16 @@
     key is present, there is no key deletion to confirm.
     Declining key deletion is not cancelling the paste: apply the other
     settings eligible for update in either case.
-    After refusal use only the retained address, never the rejected
-    origin. If the retained address is blank, make no requests.
+    After refusal use only the retained address for chat. A supplied
+    discovery URL still applies, but a different origin never receives
+    the key. If the retained address is blank, make no requests.
     Only Configure providers OK followed by Preferences OK commits
     the update.
   - Keep the API key and Models fields editable after creation and
-    updates. Never populate the API key from JSON. If `models` is absent,
-    keep the current list, including pending edits. If present, replace
-    the list rather than appending to it.
+    updates. Never populate the API key from JSON. If `models` is
+    absent, start with an empty list on creation or keep the current
+    list, including pending edits, on update. If present, replace the
+    list rather than appending to it.
   - On creation and update, validate `models` as a JSON array, without
     coercion. Each decoded element must be a nonblank string containing
     neither commas nor line breaks, including escaped CR and LF. Check
@@ -3754,12 +3923,14 @@
     Use `modelDiscovery.url` for the discovery URL and
     `modelDiscovery.match` for the metadata filter. Do not read, store
     or display a second set of ID patterns.
-  - For OpenAI-compatible and Gemini discovery, accept an optional
+  - As in manual discovery, the chat API format does not select or
+    restrict the capability source. Accept an optional
     `modelDiscovery.supplementaryMetadata` object with its own required
     nonblank `url`, optional `headers` and required nonempty `match`.
     Reject `modelDiscovery.supplementaryMetadata.modelIdPrefix` as unknown.
-  - Accept `modelDiscovery.capabilitySource` only as one of the five
-    exact strings in Make model discovery configurable.
+  - Accept `modelDiscovery.capabilitySource` only as `openrouter`,
+    `discovery`, `ollama`, `supplementaryMetadata` or `none`. Use the
+    corresponding choice in Make model discovery configurable.
     Reject invalid values before changing the pending configuration or
     prompting for key deletion. Selecting `supplementaryMetadata` needs
     a valid `modelDiscovery.supplementaryMetadata` object.
@@ -3812,15 +3983,38 @@
     Do not infer discovery from an empty list, wildcard patterns or a
     default model-list address when the paste has disabled it.
     On omission retain only `discovery_disabled=true` among discovery
-    settings. On replacement use explicit empty objects or an empty
-    prefix to suppress inherited settings.
+    settings. Removing overrides does not erase the predefined
+    configuration. Its defaults remain available for manual editing.
+    On replacement clear the disabled flag, store the explicit URL and
+    resolved source, and store `{}` for omitted discovery headers and
+    filter and an empty string for an omitted prefix. Remove all three
+    supplementary overrides when no catalog is supplied. For a supplied
+    catalog store its URL, filter and headers (`{}` if omitted).
   - **Living documents:**
     - `freeplane_plugin_ai/README.md` — users configuring providers;
-      update: explain creation and updates with JSON, API key required
-      and discovery, including the rules for preserving names, UUIDs,
-      predefined configurations and keys. Explain that omitting
-      `apiKeyRequired` requires a key on creation but preserves the
-      requirement on update. Show `"apiKeyRequired": false` for a service
+      update: explain creation, selecting the target for an update,
+      correcting errors, entering a key and accepting or cancelling.
+      Link to the publisher guide and schema rather than repeating
+      the specification.
+    - `freeplane_plugin_ai/provider-configuration.schema.json` — editors
+      and publishing tools; create: describe the accepted object using
+      JSON Schema Draft 2020-12. Constrain fields, types, required
+      properties, enum values, model entries, conditions, headers and
+      capability source combinations. Keep validation in the plugin
+      independent of the schema file.
+    - `freeplane_plugin_ai/provider-configuration.md` — publishers;
+      create: link to the schema. Explain the accepted fields and types,
+      chat and discovery request and response conventions, the three
+      exact format strings and creation mapping, HTTPS and loopback
+      rules, authentication and validation before applying changes.
+      Distinguish parser checks from schema checks, including duplicate
+      fields, case-insensitive header rules and parsed hosts. Provide
+      complete fictional examples for different discovery strategies,
+      without credentials or UUIDs.
+      Explain API key required and discovery, including preservation
+      of names, UUIDs, predefined configurations and keys. Explain that
+      omitting `apiKeyRequired` requires a key on creation but preserves
+      the requirement on update. Show `"apiKeyRequired": false` for a service
       that accepts requests without a key.
       Show one ID or pattern per `models` array element. Distinguish
       omitting the list from clearing it with an empty array.
@@ -3847,9 +4041,38 @@
 - **Test specification:**
   - **Automated tests:**
     - **+** `AIProviderJsonTest`
+      - **+** `publisherExamplesAreAcceptedForCreationAndUpdate`:
+        check the README and guide links. Parse each complete JSON
+        example from the guide, create and update a configuration,
+        and verify the resulting settings support the example.
+      - **+** `schemaMatchesTheProviderParser`: read the published
+        schema with Jackson. Compare its allowed and required fields,
+        types, format and source choices, model and filter constraints
+        and source combinations with valid and invalid parser cases.
+        Distinguish checks that require the original input text.
       - **+** `requiresOneCompleteObject`: reject empty input, an array,
         a scalar, null, malformed JSON, a second object and trailing
         non-whitespace. Verify syntax errors include line and column.
+      - **+** `unknownAndDuplicateFieldsIdentifyTheOffendingLocation`:
+        reject unknown fields at the top level, in both catalog objects
+        and beside `contains`. Check repeated fields at each level,
+        including both header objects, metadata paths and `contains`.
+        Use identical and different values. Verify the full path and
+        location, without revealing header values. Permit the same
+        header and metadata names once in each catalog.
+      - **+** `onlySupportedFieldTypesAndFormatsAreAccepted`: vary
+        each field independently. Reject nulls, non-string addresses
+        and formats, quoted or numeric booleans, non-object discovery,
+        supplementary metadata and headers, and non-string prefixes.
+        Reject `OpenAI`, `custom`, `openrouter`, `requesty` and unknown
+        formats. Check the offending path, including for literal Models.
+      - **+** `proposalPreservesTheInputAndExcludesOtherConfigurations`:
+        update one UUID in a map containing two. Verify the input stays
+        unchanged, the proposal contains only the target's properties,
+        and omitted Models and key requirement preserve pending values.
+        With a missing or blank name and omitted Models, verify a new
+        entry has an empty list, no key or local key UUIDs and the
+        provider label for display only.
       - **+** `optionalNameMustBeAString`: reject null and non-string
         values on creation and update. Accept missing and blank names.
       - **+** `suppliedCatalogConflictsWithEveryOtherCapabilitySource`:
@@ -3860,10 +4083,13 @@
         the source and then select `supplementaryMetadata` explicitly.
         Verify both forms select the supplied catalog.
       - **+** `conditionsRequireSupportedComparisons`: reject non-object
-        filters, unsupported comparisons and extra fields beside
-        `contains` in either catalog. Verify the full error path.
+        filters, empty path segments, unsupported comparisons and extra
+        fields beside `contains` in either catalog. Verify the full error
+        path. Accept string and boolean equality and membership without
+        changing the operand type.
       - **+** `addressesAllowHttpOnlyForLocalhostAndLoopback`:
-        vary the service and both catalog URLs separately. Accept
+        vary the service and both catalog URLs separately. Reject
+        missing required URLs and empty or whitespace-only text. Accept
         HTTPS for `api.example.org` and HTTP for `localhost`, `LOCALHOST`,
         `127.0.0.1`, `127.0.0.2` and `[::1]`. Reject HTTP for
         `api.example.org`, `localhost.example.org`, `127.0.0.1.example.org`,
@@ -3882,11 +4108,15 @@
         or `models[1]`. Accept an empty list and separate literal and
         wildcard strings.
     - **±** `ProviderConfigurationPreferencesTest`
+      - **±** `selectProviderGroupsOnlyTheOpenAiCompatibleChoices`:
+        expect Paste JSON… after Ollama. Keep the four submenu choices
+        and manual creation checks.
       - **+** `syntaxErrorKeepsThePasteEditable`: submit the missing
-        comma from view 06. Verify the affected line is highlighted,
-        the text remains editable and no entry is added. Correct the
-        comma and accept in the same dialog. Verify exactly one new
-        entry. Cancel Configure providers and verify no persisted change.
+        comma from view 06. Verify the error reports line and column,
+        the affected line is selected, the text remains editable and
+        no entry is added. Correct the comma and accept in the same
+        dialog. Verify exactly one new entry. Cancel Configure providers
+        and verify no persisted change.
       - **+** `unknownFieldsPreventCreationAndUpdate`: paste JSON with
         `modelDiscovey`, `apiKey`, `uuid`, either local key UUID
         or `modelDiscovery.patterns`
@@ -3903,12 +4133,11 @@
         catalog, on update to another origin. Expect a field error
         without revealing values, changing pending entries, prompting
         to clear a key or making a request.
-      - **+** `duplicateFieldsAreRejectedInEveryObject`: repeat
-        `serviceAddress`, either catalog URL or a metadata name inside
-        either `match` in separate pastes. Use identical and different
-        values. Allow the same field name once in each catalog's filter.
-        Check the error identifies the repeated field and its location,
-        the JSON remains editable and no change or key prompt occurs.
+      - **+** `duplicateFieldsKeepThePasteEditable`: repeat
+        `serviceAddress` on creation and a nested metadata name on
+        update. Check the error identifies the repeated field and its
+        location, the JSON remains editable and no change or key prompt
+        occurs.
       - **+** `creationAndUpdatesRequireChatApiFormatAndServiceAddress`:
         try both operations with each required field omitted in turn
         and with only `models`. Check the error identifies the missing
@@ -3954,10 +4183,9 @@
         and authentication header. Repeat after changing the format
         of an existing entry.
       - **+** `unsupportedChatApiFormatsPreventCreationAndUpdate`:
-        try `openrouter`, `requesty`, `custom`, `OpenAI`, an unknown value
-        and a non-string value. Check the error identifies
-        `chatApiFormat`, no entry is created and the selected entry
-        keeps its pending settings.
+        try `openrouter` on creation and `OpenAI` on update. Check
+        the error identifies `chatApiFormat`, no entry is created and
+        the selected entry keeps its pending settings.
       - **+** `modelDiscoveryRequiresANonblankUrlOnCreationAndUpdate`:
         paste an empty discovery object, one containing only `match`
         and one with an empty, whitespace-only, null or numeric `url`.
@@ -3989,6 +4217,14 @@
         without clipping or overlap. Click Update from JSON… for each
         selection, paste distinct settings and verify only that entry
         changes. Cancel another update and verify no pending edits change.
+      - **+** `acceptedUpdateReplacesOnlyTheSelectedCatalogDrafts`:
+        edit rows for two UUIDs. Leave a cell focused with invalid
+        text. Submit invalid JSON, cancel and repeat with window close.
+        Check both drafts remain editable. Accept valid JSON replacing
+        both catalogs on the selected UUID. Verify only its old rows
+        disappear and cannot return on switching entries, either OK
+        or restart. Repeat with discovery omitted. Verify creation
+        from JSON leaves the original drafts untouched.
       - **+** `pastingANewConfigurationNeverReplacesTheSelectedOne`:
         select an existing configuration and create another from JSON
         with the same name and service address. Check the original is
@@ -4030,6 +4266,19 @@
         and effective format separately. Repeat with a revised
         model list that omits the selected ID. Check the original UUID
         and ID remain selected but unavailable, with no replacement.
+      - **+** `discoveryUrlResetUsesTheUpdatedChatApiFormat`: update
+        a Custom configuration to Ollama and an Ollama configuration
+        to OpenAI-compatible. Check the header, explicit pasted URL
+        and reset to the current address plus `/api/tags` and `/models`
+        respectively. Check the predefined configuration and other
+        discovery settings stay unchanged after reset and restart.
+      - **+** `loadingProviderSettingsValidatesTheChatApiFormat`: load
+        an older UUID export without a format and check the predefined
+        format applies. With unchanged provider and effective addresses,
+        load a format change and check the key stays. Import a valid
+        change followed by an invalid format on another UUID. Verify
+        the error identifies that UUID and field, neither configuration
+        nor local keys change and unrelated preferences still load.
       - **±** `manualAddressCheckWaitsUntilEditingEnds`: also check
         the pending edit finishes once before Update from JSON… opens.
       - **+** `changingChatOriginRequiresConfirmationToClearTheKey`:
@@ -4037,16 +4286,19 @@
         origins and no key. Confirm and check the new address and empty
         key field. Verify the saved key is unchanged before Preferences
         OK and after Cancel in either dialog. Accept both dialogs and
-        restart to verify the new address and removal of the old key.
+        restart to verify the new address, removal of the old key and
+        fresh matching key UUIDs. Simulate an interrupted save with the
+        previous secrets file. The previous key must stay unavailable.
         Repeat with a blank previous address and an existing key.
         Verify both cases ask **Delete the API key?** as for manual edits.
         Repeat with no key and verify no deletion prompt appears.
       - **+** `decliningKeyDeletionKeepsTheAddressAndAppliesOtherSettings`:
         edit the chat address and key, then paste an update with a new
         chat origin, a discovery URL at that origin and a wildcard pattern.
-        Decline key deletion. Check the pending address and key remain
-        intact and the new list and discovery URL appear. Accept both
-        dialogs and restart. Verify the resulting settings and that the
+        Decline key deletion. Check the pending address, key and both
+        local key UUIDs remain intact and the new list and discovery
+        URL appear. Accept both dialogs and restart. Verify the
+        resulting settings and that the
         discovery server receives no key. Repeat with Preferences Cancel
         and verify no changes persist. Also decline an update's key
         deletion when both the chat origin and chat API format change.
@@ -4242,4 +4494,15 @@
         repeat with pasted supplementary settings, first selecting
         `supplementaryMetadata` explicitly and then omitting the source.
         Verify identical requests and offered IDs, and no additional
-        OpenRouter lookup.
+        OpenRouter lookup. Include Ollama discovery with a supplied
+        catalog and check there is no request to `/api/show`.
+
+- **Implementation notes:**
+  - **Tradeoffs:**
+    - Jackson trees do not retain field locations. For unknown fields,
+      the parser reads the text again to locate the field instead of
+      retaining a second structure for every valid paste.
+    - The tests compare schema declarations and constraints with parser
+      cases using Jackson. This avoids a new validator dependency but
+      does not verify the schema with an independent Draft 2020-12
+      validator.

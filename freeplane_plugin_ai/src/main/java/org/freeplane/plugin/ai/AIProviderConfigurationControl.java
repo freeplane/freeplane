@@ -3,6 +3,7 @@ package org.freeplane.plugin.ai;
 import static org.freeplane.plugin.ai.model.AIProviderConfiguration.IDS;
 import static org.freeplane.plugin.ai.model.AIProviderConfiguration.prefix;
 
+import com.fasterxml.jackson.core.JsonParseException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.BooleanNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
@@ -43,6 +44,7 @@ import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
+import javax.swing.JTextArea;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
 import javax.swing.event.DocumentEvent;
@@ -72,6 +74,7 @@ import org.freeplane.plugin.ai.model.AIModelCatalogSettings;
 import org.freeplane.plugin.ai.model.AIModelDiscoverySettings;
 import org.freeplane.plugin.ai.model.AIProvider;
 import org.freeplane.plugin.ai.model.AIProviderConfiguration;
+import org.freeplane.plugin.ai.model.AIProviderJson;
 import org.freeplane.plugin.ai.model.AIProviderSettings;
 
 public final class AIProviderConfigurationControl extends PropertyAdapter implements IMultiPropertyControl {
@@ -290,14 +293,17 @@ public final class AIProviderConfigurationControl extends PropertyAdapter implem
                     super.setValue(value);
                 }
             };
-            JDialog dialog = options.createDialog(configure, TextUtils.getText("ai_configure_providers"));
+            showModal(options.createDialog(configure, TextUtils.getText("ai_configure_providers")));
+            return accepted;
+        }
+
+        private void showModal(JDialog dialog) {
             try {
                 Dimension screen = UITools.getAvailableScreenBounds(configure).getSize();
                 dialog.setResizable(true);
                 dialog.setSize(Math.min(screen.width, dialog.getWidth()), Math.min(screen.height, dialog.getHeight()));
-                dialog.setLocationRelativeTo(configure);
+                dialog.setLocationRelativeTo(dialog.getOwner());
                 dialog.setVisible(true);
-                return accepted;
             }
             finally {
                 dialog.dispose();
@@ -364,7 +370,80 @@ public final class AIProviderConfigurationControl extends PropertyAdapter implem
                 choices.add(TextUtils.getText("ai_add_another")).addActionListener(event -> add(provider));
                 parent.add(choices);
             }
+            menu.addSeparator();
+            menu.add(TextUtils.getText("ai_paste_json")).addActionListener(event -> paste(null));
             return menu;
+        }
+
+        private void paste(UUID target) {
+            finishAddressEdit();
+            finishTables();
+            JTextArea input = new JTextArea(16, 64);
+            Object[] message = { TextUtils.getText("ai_paste_json_instruction"), new JScrollPane(input) };
+            JOptionPane options = new JOptionPane(message, JOptionPane.PLAIN_MESSAGE, JOptionPane.OK_CANCEL_OPTION) {
+                @Override public void setValue(Object value) {
+                    if (Integer.valueOf(OK_OPTION).equals(value) && !applyPaste(target, input))
+                        return;
+                    super.setValue(value);
+                }
+            };
+            String title = TextUtils.getText(target == null ? "ai_paste_json" : "ai_update_from_json");
+            JDialog dialog = options.createDialog(panel, title);
+            SwingUtilities.invokeLater(input::requestFocusInWindow);
+            showModal(dialog);
+        }
+
+        private boolean applyPaste(UUID target, JTextArea input) {
+            AIProviderJson json;
+            try {
+                json = AIProviderJson.parse(input.getText());
+            }
+            catch (JsonParseException ex) {
+                int line = Math.max(1, ex.getLocation().getLineNr());
+                int column = Math.max(1, ex.getLocation().getColumnNr());
+                String message = TextUtils.format("ai_paste_json_error", line, column, ex.getOriginalMessage());
+                JOptionPane.showMessageDialog(input, message, TextUtils.getText("error"), JOptionPane.ERROR_MESSAGE);
+                var lines = input.getDocument().getDefaultRootElement();
+                var affected = lines.getElement(Math.min(line, lines.getElementCount()) - 1);
+                input.requestFocusInWindow();
+                input.select(affected.getStartOffset(), Math.min(affected.getEndOffset(), input.getText().length()));
+                return false;
+            }
+            catch (IllegalArgumentException ex) {
+                String message = TextUtils.format("ai_provider_invalid_setting", "JSON", ex.getMessage());
+                JOptionPane.showMessageDialog(input, message, TextUtils.getText("error"), JOptionPane.ERROR_MESSAGE);
+                input.requestFocusInWindow();
+                return false;
+            }
+            if (target == null) {
+                UUID id = UUID.randomUUID();
+                configuration.register(id);
+                values.putAll(json.create(id));
+                append(id);
+            }
+            else
+                update(target, json, input);
+            return true;
+        }
+
+        private void update(UUID id, AIProviderJson json, Component owner) {
+            Map<String, String> proposed = json.update(id, values);
+            String prefix = prefix(id);
+            String address = prefix + "service_address";
+            AIProviderSettings previous = account(id);
+            if (requiresKeyDeletion(previous, proposed.get(address))) {
+                if (confirmKeyDeletion(owner, previous.getServiceAddress(), proposed.get(address)))
+                    setKey(proposed, id, "");
+                else if (values.containsKey(address))
+                    proposed.put(address, values.get(address));
+                else
+                    proposed.remove(address);
+            }
+            drafts.remove(id);
+            values.keySet().removeIf(property -> property.startsWith(prefix));
+            values.putAll(proposed);
+            refreshLabels();
+            showSelection();
         }
 
         private void add(AIProvider provider) {
@@ -379,6 +458,10 @@ public final class AIProviderConfigurationControl extends PropertyAdapter implem
             values.put(prefix(id) + "provider", provider.getProviderName());
             values.put(prefix(id) + "name", name);
             values.put(prefix(id) + "api_key_required", "true");
+            append(id);
+        }
+
+        private void append(UUID id) {
             order.addElement(id);
             updateOrder();
             list.setSelectedValue(id, true);
@@ -428,8 +511,11 @@ public final class AIProviderConfigurationControl extends PropertyAdapter implem
             AIModelDiscoverySettings settings = account.getDiscovery();
             JPanel header = new JPanel(new BorderLayout());
             String title = TextUtils.format("ai_provider_format", provider.getDisplayName(), account.getChatApiFormat());
-            header.add(new JLabel(title), BorderLayout.WEST);
+            header.add(new JLabel(title), BorderLayout.NORTH);
             JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+            JButton update = new JButton(TextUtils.getText("ai_update_from_json"));
+            update.addActionListener(event -> paste(id));
+            actions.add(update);
             JButton copy = new JButton(TextUtils.getText("ai_copy_uuid"));
             copy.addActionListener(event -> {
                 finishAddressEdit();
@@ -797,6 +883,22 @@ public final class AIProviderConfigurationControl extends PropertyAdapter implem
                 addressEdit.run();
         }
 
+        private boolean requiresKeyDeletion(AIProviderSettings account, String proposed) {
+            String previous = account.getServiceAddress();
+            return !account.getApiKey().isEmpty() && !previous.equals(proposed)
+                && !AIDiscoveryRequest.sameOrigin(previous, proposed);
+        }
+
+        private boolean confirmKeyDeletion(Component owner, String previous, String proposed) {
+            Object[] message = {
+                TextUtils.format("ai_provider_previous_origin", originLabel(previous)),
+                TextUtils.format("ai_provider_proposed_origin", originLabel(proposed)),
+                TextUtils.getText("ai_delete_provider_key_confirmation")
+            };
+            return JOptionPane.showConfirmDialog(owner, message, TextUtils.getText("ai_configure_providers"),
+                JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION;
+        }
+
         private void changeAddress(UUID id, JTextComponent text, JButton reset, String override) {
             addressEdit = null;
             AIProviderSettings account = AIProviderConfiguration.settings(values, id);
@@ -804,15 +906,8 @@ public final class AIProviderConfigurationControl extends PropertyAdapter implem
             String previous = account.getServiceAddress();
             String proposed = override == null ? account.getProvider().getDefaultAddress() : override;
             boolean accept = true;
-            if (!account.getApiKey().isEmpty() && !previous.equals(proposed)
-                    && !AIDiscoveryRequest.sameOrigin(previous, proposed)) {
-                Object[] message = {
-                    TextUtils.format("ai_provider_previous_origin", originLabel(previous)),
-                    TextUtils.format("ai_provider_proposed_origin", originLabel(proposed)),
-                    TextUtils.getText("ai_delete_provider_key_confirmation")
-                };
-                accept = JOptionPane.showConfirmDialog(panel, message, TextUtils.getText("ai_configure_providers"),
-                    JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION;
+            if (requiresKeyDeletion(account, proposed)) {
+                accept = confirmKeyDeletion(panel, previous, proposed);
                 if (accept) {
                     keyField.setText("");
                     keyReset.setEnabled(false);

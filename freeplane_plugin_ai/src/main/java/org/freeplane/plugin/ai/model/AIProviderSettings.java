@@ -8,6 +8,7 @@ public final class AIProviderSettings {
     private final UUID configurationId;
     private final String displayName;
     private final AIProvider provider;
+    private final AIChatApiFormat chatApiFormat;
     private final String serviceAddress;
     private final AIModelDiscoverySettings discovery;
     private final boolean apiKeyRequired;
@@ -15,10 +16,12 @@ public final class AIProviderSettings {
     private final AIModelListConfiguration modelListConfiguration;
 
     public AIProviderSettings(UUID configurationId, String displayName, AIProvider provider,
-                              String serviceAddress, AIModelDiscoverySettings discovery, String apiKey, boolean apiKeyRequired,
+                              AIChatApiFormat chatApiFormat, String serviceAddress, AIModelDiscoverySettings discovery,
+                              String apiKey, boolean apiKeyRequired,
                               AIModelListConfiguration modelListConfiguration) {
         this.configurationId = Objects.requireNonNull(configurationId);
         this.provider = Objects.requireNonNull(provider);
+        this.chatApiFormat = Objects.requireNonNull(chatApiFormat);
         this.displayName = displayName.isBlank() ? provider.getDisplayName() : displayName.trim();
         this.serviceAddress = serviceAddress.strip();
         this.discovery = discovery;
@@ -48,7 +51,7 @@ public final class AIProviderSettings {
     }
 
     public AIChatApiFormat getChatApiFormat() {
-        return provider.getDefaultChatApiFormat();
+        return chatApiFormat;
     }
 
     public boolean isApiKeyRequired() {

@@ -11,13 +11,14 @@ public record AIModelDiscoverySettings(AIModelCatalogSettings discovery, AICapab
     private static final String OPENROUTER_FILTER = """
         {"architecture.output_modalities":{"contains":"text"},"supported_parameters":{"contains":"tools"}}""";
 
-    static AIModelDiscoverySettings resolve(AIProvider provider, String address, boolean disabled,
+    static AIModelDiscoverySettings resolve(AIProvider provider, AIChatApiFormat chatApiFormat,
+                                            String address, boolean disabled,
                                             Function<String, String> value) {
         AICapabilitySource source = value.apply("capability_source") == null
             ? defaultSource(provider) : AICapabilitySource.parse(value.apply("capability_source"));
         String url = value.apply("models_address");
         if (url == null || url.isBlank())
-            url = endpoint(address, provider.getDefaultChatApiFormat() == AIChatApiFormat.OLLAMA ? "api/tags" : "models");
+            url = endpoint(address, chatApiFormat == AIChatApiFormat.OLLAMA ? "api/tags" : "models");
         AIModelCatalogSettings discovery = AIModelCatalogSettings.parse("discovery", disabled ? "" : url,
             Objects.requireNonNullElse(value.apply("discovery_headers"), provider == AIProvider.OPENROUTER ? OPENROUTER_HEADERS : "{}"),
             Objects.requireNonNullElse(value.apply("discovery_match"), defaultFilter(provider)));

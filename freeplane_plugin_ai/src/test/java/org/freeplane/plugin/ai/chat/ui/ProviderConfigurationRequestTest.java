@@ -27,6 +27,7 @@ import org.freeplane.plugin.ai.model.AIModelCatalog;
 import org.freeplane.plugin.ai.model.AIModelConfiguration;
 import org.freeplane.plugin.ai.model.AIModelDescriptor;
 import org.freeplane.plugin.ai.model.AIProviderConfiguration;
+import org.freeplane.plugin.ai.model.AIProviderJson;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
@@ -522,13 +523,66 @@ public class ProviderConfigurationRequestTest {
         }
     }
 
+    private void updateFromJson(UUID id, String json) throws Exception {
+        var settings = AIProviderJson.parse(json).update(id, app.configuration.savedProperties());
+        for (String field : AIProviderConfiguration.FIELDS) {
+            String name = prefix(id) + field;
+            if (settings.containsKey(name))
+                app.resources.setProperty(name, settings.get(name));
+            else
+                app.resources.removeUserProperty(name);
+        }
+    }
+
     @Test
-    public void supplementaryLookupKeepsTheChatKeyAtTheChatService() {
+    public void providerLookupUsesTheUpdatedChatFormat() throws Exception {
+        UUID id = addRouter(first, "Work", "", "same");
+        second.protocol = "gemini";
+        updateFromJson(id, """
+            {"chatApiFormat":"gemini","serviceAddress":"%s","apiKeyRequired":false}""".formatted(second.url()));
+        app.resources.setProperty(prefix(id) + "key", "local");
+
+        var request = new ProviderScriptRequests(app.configuration).ask("openrouter", "same");
+        assertThat(request.getModelSelection().getSelectionValue()).isEqualTo(id + "|same");
+        send(request);
+
+        second.assertChat("local");
+        assertThat(first.calls).isEmpty();
+    }
+
+    @Test
+    public void supplementaryLookupKeepsTheChatKeyAtTheChatService() throws Exception {
         UUID id = app.add("custom", "Custom", first.url(), "secret", "gpt-*");
         supplementary(id, second);
         app.resources.setProperty(prefix(id) + "model_id_prefix", "openai/");
         first.models = "{\"data\":[{\"id\":\"gpt-example\"}]}";
         second.lookup = "{\"data\":[{\"id\":\"openai/gpt-example\",\"text\":true,\"tools\":true}]}";
+        assertSupplementaryRequests(id);
+        for (String choice : List.of("\"capabilitySource\":\"supplementaryMetadata\",", "")) {
+            first.calls.clear();
+            second.calls.clear();
+            updateFromJson(id, """
+                {"chatApiFormat":"openai","serviceAddress":"%s","modelDiscovery":{
+                  "url":"%s/models","modelIdPrefix":"openai/",%s
+                  "supplementaryMetadata":{"url":"%s/lookup","match":{"text":true,"tools":true}}
+                }}""".formatted(first.url(), first.url(), choice, second.url()));
+            assertSupplementaryRequests(id);
+        }
+        first.calls.clear();
+        second.calls.clear();
+        first.protocol = "ollama";
+        second.lookup = """
+            {"data":[{"id":"same","tools":true}]}""";
+        updateFromJson(id, """
+            {"chatApiFormat":"ollama","serviceAddress":"%s","models":[],"modelDiscovery":{
+              "url":"%s/api/tags","supplementaryMetadata":{"url":"%s/lookup","match":{"tools":true}}
+            }}""".formatted(first.url(), first.url(), second.url()));
+        assertThat(modelIds()).containsExactly("same");
+        assertThat(first.calls).containsExactly(new Call("/api/tags", "Bearer secret", ""));
+        assertThat(second.calls).containsExactly(new Call("/lookup", null, ""));
+    }
+
+    private void assertSupplementaryRequests(UUID id) {
         List<java.net.URL> external = new ArrayList<>();
         catalog = localCatalog(app.configuration, external);
 

@@ -8,6 +8,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import java.awt.Component;
 import java.awt.Container;
@@ -53,6 +54,9 @@ import org.freeplane.plugin.ai.model.AIModelCatalog;
 import org.freeplane.plugin.ai.model.AIModelDescriptor;
 import org.freeplane.plugin.ai.model.AIProviderConfiguration;
 import org.freeplane.plugin.ai.model.AIProviderSettings;
+import org.freeplane.plugin.ai.model.ProviderTestAccounts;
+import org.freeplane.plugin.ai.model.ui.AIModelFilterState;
+import org.freeplane.plugin.ai.model.ui.AIModelSelector;
 import org.freeplane.plugin.ai.chat.request.AiRequestConfigurationResolver;
 import org.junit.After;
 import org.junit.Before;
@@ -674,6 +678,15 @@ public class ProviderConfigurationPreferencesTest {
             assertThat(field("service_address").getText()).isEqualTo("https://new.example");
             edit("service_address", "https://unfinished.example");
             answerKeyDeletion("No", this::resetAddress, "https://new.example", "https://openrouter.ai");
+            edit("service_address", "https://pending.example");
+            modal(editor, UPDATE, question -> {
+                assertThat(components(question, JLabel.class)).extracting(JLabel::getText).contains("Delete the API key?");
+                button(question, "No").doClick(0);
+                SwingUtilities.invokeLater(() -> Arrays.stream(editor.getOwnedWindows()).filter(Window::isShowing)
+                    .map(JDialog.class::cast).filter(dialog -> UPDATE.equals(dialog.getTitle())).findFirst()
+                    .ifPresent(dialog -> button(dialog, "Cancel").doClick(0)));
+            });
+            assertThat(field("service_address").getText()).isEqualTo("https://new.example");
         }, "OK");
         onEdt(() -> modal(preferences, "Configure", dialog -> {
             editor = dialog;
@@ -1158,7 +1171,7 @@ public class ProviderConfigurationPreferencesTest {
             JPopupMenu menu = (JPopupMenu) menus.getSelectedPath()[0];
             menus.clearSelectedPath();
             assertThat(components(menu, JMenuItem.class)).extracting(JMenuItem::getText)
-                .containsExactly("OpenAI-compatible", "Gemini", "Ollama");
+                .containsExactly("OpenAI-compatible", "Gemini", "Ollama", "Paste JSON…");
             JMenu group = (JMenu) item(menu, "OpenAI-compatible");
             assertThat(components(group.getPopupMenu(), JMenuItem.class)).extracting(JMenuItem::getText)
                 .containsExactly("OpenAI", "OpenRouter", "Requesty", "Custom");
@@ -1289,6 +1302,32 @@ public class ProviderConfigurationPreferencesTest {
         app.restart();
         assertThat(account(custom).isConfigured()).isTrue();
         assertThat(account(ollama).isConfigured()).isTrue();
+
+        saveAndRestart(() -> {
+            createJson(json("openai", SERVICE));
+            assertThat(keyRequired().isSelected()).isTrue();
+            edit("key", "third-key");
+            createJson(json("openai", SERVICE, OPTIONAL));
+            assertThat(keyRequired().isSelected()).isFalse();
+            edit("key", "fourth-key");
+        });
+        int last = app.configuration.getConfigurations().size() - 1;
+        saveAndRestart(() -> {
+            list().setSelectedIndex(last - 1);
+            assertThat(keyRequired().isSelected()).isTrue();
+            updateJson(json("openai", SERVICE, OPTIONAL));
+            assertThat(keyRequired().isSelected()).isFalse();
+            keyRequired().doClick(0);
+            keyRequired().doClick(0);
+            reset("api_key_required");
+            assertThat(keyRequired().isSelected()).isTrue();
+            assertThat(field("key").getText()).isEqualTo("third-key");
+            list().setSelectedIndex(last);
+            assertThat(keyRequired().isSelected()).isFalse();
+            assertThat(field("key").getText()).isEqualTo("fourth-key");
+        });
+        exportAndReload();
+        assertThat(app.read(file.getName())).doesNotContainValue("third-key").doesNotContainValue("fourth-key");
     }
 
     @Test
@@ -1479,7 +1518,18 @@ public class ProviderConfigurationPreferencesTest {
             assertThat(table("discovery_match").getValueAt(0, 2)).isEqualTo("generateContent");
             reset("capability_source");
             assertThat(source().getSelectedItem()).isEqualTo(AICapabilitySource.OPENROUTER);
+            String replacement = json("gemini", SERVICE, discovery(URL));
+            updateJson(replacement);
+            assertThat(table("discovery_match").getRowCount()).isZero();
+            createJson(replacement);
+            assertThat(table("discovery_match").getRowCount()).isZero();
         }, "OK");
+        click("OK");
+        app.restart();
+        for (var account : app.configuration.getConfigurations()) {
+            assertThat(account.getDiscovery().discovery().match().size()).isZero();
+            assertThat(account.getDiscovery().capabilitySource()).isEqualTo(AICapabilitySource.OPENROUTER);
+        }
     }
 
     @Test
@@ -1518,12 +1568,17 @@ public class ProviderConfigurationPreferencesTest {
         assertThat(changed.supplementaryMetadata().url()).isEqualTo("https://other.example/lookup");
         assertThat(changed.capabilitySource()).isEqualTo(AICapabilitySource.OPENROUTER);
         assertThat(changed.modelIdPrefix()).isEqualTo("test/");
+        saveAndRestart(() -> updateJson(json("openai", "https://First.example", discovery(URL, NONE))));
+        assertThat(account(one).getDiscovery().capabilitySource()).isEqualTo(AICapabilitySource.NONE);
+        assertThat(account(two).getDiscovery()).isEqualTo(defaults);
     }
 
     private static class CatalogServer implements AutoCloseable {
         private final HttpServer server;
         private final List<String> requests = new CopyOnWriteArrayList<>();
         private final List<String> versions = new CopyOnWriteArrayList<>();
+        private final List<String> keys = new CopyOnWriteArrayList<>();
+        private final List<String> chatModels = new CopyOnWriteArrayList<>();
 
         CatalogServer(String discovery, String supplementary) throws Exception {
             server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -1531,8 +1586,29 @@ public class ProviderConfigurationPreferencesTest {
                 try (exchange) {
                     String path = exchange.getRequestURI().getPath();
                     requests.add(path);
-                    versions.add(exchange.getRequestHeaders().getFirst("X-Version"));
+                    String version = exchange.getRequestHeaders().getFirst("X-Version");
+                    versions.add(version != null ? version : exchange.getRequestHeaders().getFirst("X-Catalog-Version"));
+                    String bearer = exchange.getRequestHeaders().getFirst("Authorization");
+                    String google = exchange.getRequestHeaders().getFirst("x-goog-api-key");
+                    String query = exchange.getRequestURI().getQuery();
+                    if (google == null && query != null && query.startsWith("key="))
+                        google = query.substring(4);
+                    keys.add(google == null ? bearer : google);
                     String response = path.equals("/lookup") ? supplementary : discovery;
+                    if (exchange.getRequestMethod().equals("POST")) {
+                        chatModels.add(path.endsWith(":generateContent") ? path.substring(8, path.indexOf(':'))
+                            : new ObjectMapper().readTree(exchange.getRequestBody()).path("model").asText());
+                        response = switch (path) {
+                            case "/api/chat" -> """
+                                {"model":"same","message":{"role":"assistant","content":"ok"},"done":true}""";
+                            case "/models/same:generateContent" -> """
+                                {"candidates":[{"content":{"role":"model","parts":[{"text":"ok"}]},"finishReason":"STOP"}],
+                                 "usageMetadata":{"promptTokenCount":1,"candidatesTokenCount":1,"totalTokenCount":2}}""";
+                            default -> """
+                                {"choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}""";
+                        };
+                    }
+                    exchange.getResponseHeaders().set("Content-Type", "application/json");
                     byte[] data = response.getBytes(java.nio.charset.StandardCharsets.UTF_8);
                     exchange.sendResponseHeaders(200, data.length);
                     exchange.getResponseBody().write(data);
@@ -1702,6 +1778,1183 @@ public class ProviderConfigurationPreferencesTest {
                 server.requests.clear();
                 server.versions.clear();
             }
+        }
+    }
+
+
+    private static final String PASTE = "Paste JSON…";
+    private static final String UPDATE = "Update from JSON…";
+    private static final String SERVICE = "https://api.example.org";
+    private static final String URL = "\"url\":\"https://api.example.org/list\"";
+    private static final String OPTIONAL = "\"apiKeyRequired\":false";
+    private static final String NONE = "\"capabilitySource\":\"none\"";
+    private static final String RESPONSE = "\"capabilitySource\":\"discovery\"";
+    private static final String SUPPLIED = "\"capabilitySource\":\"supplementaryMetadata\"";
+    private static final String FILTER = "\"match\":{\"tools\":true}";
+    private static final String LOOKUP = "\"supplementaryMetadata\":{\"url\":\"https://other.example/lookup\","
+        + FILTER + "}";
+    private static final String SINGLE = "\"models\":[\"same\"]";
+    private static final String MIXED = "\"models\":[\"chat-*\",\"special\"]";
+
+    private String json(String format, String address, String... fields) {
+        return "{\"chatApiFormat\":\"" + format + "\",\"serviceAddress\":\"" + address + "\""
+            + (fields.length == 0 ? "" : "," + String.join(",", fields)) + "}";
+    }
+
+    private String discovery(String... fields) {
+        return "\"modelDiscovery\":{" + String.join(",", fields) + "}";
+    }
+
+    private String catalog(String address, String... fields) {
+        return discovery("\"url\":\"" + address + "\"" + (fields.length == 0 ? "" : "," + String.join(",", fields)));
+    }
+
+    private UUID selectedId() {
+        return (UUID) list().getSelectedValue();
+    }
+
+    private void pasteDialog(String action, Consumer<JDialog> edits) {
+        modal(editor, () -> {
+            if (action.equals(PASTE))
+                choose(PASTE);
+            else
+                button(editor, UPDATE).doClick(0);
+        }, dialog -> {
+            assertThat(dialog.getTitle()).isEqualTo(action);
+            edits.accept(dialog);
+            assertThat(dialog.isShowing()).isFalse();
+        });
+        if (error != null)
+            throw new AssertionError(error);
+    }
+
+    private JTextComponent input(JDialog dialog) {
+        return components(dialog, javax.swing.JTextArea.class).get(0);
+    }
+
+    private void submit(JDialog dialog, String text) {
+        input(dialog).setText(text);
+        // An unexpected error or key prompt would otherwise block the modal test.
+        SwingUtilities.invokeLater(() -> {
+            for (Window child : dialog.getOwnedWindows()) {
+                if (child.isShowing() && child instanceof JDialog unexpected) {
+                    error = new AssertionError(components(unexpected, JLabel.class).stream().map(JLabel::getText).toList());
+                    unexpected.dispose();
+                }
+            }
+        });
+        button(dialog, "OK").doClick(0);
+    }
+
+    private void createJson(String text) {
+        pasteDialog(PASTE, dialog -> submit(dialog, text));
+    }
+
+    private void updateJson(String text) {
+        pasteDialog(UPDATE, dialog -> submit(dialog, text));
+    }
+
+    private void answerUpdate(String text, String answer, String... origins) {
+        pasteDialog(UPDATE, dialog -> {
+            input(dialog).setText(text);
+            modal(dialog, "OK", question -> {
+                List<String> labels = components(question, JLabel.class).stream().map(JLabel::getText).toList();
+                assertThat(labels).contains("Delete the API key?");
+                assertThat(String.join(" ", labels)).contains(origins).doesNotContain("private-key");
+                button(question, answer).doClick(0);
+            });
+        });
+    }
+
+    private void reject(JDialog dialog, String json, String... fields) {
+        input(dialog).setText(json);
+        checkError(dialog, () -> button(dialog, "OK").doClick(0), fields);
+        assertThat(dialog.isShowing()).isTrue();
+        assertThat(input(dialog).getText()).isEqualTo(json);
+        assertThat(input(dialog).isEditable()).isTrue();
+    }
+
+    private void rejectBoth(String json, String... fields) {
+        for (String action : List.of(PASTE, UPDATE)) {
+            UUID selected = selectedId();
+            int size = list().getModel().getSize();
+            String address = field("service_address").getText();
+            String key = field("key").getText();
+            String models = field("models").getText();
+            String url = field("models_address").getText();
+            pasteDialog(action, dialog -> {
+                reject(dialog, json, fields);
+                button(dialog, "Cancel").doClick(0);
+            });
+            assertThat(list().getModel().getSize()).isEqualTo(size);
+            assertThat(selectedId()).isEqualTo(selected);
+            assertThat(field("service_address").getText()).isEqualTo(address);
+            assertThat(field("key").getText()).isEqualTo(key);
+            assertThat(field("models").getText()).isEqualTo(models);
+            assertThat(field("models_address").getText()).isEqualTo(url);
+        }
+    }
+
+    private void pendingEdits(Runnable checks) throws Exception {
+        UUID id = add("First");
+        open();
+        configure(() -> {
+            edit("models", "edited");
+            edit("key", "private-key");
+            checks.run();
+        }, "Cancel");
+        click("OK");
+        assertThat(account(id).getApiKey()).isEqualTo("First-key");
+        assertThat(account(id).getModelListConfiguration().getLiteralModelNames()).containsExactly("model");
+    }
+
+    private void saveAndRestart(Runnable edits) throws Exception {
+        open();
+        configure(edits, "OK");
+        click("OK");
+        app.restart();
+    }
+
+    private void exportAndReload() throws Exception {
+        open();
+        click("Save");
+        click("Load");
+        click("OK");
+        app.restart();
+    }
+
+    @Test
+    public void syntaxErrorKeepsThePasteEditable() throws Exception {
+        open();
+        configure(() -> {
+            String broken = """
+                {
+                  "name": "Example"
+                  "chatApiFormat": "openai",
+                  "serviceAddress": "https://api.example.org/v1",
+                  "apiKeyRequired": true,
+                  "models": ["chat-*"],
+                  "modelDiscovery": {"url":"https://api.example.org/catalog","match":{"type":"chat"}}
+                }""";
+            pasteDialog(PASTE, dialog -> {
+                reject(dialog, broken, "line 3", "column");
+                assertThat(input(dialog).getSelectedText()).contains("chatApiFormat");
+                assertThat(list().getModel().getSize()).isZero();
+                submit(dialog, broken.replace("\"Example\"", "\"Example\","));
+            });
+            assertThat(list().getModel().getSize()).isOne();
+            assertThat(field("name").getText()).isEqualTo("Example");
+        }, "Cancel");
+        click("OK");
+        assertThat(app.configuration.getConfigurations()).isEmpty();
+    }
+
+    @Test
+    public void unknownFieldsPreventCreationAndUpdate() throws Exception {
+        pendingEdits(() -> {
+            for (String name : List.of("modelDiscovey", "apiKey", "uuid", "key_uuid", "secret_key_uuid"))
+                rejectBoth(json("openai", SERVICE, "\"" + name + "\":\"value\""), name);
+            rejectBoth(json("openai", SERVICE, discovery(URL, "\"patterns\":[]")), "modelDiscovery.patterns");
+            updateJson(json("openai", "https://First.example", discovery(URL, "\"match\":{\"endpoint_type\":\"chat\"}")));
+            assertThat(table("discovery_match").getValueAt(0, 0)).isEqualTo("endpoint_type");
+        });
+    }
+
+    @Test
+    public void duplicateFieldsKeepThePasteEditable() throws Exception {
+        pendingEdits(() -> {
+            rejectBoth(json("openai", SERVICE, "\"serviceAddress\":\"https://example.org\""), "serviceAddress", "column");
+            rejectBoth(json("openai", SERVICE, discovery(URL, "\"match\":{\"a\":true,\"a\":true}")),
+                "modelDiscovery.match.a", "column");
+        });
+    }
+
+    @Test
+    public void creationAndUpdatesRequireChatApiFormatAndServiceAddress() throws Exception {
+        pendingEdits(() -> {
+            rejectBoth("{\"models\":[]}", "chatApiFormat");
+            rejectBoth("{\"serviceAddress\":\"https://example.org\"}", "chatApiFormat");
+            rejectBoth("{\"chatApiFormat\":\"openai\"}", "serviceAddress");
+            String valid = json("openai", "https://First.example", SINGLE);
+            updateJson(valid);
+            createJson(valid);
+            assertThat(list().getModel().getSize()).isEqualTo(2);
+            assertThat(field("models").getText()).isEqualTo("same");
+        });
+    }
+
+    @Test
+    public void apiKeyRequiredRejectsNonBooleanValues() throws Exception {
+        pendingEdits(() -> {
+            for (String value : List.of("\"true\"", "1", "null"))
+                rejectBoth(json("openai", SERVICE, "\"apiKeyRequired\":" + value), "apiKeyRequired");
+        });
+    }
+
+    @Test
+    public void unsupportedChatApiFormatsPreventCreationAndUpdate() throws Exception {
+        pendingEdits(() -> {
+            rejectBoth(json("openrouter", SERVICE), "chatApiFormat");
+            rejectBoth(json("OpenAI", SERVICE), "chatApiFormat");
+        });
+    }
+
+    @Test
+    public void modelDiscoveryRequiresANonblankUrlOnCreationAndUpdate() throws Exception {
+        pendingEdits(() -> {
+            for (String fields : List.of("", FILTER, "\"url\":\"\"", "\"url\":\" \"", "\"url\":null", "\"url\":1"))
+                rejectBoth(json("openai", SERVICE, SINGLE, discovery(fields)), "modelDiscovery.url");
+            pasteDialog(PASTE, dialog -> {
+                reject(dialog, json("openai", SERVICE, discovery()), "modelDiscovery.url");
+                submit(dialog, json("openai", SERVICE, discovery(URL)));
+            });
+            updateJson(json("openai", SERVICE, discovery(URL, FILTER)));
+            assertThat(table("discovery_match").getRowCount()).isOne();
+        });
+    }
+
+    @Test
+    public void discoveryCapabilitySourceRequiresANonemptyDiscoveryMatch() throws Exception {
+        pendingEdits(() -> {
+            rejectBoth(json("openai", SERVICE, SINGLE, discovery(URL, RESPONSE)), "modelDiscovery.match");
+            pasteDialog(UPDATE, dialog -> {
+                reject(dialog, json("openai", SERVICE, SINGLE, discovery(URL, RESPONSE, "\"match\":{}")), "modelDiscovery.match");
+                submit(dialog, json("openai", "https://First.example", discovery(URL, RESPONSE, FILTER)));
+            });
+            assertThat(table("discovery_match").getRowCount()).isOne();
+            assertThat(table("discovery_match").getValueAt(0, 0)).isEqualTo("tools");
+        });
+    }
+
+    @Test
+    public void invalidDiscoveryHeadersPreventCreationAndUpdate() throws Exception {
+        try (var server = new CatalogServer("{}", "{}")) {
+            pendingEdits(() -> {
+                String bad = "\"headers\":{\"Authorization\":\"private-value\"}";
+                rejectBoth(json("openai", server.url(), catalog(server.url(), bad)), "modelDiscovery.headers.Authorization");
+                rejectBoth(json("openai", server.url(), discovery(URL, LOOKUP.replace(FILTER, FILTER + "," + bad))),
+                    "supplementaryMetadata.headers.Authorization");
+            });
+            assertThat(server.requests).isEmpty();
+        }
+    }
+
+    @Test
+    public void pastedAddressesAllowHttpOnlyForLocalhostAndLoopback() throws Exception {
+        try (var server = new CatalogServer("{}", "{}")) {
+            pendingEdits(() -> {
+                rejectBoth(json("openai", "http://example.org"), "serviceAddress");
+                rejectBoth(json("openai", server.url(), catalog("http://example.org")), "modelDiscovery.url");
+                pasteDialog(PASTE, dialog -> {
+                    reject(dialog, json("openai", "http://example.org"), "serviceAddress");
+                    submit(dialog, json("openai", SERVICE, catalog(server.url())));
+                });
+                pasteDialog(UPDATE, dialog -> {
+                    reject(dialog, json("openai", server.url(), catalog("http://example.org")), "modelDiscovery.url");
+                    submit(dialog, json("openai", server.url(), catalog(SERVICE)));
+                });
+                assertThat(field("service_address").getText()).isEqualTo(server.url());
+            });
+            assertThat(server.requests).isEmpty();
+        }
+    }
+
+    @Test
+    public void invalidModelsPreventCreationAndUpdate() throws Exception {
+        pendingEdits(() -> {
+            rejectBoth(json("openai", SERVICE, "\"models\":1"), "models");
+            pasteDialog(UPDATE, dialog -> {
+                reject(dialog, json("openai", SERVICE, "\"models\":[\"one\",\"two,three\"]"), "models[1]");
+                submit(dialog, json("openai", "https://First.example", MIXED));
+            });
+            assertThat(field("models").getText()).isEqualTo("chat-*, special");
+        });
+    }
+
+    @Test
+    public void invalidCapabilitySourceLeavesPendingSettingsUnchanged() throws Exception {
+        pendingEdits(() -> {
+            for (String value : List.of("\"unknown\"", "true", "\"supplementaryMetadata\""))
+                rejectBoth(json("openai", SERVICE, discovery(URL, "\"capabilitySource\":" + value)), "modelDiscovery.capabilitySource");
+        });
+    }
+
+    @Test
+    public void conflictingCatalogLeavesThePasteEditable() throws Exception {
+        pendingEdits(() -> {
+            String router = "\"capabilitySource\":\"openrouter\"";
+            rejectBoth(json("openai", SERVICE, SINGLE, discovery(URL, router, LOOKUP)),
+                "modelDiscovery.capabilitySource", "modelDiscovery.supplementaryMetadata");
+            updateJson(json("openai", "https://First.example", discovery(URL, LOOKUP)));
+            pasteDialog(UPDATE, dialog -> {
+                reject(dialog, json("openai", SERVICE, SINGLE, discovery(URL, NONE, LOOKUP)),
+                    "modelDiscovery.capabilitySource", "modelDiscovery.supplementaryMetadata");
+                submit(dialog, json("openai", "https://First.example", SINGLE, discovery(URL, NONE)));
+            });
+            assertThat(source().getSelectedItem()).isEqualTo(AICapabilitySource.NONE);
+        });
+    }
+
+    @Test
+    public void supplementaryMetadataRequiresItsOwnUrl() throws Exception {
+        pendingEdits(() -> {
+            for (String missing : List.of("", "\"url\":\" \",")) {
+                String catalog = "\"supplementaryMetadata\":{" + missing + FILTER + "}";
+                for (String settings : List.of(discovery(URL, catalog), discovery(URL, SUPPLIED, catalog)))
+                    rejectBoth(json("openai", SERVICE, settings), "modelDiscovery.supplementaryMetadata.url");
+            }
+        });
+    }
+
+    @Test
+    public void supplementaryCapabilitySourceRequiresItsOwnMatch() throws Exception {
+        pendingEdits(() -> {
+            String path = "modelDiscovery.supplementaryMetadata.match";
+            rejectBoth(json("openai", SERVICE, discovery(URL, FILTER, "\"supplementaryMetadata\":{" + URL + "}")), path);
+            pasteDialog(UPDATE, dialog -> {
+                reject(dialog, json("openai", SERVICE, discovery(URL, FILTER, SUPPLIED,
+                    LOOKUP.replace(FILTER, "\"match\":{}"))), path);
+                submit(dialog, json("openai", "https://First.example", discovery(URL, FILTER, SUPPLIED, LOOKUP)));
+            });
+            assertThat(source().getSelectedItem()).isEqualTo(AICapabilitySource.SUPPLEMENTARY_METADATA);
+        });
+    }
+
+    @Test
+    public void invalidModelIdPrefixPreventsCreationAndUpdate() throws Exception {
+        pendingEdits(() -> {
+            rejectBoth(json("openai", SERVICE, discovery(URL, "\"modelIdPrefix\":1")), "modelDiscovery.modelIdPrefix");
+            rejectBoth(json("openai", SERVICE, discovery(URL, LOOKUP.replace(FILTER, FILTER + ",\"modelIdPrefix\":\"a/\""))),
+                "modelDiscovery.supplementaryMetadata.modelIdPrefix");
+        });
+    }
+
+    @Test
+    public void updateFromJsonEditsOnlyTheSelectedConfiguration() throws Exception {
+        open();
+        configure(() -> {
+            assertThat(org.freeplane.core.ui.components.UITools.FONT_SCALE_FACTOR).isNotEqualTo(1f);
+            assertThat(components(editor, JButton.class)).extracting(JButton::getText).doesNotContain(UPDATE, "Copy UUID", "Delete");
+            button(editor, SELECT_PROVIDER).doClick(0);
+            MenuSelectionManager menus = MenuSelectionManager.defaultManager();
+            JPopupMenu menu = (JPopupMenu) menus.getSelectedPath()[0];
+            menus.clearSelectedPath();
+            assertThat(menu.getComponentCount()).isEqualTo(5);
+            assertThat(menu.getComponent(3)).isInstanceOf(JPopupMenu.Separator.class);
+            assertThat(((JMenuItem) menu.getComponent(4)).getText()).isEqualTo(PASTE);
+            createJson(json("openai", SERVICE));
+            createJson(json("openai", SERVICE));
+            for (int index : List.of(0, 1)) {
+                list().setSelectedIndex(index);
+                editor.validate();
+                int right = 0;
+                for (String action : List.of(UPDATE, "Copy UUID", "Delete")) {
+                    JButton button = button(editor, action);
+                    assertThat(button.getX()).isGreaterThanOrEqualTo(right);
+                    assertThat(button.getVisibleRect().getSize()).isEqualTo(button.getPreferredSize());
+                    right = button.getX() + button.getWidth();
+                }
+                updateJson(json("gemini", SERVICE + "/" + index));
+                assertThat(list().getSelectedIndex()).isEqualTo(index);
+                pasteDialog(UPDATE, dialog -> {
+                    input(dialog).setText(json("openai", SERVICE));
+                    button(dialog, "Cancel").doClick(0);
+                });
+                assertThat(field("service_address").getText()).isEqualTo(SERVICE + "/" + index);
+            }
+            list().setSelectedIndex(0);
+            assertThat(field("service_address").getText()).isEqualTo(SERVICE + "/0");
+        }, "Cancel");
+    }
+
+    @Test
+    public void acceptedUpdateReplacesOnlyTheSelectedCatalogDrafts() throws Exception {
+        saveAndRestart(() -> {
+            createJson(json("openai", SERVICE, discovery(URL)));
+            addRow("discovery_headers", "X-First", "1");
+            createJson(json("openai", SERVICE, discovery(URL, LOOKUP)));
+            addRow("supplementary_headers", "X-Second", "2");
+            addRow("discovery_headers", "X-Old", "value");
+            JTable table = table("discovery_headers");
+            assertThat(table.editCellAt(0, 0)).isTrue();
+            ((JTextComponent) table.getEditorComponent()).setText("bad name");
+            pasteDialog(UPDATE, dialog -> {
+                reject(dialog, "{}", "chatApiFormat");
+                button(dialog, "Cancel").doClick(0);
+            });
+            pasteDialog(UPDATE, dialog -> dialog.dispatchEvent(new WindowEvent(dialog, WindowEvent.WINDOW_CLOSING)));
+            assertThat(table("discovery_headers").getValueAt(0, 0)).isEqualTo("bad name");
+            assertThat(table("supplementary_headers").getValueAt(0, 0)).isEqualTo("X-Second");
+            updateJson(json("openai", SERVICE, discovery(URL, LOOKUP)));
+            assertThat(table("discovery_headers").getRowCount()).isZero();
+            assertThat(table("supplementary_headers").getRowCount()).isZero();
+            list().setSelectedIndex(0);
+            assertThat(table("discovery_headers").getValueAt(0, 0)).isEqualTo("X-First");
+            list().setSelectedIndex(1);
+            addRow("discovery_headers", "old", "3");
+            updateJson(json("openai", SERVICE));
+            assertThat(table("discovery_headers").getRowCount()).isZero();
+        });
+        var accounts = app.configuration.getConfigurations();
+        assertThat(accounts.get(0).getDiscovery().discovery().headers()).containsEntry("X-First", "1");
+        assertThat(accounts.get(1).getDiscovery().discovery().headers()).isEmpty();
+    }
+
+    @Test
+    public void pastingANewConfigurationNeverReplacesTheSelectedOne() throws Exception {
+        UUID id = add("First");
+        saveAndRestart(() -> {
+            createJson(json("openai", "https://First.example", "\"name\":\"First\""));
+            assertThat(list().getModel().getSize()).isEqualTo(2);
+            assertThat(selectedId()).isNotEqualTo(id);
+            assertThat(field("key").getText()).isEmpty();
+        });
+        assertThat(account(id).getApiKey()).isEqualTo("First-key");
+        assertThat(app.configuration.getConfigurations()).extracting(AIProviderSettings::getDisplayName)
+            .containsExactly("First", "First");
+    }
+
+    @Test
+    public void pastedNameSetsOnlyTheInitialDisplayName() throws Exception {
+        String published = json("openai", SERVICE, "\"name\":\"Example\"");
+        saveAndRestart(() -> {
+            createJson(published);
+            assertThat(field("name").getText()).isEqualTo("Example");
+            UUID work = selectedId();
+            edit("name", "Work");
+            createJson(published);
+            list().setSelectedIndex(0);
+            updateJson(published.replace(SERVICE, SERVICE + "/v2"));
+            assertThat(selectedId()).isEqualTo(work);
+            assertThat(field("name").getText()).isEqualTo("Work");
+            createJson(json("openai", SERVICE));
+            updateJson(published);
+            updateJson(json("openai", SERVICE));
+            createJson(published);
+            edit("name", "");
+            updateJson(published);
+            updateJson(json("openai", SERVICE));
+        });
+        var accounts = app.configuration.getConfigurations();
+        assertThat(accounts).extracting(AIProviderSettings::getDisplayName).containsExactly("Work", "Example", "Custom", "Custom");
+        assertThat(accounts.get(0).getServiceAddress()).isEqualTo(SERVICE + "/v2");
+        assertThat(accounts.get(1).getServiceAddress()).isEqualTo(SERVICE);
+        assertThat(app.configuration.savedProperties()).doesNotContainKey(prefix(accounts.get(2).getConfigurationId()) + "name")
+            .containsEntry(prefix(accounts.get(3).getConfigurationId()) + "name", "");
+    }
+
+    @Test
+    public void pastedUpdateChangesOnlyTheSelectedConfiguration() throws Exception {
+        UUID first = add("Same");
+        UUID second = add("Same");
+        app.configuration.setSelectedModelValue(second + "|model");
+        saveAndRestart(() -> {
+            list().setSelectedIndex(1);
+            edit("models", "edited");
+            updateJson(json("openai", "https://Same.example", SINGLE));
+            assertThat(field("models").getText()).isEqualTo("same");
+        });
+        assertThat(app.configuration.getConfigurations()).extracting(AIProviderSettings::getConfigurationId)
+            .containsExactly(first, second);
+        assertThat(account(first).getModelListConfiguration().getLiteralModelNames()).containsExactly("model");
+        assertThat(account(second).getModelListConfiguration().getLiteralModelNames()).containsExactly("same");
+        assertThat(account(second).getApiKey()).isEqualTo("Same-key");
+        assertThat(app.configuration.getSelectedModelValue()).isEqualTo(second + "|model");
+    }
+
+    @Test
+    public void pastingOpenAiFormatAlwaysCreatesACustomConfiguration() throws Exception {
+        List<String> services = List.of("OpenAI", "OpenRouter", "Requesty", "Example");
+        List<String> addresses = List.of("https://api.openai.com/v1", "https://openrouter.ai/api/v1",
+            "https://router.requesty.ai/v1", SERVICE);
+        saveAndRestart(() -> {
+            for (int i = 0; i < services.size(); i++)
+                createJson(json("openai", addresses.get(i), "\"name\":\"" + services.get(i) + "\"", SINGLE));
+            for (String name : services) {
+                choose("Custom", name);
+                assertThat(field("name").getText()).isEqualTo(name);
+            }
+        });
+        var accounts = app.configuration.getConfigurations();
+        assertThat(accounts).extracting(a -> a.getProvider().getProviderName()).containsOnly("custom");
+        assertThat(accounts).extracting(AIProviderSettings::getServiceAddress).containsExactlyElementsOf(addresses);
+        assertThat(accounts).extracting(AIProviderSettings::getDisplayName).containsExactlyElementsOf(services);
+    }
+
+    @Test
+    public void pastedConfigurationsRequireAKeyUnlessExplicitlyDisabled() throws Exception {
+        saveAndRestart(() -> {
+            for (String format : List.of("openai", "gemini", "ollama")) {
+                createJson(json(format, SERVICE, SINGLE));
+                assertThat(keyRequired().isSelected()).isTrue();
+                createJson(json(format, SERVICE, SINGLE, "\"apiKeyRequired\":true"));
+                assertThat(keyRequired().isSelected()).isTrue();
+                createJson(json(format, SERVICE, SINGLE, OPTIONAL));
+                assertThat(keyRequired().isSelected()).isFalse();
+            }
+        });
+        var accounts = app.configuration.getConfigurations();
+        assertThat(accounts).extracting(AIProviderSettings::isApiKeyRequired)
+            .containsExactly(true, true, false, true, true, false, true, true, false);
+        assertThat(new AIModelCatalog(app.configuration).getAvailableModels(true))
+            .extracting(AIModelDescriptor::getConfigurationId).containsExactlyInAnyOrder(accounts.get(2).getConfigurationId(),
+                accounts.get(5).getConfigurationId(), accounts.get(8).getConfigurationId());
+    }
+
+    @Test
+    public void omittingApiKeyRequiredKeepsTheCurrentRequirement() throws Exception {
+        UUID gemini = app.add("gemini", "Old", SERVICE, "gemini-key", "");
+        UUID ollama = app.add("ollama", "Local", SERVICE, "ollama-key", "");
+        saveAndRestart(() -> {
+            updateJson(json("ollama", SERVICE));
+            assertThat(keyRequired().isSelected()).isTrue();
+            list().setSelectedIndex(1);
+            updateJson(json("gemini", SERVICE));
+            assertThat(keyRequired().isSelected()).isFalse();
+            createJson(json("openai", SERVICE));
+            keyRequired().doClick(0);
+            updateJson(json("gemini", SERVICE));
+            assertThat(keyRequired().isSelected()).isFalse();
+        });
+        assertThat(app.configuration.getConfigurations()).extracting(AIProviderSettings::isApiKeyRequired)
+            .containsExactly(true, false, false);
+        saveAndRestart(() -> {
+            updateJson(json("ollama", SERVICE, OPTIONAL));
+            list().setSelectedIndex(1);
+            updateJson(json("gemini", SERVICE, "\"apiKeyRequired\":true"));
+        });
+        assertThat(account(gemini).isApiKeyRequired()).isFalse();
+        assertThat(account(ollama).isApiKeyRequired()).isTrue();
+        assertThat(account(gemini).getApiKey()).isEqualTo("gemini-key");
+        assertThat(account(ollama).getApiKey()).isEqualTo("ollama-key");
+    }
+
+    @Test
+    public void jsonUpdateKeepsThePredefinedConfigurationForResets() throws Exception {
+        UUID id = app.add("openrouter", "Router", SERVICE, null, "");
+        String newOrigin = "https://new.example/v1";
+        saveAndRestart(() -> updateJson(json("openai", newOrigin, OPTIONAL)));
+        assertThat(account(id).getModelsAddress()).isEmpty();
+        assertThat(account(id).getServiceAddress()).isEqualTo(newOrigin);
+        assertThat(account(id).isApiKeyRequired()).isFalse();
+        saveAndRestart(() -> {
+            choose("OpenRouter", "Router");
+            resetAddress();
+            assertThat(field("service_address").getText()).isEqualTo(AIChatModelFactory.DEFAULT_OPENROUTER_SERVICE_ADDRESS);
+            assertThat(field("models_address").getText()).isEmpty();
+            assertThat(keyRequired().isSelected()).isFalse();
+            reset("api_key_required");
+            assertThat(keyRequired().isSelected()).isTrue();
+        });
+    }
+
+    @Test
+    public void discoveryUrlResetUsesTheUpdatedChatApiFormat() throws Exception {
+        UUID first = app.add("custom", "First", SERVICE, null, "");
+        UUID second = app.add("ollama", "Second", SERVICE, null, "");
+        saveAndRestart(() -> {
+            updateJson(json("ollama", SERVICE, discovery(URL, NONE)));
+            assertThat(components(editor, JLabel.class)).extracting(JLabel::getText).contains("Custom - Chat API format: Ollama");
+            assertThat(field("models_address").getText()).isEqualTo(SERVICE + "/list");
+            reset("models_address");
+            assertThat(field("models_address").getText()).isEqualTo(SERVICE + "/api/tags");
+            list().setSelectedIndex(1);
+            updateJson(json("openai", SERVICE, discovery(URL, NONE)));
+            assertThat(components(editor, JLabel.class)).extracting(JLabel::getText).contains("Ollama - Chat API format: OpenAI-compatible");
+            reset("models_address");
+        });
+        assertThat(account(first).getProvider().getProviderName()).isEqualTo("custom");
+        assertThat(account(second).getProvider().getProviderName()).isEqualTo("ollama");
+        assertThat(account(first).getModelsAddress()).isEqualTo(SERVICE + "/api/tags");
+        assertThat(account(second).getModelsAddress()).isEqualTo(SERVICE + "/models");
+        assertThat(account(second).getDiscovery().capabilitySource()).isEqualTo(AICapabilitySource.NONE);
+    }
+
+    @Test
+    public void loadingProviderSettingsValidatesTheChatApiFormat() throws Exception {
+        UUID first = add("First");
+        UUID second = add("Second");
+        Properties values = exportAccount(first);
+        values.setProperty(prefix(first) + "chat_api_format", "gemini");
+        write(values);
+        open();
+        click("Load");
+        click("OK");
+        assertThat(account(first).getChatApiFormat().toString()).isEqualTo("Gemini");
+        assertThat(account(first).getApiKey()).isEqualTo("First-key");
+        values.remove(prefix(first) + "chat_api_format");
+        write(values);
+        open();
+        click("Load");
+        click("OK");
+        assertThat(account(first).getChatApiFormat().toString()).isEqualTo("OpenAI-compatible");
+        var before = app.configuration.savedProperties();
+        values.setProperty("other", "loaded");
+        values.setProperty(prefix(first) + "service_address", SERVICE);
+        values.setProperty(prefix(second) + "chat_api_format", "custom");
+        write(values);
+        open();
+        onEdt(() -> checkError(preferences, () -> button(preferences, "Load").doClick(0), second.toString(), "Chat API format"));
+        assertThat(unrelated().getText()).isEqualTo("loaded");
+        click("OK");
+        assertThat(app.configuration.savedProperties()).isEqualTo(before);
+    }
+
+    @Test
+    public void sameOriginUpdateKeepsTheKeyWithoutConfirmation() throws Exception {
+        UUID id = add("First");
+        saveAndRestart(() -> {
+            updateJson(json("openai", "https://first.example:443/v2"));
+            updateJson(json("openai", "https://first.example:443/v2", discovery(URL)));
+            assertThat(field("key").getText()).isEqualTo("First-key");
+        });
+        assertThat(account(id).getApiKey()).isEqualTo("First-key");
+        assertThat(app.configuration.savedProperties()).doesNotContainKey(prefix(id) + "key_uuid");
+    }
+
+    @Test
+    public void changingChatOriginRequiresConfirmationToClearTheKey() throws Exception {
+        UUID id = app.add("custom", "Old", SERVICE, "private-key", "");
+        app.save();
+        byte[] oldSecrets = Files.readAllBytes(app.directory.resolve("secrets.properties"));
+        String changed = json("openai", "https://new.example");
+        Runnable accept = () -> {
+            answerUpdate(changed, "Yes", SERVICE, "https://new.example");
+            assertThat(field("key").getText()).isEmpty();
+            assertThat(field("service_address").getText()).isEqualTo("https://new.example");
+        };
+        open();
+        configure(accept, "Cancel");
+        configure(accept, "OK");
+        assertThat(account(id).getApiKey()).isEqualTo("private-key");
+        click("Cancel");
+        assertThat(account(id).getServiceAddress()).isEqualTo(SERVICE);
+        saveAndRestart(accept);
+        assertThat(account(id).getApiKey()).isEmpty();
+        assertThat(account(id).getServiceAddress()).isEqualTo("https://new.example");
+        savedKeyUuid(id);
+        Files.write(app.directory.resolve("secrets.properties"), oldSecrets);
+        app.restart();
+        assertThat(account(id).getApiKey()).isEmpty();
+        saveAndRestart(() -> {
+            updateJson(json("openai", SERVICE));
+            changeAddress("");
+            edit("key", "private-key");
+            answerUpdate(changed, "Yes", "Empty address", "https://new.example");
+            assertThat(field("key").getText()).isEmpty();
+        });
+    }
+
+    @Test
+    public void decliningKeyDeletionKeepsTheAddressAndAppliesOtherSettings() throws Exception {
+        UUID id = add("First");
+        try (var server = new CatalogServer("{\"data\":[{\"id\":\"chat-a\"}]}", "{}")) {
+            String changed = json("openai", server.url(), MIXED, catalog(server.url() + "/models", NONE));
+            Runnable decline = () -> {
+                changeAddress("https://First.example/v2");
+                edit("key", "private-key");
+                answerUpdate(changed, "No", "https://first.example", server.url());
+                assertThat(field("service_address").getText()).isEqualTo("https://First.example/v2");
+                assertThat(field("key").getText()).isEqualTo("private-key");
+                assertThat(field("models").getText()).isEqualTo("chat-*, special");
+                assertThat(field("models_address").getText()).isEqualTo(server.url() + "/models");
+            };
+            open();
+            configure(decline, "OK");
+            click("Cancel");
+            assertThat(account(id).getApiKey()).isEqualTo("First-key");
+            saveAndRestart(decline);
+            UUID key = savedKeyUuid(id);
+            assertThat(offered()).containsExactly("chat-a");
+            assertThat(server.keys).containsOnlyNulls();
+            saveAndRestart(() -> answerUpdate(json("gemini", server.url()), "No", server.url()));
+            assertThat(account(id).getChatApiFormat().toString()).isEqualTo("Gemini");
+            assertThat(account(id).getServiceAddress()).isEqualTo("https://First.example/v2");
+            assertThat(account(id).getApiKey()).isEqualTo("private-key");
+            assertThat(savedKeyUuid(id)).isEqualTo(key);
+            saveAndRestart(() -> {
+                answerKeyDeletion("Yes", () -> changeAddress(""));
+                edit("key", "private-key");
+                answerUpdate(changed, "No", "Empty address");
+            });
+            assertThat(account(id).getServiceAddress()).isEmpty();
+            assertThat(account(id).getApiKey()).isEqualTo("private-key");
+            assertThat(offered()).isEmpty();
+            assertThat(server.requests).containsExactly("/models");
+        }
+    }
+
+
+    private static final String MODELS = """
+        {"data":[{"id":"chat-a","tools":true,"type":"chat"},{"id":"chat-ab","tools":true,"type":"chat"},
+                 {"id":"chat-b","tools":false,"type":"other"},{"id":"other","tools":true},{"id":"special","tools":true}]}""";
+
+    private AIProviderSettings onlyAccount() {
+        var accounts = app.configuration.getConfigurations();
+        assertThat(accounts).hasSize(1);
+        return accounts.get(0);
+    }
+
+    private void chat(UUID id) {
+        app.configuration.setSelectedModelValue(id + "|same");
+        AIChatModelFactory.createChatLanguageModel(app.configuration).chat("Test");
+    }
+
+    @Test
+    public void providerDefinedHeadersApplyOnlyToDiscovery() throws Exception {
+        try (var server = new CatalogServer("{\"data\":[{\"id\":\"same\"}]}", "{}")) {
+            saveAndRestart(() -> {
+                createJson(json("openai", server.url(), catalog(server.url() + "/models", NONE,
+                    "\"headers\":{\"X-Catalog-Version\":\"2\"}")));
+                edit("key", "secret");
+                assertThat(table("discovery_headers").getValueAt(0, 1)).isEqualTo("2");
+                editCell(table("discovery_headers"), 0, 1, "3");
+            });
+            exportAndReload();
+            assertThat(onlyAccount().getDiscovery().discovery().headers()).containsEntry("X-Catalog-Version", "3");
+            assertThat(server.requests).isEmpty();
+            assertThat(offered()).containsExactly("same");
+            chat(onlyAccount().getConfigurationId());
+            assertThat(server.requests).containsExactly("/models", "/chat/completions");
+            assertThat(server.versions).containsExactly("3", null);
+        }
+    }
+
+    @Test
+    public void pastedChatApiFormatSelectsTheChatClient() throws Exception {
+        try (var server = new CatalogServer("{}", "{}")) {
+            saveAndRestart(() -> {
+                for (String format : List.of("openai", "gemini", "ollama")) {
+                    createJson(json(format, server.url(), SINGLE, "\"name\":\"Example\""));
+                    edit("key", format + "-key");
+                }
+            });
+            var accounts = app.configuration.getConfigurations();
+            assertThat(accounts).extracting(a -> a.getProvider().getProviderName()).containsExactly("custom", "gemini", "ollama");
+            assertThat(server.requests).isEmpty();
+            accounts.forEach(account -> chat(account.getConfigurationId()));
+            saveAndRestart(() -> updateJson(json("ollama", server.url(), SINGLE)));
+            chat(accounts.get(0).getConfigurationId());
+            assertThat(server.requests).containsExactly("/chat/completions", "/models/same:generateContent", "/api/chat", "/api/chat");
+            assertThat(server.chatModels).containsExactly("same", "same", "same", "same");
+            assertThat(server.keys).containsExactly("Bearer openai-key", "gemini-key", "Bearer ollama-key", "Bearer openai-key");
+        }
+    }
+
+    @Test
+    public void sameOriginFormatChangeKeepsTheKeyAndSavedSelection() throws Exception {
+        try (var server = new CatalogServer("""
+                {"data":[{"id":"previous"}],"models":[{"name":"models/same"}]}""", "{}")) {
+            UUID id = app.add("openrouter", "Work", server.url(), "private-key", "");
+            app.configuration.setSelectedModelValue(id + "|same");
+            String url = catalog(server.url() + "/models", NONE);
+            saveAndRestart(() -> updateJson(json("openai", server.url(), url)));
+            assertThat(offered()).containsExactly("previous");
+            saveAndRestart(() -> {
+                updateJson(json("gemini", server.url(), url));
+                choose("OpenRouter", "Work");
+                assertThat(selectedId()).isEqualTo(id);
+                assertThat(field("key").getText()).isEqualTo("private-key");
+            });
+            exportAndReload();
+            assertThat(app.read(file.getName())).containsEntry(prefix(id) + "chat_api_format", "gemini")
+                .containsEntry(prefix(id) + "provider", "openrouter");
+            assertThat(offered()).containsExactly("same");
+            assertThat(app.configuration.getSelectedModelValue()).isEqualTo(id + "|same");
+            AIChatModelFactory.createChatLanguageModel(app.configuration).chat("Test");
+            assertThat(server.requests).containsExactly("/models", "/models", "/models/same:generateContent");
+            assertThat(server.keys).containsExactly("Bearer private-key", "private-key", "private-key");
+            saveAndRestart(() -> updateJson(json("gemini", server.url(), "\"models\":[\"new\"]")));
+            onEdt(() -> {
+                AIModelSelector selector = new AIModelSelector(app.configuration, AIModelFilterState.shared(), List.of());
+                selector.setAvailableModelDescriptors(new AIModelCatalog(app.configuration).getAvailableModels(false),
+                    app.configuration.getSelectedModelValue());
+                assertThat(selector.getSelectedModel().isUnavailable()).isTrue();
+                assertThat(selector.getSelectedModel().getSelectionValue()).isEqualTo(id + "|same");
+            });
+        }
+    }
+
+    @Test
+    public void emptyModelsArrayClearsThePendingList() throws Exception {
+        try (var server = new CatalogServer(MODELS, "{}")) {
+            String empty = "\"models\":[]";
+            saveAndRestart(() -> {
+                createJson(json("openai", server.url(), empty, OPTIONAL));
+                edit("models", "edited");
+                updateJson(json("openai", server.url(), empty, catalog(server.url(), NONE)));
+                assertThat(field("models").getText()).isEmpty();
+            });
+            assertThat(offered()).containsExactlyInAnyOrder("chat-a", "chat-ab", "chat-b", "other", "special");
+            saveAndRestart(() -> {
+                edit("models", "second");
+                updateJson(json("openai", server.url(), empty));
+                assertThat(field("models").getText()).isEmpty();
+            });
+            assertThat(offered()).isEmpty();
+            assertThat(server.requests).hasSize(1);
+        }
+    }
+
+    @Test
+    public void pastedUpdateWithoutModelsKeepsPendingModelList() throws Exception {
+        saveAndRestart(() -> {
+            createJson(json("openai", SERVICE, SINGLE));
+            edit("models", "edited");
+            edit("key", "pending");
+            updateJson(json("openai", SERVICE + "/v2"));
+            pasteDialog(UPDATE, dialog -> {
+                input(dialog).setText(json("openai", SERVICE, SINGLE));
+                button(dialog, "Cancel").doClick(0);
+            });
+            assertThat(field("models").getText()).isEqualTo("edited");
+            assertThat(field("key").getText()).isEqualTo("pending");
+            edit("key", "final");
+            edit("models", "last");
+        });
+        assertThat(offered()).containsExactly("last");
+        assertThat(onlyAccount().getApiKey()).isEqualTo("final");
+    }
+
+    @Test
+    public void pastedCapabilitySourceSelectsTheCorrespondingChoice() throws Exception {
+        saveAndRestart(() -> {
+            for (AICapabilitySource choice : AICapabilitySource.values()) {
+                String source = "\"capabilitySource\":\"" + choice.value() + "\"";
+                String settings = choice == AICapabilitySource.SUPPLEMENTARY_METADATA
+                    ? discovery(URL, source, LOOKUP) : discovery(URL, source, FILTER);
+                createJson(json("openai", SERVICE, settings));
+                editor.validate();
+                assertThat(source().getSelectedItem()).isEqualTo(choice);
+                assertThat(source().getWidth()).isGreaterThanOrEqualTo(source().getPreferredSize().width);
+            }
+        });
+        open();
+        configure(() -> {
+            for (AICapabilitySource choice : AICapabilitySource.values()) {
+                source().setSelectedItem(choice);
+                assertThat(source().getSelectedItem()).isEqualTo(choice);
+            }
+        }, "Cancel");
+        click("OK");
+        assertThat(app.configuration.getConfigurations()).extracting(a -> a.getDiscovery().capabilitySource())
+            .containsExactly(AICapabilitySource.values());
+    }
+
+    @Test
+    public void omittingCapabilitySourceSelectsTheSuppliedCatalog() throws Exception {
+        String published = json("openai", SERVICE, discovery(URL, LOOKUP));
+        saveAndRestart(() -> {
+            createJson(published);
+            assertThat(source().getSelectedItem()).isEqualTo(AICapabilitySource.SUPPLEMENTARY_METADATA);
+            source().setSelectedItem(AICapabilitySource.NONE);
+            updateJson(published);
+            assertThat(source().getSelectedItem()).isEqualTo(AICapabilitySource.SUPPLEMENTARY_METADATA);
+        });
+        exportAndReload();
+        var discovery = onlyAccount().getDiscovery();
+        assertThat(discovery.capabilitySource()).isEqualTo(AICapabilitySource.SUPPLEMENTARY_METADATA);
+        assertThat(discovery.supplementaryMetadata().url()).isEqualTo("https://other.example/lookup");
+        saveAndRestart(() -> updateJson(json("openai", SERVICE, discovery(URL))));
+        assertThat(onlyAccount().getDiscovery().capabilitySource()).isEqualTo(AICapabilitySource.OPENROUTER);
+        assertThat(onlyAccount().getDiscovery().supplementaryMetadata().url()).isEqualTo("https://openrouter.ai/api/v1/models");
+    }
+
+    @Test
+    public void omittingBothSourceAndCatalogSelectsOpenRouter() throws Exception {
+        String published = json("ollama", SERVICE, discovery(URL));
+        saveAndRestart(() -> {
+            choose("Ollama");
+            source().setSelectedItem(AICapabilitySource.NONE);
+            updateJson(published);
+            createJson(published);
+            createJson(json("ollama", SERVICE, discovery(URL, "\"capabilitySource\":\"openrouter\"")));
+        });
+        var accounts = app.configuration.getConfigurations();
+        var expected = accounts.get(0).getDiscovery();
+        assertThat(expected.capabilitySource()).isEqualTo(AICapabilitySource.OPENROUTER);
+        assertThat(accounts).extracting(AIProviderSettings::getDiscovery).containsExactly(expected, expected, expected);
+        saveAndRestart(() -> {
+            for (int index : List.of(0, 1, 2)) {
+                list().setSelectedIndex(index);
+                assertDefaultLookup();
+            }
+            reset("capability_source");
+            assertThat(source().getSelectedItem()).isEqualTo(AICapabilitySource.OLLAMA);
+        });
+    }
+
+    private void assertDefaultLookup() {
+        assertThat(source().getSelectedItem()).isEqualTo(AICapabilitySource.OPENROUTER);
+        assertThat(field("supplementary_url").getText()).isEqualTo("https://openrouter.ai/api/v1/models");
+        assertThat(table("supplementary_headers").getRowCount()).isEqualTo(2);
+        assertThat(table("supplementary_match").getRowCount()).isEqualTo(2);
+    }
+
+    @Test
+    public void disablingCapabilityChecksKeepsDiscoveryAndFiltersActive() throws Exception {
+        try (var server = new CatalogServer("""
+                {"data":[{"id":"chat-local","type":"chat"},{"id":"other","type":"chat"},{"id":"chat-b","type":"image"}]}""", "{}")) {
+            saveAndRestart(() -> {
+                createJson(json("openai", server.url(), OPTIONAL, "\"models\":[\"chat-*\"]",
+                    catalog(server.url(), NONE, "\"match\":{\"type\":\"chat\"}")));
+                assertThat(source().getSelectedItem()).isEqualTo(AICapabilitySource.NONE);
+            });
+            exportAndReload();
+            List<java.net.URL> external = new ArrayList<>();
+            assertThat(ProviderTestAccounts.localCatalog(app.configuration, external).getAvailableModels(true))
+                .extracting(AIModelDescriptor::getModelName).containsExactly("chat-local");
+            assertThat(external).isEmpty();
+            open();
+            configure(() -> source().setSelectedItem(AICapabilitySource.OPENROUTER), "Cancel");
+            click("OK");
+            assertThat(onlyAccount().getDiscovery().capabilitySource()).isEqualTo(AICapabilitySource.NONE);
+        }
+    }
+
+    @Test
+    public void withoutDiscoveryOnlyLiteralIdsAreOffered() throws Exception {
+        try (var server = new CatalogServer(MODELS, "{}")) {
+            open();
+            configure(() -> {
+                for (String list : List.of(SINGLE, MIXED, "\"models\":[\"chat-*\"]", "\"models\":[]"))
+                    createJson(json("openai", server.url(), OPTIONAL, list));
+            }, "OK");
+            click("OK");
+            assertThat(offered()).containsExactlyInAnyOrder("same", "special");
+            app.restart();
+            assertThat(offered()).containsExactlyInAnyOrder("same", "special");
+            assertThat(server.requests).isEmpty();
+            saveAndRestart(() -> {
+                list().setSelectedIndex(1);
+                assertThat(field("models").getText()).isEqualTo("chat-*, special");
+                updateJson(json("openai", server.url(), catalog(server.url(), NONE)));
+            });
+            assertThat(offered()).containsExactlyInAnyOrder("same", "special", "chat-a", "chat-ab", "chat-b");
+        }
+    }
+
+
+    @Test
+    public void pastedModelIdPrefixWorksWithEitherExternalCatalog() throws Exception {
+        saveAndRestart(() -> {
+            createJson(json("gemini", SERVICE, discovery(URL, "\"capabilitySource\":\"openrouter\"", "\"modelIdPrefix\":\"google/\"")));
+            assertThat(field("model_id_prefix").getText()).isEqualTo("google/");
+            updateJson(json("gemini", SERVICE, discovery(URL, LOOKUP, "\"modelIdPrefix\":\"other/\"")));
+            assertThat(field("model_id_prefix").getText()).isEqualTo("other/");
+            updateJson(json("gemini", SERVICE, discovery(URL, "\"modelIdPrefix\":\"new/\"")));
+        });
+        exportAndReload();
+        assertThat(onlyAccount().getDiscovery().modelIdPrefix()).isEqualTo("new/");
+        saveAndRestart(() -> updateJson(json("gemini", SERVICE, discovery(URL))));
+        assertThat(onlyAccount().getDiscovery().modelIdPrefix()).isEmpty();
+        saveAndRestart(() -> reset("model_id_prefix"));
+        assertThat(onlyAccount().getDiscovery().modelIdPrefix()).isEqualTo("google/");
+    }
+
+    @Test
+    public void pastedCatalogsKeepSeparateFilters() throws Exception {
+        saveAndRestart(() -> {
+            createJson(json("openai", SERVICE, discovery(URL, "\"match\":{\"type\":\"chat\"}", LOOKUP, "\"modelIdPrefix\":\"p/\"")));
+            editCell(table("supplementary_match"), 0, 0, "calls");
+        });
+        var settings = onlyAccount().getDiscovery();
+        assertThat(settings.modelIdPrefix()).isEqualTo("p/");
+        assertThat(settings.discovery().url()).isEqualTo(SERVICE + "/list");
+        assertThat(settings.discovery().match().toString()).isEqualTo("{\"type\":\"chat\"}");
+        assertThat(settings.supplementaryMetadata().url()).isEqualTo("https://other.example/lookup");
+        assertThat(settings.supplementaryMetadata().match().toString()).isEqualTo("{\"calls\":true}");
+    }
+
+    @Test
+    public void pastedDiscoveryUrlReplacesEditsAndShowsTheDefaultCapabilityCheck() throws Exception {
+        try (var server = new CatalogServer("{\"data\":[{\"id\":\"same\"},{\"id\":\"stranger\"}]}", "{}")) {
+            saveAndRestart(() -> createJson(json("openai", server.url(), OPTIONAL, catalog(server.url(), LOOKUP, FILTER))));
+            var previous = onlyAccount().getDiscovery();
+            Runnable replace = () -> {
+                edit("models", "s*");
+                for (String name : List.of("discovery", "supplementary")) {
+                    addRow(name + "_match", "old", "Equals string", "a");
+                    addRow(name + "_headers", "X-Old", "old");
+                }
+                edit("model_id_prefix", "old/");
+                updateJson(json("openai", server.url(), catalog(server.url())));
+                assertThat(field("models_address").getText()).isEqualTo(server.url());
+                assertThat(field("models").getText()).isEqualTo("s*");
+                assertThat(field("model_id_prefix").getText()).isEmpty();
+                assertThat(table("discovery_match").getRowCount()).isZero();
+                assertThat(table("discovery_headers").getRowCount()).isZero();
+                assertDefaultLookup();
+            };
+            open();
+            configure(replace, "Cancel");
+            click("OK");
+            assertThat(onlyAccount().getDiscovery()).isEqualTo(previous);
+            saveAndRestart(replace);
+            saveAndRestart(() -> updateJson(json("openai", server.url(), catalog(server.url() + "/changed"))));
+            List<java.net.URL> external = new ArrayList<>();
+            assertThat(ProviderTestAccounts.localCatalog(app.configuration, external).getAvailableModels(true))
+                .extracting(AIModelDescriptor::getModelName).containsExactly("same");
+            assertThat(external).extracting(java.net.URL::toString).containsExactly("https://openrouter.ai/api/v1/models");
+            assertThat(server.requests).containsExactly("/changed");
+        }
+    }
+
+    @Test
+    public void pastedCatalogFiltersAndHeadersReplaceRatherThanMerge() throws Exception {
+        try (var server = new CatalogServer(MODELS, "{\"data\":[{\"id\":\"chat-a\",\"tools\":true}]}")) {
+            String replacement = catalog(server.url(), FILTER, "\"headers\":{\"X-Version\":\"list\"}",
+                "\"supplementaryMetadata\":{\"url\":\"" + server.url() + "/lookup\"," + FILTER
+                + ",\"headers\":{\"X-Version\":\"lookup\"}}");
+            String old = replacement.replace("\"tools\":true", "\"tools\":true,\"old\":true")
+                .replace("\"X-Version\":", "\"X-Old\":\"x\",\"X-Version\":");
+            saveAndRestart(() -> createJson(json("openai", server.url(), OPTIONAL,
+                old.replace("\"modelDiscovery\":{", "\"modelDiscovery\":{\"modelIdPrefix\":\"old/\","))));
+            saveAndRestart(() -> updateJson(json("openai", server.url(), replacement)));
+            var settings = onlyAccount().getDiscovery();
+            for (var catalog : List.of(settings.discovery(), settings.supplementaryMetadata())) {
+                assertThat(catalog.headers()).containsOnlyKeys("X-Version");
+                assertThat(catalog.match().size()).isOne();
+            }
+            assertThat(settings.modelIdPrefix()).isEmpty();
+            assertThat(offered()).containsExactly("chat-a");
+            assertThat(server.versions).containsExactly("list", "lookup");
+        }
+    }
+
+    @Test
+    public void discoveryCapabilityCheckReplacesTheSupplementaryCatalog() throws Exception {
+        try (var server = new CatalogServer(MODELS, "{}")) {
+            saveAndRestart(() -> createJson(json("openai", server.url(), OPTIONAL,
+                catalog(server.url(), LOOKUP.replace("https://other.example", server.url())))));
+            String revised = json("openai", server.url(), catalog(server.url(), RESPONSE, FILTER));
+            var previous = onlyAccount().getDiscovery();
+            open();
+            configure(() -> updateJson(revised), "Cancel");
+            click("OK");
+            assertThat(onlyAccount().getDiscovery()).isEqualTo(previous);
+            saveAndRestart(() -> updateJson(revised));
+            assertThat(onlyAccount().getDiscovery().supplementaryMetadata().url()).isEmpty();
+            assertThat(offered()).containsExactlyInAnyOrder("chat-a", "chat-ab", "special", "other");
+            assertThat(server.requests).containsExactly("/");
+        }
+    }
+
+    @Test
+    public void pastedMatchChecksNestedBooleanAndStringFields() throws Exception {
+        try (var server = new CatalogServer("""
+                {"data":[{"id":"yes","output":"text","features":{"functions":true}},
+                         {"id":"image","output":"image","features":{"functions":true}},
+                         {"id":"false","output":"text","features":{"functions":false}},
+                         {"id":"string","output":"text","features":{"functions":"true"}}]}""", "{}")) {
+            saveAndRestart(() -> createJson(json("openai", server.url(), OPTIONAL,
+                catalog(server.url(), RESPONSE, "\"match\":{\"output\":\"text\",\"features.functions\":true}"))));
+            assertThat(offered()).containsExactly("yes");
+            saveAndRestart(() -> editCell(table("discovery_match"), 0, 2, "image"));
+            assertThat(offered()).containsExactly("image");
+        }
+    }
+
+    @Test
+    public void pastedLiteralIdsSkipDiscoveryButKeepItsSettings() throws Exception {
+        try (var server = new CatalogServer(MODELS, "{}")) {
+            String settings = catalog(server.url(), RESPONSE, FILTER);
+            String fixed = json("openai", server.url(), OPTIONAL, settings, "\"models\":[\"special\",\"private\"]");
+            saveAndRestart(() -> createJson(fixed));
+            assertThat(offered()).containsExactlyInAnyOrder("special", "private");
+            assertThat(server.requests).isEmpty();
+            saveAndRestart(() -> {
+                assertThat(field("models_address").getText()).isEqualTo(server.url());
+                assertThat(table("discovery_match").getRowCount()).isOne();
+                edit("models", "");
+            });
+            assertThat(offered()).containsExactlyInAnyOrder("chat-a", "chat-ab", "special", "other");
+            saveAndRestart(() -> updateJson(fixed));
+            assertThat(offered()).containsExactlyInAnyOrder("special", "private");
+            assertThat(server.requests).hasSize(1);
+            saveAndRestart(() -> edit("models", "chat-*, special"));
+            assertThat(offered()).containsExactlyInAnyOrder("chat-a", "chat-ab", "special");
+            assertThat(server.requests).hasSize(2);
+        }
+    }
+
+    @Test
+    public void omittingModelDiscoveryRemovesSettingsAndStopsDiscovery() throws Exception {
+        try (var server = new CatalogServer(MODELS, "{}")) {
+            String simple = json("openai", server.url(), OPTIONAL);
+            saveAndRestart(() -> createJson(json("openai", server.url(), OPTIONAL, catalog(server.url(), NONE,
+                "\"match\":{\"type\":\"chat\"}", "\"headers\":{\"X-Version\":\"1\"}"))));
+            assertThat(offered()).containsExactlyInAnyOrder("chat-a", "chat-ab");
+            var previous = onlyAccount().getDiscovery();
+            open();
+            configure(() -> updateJson(simple), "Cancel");
+            click("OK");
+            assertThat(onlyAccount().getDiscovery()).isEqualTo(previous);
+            saveAndRestart(() -> {
+                updateJson(simple);
+                assertThat(field("models_address").getText()).isEmpty();
+                assertThat(table("discovery_match").getRowCount()).isZero();
+            });
+            assertThat(offered()).isEmpty();
+            assertThat(server.requests).hasSize(1);
+            saveAndRestart(() -> {
+                edit("models_address", server.url());
+                source().setSelectedItem(AICapabilitySource.NONE);
+            });
+            assertThat(offered()).hasSize(5);
+            saveAndRestart(() -> {
+                updateJson(json("openai", server.url(), catalog(server.url(), LOOKUP, "\"headers\":{\"X-Version\":\"2\"}")));
+                edit("models_address", "");
+            });
+            saveAndRestart(() -> updateJson(simple));
+            String prefix = prefix(onlyAccount().getConfigurationId());
+            assertThat(app.configuration.savedProperties()).containsEntry(prefix + "discovery_disabled", "true")
+                .doesNotContainKeys(prefix + "models_address", prefix + "supplementary_url", prefix + "discovery_headers",
+                    prefix + "supplementary_match", prefix + "discovery_match", prefix + "capability_source");
+            saveAndRestart(() -> {
+                edit("models_address", server.url());
+                assertDefaultLookup();
+                assertThat(table("discovery_headers").getRowCount()).isZero();
+            });
+        }
+    }
+
+    @Test
+    public void pastedModelPatternsFilterIdsFromTheDiscoveryUrl() throws Exception {
+        try (var server = new CatalogServer(MODELS, "{}")) {
+            saveAndRestart(() -> {
+                createJson(json("openai", server.url(), OPTIONAL, "\"models\":[\"chat-*\"]", catalog(server.url(), RESPONSE, FILTER)));
+                assertThat(field("models").getText()).isEqualTo("chat-*");
+                assertThat(components(editor, JLabel.class)).extracting(JLabel::getText)
+                    .noneMatch(label -> label != null && label.toLowerCase(java.util.Locale.ROOT).contains("pattern"));
+                edit("models", "chat-?");
+            });
+            assertThat(offered()).containsExactly("chat-a");
+        }
+    }
+
+    @Test
+    public void mixedModelListOffersLiteralAndWildcardMatches() throws Exception {
+        try (var server = new CatalogServer("""
+                {"data":[{"id":"chat-large","output":"text"},{"id":"special","output":"text"},
+                         {"id":"chat-small","output":"text"},{"id":"other","output":"text"},
+                         {"id":"chat-image","output":"image"}]}""", "{}")) {
+            open();
+            configure(() -> createJson(json("openai", server.url(), OPTIONAL,
+                "\"models\":[\"chat-*\",\"special\",\"chat-small\"]",
+                catalog(server.url(), RESPONSE, "\"match\":{\"output\":\"text\"}"))), "OK");
+            click("OK");
+            assertThat(offered()).containsExactlyInAnyOrder("chat-large", "special", "chat-small");
+            app.restart();
+            var available = new AIModelCatalog(app.configuration).getAvailableModels(true);
+            onEdt(() -> {
+                AIModelSelector selector = new AIModelSelector(app.configuration, AIModelFilterState.shared(), List.of());
+                selector.setAvailableModelDescriptors(available, null);
+                for (var model : available)
+                    assertThat(selector.hasAvailableModelSelection(model.getSelectionValue())).isTrue();
+            });
+            assertThat(available).extracting(AIModelDescriptor::getModelName)
+                .containsExactlyInAnyOrder("chat-large", "special", "chat-small");
         }
     }
 

@@ -47,6 +47,22 @@ Configure providers
   If two accounts offer the same model ID, both entries remain in the list
   and can look identical.
 
+Paste a provider configuration
+- In **Configure providers**, choose **Select provider ▾ → Paste JSON…**
+  to add a new configuration. To update one, select it and click
+  **Update from JSON…**. The update keeps its name and saved model
+  references. It replaces discovery settings, even if the new JSON
+  omits discovery. Omission disables discovery.
+- Paste one object without credentials or UUIDs. Click OK. Correct any
+  reported error in the same dialog, or cancel to discard the paste.
+  Check the service address, discovery destinations, format and models.
+  If asked **Delete the API key?**, No keeps the old address and key
+  but applies the other eligible settings.
+- Enter a key if required. Click OK in Configure providers and then in
+  Preferences. Cancelling either dialog discards the changes made in it.
+- For publishers: [Provider configuration guide](provider-configuration.md)
+  and [JSON Schema](provider-configuration.schema.json).
+
 Models and discovery
 
 Separate model IDs or patterns in **Models** with commas or newlines.
@@ -73,7 +89,7 @@ the URL derived from the current service address.
 Capability source
 
 Choose one source under **Model discovery**. Only changing or resetting
-**Capability source** changes the choice. A failed check never causes
+**Capability source** changes the choice during manual editing. A failed check never causes
 Freeplane to try another source.
 
 - **OpenRouter** (OpenAI, Gemini and Custom): when discovery returns

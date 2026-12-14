@@ -28,7 +28,7 @@ public class AIProviderConfiguration {
     public static final List<String> FIELDS = List.of("provider", "name", "service_address", "models_address", "models",
         "key", "key_uuid", "secret_key_uuid", "api_key_required", "discovery_disabled", "discovery_match",
         "discovery_headers", "model_id_prefix", "supplementary_url", "supplementary_match",
-        "supplementary_headers", "capability_source");
+        "supplementary_headers", "capability_source", "chat_api_format");
 
     private final ResourceController resourceController;
 
@@ -112,8 +112,11 @@ public class AIProviderConfiguration {
         boolean legacyRequirement = provider != AIProvider.CUSTOM && provider != AIProvider.OLLAMA;
         boolean required = booleanSetting(values, prefix, "api_key_required", legacyRequirement);
         boolean disabled = booleanSetting(values, prefix, "discovery_disabled", false);
-        return new AIProviderSettings(id, values.getOrDefault(prefix + "name", ""), provider,
-            address, AIModelDiscoverySettings.resolve(provider, address, disabled, field -> values.get(prefix + field)),
+        String format = values.get(prefix + "chat_api_format");
+        AIChatApiFormat chatApiFormat = format == null ? provider.getDefaultChatApiFormat() : AIChatApiFormat.parse(format);
+        AIModelDiscoverySettings discovery = AIModelDiscoverySettings.resolve(provider, chatApiFormat, address, disabled,
+            field -> values.get(prefix + field));
+        return new AIProviderSettings(id, values.getOrDefault(prefix + "name", ""), provider, chatApiFormat, address, discovery,
             values.getOrDefault(prefix + "key", ""), required, AIModelListConfiguration.parse(values.get(prefix + "models")));
     }
 
