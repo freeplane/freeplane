@@ -31,8 +31,12 @@ public enum AIProvider {
         return defaultAddress;
     }
 
-    public boolean requiresAddress() {
-        return this == CUSTOM || this == OLLAMA;
+    public AIChatApiFormat getDefaultChatApiFormat() {
+        return switch (this) {
+            case GEMINI -> AIChatApiFormat.GEMINI;
+            case OLLAMA -> AIChatApiFormat.OLLAMA;
+            default -> AIChatApiFormat.OPENAI;
+        };
     }
 
     public List<String> fields() {

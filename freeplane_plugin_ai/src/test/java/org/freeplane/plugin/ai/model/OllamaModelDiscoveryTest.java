@@ -1,125 +1,109 @@
 package org.freeplane.plugin.ai.model;
 
-import static org.freeplane.plugin.ai.model.ProviderTestAccounts.accountId;
-
-import java.io.IOException;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Deque;
-import java.util.List;
-import org.junit.Test;
-
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.freeplane.plugin.ai.model.ProviderTestAccounts.configuration;
+import static org.freeplane.plugin.ai.model.ProviderTestAccounts.settings;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.junit.Test;
+
 public class OllamaModelDiscoveryTest {
+    private final OpenAICompatibleModelDiscovery metadata = mock(OpenAICompatibleModelDiscovery.class);
+    private final StubHttpURLConnection.Responses responses = new StubHttpURLConnection.Responses();
+    private final OllamaModelDiscovery discovery = new OllamaModelDiscovery() {
+        @Override protected HttpURLConnection openConnection(URL url) {
+            return responses.open(url);
+        }
+    };
+
+    private List<String> models(Map<String, String> fields) {
+        var config = configuration(settings("ollama", fields));
+        var catalog = new AIModelCatalog(config, new AIModelCatalogState(), metadata,
+            mock(GeminiModelDiscovery.class), discovery);
+        return catalog.getAvailableModels(true).stream().map(AIModelDescriptor::getModelName).toList();
+    }
+
+    private static final String CAPABLE = "{\"capabilities\":[\"completion\",\"tools\"]}";
+    private static final String TAGS = "{\"models\":[{\"name\":\"capable\"},{\"name\":\"other\"}]}";
+
     @Test
     public void retainsCompletionModelsWithTools() {
-        OpenRouterModelMetadataCatalog metadata = mock(OpenRouterModelMetadataCatalog.class);
-        RecordingOllamaDiscovery discovery = new RecordingOllamaDiscovery(metadata);
-        discovery.addResponse(200, "{\"models\":[{\"name\":\"capable\"},{\"name\":\"no-tools\"},{\"name\":\"no-text\"}]}");
-        discovery.addResponse(200, "{\"capabilities\":[\"completion\",\"tools\"]}");
-        discovery.addResponse(200, "{\"capabilities\":[\"completion\"]}");
-        discovery.addResponse(200, "{\"capabilities\":[\"tools\"]}");
+        responses.add("{\"models\":[{\"name\":\"capable\"},{\"name\":\"no-tools\"},{\"name\":\"no-text\"}]}");
+        responses.add(CAPABLE);
+        responses.add("{\"capabilities\":[\"completion\"]}");
+        responses.add("{\"capabilities\":[\"tools\"]}");
 
-        AIModelDiscoveryResult result = discovery.discover(configuration(""));
-
-        assertThat(result.isSuccessful()).isTrue();
-        assertThat(result.getModels()).extracting(DiscoveredAIModel::getModelName)
-            .containsExactly("capable");
+        assertThat(models(Map.of())).containsExactly("capable");
         verifyNoInteractions(metadata);
     }
 
     @Test
     public void failedTagsRequestFailsDiscovery() {
-        OpenRouterModelMetadataCatalog metadata = mock(OpenRouterModelMetadataCatalog.class);
-        RecordingOllamaDiscovery discovery = new RecordingOllamaDiscovery(metadata);
-        discovery.addResponse(500, "");
-
-        AIModelDiscoveryResult result = discovery.discover(configuration(""));
-
-        assertThat(result.isSuccessful()).isFalse();
+        responses.fail();
+        assertThat(discovery.discover(settings("ollama", Map.of())).isSuccessful()).isFalse();
         verifyNoInteractions(metadata);
     }
 
     @Test
-    public void showFailureUsesExactOpenRouterFallback() {
-        OpenRouterModelMetadataCatalog metadata = mock(OpenRouterModelMetadataCatalog.class);
-        when(metadata.find("qualified/model")).thenReturn(toolCapable("qualified/model"));
-        RecordingOllamaDiscovery discovery = new RecordingOllamaDiscovery(metadata);
-        discovery.addResponse(200, "{\"models\":[{\"name\":\"qualified/model\"},{\"name\":\"unmatched\"}]}");
-        discovery.addResponse(500, "");
-        discovery.addResponse(500, "");
+    public void missingOllamaCapabilitiesExcludeOnlyThatModelWithoutOpenRouter() {
+        responses.add("""
+            {"models":[{"name":"failed"},{"name":"absent"},{"name":"empty"},{"name":"capable"}]}""");
+        responses.fail();
+        responses.add("{}");
+        responses.add("{\"capabilities\":[]}");
+        responses.add(CAPABLE);
 
-        AIModelDiscoveryResult result = discovery.discover(configuration(""));
-
-        assertThat(result.getModels()).extracting(DiscoveredAIModel::getModelName)
-            .containsExactly("qualified/model");
+        assertThat(models(Map.of())).containsExactly("capable");
+        verifyNoInteractions(metadata);
     }
 
     @Test
     public void appliesConfiguredBearerKeyToTagsAndShow() {
-        OpenRouterModelMetadataCatalog metadata = mock(OpenRouterModelMetadataCatalog.class);
-        RecordingOllamaDiscovery discovery = new RecordingOllamaDiscovery(metadata);
-        discovery.addResponse(200, "{\"models\":[{\"name\":\"capable\"}]}");
-        discovery.addResponse(200, "{\"capabilities\":[\"completion\",\"tools\"]}");
-
-        discovery.discover(configuration("ollama-key"));
-
-        assertThat(discovery.connections).hasSize(2);
-        assertThat(discovery.connections).extracting(
-            connection -> connection.getRequestHeader("Authorization"))
+        responses.add("{\"models\":[{\"name\":\"capable\"}]}");
+        responses.add(CAPABLE);
+        assertThat(models(Map.of())).containsExactly("capable");
+        assertThat(responses.connections).hasSize(2).extracting(c -> c.getRequestHeader("Authorization"))
             .containsOnly("Bearer ollama-key");
-        assertThat(discovery.connections.get(1).getRequestBody()).contains("\"model\":\"capable\"");
+        assertThat(responses.connections.get(1).getRequestBody()).contains("\"model\":\"capable\"");
     }
 
-    private AIProviderSettings configuration(String apiKey) {
-        return new AIProviderSettings(accountId("ollama"), "", AIProvider.OLLAMA,
-            "https://ollama.example", "", apiKey, AIModelListConfiguration.parse(""));
+    @Test
+    public void ollamaFiltersTagsBeforeRequestingModelDetails() {
+        responses.add("""
+            {"models":[{"name":"other","local":false},{"name":"capable","local":true}]}""");
+        responses.add(CAPABLE);
+
+        assertThat(models(Map.of("discovery_match", "{\"local\":true}", "discovery_headers", "{\"X-List\":\"1\"}")))
+            .containsExactly("capable");
+        assertThat(responses.connections).extracting(c -> c.getURL().getPath()).containsExactly("/api/tags", "/api/show");
+        assertThat(responses.connections.get(0).getRequestHeader("X-List")).isEqualTo("1");
+        var details = responses.connections.get(1);
+        assertThat(details.getRequestHeader("X-List")).isNull();
+        assertThat(details.getRequestHeader("Authorization")).isEqualTo("Bearer ollama-key");
+        assertThat(details.getRequestBody()).contains("\"model\":\"capable\"");
     }
 
-    private OpenAIModelItem toolCapable(String id) {
-        return OpenAIModelItem.create(
-            id,
-            Collections.singletonList("tools"),
-            Collections.singletonList("text"),
-            null,
-            null);
+    @Test
+    public void disabledCapabilityChecksRequestOnlyOllamaTags() {
+        responses.add(TAGS);
+        assertThat(models(Map.of("capability_source", "none"))).containsExactly("capable", "other");
+        assertThat(responses.connections).extracting(c -> c.getURL().getPath()).containsExactly("/api/tags");
+        verifyNoInteractions(metadata);
     }
 
-    private static class RecordingOllamaDiscovery extends OllamaModelDiscovery {
-        private final Deque<Response> responses = new ArrayDeque<>();
-        private final List<StubHttpURLConnection> connections = new ArrayList<>();
-
-        private RecordingOllamaDiscovery(OpenRouterModelMetadataCatalog metadataCatalog) {
-            super(metadataCatalog);
-        }
-
-        private void addResponse(int status, String body) {
-            responses.addLast(new Response(status, body));
-        }
-
-        @Override
-        protected HttpURLConnection openConnection(URL url) throws IOException {
-            Response response = responses.removeFirst();
-            StubHttpURLConnection connection = new StubHttpURLConnection(url, response.status, response.body);
-            connections.add(connection);
-            return connection;
-        }
-    }
-
-    private static class Response {
-        private final int status;
-        private final String body;
-
-        private Response(int status, String body) {
-            this.status = status;
-            this.body = body;
-        }
+    @Test
+    public void openRouterSourceSkipsOllamaModelDetails() throws Exception {
+        responses.add(TAGS);
+        when(metadata.supplementaryIds(any())).thenReturn(Set.of("other"));
+        assertThat(models(Map.of("capability_source", "openrouter"))).containsExactly("other");
+        assertThat(responses.connections).extracting(c -> c.getURL().getPath()).containsExactly("/api/tags");
     }
 }

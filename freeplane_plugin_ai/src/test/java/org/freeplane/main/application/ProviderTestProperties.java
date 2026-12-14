@@ -115,7 +115,7 @@ public class ProviderTestProperties extends TemporaryFolder {
         String list = resources.getProperty(AIProviderConfiguration.IDS);
         resources.setProperty(AIProviderConfiguration.IDS, AIProviderConfiguration.ids(list).stream()
             .filter(other -> !other.equals(id)).map(UUID::toString).collect(java.util.stream.Collectors.joining(",")));
-        for (String suffix : java.util.List.of("provider", "name", "service_address", "models", "models_address", "key"))
+        for (String suffix : AIProviderConfiguration.FIELDS)
             resources.removeUserProperty(AIProviderConfiguration.prefix(id) + suffix);
     }
 }

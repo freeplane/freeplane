@@ -193,7 +193,7 @@
 
   <g transform="translate(24 1614)">
     <text class="number" y="-18">04</text>
-    <text class="caption" x="38" y="-17">Custom configuration with a separate discovery URL</text>
+    <text class="caption" x="38" y="-17">Custom configuration after unchecking API key required</text>
     <use xlink:href="#frame"/>
     <use xlink:href="#two-accounts"/>
     <use xlink:href="#selected" y="167"/>
@@ -204,7 +204,7 @@
     <use xlink:href="#reset" x="411" y="173"/>
     <text x="438" y="178">http://localhost:8080/v1</text>
     <use xlink:href="#reset" x="411" y="217" class="disabled"/>
-    <use xlink:href="#reset" x="411" y="251" class="disabled"/>
+    <use xlink:href="#reset" x="411" y="251"/>
     <use xlink:href="#discovery-fields"/>
     <use xlink:href="#reset" x="411" y="283"/>
     <text x="438" y="288">http://localhost:8080/catalog/models</text>

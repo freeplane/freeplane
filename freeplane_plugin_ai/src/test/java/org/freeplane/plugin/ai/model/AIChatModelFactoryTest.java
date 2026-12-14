@@ -339,11 +339,8 @@ public class AIChatModelFactoryTest {
                                               String serviceAddress,
                                               String apiKey) {
         AIProviderSettings providerConfiguration =
-            new AIProviderSettings(accountId(provider.getProviderName()), "", provider,
-                serviceAddress,
-                serviceAddress + "/models",
-                apiKey,
-                AIModelListConfiguration.parse(""));
+            ProviderTestAccounts.settings(provider.getProviderName(),
+                java.util.Map.of("service_address", serviceAddress, "key", apiKey));
         when(configuration.getConfiguration(accountId(provider.getProviderName())))
             .thenReturn(providerConfiguration);
     }

@@ -448,4 +448,103 @@ public class ProviderConfigurationUpgradeTest {
     private UUID original() {
         return app.configuration.getConfigurations().get(0).getConfigurationId();
     }
+
+    @Test
+    public void upgradePreservesTheExistingApiKeyRequirement() throws Exception {
+        for (String source : List.of("fixed", "uuid", "uuid-with-override")) {
+            app.open(app.newFolder().toPath());
+            for (String provider : List.of("openai", "openrouter", "requesty", "custom", "gemini", "ollama")) {
+                String base = existingSettings(source, provider, "");
+                if (source.equals("uuid-with-override"))
+                    app.resources.setProperty(base + "api_key_required",
+                        Boolean.toString(List.of("custom", "ollama").contains(provider)));
+            }
+            for (int restart = 0; restart < 2; restart++) {
+                app.save();
+                app.restart();
+                var accounts = app.configuration.getConfigurations();
+                assertThat(accounts).hasSize(6);
+                for (var account : accounts) {
+                    String provider = account.getProvider().getProviderName();
+                    boolean legacyOptional = List.of("custom", "ollama").contains(provider);
+                    boolean optional = source.equals("uuid-with-override") ? !legacyOptional : legacyOptional;
+                    assertThat(account.getApiKey()).isEmpty();
+                    assertThat(account.isConfigured()).as(source + " " + provider).isEqualTo(optional);
+                    assertThat(account.isApiKeyRequired()).isEqualTo(!optional);
+                }
+            }
+        }
+    }
+
+    private String existingSettings(String source, String provider, String models) {
+        String address = "https://" + provider + ".example/api";
+        if (!source.equals("fixed")) {
+            app.migrate();
+            return prefix(app.add(provider, provider, address, null, models));
+        }
+        String base = "ai_" + provider + "_";
+        app.resources.setProperty(base + "service_address", address);
+        app.resources.setProperty(base + "models", models);
+        return base;
+    }
+
+    @Test
+    public void geminiUpgradeKeepsBothDiscoveryChecks() throws Exception {
+        for (String source : List.of("fixed", "uuid")) {
+            app.open(app.newFolder().toPath());
+            existingSettings(source, "gemini", "");
+            app.save();
+            app.restart();
+
+            var account = app.configuration.getConfigurations().get(0);
+            var discovery = account.getDiscovery();
+            assertThat(account.getModelsAddress()).isEqualTo("https://gemini.example/api/models");
+            assertThat(discovery.discovery().match()).isEqualTo(json.readTree(
+                "{\"supportedGenerationMethods\":{\"contains\":\"generateContent\"}}"));
+            assertThat(discovery.modelIdPrefix()).isEqualTo("google/");
+            assertThat(discovery.capabilitySource().value()).isEqualTo("openrouter");
+            var supplementary = discovery.supplementaryMetadata();
+            assertThat(supplementary.url()).isEqualTo("https://openrouter.ai/api/v1/models");
+            assertThat(supplementary.headers()).containsEntry("HTTP-Referer", "https://github.com/freeplane/freeplane")
+                .containsEntry("X-Title", "Freeplane");
+            assertThat(supplementary.match()).isEqualTo(json.readTree("""
+                {"architecture.output_modalities":{"contains":"text"},"supported_parameters":{"contains":"tools"}}"""));
+
+            UUID id = account.getConfigurationId();
+            app.resources.setProperty(prefix(id) + "capability_source", "discovery");
+            app.save();
+            app.restart();
+            var changed = app.configuration.getConfiguration(id).getDiscovery();
+            assertThat(changed.capabilitySource().value()).isEqualTo("discovery");
+            assertThat(changed.supplementaryMetadata().url()).isEmpty();
+        }
+    }
+
+    @Test
+    public void customUpgradePreservesDiscoveryAndUsesTheDefaultCapabilityCheck() throws Exception {
+        for (String source : List.of("fixed", "uuid")) {
+            for (String url : List.of("absent", "", "https://other.example/catalog")) {
+                app.open(app.newFolder().toPath());
+                String models = "chat-*, special";
+                String base = existingSettings(source, "custom", models);
+                if (!url.equals("absent"))
+                    app.resources.setProperty(base + "models_address", url);
+                app.migrate();
+                UUID id = app.configuration.getConfigurations().get(0).getConfigurationId();
+                for (int restart = 0; restart < 2; restart++) {
+                    app.save();
+                    app.restart();
+                    var account = app.configuration.getConfiguration(id);
+                    assertThat(account.getModelsAddress()).isEqualTo(url.startsWith("https:")
+                        ? url : "https://custom.example/api/models");
+                    assertThat(app.resources.getProperty(prefix(id) + "models")).isEqualTo(models);
+                    assertThat(account.getDiscovery().capabilitySource().value()).isEqualTo("openrouter");
+                    assertThat(account.getDiscovery().discovery().match().isEmpty()).isTrue();
+                }
+                app.resources.setProperty(prefix(id) + "service_address", "https://new.example");
+                assertThat(app.configuration.getConfiguration(id).getModelsAddress())
+                    .isEqualTo(url.startsWith("https:") ? url : "https://new.example/models");
+            }
+        }
+    }
 }

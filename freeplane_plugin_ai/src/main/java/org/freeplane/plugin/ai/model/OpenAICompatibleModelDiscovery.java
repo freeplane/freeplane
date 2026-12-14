@@ -1,104 +1,63 @@
 package org.freeplane.plugin.ai.model;
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.JsonNode;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.Reader;
 import java.net.HttpURLConnection;
 import java.net.URL;
-import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
+import java.math.BigDecimal;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 public class OpenAICompatibleModelDiscovery {
-    private final ObjectMapper objectMapper;
-    private final OpenRouterModelMetadataInterpreter openRouterInterpreter;
-    private final RequestyModelMetadataInterpreter requestyInterpreter;
-
-    public OpenAICompatibleModelDiscovery() {
-        objectMapper = new ObjectMapper();
-        openRouterInterpreter = new OpenRouterModelMetadataInterpreter();
-        requestyInterpreter = new RequestyModelMetadataInterpreter();
-    }
-
     public AIModelDiscoveryResult discover(AIProviderSettings configuration) {
-        if (configuration == null || !configuration.isConfigured()
-            || configuration.getModelsAddress().isEmpty()) {
+        if (configuration == null || !configuration.isConfigured() || configuration.getModelsAddress().isEmpty())
             return AIModelDiscoveryResult.failed();
-        }
         try {
-            HttpURLConnection connection = openConnection(new URL(configuration.getModelsAddress()));
-            connection.setRequestMethod("GET");
-            AIDiscoveryRequest.configure(connection, configuration);
-            if (configuration.getProvider() == AIProvider.OPENROUTER) {
-                connection.setRequestProperty("HTTP-Referer", "https://github.com/freeplane/freeplane");
-                connection.setRequestProperty("X-Title", "Freeplane");
-            }
-            if (connection.getResponseCode() != HttpURLConnection.HTTP_OK) {
-                return AIModelDiscoveryResult.failed();
-            }
-            try (InputStream inputStream = connection.getInputStream();
-                 Reader reader = new InputStreamReader(inputStream, StandardCharsets.UTF_8)) {
-                return AIModelDiscoveryResult.success(parseResponse(reader, configuration));
-            }
+            Map<String, JsonNode> entries = read(configuration, configuration.getDiscovery().discovery());
+            List<DiscoveredAIModel> models = entries.entrySet().stream().map(entry -> {
+                JsonNode pricing = entry.getValue().path("pricing");
+                boolean free = zero(pricing.path("prompt")) && zero(pricing.path("completion"));
+                return new DiscoveredAIModel(configuration.getConfigurationId(), entry.getKey(), free);
+            }).toList();
+            return AIModelDiscoveryResult.success(models);
         }
-        catch (IOException | RuntimeException exception) {
+        catch (IOException | RuntimeException ex) {
             return AIModelDiscoveryResult.failed();
         }
     }
 
-    List<DiscoveredAIModel> parseResponse(Reader reader,
-                                          AIProviderSettings configuration) throws IOException {
-        ModelsResponse response = objectMapper.readValue(reader, ModelsResponse.class);
-        if (response == null || response.models == null) {
-            throw new IOException("Model response has no data array");
-        }
-        List<DiscoveredAIModel> models = new ArrayList<>();
-        for (OpenAIModelItem modelItem : response.models) {
-            if (modelItem == null || modelItem.getId() == null || modelItem.getId().trim().isEmpty()) {
+    Set<String> supplementaryIds(AIProviderSettings configuration) throws IOException {
+        return read(configuration, configuration.getDiscovery().supplementaryMetadata()).keySet();
+    }
+
+    private Map<String, JsonNode> read(AIProviderSettings settings, AIModelCatalogSettings catalog) throws IOException {
+        HttpURLConnection connection = openConnection(new URL(catalog.url()));
+        JsonNode root = AIDiscoveryRequest.response(connection, settings, catalog.headers(), null);
+        Map<String, JsonNode> entries = new LinkedHashMap<>();
+        for (JsonNode entry : AIDiscoveryRequest.entries(root, "data")) {
+            if (!catalog.matches(entry))
                 continue;
-            }
-            models.add(new DiscoveredAIModel(
-                configuration.getConfigurationId(),
-                modelItem.getId().trim(),
-                modelItem.isFreeModel(),
-                nativeCapabilities(configuration.getProvider(), modelItem)));
+            String id = entry.path("id").textValue();
+            if (id != null && !id.isBlank())
+                entries.putIfAbsent(id.strip(), entry);
         }
-        return models;
+        return entries;
+    }
+
+    private boolean zero(JsonNode price) {
+        if (!price.isNumber() && !price.isTextual())
+            return false;
+        try {
+            return new BigDecimal(price.asText().strip()).signum() == 0;
+        }
+        catch (NumberFormatException ex) {
+            return false;
+        }
     }
 
     protected HttpURLConnection openConnection(URL url) throws IOException {
         return (HttpURLConnection) url.openConnection();
-    }
-
-    private AIModelCapabilities nativeCapabilities(AIProvider provider,
-                                                    OpenAIModelItem modelItem) {
-        switch (provider) {
-            case OPENROUTER:
-                return openRouterInterpreter.interpret(modelItem);
-            case REQUESTY:
-                return requestyInterpreter.interpret(modelItem);
-            case CUSTOM:
-                if (modelItem.getSupportedParameters() != null
-                    || modelItem.getOutputModalities() != null) {
-                    return openRouterInterpreter.interpret(modelItem);
-                }
-                if (modelItem.getApi() != null || modelItem.getSupportsToolCalling() != null) {
-                    return requestyInterpreter.interpret(modelItem);
-                }
-                return AIModelCapabilities.UNKNOWN;
-            case OPENAI:
-            default:
-                return AIModelCapabilities.UNKNOWN;
-        }
-    }
-
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    private static class ModelsResponse {
-        @JsonProperty("data")
-        private List<OpenAIModelItem> models;
     }
 }

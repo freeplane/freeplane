@@ -1,170 +1,51 @@
 package org.freeplane.plugin.ai.model;
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.JsonNode;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.Reader;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
 public class GeminiModelDiscovery {
-    private final ObjectMapper objectMapper;
-    private final OpenRouterModelMetadataCatalog metadataCatalog;
-    private final OpenRouterModelMetadataInterpreter metadataInterpreter;
-
-    public GeminiModelDiscovery(OpenRouterModelMetadataCatalog metadataCatalog) {
-        this.objectMapper = new ObjectMapper();
-        this.metadataCatalog = metadataCatalog;
-        this.metadataInterpreter = new OpenRouterModelMetadataInterpreter();
-    }
-
     public AIModelDiscoveryResult discover(AIProviderSettings configuration) {
-        if (configuration == null || !configuration.isConfigured()) {
+        if (configuration == null || !configuration.isConfigured() || configuration.getModelsAddress().isEmpty())
+            return AIModelDiscoveryResult.failed();
+        AIModelCatalogSettings catalog = configuration.getDiscovery().discovery();
+        String url = catalog.url() + (catalog.url().contains("?") ? "&" : "?") + "pageSize=1000";
+        Set<String> ids = new LinkedHashSet<>();
+        Set<String> tokens = new HashSet<>();
+        String token = "";
+        try {
+            do {
+                if (!tokens.add(token))
+                    return AIModelDiscoveryResult.failed();
+                String page = token.isEmpty() ? url : url + "&pageToken=" + URLEncoder.encode(token, StandardCharsets.UTF_8);
+                JsonNode root = AIDiscoveryRequest.response(openConnection(new URL(page)), configuration, catalog.headers(), null);
+                for (JsonNode entry : AIDiscoveryRequest.entries(root, "models")) {
+                    if (!catalog.matches(entry))
+                        continue;
+                    String name = entry.path("name").textValue();
+                    if (name == null)
+                        continue;
+                    String id = name.strip().replaceFirst("^models/", "").strip();
+                    if (!id.isEmpty())
+                        ids.add(id);
+                }
+                token = root.path("nextPageToken").asText("").strip();
+            } while (!token.isEmpty());
+            return AIModelDiscoveryResult.success(ids.stream()
+                .map(id -> new DiscoveredAIModel(configuration.getConfigurationId(), id, false)).toList());
+        }
+        catch (IOException | RuntimeException ex) {
             return AIModelDiscoveryResult.failed();
         }
-        List<GeminiModelItem> candidates = new ArrayList<>();
-        String pageToken = null;
-        do {
-            PageFetchResult page = fetchPage(configuration, pageToken);
-            if (!page.successful) {
-                return AIModelDiscoveryResult.failed();
-            }
-            candidates.addAll(page.models);
-            pageToken = trimToNull(page.nextPageToken);
-        } while (pageToken != null);
-
-        List<DiscoveredAIModel> discoveredModels = new ArrayList<>();
-        for (GeminiModelItem candidate : candidates) {
-            String modelName = normalizedCandidateName(candidate);
-            if (modelName == null) {
-                continue;
-            }
-            OpenAIModelItem metadata = metadataCatalog.find("google/" + modelName);
-            AIModelCapabilities capabilities = metadataInterpreter.interpret(metadata);
-            if (capabilities.isToolCapableTextModel()) {
-                discoveredModels.add(new DiscoveredAIModel(
-                    configuration.getConfigurationId(),
-                    modelName,
-                    false,
-                    capabilities));
-            }
-        }
-        return AIModelDiscoveryResult.success(discoveredModels);
-    }
-
-    PageFetchResult fetchPage(AIProviderSettings configuration, String pageToken) {
-        String endpoint = configuration.getModelsAddress()
-            + "?pageSize=1000";
-        if (pageToken != null && !pageToken.isEmpty()) {
-            try {
-                endpoint += "&pageToken=" + URLEncoder.encode(pageToken, "UTF-8");
-            }
-            catch (IOException exception) {
-                return PageFetchResult.failed();
-            }
-        }
-        try {
-            HttpURLConnection connection = openConnection(new URL(endpoint));
-            connection.setRequestMethod("GET");
-            AIDiscoveryRequest.configure(connection, configuration);
-            if (connection.getResponseCode() != HttpURLConnection.HTTP_OK) {
-                return PageFetchResult.failed();
-            }
-            try (InputStream inputStream = connection.getInputStream();
-                 Reader reader = new InputStreamReader(inputStream, StandardCharsets.UTF_8)) {
-                return parsePage(reader);
-            }
-        }
-        catch (IOException | RuntimeException exception) {
-            return PageFetchResult.failed();
-        }
-    }
-
-    PageFetchResult parsePage(Reader reader) throws IOException {
-        GeminiModelsResponse response = objectMapper.readValue(reader, GeminiModelsResponse.class);
-        if (response == null || response.models == null) {
-            throw new IOException("Gemini model response has no models array");
-        }
-        return PageFetchResult.success(response.models, response.nextPageToken);
     }
 
     protected HttpURLConnection openConnection(URL url) throws IOException {
         return (HttpURLConnection) url.openConnection();
-    }
-
-    private String normalizedCandidateName(GeminiModelItem model) {
-        if (model == null || model.name == null || !supportsGenerateContent(model)) {
-            return null;
-        }
-        String modelName = model.name.startsWith("models/")
-            ? model.name.substring("models/".length())
-            : model.name;
-        return trimToNull(modelName);
-    }
-
-    private boolean supportsGenerateContent(GeminiModelItem model) {
-        if (model.supportedGenerationMethods == null) {
-            return false;
-        }
-        for (String method : model.supportedGenerationMethods) {
-            if ("generateContent".equals(method)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private String trimToNull(String value) {
-        if (value == null) {
-            return null;
-        }
-        String trimmed = value.trim();
-        return trimmed.isEmpty() ? null : trimmed;
-    }
-
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    private static class GeminiModelsResponse {
-        @JsonProperty("models")
-        private List<GeminiModelItem> models;
-        @JsonProperty("nextPageToken")
-        private String nextPageToken;
-    }
-
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    private static class GeminiModelItem {
-        @JsonProperty("name")
-        private String name;
-        @JsonProperty("supportedGenerationMethods")
-        private List<String> supportedGenerationMethods;
-    }
-
-    static class PageFetchResult {
-        private final boolean successful;
-        private final List<GeminiModelItem> models;
-        private final String nextPageToken;
-
-        private PageFetchResult(boolean successful,
-                                List<GeminiModelItem> models,
-                                String nextPageToken) {
-            this.successful = successful;
-            this.models = models;
-            this.nextPageToken = nextPageToken;
-        }
-
-        static PageFetchResult success(List<GeminiModelItem> models, String nextPageToken) {
-            return new PageFetchResult(true, models, nextPageToken);
-        }
-
-        static PageFetchResult failed() {
-            return new PageFetchResult(false, Collections.<GeminiModelItem>emptyList(), null);
-        }
     }
 }

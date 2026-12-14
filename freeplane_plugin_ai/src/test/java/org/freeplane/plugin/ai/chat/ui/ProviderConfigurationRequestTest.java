@@ -139,6 +139,10 @@ public class ProviderConfigurationRequestTest {
         assertThat(second.calls).containsExactly(new Call("/models", null, ""));
         first.assertChat("Bearer chat-key");
         assertThat(first.calls).hasSize(1);
+
+        app.resources.setProperty(prefix(id) + "capability_source", "none");
+        select(id);
+        assertThat(second.calls).hasSize(2).allMatch(call -> call.key == null);
     }
 
     @Test
@@ -249,6 +253,35 @@ public class ProviderConfigurationRequestTest {
     }
 
     @Test
+    public void pendingSelectorRefreshStopsTheSupersededCapabilityLookup() throws Exception {
+        UUID id = app.add("custom", "First", first.url(), "key", "same, s*");
+        supplementary(id, second);
+        app.configuration.setSelectedModelValue(id + "|same");
+        first.release = new CountDownLatch(1);
+        CountDownLatch refreshed = new CountDownLatch(1);
+        SwingUtilities.invokeAndWait(() -> {
+            selector.setModelSelectionChangeListener(model -> refreshed.countDown());
+            selector.loadInitialModelSelectionList();
+        });
+        try {
+            assertThat(first.started.await(5, TimeUnit.SECONDS)).isTrue();
+            CountDownLatch pending = new CountDownLatch(1);
+            SwingUtilities.invokeAndWait(() -> {
+                app.resources.setProperty(prefix(id) + "discovery_disabled", "true");
+                selector.scheduleRefresh(pending::countDown);
+            });
+            assertThat(pending.await(5, TimeUnit.SECONDS)).isTrue();
+        }
+        finally {
+            first.release.countDown();
+        }
+        assertThat(refreshed.await(5, TimeUnit.SECONDS)).isTrue();
+        SwingUtilities.invokeAndWait(() -> assertThat(selected().getSelectionValue()).isEqualTo(id + "|same"));
+        assertThat(first.calls).containsExactly(new Call("/models", "Bearer key", ""));
+        assertThat(second.calls).isEmpty();
+    }
+
+    @Test
     public void oldDiscoveryResultDoesNotRestoreADeletedAccount() throws Exception {
         UUID deleted = addRouter(first, "First", "first-key", "");
         app.configuration.setSelectedModelValue(deleted + "|same");
@@ -326,6 +359,216 @@ public class ProviderConfigurationRequestTest {
         assertThat(first.calls).hasSize(1);
     }
 
+
+    @Test
+    public void sharedChatFormatPreservesProviderLookupAndRouting() throws Exception {
+        for (String provider : List.of("openai", "openrouter", "requesty", "custom")) {
+            Service service = service();
+            UUID id = app.add(provider, "Name " + provider, service.url(), provider + "-key", "same");
+            var request = new ProviderScriptRequests(app.configuration).ask(provider, "same");
+
+            assertThat(request.getModelSelection().getConfigurationId()).isEqualTo(id);
+            send(request);
+
+            service.assertChat("Bearer " + provider + "-key");
+            assertThat(services).filteredOn(other -> !other.calls.isEmpty()).containsExactly(service);
+            service.calls.clear();
+        }
+    }
+
+    @Test
+    public void missingRequiredKeyBlocksModelsDiscoveryAndChat() throws Exception {
+        for (String provider : List.of("openrouter", "gemini", "ollama")) {
+            Service service = service();
+            service.protocol = provider;
+            UUID id = app.add(provider, "Test", service.url(), " ", "same");
+            String prefix = prefix(id);
+            app.resources.setProperty(prefix + "api_key_required", "true");
+            app.configuration.setSelectedModelValue(id + "|same");
+
+            assertThat(catalog.getAvailableModels(true)).isEmpty();
+            app.resources.setProperty(prefix + "models", "");
+            assertThat(catalog.getAvailableModels(true)).isEmpty();
+            assertThatThrownBy(() -> send(null)).isInstanceOf(IllegalArgumentException.class);
+            assertThat(service.calls).isEmpty();
+
+            String key = provider.equals("gemini") ? "secret" : "Bearer secret";
+            String path = provider.equals("ollama") ? "/api/tags" : "/models";
+            app.resources.setProperty(prefix + "key", "secret");
+            select(id);
+            send(null);
+            service.assertDiscovery(path, key);
+            service.assertChat(key);
+
+            service.calls.clear();
+            app.resources.setProperty(prefix + "api_key_required", "false");
+            app.resources.setProperty(prefix + "models_address", service.url() + path + "?optional=true");
+            select(id);
+            send(null);
+            service.assertDiscovery(path, key);
+            service.assertChat(key);
+
+            service.calls.clear();
+            service.headers.clear();
+            service.queries.clear();
+            app.resources.removeUserProperty(prefix + "key");
+            select(id);
+            send(null);
+            service.assertDiscovery(path, null);
+            service.assertChat(null);
+            assertThat(service.headers).allSatisfy(headers -> {
+                assertThat(headers.getFirst("Authorization")).isNull();
+                assertThat(headers.getFirst("x-goog-api-key")).isNull();
+            });
+            assertThat(service.queries).noneMatch(query -> query.contains("key="));
+            app.resources.setProperty(prefix + "api_key_required", "true");
+            assertThat(catalog.getAvailableModels(false)).isEmpty();
+            app.delete(id);
+        }
+    }
+
+    @Test
+    public void existingCustomConfigurationDiscoversOnlyForNonliteralOrEmptyLists() throws Exception {
+        UUID id = app.add("custom", "Existing", first.url(), "", "literal");
+        app.resources.setProperty(prefix(id) + "models_address", second.url() + "/models");
+        second.models = """
+            {"data":[{"id":"same","supported_parameters":[]},{"id":"extra","supports_tool_calling":false},
+                     {"id":"missing"}]}""";
+        app.save();
+        app.restart();
+        List<java.net.URL> external = new ArrayList<>();
+        catalog = localCatalog(app.configuration, external);
+        assertThat(modelIds()).containsExactly("literal");
+        assertThat(second.calls).isEmpty();
+        assertThat(external).isEmpty();
+        for (String list : List.of("", "s*", "extra, s*", "missing, oth*")) {
+            app.resources.setProperty(prefix(id) + "models", list);
+            app.save();
+            app.restart();
+            catalog = localCatalog(app.configuration, external);
+            assertThat(modelIds()).isEqualTo(list.startsWith("missing") ? List.of() : List.of("same"));
+            assertThat(app.resources.getProperty(prefix(id) + "models")).isEqualTo(list);
+        }
+        assertThat(first.calls).isEmpty();
+        assertThat(second.calls).hasSize(4);
+        assertThat(external).hasSize(4).extracting(java.net.URL::getHost).containsOnly("openrouter.ai");
+    }
+
+    @Test
+    public void editingOpenRouterSettingsUsesOnlyTheDisplayedCatalog() {
+        List<java.net.URL> external = new ArrayList<>();
+        catalog = localCatalog(app.configuration, external);
+        UUID id = app.add("custom", "Custom", first.url(), "secret", "");
+        app.resources.setProperty(prefix(id) + "supplementary_url", second.url() + "/lookup");
+        app.resources.setProperty(prefix(id) + "supplementary_match", "{\"allowed\":true}");
+        app.resources.setProperty(prefix(id) + "supplementary_headers", "{\"X-Catalog\":\"test\"}");
+        second.lookup = "{\"data\":[{\"id\":\"same\",\"allowed\":true}]}";
+
+        assertThat(modelIds()).containsExactly("same");
+        assertThat(second.calls).containsExactly(new Call("/lookup", null, ""));
+        assertThat(second.headers.get(0).getFirst("X-Catalog")).isEqualTo("test");
+        assertThat(second.headers.get(0).getFirst("X-Title")).isNull();
+        first.assertDiscovery("/models", "Bearer secret");
+
+        app.resources.setProperty(prefix(id) + "supplementary_match", "{\"allowed\":false}");
+        assertThat(modelIds()).isEmpty();
+        app.resources.setProperty(prefix(id) + "supplementary_url", "");
+        assertThat(modelIds()).isEmpty();
+        assertThat(second.calls).hasSize(2);
+        assertThat(external).isEmpty();
+    }
+
+    private List<String> modelIds() {
+        return catalog.getAvailableModels(true).stream().map(AIModelDescriptor::getModelName).toList();
+    }
+
+    private void supplementary(UUID id, Service service) {
+        app.resources.setProperty(prefix(id) + "capability_source", "supplementaryMetadata");
+        app.resources.setProperty(prefix(id) + "supplementary_url", service.url() + "/lookup");
+        app.resources.setProperty(prefix(id) + "supplementary_match", "{\"text\":true,\"tools\":true}");
+    }
+
+    @Test
+    public void eachCatalogReceivesOnlyItsOwnHeaders() {
+        UUID id = app.add("custom", "Custom", first.url(), "secret", "");
+        for (Service lookup : List.of(first, second)) {
+            supplementary(id, lookup);
+            for (String omitted : List.of("neither", "discovery", "supplementary")) {
+                first.headers.clear();
+                second.headers.clear();
+                boolean listHeaders = !omitted.equals("discovery");
+                boolean extraHeaders = !omitted.equals("supplementary");
+                app.resources.setProperty(prefix(id) + "discovery_headers",
+                    listHeaders ? "{\"X-Version\":\"2\",\"X-List\":\"yes\"}" : "{}");
+                app.resources.setProperty(prefix(id) + "supplementary_headers",
+                    extraHeaders ? "{\"X-Version\":\"1\",\"X-Extra\":\"yes\"}" : "{}");
+
+                assertThat(modelIds()).containsExactly("same");
+                send(AIModelConfiguration.fromSelectionValue(id + "|same"));
+
+                var list = first.headers.get(0);
+                var extra = lookup.headers.get(lookup == first ? 1 : 0);
+                var chat = first.headers.get(first.headers.size() - 1);
+                assertThat(list.getFirst("X-Version")).isEqualTo(listHeaders ? "2" : null);
+                assertThat(list.getFirst("X-List")).isEqualTo(listHeaders ? "yes" : null);
+                assertThat(list.getFirst("X-Extra")).isNull();
+                assertThat(extra.getFirst("X-Version")).isEqualTo(extraHeaders ? "1" : null);
+                assertThat(extra.getFirst("X-Extra")).isEqualTo(extraHeaders ? "yes" : null);
+                assertThat(extra.getFirst("X-List")).isNull();
+                assertThat(extra.getFirst("Authorization")).isEqualTo(lookup == first ? "Bearer secret" : null);
+                for (String name : List.of("X-Version", "X-List", "X-Extra"))
+                    assertThat(chat.getFirst(name)).isNull();
+            }
+        }
+    }
+
+    @Test
+    public void supplementaryLookupKeepsTheChatKeyAtTheChatService() {
+        UUID id = app.add("custom", "Custom", first.url(), "secret", "gpt-*");
+        supplementary(id, second);
+        app.resources.setProperty(prefix(id) + "model_id_prefix", "openai/");
+        first.models = "{\"data\":[{\"id\":\"gpt-example\"}]}";
+        second.lookup = "{\"data\":[{\"id\":\"openai/gpt-example\",\"text\":true,\"tools\":true}]}";
+        List<java.net.URL> external = new ArrayList<>();
+        catalog = localCatalog(app.configuration, external);
+
+        assertThat(catalog.getAvailableModels(true)).extracting(AIModelDescriptor::getSelectionValue)
+            .containsExactly(id + "|gpt-example");
+        var request = new ProviderScriptRequests(app.configuration).ask("custom", "gpt-example");
+        assertThat(request.getModelSelection().getSelectionValue()).isEqualTo(id + "|gpt-example");
+        send(request);
+
+        assertThat(first.calls).containsExactly(new Call("/models", "Bearer secret", ""),
+            new Call("/chat/completions", "Bearer secret", "gpt-example"));
+        assertThat(second.calls).containsExactly(new Call("/lookup", null, ""));
+        assertThat(external).isEmpty();
+    }
+
+    @Test
+    public void removingGeminiSupplementaryMetadataStopsCatalogRequests() throws Exception {
+        first.protocol = "gemini";
+        first.nextPage = """
+            {"models":[{"name":"models/second","supportedGenerationMethods":["generateContent"]}]}""";
+        first.models = """
+            {"models":[{"name":"models/same","supportedGenerationMethods":["generateContent"]}],"nextPageToken":"two"}""";
+        second.lookup = "{\"data\":[{\"id\":\"google/same\",\"text\":true,\"tools\":true}]}";
+        UUID id = app.add("gemini", "Gemini", first.url(), "secret", "");
+        supplementary(id, second);
+
+        select(id);
+        assertThat(modelIds()).containsExactly("same");
+        assertThat(first.calls).containsExactly(new Call("/models", "secret", ""), new Call("/models", "secret", ""));
+        assertThat(second.calls).containsExactly(new Call("/lookup", null, ""));
+        assertThat(second.headers.get(0).getFirst("x-goog-api-key")).isNull();
+
+        app.resources.setProperty(prefix(id) + "capability_source", "discovery");
+        assertThat(modelIds()).containsExactly("same", "second");
+        send(null);
+        first.assertChat("secret");
+        assertThat(first.calls).hasSize(5);
+        assertThat(second.calls).hasSize(1);
+    }
+
     private UUID addRouter(Service service, String name, String key, String models) {
         return app.add("openrouter", name, service.url(), key, models);
     }
@@ -376,6 +619,11 @@ public class ProviderConfigurationRequestTest {
         private volatile CountDownLatch release = new CountDownLatch(0);
         private volatile String protocol = "openrouter";
         private volatile String redirect;
+        private volatile String models;
+        private volatile String nextPage;
+        private volatile String lookup = "{\"data\":[{\"id\":\"same\",\"text\":true,\"tools\":true}]}";
+        private final List<com.sun.net.httpserver.Headers> headers = new CopyOnWriteArrayList<>();
+        private final List<String> queries = new CopyOnWriteArrayList<>();
 
         Service() throws IOException {
             server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -413,6 +661,8 @@ public class ProviderConfigurationRequestTest {
                 String model = exchange.getRequestMethod().equals("GET") ? ""
                     : path.endsWith(":generateContent") ? path.substring(8, path.indexOf(':'))
                     : new ObjectMapper().readTree(exchange.getRequestBody()).path("model").asText();
+                headers.add(exchange.getRequestHeaders());
+                queries.add(query == null ? "" : query);
                 calls.add(new Call(path, key, model));
                 started.countDown();
                 if (redirect != null) {
@@ -427,7 +677,9 @@ public class ProviderConfigurationRequestTest {
                     Thread.currentThread().interrupt();
                 }
                 String response = switch (path) {
-                    case "/models" -> protocol.equals("gemini")
+                    case "/lookup" -> lookup;
+                    case "/models" -> nextPage != null && query != null && query.contains("pageToken=") ? nextPage
+                        : models != null ? models : protocol.equals("gemini")
                         ? "{\"models\":[{\"name\":\"models/same\",\"supportedGenerationMethods\":[\"generateContent\"]}]}"
                         : "{\"data\":[{\"id\":\"same\",\"supported_parameters\":[\"tools\"],\"architecture\":{\"output_modalities\":[\"text\"]}}]}";
                     case "/api/tags" -> "{\"models\":[{\"name\":\"same\"}]}";

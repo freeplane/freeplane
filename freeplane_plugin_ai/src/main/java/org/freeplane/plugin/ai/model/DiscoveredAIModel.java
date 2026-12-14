@@ -7,16 +7,13 @@ public final class DiscoveredAIModel {
     private final UUID configurationId;
     private final String modelName;
     private final boolean freeModel;
-    private final AIModelCapabilities capabilities;
 
     public DiscoveredAIModel(UUID configurationId,
                              String modelName,
-                             boolean freeModel,
-                             AIModelCapabilities capabilities) {
+                             boolean freeModel) {
         this.configurationId = Objects.requireNonNull(configurationId);
         this.modelName = Objects.requireNonNull(modelName, "modelName");
         this.freeModel = freeModel;
-        this.capabilities = Objects.requireNonNull(capabilities, "capabilities");
     }
 
     public UUID getConfigurationId() {
@@ -29,13 +26,5 @@ public final class DiscoveredAIModel {
 
     public boolean isFreeModel() {
         return freeModel;
-    }
-
-    public AIModelCapabilities getCapabilities() {
-        return capabilities;
-    }
-
-    public DiscoveredAIModel withCapabilities(AIModelCapabilities replacementCapabilities) {
-        return new DiscoveredAIModel(configurationId, modelName, freeModel, replacementCapabilities);
     }
 }

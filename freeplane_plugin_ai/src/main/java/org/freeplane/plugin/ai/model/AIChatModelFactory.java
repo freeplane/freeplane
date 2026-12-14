@@ -39,9 +39,9 @@ public class AIChatModelFactory {
         if (settings == null || !settings.isConfigured())
             throw new IllegalArgumentException("Model unavailable: " + selection.getModelName());
         String modelName = selection.getModelName();
-        if (settings.getProvider() == AIProvider.GEMINI) {
+        if (settings.getChatApiFormat() == AIChatApiFormat.GEMINI) {
             GoogleAiGeminiChatModel.GoogleAiGeminiChatModelBuilder builder = GoogleAiGeminiChatModel.builder()
-                .apiKey(settings.getApiKey())
+                .apiKey(settings.getApiKey().isEmpty() ? null : settings.getApiKey())
                 .modelName(modelName)
                 .maxRetries(CHAT_MODEL_MAX_RETRIES)
                 .timeout(CHAT_MODEL_MAX_TIMEOUT);
@@ -53,7 +53,7 @@ public class AIChatModelFactory {
             applyGeminiThinking(builder, modelName, modelConfiguration.getThinkingEffort());
             return builder.build();
         }
-        if (settings.getProvider() == AIProvider.OLLAMA) {
+        if (settings.getChatApiFormat() == AIChatApiFormat.OLLAMA) {
             OllamaChatModel.OllamaChatModelBuilder builder = OllamaChatModel.builder()
                 .baseUrl(settings.getServiceAddress())
                 .modelName(modelName)

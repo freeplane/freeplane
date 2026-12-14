@@ -1,5 +1,11 @@
 package org.freeplane.plugin.ai.model;
 
+import java.io.IOException;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import org.freeplane.core.resources.ResourceController;
@@ -17,11 +23,42 @@ public class ProviderTestAccounts extends ExternalResource {
         return UUID.nameUUIDFromBytes((MIGRATION_ID + ":" + provider).getBytes(StandardCharsets.UTF_8));
     }
 
+    public static AIProviderSettings settings(String provider, Map<String, String> fields) {
+        UUID id = accountId(provider);
+        String prefix = AIProviderConfiguration.prefix(id);
+        Map<String, String> values = new HashMap<>();
+        values.put(prefix + "provider", provider);
+        values.put(prefix + "service_address", "https://" + provider + ".example");
+        values.put(prefix + "key", provider + "-key");
+        fields.forEach((key, value) -> values.put(prefix + key, value));
+        return AIProviderConfiguration.settings(values, id);
+    }
+
+    static AIProviderConfiguration configuration(AIProviderSettings... accounts) {
+        AIProviderConfiguration configuration = mock(AIProviderConfiguration.class);
+        when(configuration.getConfigurations()).thenReturn(List.of(accounts));
+        return configuration;
+    }
+
     public static AIModelCatalog localCatalog(AIProviderConfiguration configuration) {
-        OpenRouterModelMetadataCatalog metadata = mock(OpenRouterModelMetadataCatalog.class);
-        when(metadata.find("google/same")).thenReturn(OpenAIModelItem.create("google/same",
-            java.util.List.of("tools"), java.util.List.of("text"), null, null));
-        return new AIModelCatalog(configuration, new AIModelCatalogState(), new OpenAICompatibleModelDiscovery(), metadata);
+        return localCatalog(configuration, new java.util.ArrayList<>());
+    }
+
+    public static AIModelCatalog localCatalog(AIProviderConfiguration configuration, List<URL> external) {
+        OpenAICompatibleModelDiscovery discovery = new OpenAICompatibleModelDiscovery() {
+            @Override protected HttpURLConnection openConnection(URL url) throws IOException {
+                if (url.getHost().equals("127.0.0.1"))
+                    return super.openConnection(url);
+                external.add(url);
+                return new StubHttpURLConnection(url, 200, """
+                    {"data":[
+                      {"id":"google/same","architecture":{"output_modalities":["text"]},"supported_parameters":["tools"]},
+                      {"id":"same","architecture":{"output_modalities":["text"]},"supported_parameters":["tools"]}
+                    ]}""");
+            }
+        };
+        return new AIModelCatalog(configuration, new AIModelCatalogState(), discovery,
+            new GeminiModelDiscovery(), new OllamaModelDiscovery());
     }
 
     @Override

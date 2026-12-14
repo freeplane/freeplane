@@ -169,4 +169,58 @@ public class AIProviderConfigurationTest {
     private AIProviderConfiguration configurationWith(ResourceController resourceController) {
         return new AIProviderConfiguration(resourceController);
     }
+
+    @Test
+    public void missingApiKeyRequiredKeepsLegacyProviderDefaults() {
+        for (AIProvider provider : AIProvider.values()) {
+            String name = provider.getProviderName();
+            boolean optional = List.of("custom", "ollama").contains(name);
+            var upgraded = ProviderTestAccounts.settings(name, Map.of("key", ""));
+            assertThat(upgraded.isConfigured()).as(name).isEqualTo(optional);
+            var changed = ProviderTestAccounts.settings(name, Map.of("key", "", "api_key_required", Boolean.toString(optional)));
+            assertThat(changed.isConfigured()).as(name).isEqualTo(!optional);
+            assertThat(ProviderTestAccounts.settings(name, Map.of("service_address", " ", "api_key_required", "false"))
+                .isConfigured()).isFalse();
+        }
+    }
+
+    @Test
+    public void predefinedConfigurationsChooseTheirCapabilitySources() {
+        Map.of("openai", "openrouter", "gemini", "openrouter", "custom", "openrouter",
+            "openrouter", "discovery", "requesty", "discovery", "ollama", "ollama").forEach((provider, source) -> {
+                var defaults = ProviderTestAccounts.settings(provider, Map.of());
+                var edited = ProviderTestAccounts.settings(provider, Map.of("discovery_match", "{\"tools\":true}"));
+                assertThat(defaults.getDiscovery().capabilitySource().value()).as(provider).isEqualTo(source);
+                assertThat(edited.getDiscovery().capabilitySource().value()).as(provider).isEqualTo(source);
+            });
+    }
+
+    @Test
+    public void catalogSettingsRejectInvalidConditionsAndHeaders() {
+        for (String catalog : List.of("discovery", "supplementary")) {
+            String match = catalog + "_match";
+            for (String path : List.of(".x", "x.", "a..b", "a. .b"))
+                reject(match, "{\"" + path + "\":true}", path);
+            for (String comparison : List.of("null", "1", "[]", "{}", "{\"contains\":5}",
+                    "{\"contains\":true,\"extra\":false}", "true,\"x\":false"))
+                reject(match, "{\"x\":" + comparison + "}", "x");
+            String headers = catalog + "_headers";
+            for (String name : List.of("Bad Name", "X:Name", "AUTHORIZATION", "Proxy-Authorization",
+                    "x-Goog-API-key", "Cookie", "HOST", "Content-length", "Transfer-Encoding", "Connection"))
+                reject(headers, "{\"" + name + "\":\"private-value\"}", name);
+            for (String value : List.of("2", "false", "null", "\"private-value\\r\"", "\"private-value\\n2\"",
+                    "\"private-value\",\"X\": \"2\"", "\"private-value\",\"x\": \"2\""))
+                reject(headers, "{\"X\":" + value + "}", value.contains("\"x\"") ? "x" : "X");
+        }
+        var settings = ProviderTestAccounts.settings("custom", Map.of(
+            "discovery_headers", "{\"X\":\"2\"}", "supplementary_headers", "{\"X\":\"1\"}")).getDiscovery();
+        assertThat(settings.discovery().headers()).containsEntry("X", "2");
+        assertThat(settings.supplementaryMetadata().headers()).containsEntry("X", "1");
+    }
+
+    private void reject(String field, String json, String name) {
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> ProviderTestAccounts.settings("custom", Map.of(field, json)))
+            .isInstanceOf(IllegalArgumentException.class).hasMessage(field + ": " + name)
+            .hasMessageNotContaining("private-value");
+    }
 }

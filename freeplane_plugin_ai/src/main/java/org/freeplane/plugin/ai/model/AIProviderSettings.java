@@ -9,20 +9,21 @@ public final class AIProviderSettings {
     private final String displayName;
     private final AIProvider provider;
     private final String serviceAddress;
-    private final String modelsAddress;
+    private final AIModelDiscoverySettings discovery;
+    private final boolean apiKeyRequired;
     private final String apiKey;
     private final AIModelListConfiguration modelListConfiguration;
 
     public AIProviderSettings(UUID configurationId, String displayName, AIProvider provider,
-                              String serviceAddress, String modelsAddress, String apiKey,
+                              String serviceAddress, AIModelDiscoverySettings discovery, String apiKey, boolean apiKeyRequired,
                               AIModelListConfiguration modelListConfiguration) {
         this.configurationId = Objects.requireNonNull(configurationId);
         this.provider = Objects.requireNonNull(provider);
         this.displayName = displayName.isBlank() ? provider.getDisplayName() : displayName.trim();
         this.serviceAddress = serviceAddress.strip();
-        this.modelsAddress = provider == AIProvider.CUSTOM && !modelsAddress.isBlank()
-            ? modelsAddress.trim() : endpoint(provider == AIProvider.OLLAMA ? "api/tags" : "models");
-        this.apiKey = apiKey.trim();
+        this.discovery = discovery;
+        this.apiKeyRequired = apiKeyRequired;
+        this.apiKey = apiKey.strip();
         this.modelListConfiguration = Objects.requireNonNull(modelListConfiguration);
     }
 
@@ -43,7 +44,19 @@ public final class AIProviderSettings {
     }
 
     public String getModelsAddress() {
-        return modelsAddress;
+        return discovery.discovery().url();
+    }
+
+    public AIChatApiFormat getChatApiFormat() {
+        return provider.getDefaultChatApiFormat();
+    }
+
+    public boolean isApiKeyRequired() {
+        return apiKeyRequired;
+    }
+
+    public AIModelDiscoverySettings getDiscovery() {
+        return discovery;
     }
 
     public String getApiKey() {
@@ -55,18 +68,16 @@ public final class AIProviderSettings {
     }
 
     public boolean isConfigured() {
-        return !serviceAddress.isEmpty() && (provider.requiresAddress() || !apiKey.isEmpty());
+        return !serviceAddress.isEmpty() && (!apiKeyRequired || !apiKey.isEmpty());
     }
 
     public boolean sameService(AIProviderSettings other) {
         return provider == other.provider && serviceAddress.equals(other.serviceAddress)
-            && modelsAddress.equals(other.modelsAddress);
+            && getModelsAddress().equals(other.getModelsAddress());
     }
 
     String endpoint(String path) {
-        if (serviceAddress.isEmpty())
-            return "";
-        return serviceAddress + (serviceAddress.endsWith("/") ? "" : "/") + path;
+        return AIModelDiscoverySettings.endpoint(serviceAddress, path);
     }
 
     Map<String, String> getOllamaRequestHeaders() {

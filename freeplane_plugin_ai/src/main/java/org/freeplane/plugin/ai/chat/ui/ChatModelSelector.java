@@ -119,6 +119,8 @@ class ChatModelSelector {
     void loadInitialModelSelectionList() {
         if (isModelListLoadInProgress) {
             refreshPending = true;
+            // Activate changed settings now, before the running worker can start a capability lookup.
+            modelCatalog.getAvailableModels(false);
             return;
         }
         isModelListLoadInProgress = true;

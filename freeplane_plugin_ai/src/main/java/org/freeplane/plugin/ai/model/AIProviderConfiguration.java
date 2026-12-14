@@ -25,8 +25,10 @@ public class AIProviderConfiguration {
     private static final String AI_SELECTED_MODEL_PROPERTY = "ai_selected_model";
     public static final String AI_THINKING_EFFORT_PROPERTY = "ai_thinking_effort";
     public static final String AI_TEMPERATURE_PROPERTY = "ai_temperature";
-    private static final List<String> FIELDS = List.of("provider", "name", "service_address", "models_address", "models",
-        "key", "key_uuid", "secret_key_uuid");
+    public static final List<String> FIELDS = List.of("provider", "name", "service_address", "models_address", "models",
+        "key", "key_uuid", "secret_key_uuid", "api_key_required", "discovery_disabled", "discovery_match",
+        "discovery_headers", "model_id_prefix", "supplementary_url", "supplementary_match",
+        "supplementary_headers", "capability_source");
 
     private final ResourceController resourceController;
 
@@ -106,10 +108,22 @@ public class AIProviderConfiguration {
         AIProvider provider = AIProvider.fromProviderName(values.get(prefix + "provider"));
         if (provider == null)
             return null;
+        String address = values.getOrDefault(prefix + "service_address", provider.getDefaultAddress()).strip();
+        boolean legacyRequirement = provider != AIProvider.CUSTOM && provider != AIProvider.OLLAMA;
+        boolean required = booleanSetting(values, prefix, "api_key_required", legacyRequirement);
+        boolean disabled = booleanSetting(values, prefix, "discovery_disabled", false);
         return new AIProviderSettings(id, values.getOrDefault(prefix + "name", ""), provider,
-            values.getOrDefault(prefix + "service_address", provider.getDefaultAddress()),
-            values.getOrDefault(prefix + "models_address", ""), values.getOrDefault(prefix + "key", ""),
-            AIModelListConfiguration.parse(values.get(prefix + "models")));
+            address, AIModelDiscoverySettings.resolve(provider, address, disabled, field -> values.get(prefix + field)),
+            values.getOrDefault(prefix + "key", ""), required, AIModelListConfiguration.parse(values.get(prefix + "models")));
+    }
+
+    private static boolean booleanSetting(Map<String, String> values, String prefix, String field, boolean fallback) {
+        String value = values.get(prefix + field);
+        if (value == null)
+            return fallback;
+        if (!"true".equals(value) && !"false".equals(value))
+            throw new IllegalArgumentException(field);
+        return Boolean.parseBoolean(value);
     }
 
     public static List<AIProviderSettings> configurations(Map<String, String> values) {
