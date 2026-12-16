@@ -4,6 +4,7 @@ import java.awt.Component;
 import java.awt.FontMetrics;
 import java.awt.Cursor;
 import java.awt.Insets;
+import java.awt.event.ActionEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.ComponentAdapter;
@@ -11,10 +12,13 @@ import java.awt.event.ComponentEvent;
 import java.util.ArrayList;
 import java.util.List;
 
+import javax.swing.Action;
+import javax.swing.Icon;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 
 import org.freeplane.core.resources.ResourceController;
+import org.freeplane.core.ui.AFreeplaneAction;
 import org.freeplane.core.util.TextUtils;
 import org.freeplane.features.map.IMapSelection;
 import org.freeplane.features.map.INodeSelectionListener;
@@ -27,11 +31,13 @@ import org.freeplane.features.ui.ViewController;
 public class BreadcrumbStatusPresenter implements INodeSelectionListener {
 	static final String SHOW_BREADCRUMB_IN_STATUS_PROPERTY = "show_breadcrumb_in_status";
 	private static final String STATUS_KEY = "breadcrumb";
+	private static final String COPY_STATUS_KEY = "breadcrumb_copy";
 	private static final int MAXIMUM_NODE_TEXT_LENGTH = 40;
 	private static final int LAYOUT_GAP = 3;
 
 	private final ModeController modeController;
 	private final JLabel label = new JLabel();
+	private final JLabel copyLabel = new JLabel();
 	private List<BreadcrumbFormatter.Part> parts = new ArrayList<>();
 	private NodeModel[] path = new NodeModel[0];
 
@@ -42,6 +48,7 @@ public class BreadcrumbStatusPresenter implements INodeSelectionListener {
 	private BreadcrumbStatusPresenter(ModeController modeController) {
 		this.modeController = modeController;
 		label.setVisible(false);
+		configureCopyLabel();
 		final MouseAdapter mouseHandler = new MouseAdapter() {
 			@Override
 			public void mouseClicked(MouseEvent e) {
@@ -58,6 +65,7 @@ public class BreadcrumbStatusPresenter implements INodeSelectionListener {
 		label.addMouseListener(mouseHandler);
 		label.addMouseMotionListener(mouseHandler);
 		final ViewController viewController = Controller.getCurrentController().getViewController();
+		viewController.addStatusComponent(COPY_STATUS_KEY, copyLabel);
 		viewController.addStatusComponent(STATUS_KEY, label);
 		viewController.getStatusBar().addComponentListener(new ComponentAdapter() {
 			@Override
@@ -94,9 +102,27 @@ public class BreadcrumbStatusPresenter implements INodeSelectionListener {
 			return;
 		}
 		final NodeModel[] nodes = selection.getSelected().getPathToRoot();
+		copyLabel.setVisible(true);
 		final List<String> names = namesOf(nodes);
 		final List<BreadcrumbFormatter.Part> newParts = formatter().parts(names, availableWidth());
 		show(BreadcrumbFormatter.join(newParts), String.join(BreadcrumbFormatter.SEPARATOR, names), newParts, nodes);
+	}
+
+	private void configureCopyLabel() {
+		final AFreeplaneAction action = modeController.getAction(CopyBreadcrumbPathAction.KEY);
+		copyLabel.setVisible(false);
+		if (action == null)
+			return;
+		copyLabel.setIcon((Icon) action.getValue(Action.SMALL_ICON));
+		copyLabel.setToolTipText(TextUtils.getText(CopyBreadcrumbPathAction.KEY + ".tooltip"));
+		copyLabel.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+		copyLabel.addMouseListener(new MouseAdapter() {
+			@Override
+			public void mouseClicked(MouseEvent e) {
+				if (action.isEnabled())
+					action.actionPerformed(new ActionEvent(copyLabel, ActionEvent.ACTION_PERFORMED, CopyBreadcrumbPathAction.KEY));
+			}
+		});
 	}
 
 	private boolean isEnabled() {
@@ -146,6 +172,7 @@ public class BreadcrumbStatusPresenter implements INodeSelectionListener {
 		label.setText(text);
 		label.setToolTipText(tooltip);
 		label.setVisible(!text.isEmpty());
+		copyLabel.setVisible(newPath.length > 0);
 		label.revalidate();
 		label.repaint();
 	}

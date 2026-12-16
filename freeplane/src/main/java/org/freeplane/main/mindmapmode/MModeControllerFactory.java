@@ -121,6 +121,7 @@ import org.freeplane.features.text.mindmapmode.MTextController;
 import org.freeplane.features.text.mindmapmode.SortNodes;
 import org.freeplane.features.text.mindmapmode.SplitNode;
 import org.freeplane.features.map.breadcrumb.BreadcrumbStatusPresenter;
+import org.freeplane.features.map.breadcrumb.CopyBreadcrumbPathAction;
 import org.freeplane.features.time.CreationModificationDatePresenter;
 import org.freeplane.features.ui.FrameController;
 import org.freeplane.features.ui.ToggleToolbarAction;
@@ -192,6 +193,7 @@ public class MModeControllerFactory {
 		modeController.addAction(new RemoveAllAlwaysUnfoldedNodeFlagsAction(alwaysUnfoldedNode));
 		FreeNode.install();
 		new CreationModificationDatePresenter();
+		modeController.addAction(new CopyBreadcrumbPathAction());
 		BreadcrumbStatusPresenter.install(modeController);
 		modeController.addExtension(ReminderHook.class, new ReminderHook(modeController));
 		new AutomaticEdgeColorHook();
