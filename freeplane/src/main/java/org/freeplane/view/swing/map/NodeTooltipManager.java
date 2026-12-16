@@ -177,7 +177,7 @@ public class NodeTooltipManager implements IExtension{
 		tip = insideComponent.createToolTip();
 		tip.setTipText(toolTipText);
 		focusOwnerRef = new WeakReference<Component>(focusOwner);
-		tipPopup = new JPopupMenu();
+		tipPopup = new TooltipPopupMenu();
 		tipPopup.setBorder(BorderFactory.createEmptyBorder());
 		tipPopup.setLayout(new GridLayout(1, 1));
 		tipPopup.add(tip);
