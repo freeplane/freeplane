@@ -114,7 +114,7 @@ public class BreadcrumbStatusPresenter implements INodeSelectionListener {
 		if (action == null)
 			return;
 		copyLabel.setIcon((Icon) action.getValue(Action.SMALL_ICON));
-		copyLabel.setToolTipText(TextUtils.getText(CopyBreadcrumbPathAction.KEY + ".tooltip"));
+		copyLabel.setToolTipText(TextUtils.getText(CopyBreadcrumbPathAction.KEY + ".text"));
 		copyLabel.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 		copyLabel.addMouseListener(new MouseAdapter() {
 			@Override
