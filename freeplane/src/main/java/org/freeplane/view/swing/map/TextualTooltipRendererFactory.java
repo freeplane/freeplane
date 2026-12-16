@@ -72,6 +72,7 @@ class TextualTooltipRendererFactory {
 		scrollPane.setMaximumSize(tooltipSize);
 		maximumWidth = tooltipSize.width;
 		UITools.setScrollbarIncrement(scrollPane);
+		scrollPane.addMouseWheelListener(new TooltipAltWheelScroll(scrollPane));
 		tip.setOpaque(true);
 		scrollPane.addComponentListener(new ComponentAdapter() {
 
