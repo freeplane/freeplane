@@ -285,6 +285,7 @@ public class StylesPanelAssignmentTest {
     public void showsPrimaryNodeBecomingExplicitWithoutMovingCurrentMarker() throws Exception {
         final IStyle conditional = fixture.addStyle("Conditional");
         final IStyle other = fixture.addStyle("Other");
+        configureAssignmentIconPreviews(conditional);
         fixture.logicalStyles.addConditionalStyle(fixture.mapStyles.getConditionalStyleModel(), true, null, conditional, false);
         final NodeModel second = addSelectedNode();
         LogicalStyleModel.createExtension(second).setStyle(other);
@@ -319,6 +320,7 @@ public class StylesPanelAssignmentTest {
         final IStyle mapConditional = fixture.addStyle("Map");
         final IStyle automatic = addLevelStyle(AutomaticLayout.ALL);
         final IStyle unassigned = fixture.addStyle("Unassigned");
+        configureAssignmentIconPreviews(explicit, nodeConditional, mapConditional, automatic, unassigned);
         LogicalStyleModel.createExtension(fixture.selected).setStyle(explicit);
         matchingRule(ConditionalStyleModel.createConditionalStyleModel(fixture.selected), nodeConditional);
         matchingRule(fixture.mapStyles.getConditionalStyleModel(), mapConditional);
@@ -351,6 +353,7 @@ public class StylesPanelAssignmentTest {
     public void keepsMapConditionalIconForStylesAddedByAMapConditionalStyle() throws Exception {
         final IStyle first = fixture.addStyle("A");
         final IStyle nested = fixture.addStyle("B");
+        configureAssignmentIconPreviews(first, nested);
         matchingRule(fixture.mapStyles.getConditionalStyleModel(), first);
         matchingRule(ConditionalStyleModel.createConditionalStyleModel(fixture.definition(first)), nested);
 
@@ -364,6 +367,7 @@ public class StylesPanelAssignmentTest {
     @Test
     public void showsNodeConditionalIconOnlyOnTheCarryingNodesAssignments() throws Exception {
         final IStyle conditional = fixture.addStyle("Conditional");
+        configureAssignmentIconPreviews(conditional);
         final NodeModel sibling = addSelectedNode();
         matchingRule(ConditionalStyleModel.createConditionalStyleModel(fixture.selected), conditional);
 
@@ -385,6 +389,7 @@ public class StylesPanelAssignmentTest {
     public void refreshesAssignmentSourcesWhenThePrimaryNodeChanges() throws Exception {
         final IStyle first = fixture.addStyle("First");
         final IStyle second = fixture.addStyle("Second");
+        configureAssignmentIconPreviews(first, second);
         final NodeModel other = addSelectedNode();
         LogicalStyleModel.createExtension(fixture.selected).setStyle(first);
         LogicalStyleModel.createExtension(other).setStyle(second);
@@ -418,6 +423,7 @@ public class StylesPanelAssignmentTest {
         final IStyle explicit = fixture.addStyle("Explicit");
         final IStyle nodeConditional = fixture.addStyle("Node");
         final IStyle automatic = addLevelStyle(AutomaticLayout.ALL);
+        configureAssignmentIconPreviews(explicit, nodeConditional, automatic);
         LogicalStyleModel.createExtension(fixture.selected).setStyle(explicit);
         final ConditionalStyleModel nodeRules = ConditionalStyleModel.createConditionalStyleModel(fixture.selected);
         matchingRule(nodeRules, explicit);
@@ -436,11 +442,9 @@ public class StylesPanelAssignmentTest {
     @Test
     public void showsNoSourceForDefaultFallbackOrInactiveLevelStyle() throws Exception {
         final IStyle defaultStyle = MapStyleModel.DEFAULT_STYLE;
-        final NodeModel definition = fixture.addStyle(defaultStyle);
-        final NodeStyleModel defaultLook = NodeStyleModel.createNodeStyleModel(definition);
-        defaultLook.setShape(NodeStyleShape.rectangle);
-        defaultLook.setBackgroundColor(Color.WHITE);
+        fixture.addStyle(defaultStyle);
         final IStyle automatic = addLevelStyle(AutomaticLayout.HEADINGS);
+        configureAssignmentIconPreviews(defaultStyle, automatic);
 
         SwingUtilities.invokeAndWait(() -> {
             final JList<StyleListItem> list = styleList(fixture.openStylesPanel());
@@ -453,6 +457,16 @@ public class StylesPanelAssignmentTest {
             assertAssignmentIcon(list, defaultStyle, EXPLICIT_ICON, "styles_panel.current_style_explicit");
             assertNoAssignmentIcon(list, automatic);
         });
+    }
+
+    private void configureAssignmentIconPreviews(IStyle... styles) {
+        // Match assignmentIconOnWhite and leave enough height for the full-size icon.
+        for (IStyle style : styles) {
+            final NodeStyleModel look = NodeStyleModel.createNodeStyleModel(fixture.definition(style));
+            look.setShape(NodeStyleShape.rectangle);
+            look.setBackgroundColor(Color.WHITE);
+            look.setFontSize(16);
+        }
     }
 
     private IStyle addLevelStyle(AutomaticLayout layout) {

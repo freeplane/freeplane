@@ -12,12 +12,15 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import javax.swing.JPopupMenu;
+
 import org.freeplane.core.io.ReadManager;
 import org.freeplane.core.io.WriteManager;
 import org.freeplane.core.resources.ResourceBundles;
 import org.freeplane.core.undo.IUndoHandler;
 import org.freeplane.core.resources.ResourceController;
 import org.freeplane.core.ui.ActionAcceleratorManager;
+import org.freeplane.core.ui.IUserInputListenerFactory;
 import org.freeplane.core.ui.svgicons.SVGIconTestSupport;
 import org.freeplane.features.cloud.CloudController;
 import org.freeplane.features.edge.EdgeController;
@@ -88,6 +91,9 @@ public class StylePreviewTestFixture implements AutoCloseable {
             when(resources.getProperty(CloudController.RESOURCES_CLOUD_COLOR)).thenReturn("#ffffff");
             when(resources.getIntProperty("defaultfontsize", 10)).thenReturn(12);
             when(mode.getMapController()).thenReturn(mapController);
+            final IUserInputListenerFactory inputListeners = mock(IUserInputListenerFactory.class);
+            when(mode.getUserInputListenerFactory()).thenReturn(inputListeners);
+            when(inputListeners.getNodePopupMenu()).thenReturn(new JPopupMenu());
             when(mapController.getReadManager()).thenReturn(new ReadManager());
             when(mapController.getWriteManager()).thenReturn(new WriteManager());
             map.setRoot(root);
