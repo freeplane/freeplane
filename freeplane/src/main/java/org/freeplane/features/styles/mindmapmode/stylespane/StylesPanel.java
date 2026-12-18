@@ -17,6 +17,8 @@ import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.Shape;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
 import java.awt.event.KeyEvent;
@@ -31,10 +33,12 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Predicate;
 
 import javax.accessibility.AccessibleContext;
+import javax.swing.Box;
 import javax.swing.DefaultListModel;
 import javax.swing.Icon;
 import javax.swing.JButton;
@@ -46,6 +50,7 @@ import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
+import javax.swing.JToggleButton;
 import javax.swing.JToolTip;
 import javax.swing.KeyStroke;
 import javax.swing.ListCellRenderer;
@@ -58,12 +63,14 @@ import javax.swing.text.View;
 import javax.swing.text.html.HTMLDocument;
 
 import org.freeplane.core.resources.ResourceController;
+import org.freeplane.core.resources.components.ResponsiveFlowLayout;
 import org.freeplane.core.ui.AFreeplaneAction;
 import org.freeplane.core.ui.components.UITools;
 import org.freeplane.core.ui.components.html.SynchronousScaledEditorKit;
 import org.freeplane.core.ui.menubuilders.generic.Entry;
 import org.freeplane.core.ui.menubuilders.menu.EntryPopupMenuFactory;
 import org.freeplane.core.ui.svgicons.FreeplaneIconFactory;
+import org.freeplane.core.ui.textchanger.TranslatedElementFactory;
 import org.freeplane.core.util.HtmlUtils;
 import org.freeplane.core.util.Hyperlink;
 import org.freeplane.core.util.LogUtils;
@@ -111,6 +118,7 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
         IMapSelectionListener {
 	private static final long serialVersionUID = 1L;
 	private static final String EDIT_ACTION = "EditStylesAction";
+	private static final String FOLLOW_SELECTION = "styles.followSelection";
 	private static final String MANAGE_STYLES_MENU = "menu_manageStyles";
 	private static final int HEADER_PADDING = scaled(5);
 	private static final int ASSIGNMENT_SOURCE_SIZE = scaled(14);
@@ -123,6 +131,10 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 	private final DefaultListModel<StyleListItem> model = new DefaultListModel<>();
 	private final StyleList list = new StyleList();
 	private final JScrollPane scrollPane;
+	private final JToggleButton followSelection = new JToggleButton();
+	private NodeModel primaryNode;
+	private IStyle primaryStyle;
+	private boolean followPending;
 	private final StyleLookReader lookReader = new StyleLookReader();
 	private final Set<NodeModel> expandedStyles = new HashSet<>();
 	private final Map<String, Icon> contentIcons = new HashMap<>();
@@ -145,6 +157,11 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 		tooltipManager.ignoreGlobalShowTooltipOption(list);
 		final MouseAdapter mouseHandler = new MouseAdapter() {
 			@Override
+			public void mouseEntered(MouseEvent e) {
+				updateHover(e.getPoint());
+			}
+
+			@Override
 			public void mouseMoved(MouseEvent e) {
 				updateHover(e.getPoint());
 			}
@@ -161,6 +178,13 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 		scrollPane = new JScrollPane(list, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
 		    JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
 		UITools.setScrollbarIncrement(scrollPane);
+		scrollPane.getViewport().addComponentListener(new ComponentAdapter() {
+			@Override
+			public void componentResized(ComponentEvent event) {
+				// The Styles tab may not have had a viewport yet when the selection changed.
+				scrollToCurrentStyle();
+			}
+		});
 		add(scrollPane, BorderLayout.CENTER);
 		add(createManageButtonBar(), BorderLayout.NORTH);
 		reloadStyles();
@@ -172,17 +196,25 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 		styles.addActionListener(e -> showManageMenu(styles));
 		final JButton manage = new JButton(TextUtils.removeMnemonic(TextUtils.getText(EDIT_ACTION + ".text")));
 		manage.setFocusable(false);
-		manage.addActionListener(e -> editStyle(currentStyle()));
+		manage.addActionListener(e -> modeController.getAction(EDIT_ACTION).actionPerformed(e));
 		final int buttonGap = scaled(4);
-		final JPanel bar = new JPanel(new FlowLayout(FlowLayout.LEFT, buttonGap, buttonGap));
-		bar.add(styles);
-		bar.add(manage);
+		final ResourceController resources = ResourceController.getResourceController();
+		followSelection.setIcon(resources.getIcon("/images/sync.svg" + ResourceController.USE_ACCENT_COLOR_QUERY));
+		followSelection.setFocusable(false);
+		followSelection.setSelected(resources.getBooleanProperty(FOLLOW_SELECTION, false));
+		TranslatedElementFactory.createTooltip(followSelection, "outline.followSelection");
+		followSelection.addActionListener(event -> {
+			resources.setProperty(FOLLOW_SELECTION, followSelection.isSelected());
+			followPending = followSelection.isSelected();
+			scrollToCurrentStyle();
+		});
+		// Explicit gaps keep ResponsiveFlowLayout's width calculation and FlowLayout's wrapping in sync.
+		final JPanel bar = new JPanel(new ResponsiveFlowLayout(FlowLayout.LEFT, 0, buttonGap));
+		for (JComponent button : new JComponent[] {styles, manage, followSelection}) {
+			bar.add(Box.createHorizontalStrut(buttonGap));
+			bar.add(button);
+		}
 		return bar;
-	}
-
-	private IStyle currentStyle() {
-		final NodeModel node = selectedNode();
-		return node == null ? null : LogicalStyleController.getController().getFirstStyle(node);
 	}
 
 	private void assignStyle(IStyle style, boolean removeOverridingLocalFormatting) {
@@ -207,15 +239,28 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 		int index = list.locationToIndex(point);
 		Target target = null;
 		final Rectangle cell = index < 0 ? null : list.getCellBounds(index, index);
-		if (cell != null && cell.contains(point) && model.get(index).isStyle())
-			target = layoutFor(index, cell.width, false).controls.targetAt(new Point(point.x - cell.x, point.y - cell.y));
+		if (cell != null && cell.contains(point) && model.get(index).isStyle()) {
+			final StyleRowLayout layout = layoutFor(index, cell.width, false).controls;
+			final Point inCell = new Point(point.x - cell.x, point.y - cell.y);
+			target = layout.targetAt(inCell);
+			if (target == Target.STYLE && (selectedNode() == null || modificationMarkerAt(index, layout, inCell) != null))
+				target = null;
+		}
 		else
 			index = -1;
 		if (index != hoveredIndex || target != hoveredTarget) {
 			hoveredIndex = index;
 			hoveredTarget = target;
+			// Follow the pointer only within an already focused list, without scrolling a partially visible row.
+			if (target == Target.STYLE && list.focusedIndex >= 0)
+				list.focusedIndex = index;
 			list.repaint();
 		}
+	}
+
+	private Rectangle modificationMarkerAt(int index, StyleRowLayout layout, Point inCell) {
+		final Rectangle marker = StyleModificationMarker.boundsIn(layout.style);
+		return marker.contains(inCell) && modificationsOf(model.get(index).style) > 0 ? marker : null;
 	}
 
 	private void handleMouse(MouseEvent e) {
@@ -238,8 +283,8 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 		NodeTooltipManager.getSharedInstance().hideTipWindow();
 		final StyleRowLayout layout = layoutFor(index, cell.width, false).controls;
 		final Point inCell = new Point(point.x - cell.x, point.y - cell.y);
-		if (modificationsOf(style) > 0 && StyleModificationMarker.boundsIn(layout.style).contains(inCell)) {
-			final Rectangle marker = StyleModificationMarker.boundsIn(layout.style);
+		final Rectangle marker = modificationMarkerAt(index, layout, inCell);
+		if (marker != null) {
 			LocalModificationMenu.show(list, cell.x + marker.x, cell.y + marker.y + marker.height, selectedNode());
 			return;
 		}
@@ -442,9 +487,7 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 
 	private void editStyle(IStyle style) {
 		final AFreeplaneAction action = modeController.getAction(EDIT_ACTION);
-		if (style == null)
-			action.actionPerformed(null);
-		else if (action instanceof EditStylesAction)
+		if (action instanceof EditStylesAction)
 			((EditStylesAction) action).edit(style);
 	}
 
@@ -490,16 +533,14 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 				model.addElement(item);
 		}
 		expandedStyles.retainAll(currentStyleDefinitions());
-		synchronizeCurrentStyle();
+		refreshLooks();
 		if (list.hasFocus()) {
 			final int focusedIndex = styleIndex(focusedStyle);
 			if (focusedIndex >= 0)
-				list.setFocusedIndex(focusedIndex);
+				list.focusedIndex = focusedIndex;
 			else
 				list.focusCurrentStyle();
 		}
-		list.remeasureRows();
-		SwingUtilities.invokeLater(this::scrollToCurrentStyle);
 	}
 
 	private Set<NodeModel> currentStyleDefinitions() {
@@ -527,24 +568,6 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 		return LocalModificationTracker.countFor(node);
 	}
 
-	private void synchronizeCurrentStyle() {
-		final NodeModel node = selectedNode();
-		final int index;
-		if (node == null) {
-			assignmentSources = Collections.emptyMap();
-			index = -1;
-		}
-		else {
-			final LogicalStyleController styles = LogicalStyleController.getController();
-			assignmentSources = styles.getAssignmentSources(node);
-			index = styleIndex(styles.getFirstStyle(node));
-		}
-		if (index < 0)
-			list.clearSelection();
-		else if (index != list.getSelectedIndex())
-			list.setSelectedIndex(index);
-	}
-
 	private int styleIndex(IStyle style) {
 		if (style != null) {
 			for (int index = 0; index < model.size(); index++) {
@@ -560,14 +583,31 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 	}
 
 	private void refreshLooks() {
-		synchronizeCurrentStyle();
+		final NodeModel node = selectedNode();
+		final LogicalStyleController styles = LogicalStyleController.getController();
+		assignmentSources = node == null ? Collections.emptyMap() : styles.getAssignmentSources(node);
+		final IStyle style = node == null ? null : styles.getFirstStyle(node);
+		final int index = styleIndex(style);
+		if (index < 0)
+			list.clearSelection();
+		else if (index != list.getSelectedIndex())
+			list.setSelectedIndex(index);
 		list.remeasureRows();
-		SwingUtilities.invokeLater(this::scrollToCurrentStyle);
+
+		if (node != primaryNode || !Objects.equals(style, primaryStyle)) {
+			primaryNode = node;
+			primaryStyle = style;
+			followPending = followSelection.isSelected() && index >= 0;
+			if (followPending)
+				SwingUtilities.invokeLater(this::scrollToCurrentStyle);
+		}
 	}
 
 	private void scrollToCurrentStyle() {
-		if (!list.hasFocus())
-			list.ensureIndexIsVisible(list.getSelectedIndex());
+		if (!followPending || scrollPane.getViewport().getHeight() <= 0)
+			return;
+		followPending = false;
+		list.revealPreview(list.getSelectedIndex());
 	}
 
 	@Override
@@ -639,9 +679,9 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 			});
 			registerKeyboardAction(event -> moveFocus(-1), KeyStroke.getKeyStroke(KeyEvent.VK_UP, 0), WHEN_FOCUSED);
 			registerKeyboardAction(event -> moveFocus(1), KeyStroke.getKeyStroke(KeyEvent.VK_DOWN, 0), WHEN_FOCUSED);
-			registerKeyboardAction(event -> assignStyle(styleAt(focusedIndex), false),
+			registerKeyboardAction(event -> assignFocusedStyle(false),
 			    KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), WHEN_FOCUSED);
-			registerKeyboardAction(event -> assignStyle(styleAt(focusedIndex), true),
+			registerKeyboardAction(event -> assignFocusedStyle(true),
 			    KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, KeyEvent.SHIFT_DOWN_MASK), WHEN_FOCUSED);
 		}
 
@@ -665,9 +705,13 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 		private void moveFocus(int direction) {
 			if (focusedIndex < 0)
 				return;
+			if (hoveredTarget == Target.STYLE)
+				hoveredTarget = null;
 			final int index = nextStyleIndex(focusedIndex + direction, direction);
 			if (index >= 0)
 				setFocusedIndex(index);
+			else
+				repaint();
 		}
 
 		private int nextStyleIndex(int startIndex, int direction) {
@@ -680,9 +724,36 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 
 		private void setFocusedIndex(int index) {
 			focusedIndex = index;
-			if (index >= 0)
-				ensureIndexIsVisible(index);
+			if (index >= 0) {
+				if (hoveredTarget == Target.STYLE && hoveredIndex != index)
+					hoveredTarget = null;
+				revealPreview(index);
+			}
 			repaint();
+		}
+
+		private void assignFocusedStyle(boolean removeOverridingLocalFormatting) {
+			final IStyle style = styleAt(focusedIndex);
+			if (style == null)
+				return;
+			final Rectangle preview = previewBounds(focusedIndex);
+			if (!scrollPane.getViewport().getViewRect().contains(preview)) {
+				scrollRectToVisible(preview);
+				return;
+			}
+			assignStyle(style, removeOverridingLocalFormatting);
+		}
+
+		private void revealPreview(int index) {
+			if (styleAt(index) != null)
+				scrollRectToVisible(previewBounds(index));
+		}
+
+		private Rectangle previewBounds(int index) {
+			final Rectangle cell = getCellBounds(index, index);
+			final int height = layoutFor(index, cell.width, false).height;
+			cell.height = Math.min(height, scrollPane.getViewport().getHeight());
+			return cell;
 		}
 
 		@Override
@@ -956,7 +1027,7 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 			modifications = 0;
 			hovered = null;
 			if (style != null) {
-				look = lookReader.readPreview(Controller.getCurrentController().getMap(), style, node);
+				look = lookReader.readPreview(definition);
 				if (canAssign)
 					assignmentSource = assignmentSources.get(style);
 				if (current)
@@ -1275,8 +1346,9 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 				paintAccelerator(g, layout.controls.accelerator);
 				paintAssignAndRemove(g, layout.controls.assignAndRemove);
 				paintMenuArrow(g, layout.controls.menu, hovered == Target.MENU);
-				if (focused)
-					paintFocus(g, minimizedHeight);
+				final boolean styleHovered = canAssign && hovered == Target.STYLE;
+				if (focused || styleHovered)
+					paintFocusOrHover(g, minimizedHeight, styleHovered);
 				paintExpandedContents(g, layout);
 			}
 			finally {
@@ -1440,11 +1512,12 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 			g.fillRoundRect(bounds.x, bounds.y, bounds.width, bounds.height, arc, arc);
 		}
 
-		private void paintFocus(Graphics2D g, int height) {
+		private void paintFocusOrHover(Graphics2D g, int height, boolean styleHovered) {
 			g.setColor(current ? list.getSelectionForeground() : list.getForeground());
 			final float scale = UITools.FONT_SCALE_FACTOR;
-			g.setStroke(new BasicStroke(scale, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10f,
-			    new float[] {2f * scale, 2f * scale}, 0f));
+			g.setStroke(styleHovered ? new BasicStroke(scale)
+			        : new BasicStroke(scale, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10f,
+			            new float[] {2f * scale, 2f * scale}, 0f));
 			paintRowRectangle(g, scaled(5), height);
 		}
 

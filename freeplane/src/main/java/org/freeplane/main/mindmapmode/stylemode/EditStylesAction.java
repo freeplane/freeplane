@@ -37,6 +37,7 @@ import org.freeplane.core.ui.components.UITools;
 import org.freeplane.core.undo.IUndoHandler;
 import org.freeplane.core.util.LogUtils;
 import org.freeplane.core.util.TextUtils;
+import org.freeplane.features.map.IMapSelection;
 import org.freeplane.features.map.MapModel;
 import org.freeplane.features.map.NodeModel;
 import org.freeplane.features.mode.Controller;
@@ -58,24 +59,19 @@ public class EditStylesAction extends AFreeplaneAction {
 	protected JDialog dialog;
 	private Component currentMapView;
 	private MapModel currentMap;
-	private IStyle styleToSelect;
 
 	public EditStylesAction() {
 		super("EditStylesAction");
 	}
 
-	public void edit(final IStyle style) {
-		styleToSelect = style;
-		try {
-			actionPerformed(null);
-		}
-		finally {
-			styleToSelect = null;
-		}
-	}
-
 	@Override
 	public void actionPerformed(final ActionEvent e) {
+		final IMapSelection selection = Controller.getCurrentController().getSelection();
+		final NodeModel node = selection == null ? null : selection.getSelected();
+		edit(node == null ? null : LogicalStyleController.getController().getFirstStyle(node));
+	}
+
+	public void edit(final IStyle style) {
 		final Controller currentController = Controller.getCurrentController();
 		currentMap = currentController.getMap();
 		final MapStyleModel mapStyleModel = MapStyleModel.getExtension(currentMap);
@@ -95,7 +91,7 @@ public class EditStylesAction extends AFreeplaneAction {
 		init();
 		SModeController modeController = getModeController();
 		modeController.getMapController().createMapView(styleMap);
-		selectStyleToEdit(mapStyleModel);
+		selectStyleToEdit(mapStyleModel, style);
 		Controller controller = modeController.getController();
 		IMapViewManager styleMapViewManager = controller.getMapViewManager();
         Component mapViewComponent = styleMapViewManager.getMapViewComponent();
@@ -103,7 +99,7 @@ public class EditStylesAction extends AFreeplaneAction {
 		dialog.setVisible(true);
 	}
 
-	private void selectStyleToEdit(final MapStyleModel mapStyleModel) {
+	private void selectStyleToEdit(final MapStyleModel mapStyleModel, final IStyle styleToSelect) {
 		if (styleToSelect == null)
 			return;
 		final NodeModel styleNode = mapStyleModel.getStyleNode(styleToSelect);

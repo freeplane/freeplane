@@ -23,6 +23,7 @@ import java.awt.GraphicsEnvironment;
 import java.awt.KeyboardFocusManager;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Objects;
@@ -194,15 +195,25 @@ public class MLogicalStyleController extends LogicalStyleController {
 			if (!event.getProperty().equals(LogicalStyleModel.class)) {
 			    return;
 			}
-			final IStyle styleKey = (IStyle) event.getNewValue();
+			final IStyle style = (IStyle) event.getNewValue();
 			final MapStyleModel mapStyles = MapStyleModel.getExtension(map);
-			final NodeModel styleNode = mapStyles.getStyleNode(styleKey);
-			if (styleNode == null) {
-			    return;
+			if (mapStyles.getStyleNode(style) == null)
+				return;
+
+			// Evaluate every condition while the node still has all its local values.
+			final Set<IStyle> assignedStyleChain = new LinkedHashSet<>();
+			LogicalStyleController.getController(modeController).addStyleChain(node, assignedStyleChain, style, null);
+			final Set<NodeModel> styleNodes = new LinkedHashSet<>();
+			for (IStyle chainStyle : assignedStyleChain) {
+				final NodeModel styleNode = mapStyles.getStyleNode(chainStyle);
+				if (styleNode != null)
+					styleNodes.add(styleNode);
 			}
-			LayoutController layoutController = modeController.getExtension(LayoutController.class);
+
+			final LayoutController layoutController = modeController.getExtension(LayoutController.class);
 			layoutController.withNodeChangeEventOnLayoutChange(node, () -> {
-			    modeController.undoableRemoveExtensions(LogicalStyleKeys.NODE_STYLE, node, styleNode);
+				for (NodeModel styleNode : styleNodes)
+					modeController.undoableRemoveExtensions(LogicalStyleKeys.NODE_STYLE, node, styleNode);
 			});
 		}
 	}

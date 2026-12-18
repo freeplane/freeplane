@@ -5,12 +5,18 @@ import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTe
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.click;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.clickAssignAndRemove;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.clickPreview;
+import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.followSelection;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.menuItem;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.paintRow;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.renderer;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.rowFor;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.styleList;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -18,22 +24,27 @@ import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.KeyboardFocusManager;
+import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.event.FocusEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.util.Arrays;
+import java.util.Collections;
 
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JList;
+import javax.swing.JToggleButton;
+import javax.swing.JViewport;
 import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 
 import org.freeplane.api.Dash;
 import org.freeplane.api.LengthUnit;
 import org.freeplane.api.Quantity;
+import org.freeplane.core.resources.ResourceController;
 import org.freeplane.core.resources.TranslatedObject;
 import org.freeplane.features.edge.EdgeModel;
 import org.freeplane.features.map.NodeModel;
@@ -49,6 +60,9 @@ import org.freeplane.features.styles.LogicalStyleModel;
 import org.freeplane.features.styles.MapStyleModel;
 import org.freeplane.features.styles.StyleFactory;
 import org.freeplane.features.styles.mindmapmode.MLogicalStyleController;
+import org.freeplane.features.styles.mindmapmode.styleeditorpanel.LocalModificationTracker;
+import org.freeplane.features.text.DetailModel;
+import org.freeplane.features.text.TextController;
 import org.freeplane.main.mindmapmode.stylemode.EditStylesAction;
 import org.junit.After;
 import org.junit.Before;
@@ -61,6 +75,9 @@ public class StylesPanelAssignmentTest {
     private static final String MAP_CONDITIONAL_ICON = "styleAssignmentMapConditional";
     private static final String LEVEL_ICON = "styleAssignmentLevel";
     private StyleAssignmentTestFixture fixture;
+    private StylesPanel panel;
+    private JList<StyleListItem> list;
+    private JViewport viewport;
 
     @Before
     public void setUp() {
@@ -78,12 +95,39 @@ public class StylesPanelAssignmentTest {
         }
     }
 
+    private EditStylesAction editStylesActionWithoutDialog() {
+        final EditStylesAction edit = mock(EditStylesAction.class);
+        doCallRealMethod().when(edit).actionPerformed(any());
+        return edit;
+    }
+
+    @Test
+    public void editStylesActionUsesTheSelectedNodesFirstStyle() throws Exception {
+        final IStyle conditional = fixture.addStyle("Conditional");
+        matchingRule(ConditionalStyleModel.createConditionalStyleModel(fixture.selected), conditional);
+        final EditStylesAction edit = editStylesActionWithoutDialog();
+
+        SwingUtilities.invokeAndWait(() -> edit.actionPerformed(null));
+
+        verify(edit).edit(conditional);
+    }
+
+    @Test
+    public void editStylesActionWithoutASelectedNodeRequestsNoSpecificStyle() throws Exception {
+        fixture.select();
+        final EditStylesAction edit = editStylesActionWithoutDialog();
+
+        SwingUtilities.invokeAndWait(() -> edit.actionPerformed(null));
+
+        verify(edit).edit(null);
+    }
+
     @Test
     public void editStylesOpensTheCurrentStyleAndEditOpensTheMenuRowsStyle() throws Exception {
         final IStyle current = fixture.addStyle("Current");
         final IStyle other = fixture.addStyle("Other");
         LogicalStyleModel.createExtension(fixture.selected).setStyle(current);
-        final EditStylesAction edit = mock(EditStylesAction.class);
+        final EditStylesAction edit = editStylesActionWithoutDialog();
         when(fixture.mode.getAction("EditStylesAction")).thenReturn(edit);
 
         SwingUtilities.invokeAndWait(() -> {
@@ -91,16 +135,16 @@ public class StylesPanelAssignmentTest {
             final JButton editStyles = findButton(panel, "EditStylesAction.text");
             assertThat(editStyles).isNotNull();
             editStyles.doClick(0);
-            menuItem(panel, other, "styles_panel.edit_style").doClick(0);
-
             verify(edit).edit(current);
+
+            menuItem(panel, other, "styles_panel.edit_style").doClick(0);
             verify(edit).edit(other);
             assertThat(LogicalStyleModel.getStyle(fixture.selected)).isEqualTo(current);
             assertThat(styleList(panel).getSelectedValue().style).isEqualTo(current);
 
             fixture.select();
             editStyles.doClick(0);
-            verify(edit).actionPerformed(null);
+            verify(edit).edit(null);
         });
     }
 
@@ -157,6 +201,9 @@ public class StylesPanelAssignmentTest {
         final IStyle assigned = fixture.addStyle("Assigned");
         EdgeModel.createEdgeModel(fixture.definition(previous)).setColor(Color.MAGENTA);
         EdgeModel.createEdgeModel(fixture.definition(assigned)).setColor(Color.BLUE);
+        final IStyle lineType = fixture.addStyle("Line type");
+        EdgeModel.createEdgeModel(fixture.definition(lineType)).setDash(Dash.DASHES);
+        matchingRule(ConditionalStyleModel.createConditionalStyleModel(fixture.definition(assigned)), lineType);
         final NodeModel first = fixture.selected;
         final NodeModel second = addSelectedNode();
         LogicalStyleModel.createExtension(first).setStyle(previous);
@@ -238,6 +285,7 @@ public class StylesPanelAssignmentTest {
     public void showsPrimaryNodeBecomingExplicitWithoutMovingCurrentMarker() throws Exception {
         final IStyle conditional = fixture.addStyle("Conditional");
         final IStyle other = fixture.addStyle("Other");
+        configureAssignmentIconPreviews(conditional);
         fixture.logicalStyles.addConditionalStyle(fixture.mapStyles.getConditionalStyleModel(), true, null, conditional, false);
         final NodeModel second = addSelectedNode();
         LogicalStyleModel.createExtension(second).setStyle(other);
@@ -272,6 +320,7 @@ public class StylesPanelAssignmentTest {
         final IStyle mapConditional = fixture.addStyle("Map");
         final IStyle automatic = addLevelStyle(AutomaticLayout.ALL);
         final IStyle unassigned = fixture.addStyle("Unassigned");
+        configureAssignmentIconPreviews(explicit, nodeConditional, mapConditional, automatic, unassigned);
         LogicalStyleModel.createExtension(fixture.selected).setStyle(explicit);
         matchingRule(ConditionalStyleModel.createConditionalStyleModel(fixture.selected), nodeConditional);
         matchingRule(fixture.mapStyles.getConditionalStyleModel(), mapConditional);
@@ -304,6 +353,7 @@ public class StylesPanelAssignmentTest {
     public void keepsMapConditionalIconForStylesAddedByAMapConditionalStyle() throws Exception {
         final IStyle first = fixture.addStyle("A");
         final IStyle nested = fixture.addStyle("B");
+        configureAssignmentIconPreviews(first, nested);
         matchingRule(fixture.mapStyles.getConditionalStyleModel(), first);
         matchingRule(ConditionalStyleModel.createConditionalStyleModel(fixture.definition(first)), nested);
 
@@ -317,6 +367,7 @@ public class StylesPanelAssignmentTest {
     @Test
     public void showsNodeConditionalIconOnlyOnTheCarryingNodesAssignments() throws Exception {
         final IStyle conditional = fixture.addStyle("Conditional");
+        configureAssignmentIconPreviews(conditional);
         final NodeModel sibling = addSelectedNode();
         matchingRule(ConditionalStyleModel.createConditionalStyleModel(fixture.selected), conditional);
 
@@ -338,6 +389,7 @@ public class StylesPanelAssignmentTest {
     public void refreshesAssignmentSourcesWhenThePrimaryNodeChanges() throws Exception {
         final IStyle first = fixture.addStyle("First");
         final IStyle second = fixture.addStyle("Second");
+        configureAssignmentIconPreviews(first, second);
         final NodeModel other = addSelectedNode();
         LogicalStyleModel.createExtension(fixture.selected).setStyle(first);
         LogicalStyleModel.createExtension(other).setStyle(second);
@@ -371,6 +423,7 @@ public class StylesPanelAssignmentTest {
         final IStyle explicit = fixture.addStyle("Explicit");
         final IStyle nodeConditional = fixture.addStyle("Node");
         final IStyle automatic = addLevelStyle(AutomaticLayout.ALL);
+        configureAssignmentIconPreviews(explicit, nodeConditional, automatic);
         LogicalStyleModel.createExtension(fixture.selected).setStyle(explicit);
         final ConditionalStyleModel nodeRules = ConditionalStyleModel.createConditionalStyleModel(fixture.selected);
         matchingRule(nodeRules, explicit);
@@ -389,11 +442,9 @@ public class StylesPanelAssignmentTest {
     @Test
     public void showsNoSourceForDefaultFallbackOrInactiveLevelStyle() throws Exception {
         final IStyle defaultStyle = MapStyleModel.DEFAULT_STYLE;
-        final NodeModel definition = fixture.addStyle(defaultStyle);
-        final NodeStyleModel defaultLook = NodeStyleModel.createNodeStyleModel(definition);
-        defaultLook.setShape(NodeStyleShape.rectangle);
-        defaultLook.setBackgroundColor(Color.WHITE);
+        fixture.addStyle(defaultStyle);
         final IStyle automatic = addLevelStyle(AutomaticLayout.HEADINGS);
+        configureAssignmentIconPreviews(defaultStyle, automatic);
 
         SwingUtilities.invokeAndWait(() -> {
             final JList<StyleListItem> list = styleList(fixture.openStylesPanel());
@@ -406,6 +457,18 @@ public class StylesPanelAssignmentTest {
             assertAssignmentIcon(list, defaultStyle, EXPLICIT_ICON, "styles_panel.current_style_explicit");
             assertNoAssignmentIcon(list, automatic);
         });
+    }
+
+    private void configureAssignmentIconPreviews(IStyle... styles) {
+        // Match assignmentIconOnWhite and leave enough height for the full-size icon.
+        for (IStyle style : styles) {
+            final NodeStyleModel look = NodeStyleModel.createNodeStyleModel(fixture.definition(style));
+            look.setShape(NodeStyleShape.rectangle);
+            look.setBackgroundColor(Color.WHITE);
+            // Antialiased magenta text on white cannot match the icon color #242424.
+            look.setColor(Color.MAGENTA);
+            look.setFontSize(16);
+        }
     }
 
     private IStyle addLevelStyle(AutomaticLayout layout) {
@@ -446,7 +509,7 @@ public class StylesPanelAssignmentTest {
         assertThat(renderer.getAccessibleContext().getAccessibleName()).isEqualTo(style.toString());
         final Rectangle preview = new StyleRowLayout(cell.width, cell.height, 0).style;
         final BufferedImage painted = paintRow(renderer, cell);
-        // Sample inside the preview border and to the right of these fixtures' names.
+        // Sample inside the preview border where the assignment icon would appear.
         final int sourceAreaWidth = StyleRowLayout.scaled(28);
         final int sourceAreaX = preview.x + preview.width - sourceAreaWidth - StyleRowLayout.scaled(4);
         final int halfHeight = StyleRowLayout.scaled(4);
@@ -459,11 +522,14 @@ public class StylesPanelAssignmentTest {
     @Test
     public void applyStyleClearsTheSameLocalValuesAsTheAssignmentButton() throws Exception {
         final IStyle assigned = styleDefiningEdgeColorAndHorizontalGap();
+        addConditionalBold(assigned);
         final NodeModel fromButton = fixture.selected;
         final NodeModel fromMenu = new NodeModel(fixture.map);
         fromMenu.setParent(fixture.root);
         localFormatting(fromButton, Color.GREEN, Dash.CLOSE_DOTS, 30, 40);
         localFormatting(fromMenu, Color.GREEN, Dash.CLOSE_DOTS, 30, 40);
+        NodeStyleModel.createNodeStyleModel(fromButton).setBold(false);
+        NodeStyleModel.createNodeStyleModel(fromMenu).setBold(false);
 
         SwingUtilities.invokeAndWait(() -> {
             final StylesPanel panel = fixture.openStylesPanel();
@@ -474,7 +540,139 @@ public class StylesPanelAssignmentTest {
 
             assertOverridingValuesRemoved(fromButton, Dash.CLOSE_DOTS, 40);
             assertOverridingValuesRemoved(fromMenu, Dash.CLOSE_DOTS, 40);
+            assertThat(NodeStyleModel.isBold(fromButton)).isNull();
+            assertThat(NodeStyleModel.isBold(fromMenu)).isNull();
         });
+    }
+
+    @Test
+    public void hoveringShowsSolidRectangleWithoutTakingKeyboardFocus() throws Exception {
+        final IStyle current = fixture.addStyle("Current");
+        final IStyle other = fixture.addStyle("Other");
+        LogicalStyleModel.createExtension(fixture.selected).setStyle(current);
+
+        SwingUtilities.invokeAndWait(() -> {
+            final JList<StyleListItem> list = styleList(fixture.openStylesPanel());
+            final int row = rowFor(list, other);
+            final Rectangle cell = list.getCellBounds(row, row);
+            final int[] withoutHover = topBorder(list, row);
+
+            mouse(list, MouseEvent.MOUSE_ENTERED, cell.getCenterX(), cell.getCenterY());
+
+            assertThat(topBorder(list, row)).containsOnly(list.getForeground().getRGB());
+            assertThat(list.hasFocus()).isFalse();
+            press(list, KeyEvent.VK_ENTER, 0);
+            assertThat(LogicalStyleModel.getStyle(fixture.selected)).isEqualTo(current);
+            assertThat(list.getSelectedValue().style).isEqualTo(current);
+
+            mouse(list, MouseEvent.MOUSE_EXITED, -1, -1);
+            assertThat(topBorder(list, row)).containsExactly(withoutHover);
+        });
+    }
+
+    @Test
+    public void keyboardFocusFollowsMouseOverStyles() throws Exception {
+        final IStyle current = fixture.addStyle("Current");
+        final IStyle other = fixture.addStyle("Other");
+        LogicalStyleModel.createExtension(fixture.selected).setStyle(current);
+
+        SwingUtilities.invokeAndWait(() -> {
+            final JList<StyleListItem> list = styleList(fixture.openStylesPanel());
+            final int first = rowFor(list, current);
+            final int second = rowFor(list, other);
+            final Rectangle cell = list.getCellBounds(second, second);
+            final int[] unfocused = topBorder(list, first);
+            focus(list, FocusEvent.FOCUS_GAINED);
+
+            mouse(list, MouseEvent.MOUSE_ENTERED, cell.getCenterX(), cell.getCenterY());
+
+            assertThat(topBorder(list, first)).containsExactly(unfocused);
+            assertThat(topBorder(list, second)).containsOnly(list.getForeground().getRGB());
+            assertThat(list.getSelectedIndex()).isEqualTo(first);
+            assertThat(LogicalStyleModel.getStyle(fixture.selected)).isEqualTo(current);
+
+            mouse(list, MouseEvent.MOUSE_EXITED, -1, -1);
+            assertThat(topBorder(list, second)).contains(list.getForeground().getRGB(), list.getBackground().getRGB());
+            press(list, KeyEvent.VK_ENTER, 0);
+            assertThat(LogicalStyleModel.getStyle(fixture.selected)).isEqualTo(other);
+        });
+    }
+
+    @Test
+    public void arrowKeysSuppressHoverUntilMouseMoves() throws Exception {
+        final IStyle first = fixture.addStyle("First");
+        final IStyle second = fixture.addStyle("Second");
+        LogicalStyleModel.createExtension(fixture.selected).setStyle(first);
+
+        SwingUtilities.invokeAndWait(() -> {
+            final JList<StyleListItem> list = styleList(fixture.openStylesPanel());
+            final int currentRow = rowFor(list, first);
+            final int otherRow = rowFor(list, second);
+            final Rectangle cell = list.getCellBounds(otherRow, otherRow);
+            final int[] unfocused = topBorder(list, otherRow);
+            focus(list, FocusEvent.FOCUS_GAINED);
+            final int[] dashed = topBorder(list, currentRow);
+
+            mouse(list, MouseEvent.MOUSE_MOVED, cell.getCenterX(), cell.getCenterY());
+            assertThat(topBorder(list, otherRow)).containsOnly(list.getForeground().getRGB());
+            press(list, KeyEvent.VK_UP, 0);
+            assertThat(topBorder(list, currentRow)).containsExactly(dashed);
+            assertThat(topBorder(list, otherRow)).containsExactly(unfocused);
+
+            press(list, KeyEvent.VK_DOWN, 0);
+            assertThat(topBorder(list, otherRow)).contains(list.getForeground().getRGB(), list.getBackground().getRGB());
+            mouse(list, MouseEvent.MOUSE_MOVED, cell.getCenterX() + 1, cell.getCenterY());
+            assertThat(topBorder(list, otherRow)).containsOnly(list.getForeground().getRGB());
+            assertThat(LogicalStyleModel.getStyle(fixture.selected)).isEqualTo(first);
+        });
+    }
+
+    @Test
+    public void hoveringOutsideStyleAssignmentTargetsHidesSolidRectangle() throws Exception {
+        final IStyle current = fixture.addStyle("Current");
+        LogicalStyleModel.createExtension(fixture.selected).setStyle(current);
+        DetailModel.createDetailText(fixture.definition(current)).setText("Details");
+
+        SwingUtilities.invokeAndWait(() -> {
+            LocalModificationTracker.publish(fixture.selected, 1, Collections.singletonList(
+                new LocalModificationTracker.Item("Font size", () -> {})));
+            try {
+                final JList<StyleListItem> list = styleList(fixture.openStylesPanel());
+                final int row = rowFor(list, current);
+                final Rectangle cell = list.getCellBounds(row, row);
+                final StyleRowLayout layout = new StyleRowLayout(cell.width, cell.height, 0);
+                final Rectangle marker = StyleModificationMarker.boundsIn(layout.style);
+                final int[] withoutHover = topBorder(list, row);
+
+                for (Rectangle excluded : Arrays.asList(layout.assignAndRemove, layout.menu, marker)) {
+                    mouse(list, MouseEvent.MOUSE_MOVED, cell.getCenterX(), cell.getCenterY());
+                    assertThat(topBorder(list, row)).containsOnly(list.getSelectionForeground().getRGB());
+                    mouse(list, MouseEvent.MOUSE_MOVED, cell.x + excluded.getCenterX(), cell.y + excluded.getCenterY());
+                    assertThat(topBorder(list, row)).as("over %s", excluded).containsExactly(withoutHover);
+                }
+                mouse(list, MouseEvent.MOUSE_MOVED, cell.x + layout.edge.getCenterX(), cell.getCenterY());
+                assertThat(topBorder(list, row)).containsOnly(list.getSelectionForeground().getRGB());
+                mouse(list, MouseEvent.MOUSE_MOVED, cell.x + layout.style.x + StyleRowLayout.scaled(6), cell.getCenterY());
+                assertThat(topBorder(list, row)).as("over expansion mark").containsExactly(withoutHover);
+                mouse(list, MouseEvent.MOUSE_MOVED, cell.getCenterX(), cell.getCenterY());
+                mouse(list, MouseEvent.MOUSE_MOVED, cell.getCenterX(), cell.y);
+                assertThat(topBorder(list, row)).as("over padding").containsExactly(withoutHover);
+            }
+            finally {
+                LocalModificationTracker.publish(null, 0, Collections.emptyList());
+            }
+        });
+    }
+
+    private static void mouse(JList<?> list, int eventId, double x, double y) {
+        list.dispatchEvent(new MouseEvent(list, eventId, 0, 0, (int) x, (int) y, 0, false));
+    }
+
+    private static int[] topBorder(JList<StyleListItem> list, int row) {
+        final BufferedImage image = paintRow(renderer(list, row), list.getCellBounds(row, row));
+        final int inset = StyleRowLayout.scaled(5);
+        final int width = StyleRowLayout.scaled(12);
+        return image.getRGB(inset + 1, inset, width, 1, null, 0, width);
     }
 
     @Test
@@ -533,6 +731,8 @@ public class StylesPanelAssignmentTest {
     public void shiftEnterAssignsAndRemovesOverridingLocalFormatting() throws Exception {
         final IStyle current = fixture.addStyle("Current");
         final IStyle next = styleDefiningEdgeColorAndHorizontalGap();
+        addConditionalBold(next);
+        NodeStyleModel.createNodeStyleModel(fixture.selected).setBold(false);
         LogicalStyleModel.createExtension(fixture.selected).setStyle(current);
         localFormatting(fixture.selected, Color.GREEN, Dash.CLOSE_DOTS, 30, 40);
 
@@ -550,7 +750,261 @@ public class StylesPanelAssignmentTest {
             assertThat(LogicalStyleModel.getStyle(fixture.selected)).isEqualTo(next);
             assertThat(list.getSelectedValue().style).isEqualTo(next);
             assertOverridingValuesRemoved(fixture.selected, Dash.CLOSE_DOTS, 40);
+            assertThat(NodeStyleModel.isBold(fixture.selected)).isNull();
         });
+    }
+
+    @Test
+    public void remembersFollowSelectionIndependentlyOfOutline() throws Exception {
+        final ResourceController resources = ResourceController.getResourceController();
+        when(resources.getBooleanProperty("outline.displayMode", false)).thenReturn(true);
+        SwingUtilities.invokeAndWait(() -> {
+            final JToggleButton toggle = followSelection(fixture.openStylesPanel());
+            assertThat(toggle.isSelected()).isFalse();
+            assertThat(toggle.isFocusable()).isFalse();
+            toggle.doClick(0);
+            verify(resources).setProperty("styles.followSelection", true);
+
+            when(resources.getBooleanProperty("styles.followSelection", false)).thenReturn(true);
+            final JToggleButton restored = followSelection(fixture.openStylesPanel());
+            assertThat(restored.isSelected()).isTrue();
+            restored.doClick(0);
+            verify(resources).setProperty("styles.followSelection", false);
+            verify(resources, never()).setProperty(eq("outline.displayMode"), anyBoolean());
+        });
+    }
+
+    @Test
+    public void revealsCurrentStyleWhenFollowSelectionIsEnabled() throws Exception {
+        final IStyle current = fixture.addStyle("Current");
+        final IStyle focused = fixture.addStyle("Focused");
+        addDistantStyle();
+        SwingUtilities.invokeAndWait(() -> {
+            openViewport(current);
+            viewport.setSize(list.getWidth(), cell(current).union(cell(focused)).height);
+            viewport.doLayout();
+            focus(list, FocusEvent.FOCUS_GAINED);
+            press(list, KeyEvent.VK_DOWN, 0);
+            scrollBelow(current);
+            followSelection(panel).doClick(0);
+
+            assertThat(viewport.getViewPosition().y).isEqualTo(cell(current).y);
+            final Point position = viewport.getViewPosition();
+            followSelection(panel).doClick(0);
+            assertThat(viewport.getViewPosition()).isEqualTo(position);
+            press(list, KeyEvent.VK_ENTER, 0);
+            assertThat(LogicalStyleModel.getStyle(fixture.selected)).isEqualTo(focused);
+        });
+    }
+
+    @Test
+    public void followsChangesToThePrimaryNodeOrItsCurrentStyle() throws Exception {
+        final IStyle first = fixture.addStyle("First");
+        final IStyle last = addDistantStyle();
+        final NodeModel other = addSelectedNode();
+        LogicalStyleModel.createExtension(other).setStyle(first);
+        SwingUtilities.invokeAndWait(() -> {
+            openViewport(first);
+            followSelection(panel).doClick(0);
+            scrollBelow(first);
+            fixture.select(other);
+            panel.onSelect(other);
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            assertThat(viewport.getViewPosition().y).isEqualTo(cell(first).y);
+            focus(list, FocusEvent.FOCUS_GAINED);
+            press(list, KeyEvent.VK_DOWN, 0);
+            final MLogicalStyleController styles = (MLogicalStyleController) fixture.mode
+                .getExtension(LogicalStyleController.class);
+            styles.setStyle(other, last);
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            assertThat(viewport.getViewRect().getMaxY()).isEqualTo(cell(last).getMaxY());
+            assertThat(list.getSelectedValue().style).isEqualTo(last);
+            press(list, KeyEvent.VK_ENTER, 0);
+            final int focusedRow = rowFor(list, first) + 1;
+            assertThat(viewport.getViewRect().contains(list.getCellBounds(focusedRow, focusedRow))).isTrue();
+            assertThat(LogicalStyleModel.getStyle(other)).isEqualTo(last);
+        });
+    }
+
+    @Test
+    public void revealsTheCurrentStyleAfterTheViewportIsLaidOut() throws Exception {
+        final IStyle last = addDistantStyle();
+        when(ResourceController.getResourceController().getBooleanProperty("styles.followSelection", false)).thenReturn(true);
+        SwingUtilities.invokeAndWait(() -> {
+            LogicalStyleModel.createExtension(fixture.selected).setStyle(last);
+            panel = fixture.openStylesPanel();
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            list = styleList(panel);
+            viewport = (JViewport) list.getParent();
+            viewport.setSize(list.getWidth(), 90);
+            viewport.doLayout();
+        });
+        SwingUtilities.invokeAndWait(() -> assertThat(viewport.getViewRect().contains(cell(last))).isTrue());
+    }
+
+    @Test
+    public void preservesManualScrollingOnUnrelatedRefreshes() throws Exception {
+        final IStyle first = fixture.addStyle("First");
+        addDistantStyle();
+        SwingUtilities.invokeAndWait(() -> {
+            openViewport(first);
+            followSelection(panel).doClick(0);
+            scrollBelow(first);
+            panel.nodeChanged(null);
+            panel.afterMapChange(fixture.map, fixture.map);
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            assertThat(viewport.getViewPosition().y).isEqualTo((int) cell(first).getMaxY());
+            fixture.select();
+            panel.onDeselect(fixture.selected);
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            assertThat(list.getSelectedIndex()).isEqualTo(-1);
+            assertThat(viewport.getViewPosition().y).isEqualTo((int) cell(first).getMaxY());
+        });
+    }
+
+    @Test
+    public void preservesScrollPositionWhenFollowSelectionIsDisabled() throws Exception {
+        final IStyle first = fixture.addStyle("First");
+        final IStyle last = addDistantStyle();
+        final NodeModel other = addSelectedNode();
+        LogicalStyleModel.createExtension(other).setStyle(last);
+        SwingUtilities.invokeAndWait(() -> {
+            openViewport(first);
+            fixture.select(other);
+            panel.onSelect(other);
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            assertThat(list.getSelectedValue().style).isEqualTo(last);
+            assertThat(viewport.getViewPosition().y).isZero();
+            assertThat(viewport.getViewRect().intersects(cell(last))).isFalse();
+        });
+    }
+
+    @Test
+    public void revealsHiddenFocusedStyleBeforeAssigning() throws Exception {
+        final IStyle current = fixture.addStyle("Current");
+        final IStyle next = fixture.addStyle("Next");
+        addDistantStyle();
+        SwingUtilities.invokeAndWait(() -> {
+            openViewport(current);
+            focus(list, FocusEvent.FOCUS_GAINED);
+            press(list, KeyEvent.VK_DOWN, 0);
+
+            viewport.setViewPosition(new Point(0, cell(next).y + cell(next).height / 2));
+            press(list, KeyEvent.VK_ENTER, 0);
+            assertThat(viewport.getViewRect().contains(cell(next))).isTrue();
+            assertThat(LogicalStyleModel.getStyle(fixture.selected)).isEqualTo(current);
+
+            followSelection(panel).doClick(0);
+            scrollBelow(next);
+            press(list, KeyEvent.VK_ENTER, 0);
+            assertThat(viewport.getViewRect().contains(cell(next))).isTrue();
+            assertThat(LogicalStyleModel.getStyle(fixture.selected)).isEqualTo(current);
+
+            press(list, KeyEvent.VK_ENTER, 0);
+            assertThat(LogicalStyleModel.getStyle(fixture.selected)).isEqualTo(next);
+        });
+    }
+
+    @Test
+    public void revealsHiddenFocusedStyleBeforeRemovingLocalFormatting() throws Exception {
+        final IStyle current = fixture.addStyle("Current");
+        final IStyle next = styleDefiningEdgeColorAndHorizontalGap();
+        addDistantStyle();
+        localFormatting(fixture.selected, Color.GREEN, Dash.CLOSE_DOTS, 30, 40);
+        SwingUtilities.invokeAndWait(() -> {
+            openViewport(current);
+            focus(list, FocusEvent.FOCUS_GAINED);
+            press(list, KeyEvent.VK_DOWN, 0);
+            scrollBelow(next);
+            press(list, KeyEvent.VK_ENTER, KeyEvent.SHIFT_DOWN_MASK);
+
+            assertThat(viewport.getViewRect().contains(cell(next))).isTrue();
+            assertThat(LogicalStyleModel.getStyle(fixture.selected)).isEqualTo(current);
+            assertThat(EdgeModel.getModel(fixture.selected).getColor()).isEqualTo(Color.GREEN);
+            assertThat(LocationModel.getModel(fixture.selected).getBaseHGap()).isEqualTo(pt(30));
+
+            press(list, KeyEvent.VK_ENTER, KeyEvent.SHIFT_DOWN_MASK);
+            assertThat(LogicalStyleModel.getStyle(fixture.selected)).isEqualTo(next);
+            assertOverridingValuesRemoved(fixture.selected, Dash.CLOSE_DOTS, 40);
+        });
+    }
+
+    @Test
+    public void assignsWhenOnlyExpandedDetailsAreOutsideTheViewport() throws Exception {
+        final IStyle current = fixture.addStyle("Current");
+        final IStyle next = fixture.addStyle("Next");
+        final TextController text = mock(TextController.class);
+        when(fixture.mode.getExtension(TextController.class)).thenReturn(text);
+        when(text.getTransformedObjectNoFormattingNoThrow(any(), any(), any())).thenAnswer(call -> call.getArgument(2));
+        DetailModel.createDetailText(fixture.definition(next)).setText("Details");
+        SwingUtilities.invokeAndWait(() -> {
+            openViewport(current);
+            focus(list, FocusEvent.FOCUS_GAINED);
+            press(list, KeyEvent.VK_DOWN, 0);
+            final Rectangle preview = cell(next);
+            final StyleRowLayout layout = new StyleRowLayout(preview.width, preview.height, 0);
+            click(list, layout.style.x + StyleRowLayout.scaled(6), (int) preview.getCenterY());
+            viewport.setSize(list.getWidth(), preview.height);
+            viewport.setViewPosition(new Point(0, preview.y));
+            assertThat(viewport.getViewRect().contains(preview)).isTrue();
+            assertThat(cell(next).height).isGreaterThan(viewport.getHeight());
+
+            press(list, KeyEvent.VK_ENTER, 0);
+            assertThat(LogicalStyleModel.getStyle(fixture.selected)).isEqualTo(next);
+        });
+    }
+
+    @Test
+    public void allowsKeyboardAssignmentOfAPreviewTallerThanTheViewport() throws Exception {
+        final IStyle current = fixture.addStyle("Current");
+        final IStyle next = fixture.addStyle("Tall");
+        NodeStyleModel.createNodeStyleModel(fixture.definition(next)).setFontSize(100);
+        SwingUtilities.invokeAndWait(() -> {
+            openViewport(current);
+            assertThat(cell(next).height).isGreaterThan(viewport.getHeight());
+            focus(list, FocusEvent.FOCUS_GAINED);
+            press(list, KeyEvent.VK_DOWN, 0);
+            assertThat(viewport.getViewPosition().y).isEqualTo(cell(next).y);
+            viewport.setViewPosition(new Point(0, 0));
+
+            press(list, KeyEvent.VK_ENTER, 0);
+            assertThat(viewport.getViewPosition().y).isEqualTo(cell(next).y);
+            assertThat(LogicalStyleModel.getStyle(fixture.selected)).isEqualTo(current);
+
+            press(list, KeyEvent.VK_ENTER, 0);
+            assertThat(LogicalStyleModel.getStyle(fixture.selected)).isEqualTo(next);
+        });
+    }
+
+    private void openViewport(IStyle current) {
+        LogicalStyleModel.createExtension(fixture.selected).setStyle(current);
+        panel = fixture.openStylesPanel();
+        list = styleList(panel);
+        viewport = (JViewport) list.getParent();
+        viewport.setSize(list.getWidth(), 90);
+        viewport.doLayout();
+    }
+
+    private IStyle addDistantStyle() {
+        for (int i = 0; i < 6; i++)
+            fixture.addStyle("Between " + i);
+        return fixture.addStyle("Last");
+    }
+
+    private Rectangle cell(IStyle style) {
+        final int row = rowFor(list, style);
+        return list.getCellBounds(row, row);
+    }
+
+    private void scrollBelow(IStyle style) {
+        viewport.setViewPosition(new Point(0, (int) cell(style).getMaxY()));
+        assertThat(viewport.getViewRect().intersects(cell(style))).isFalse();
     }
 
     private static void focus(JList<?> list, int eventId) {
@@ -566,6 +1020,12 @@ public class StylesPanelAssignmentTest {
         assertThat(EdgeModel.getModel(first).getColor()).isEqualTo(Color.RED);
         assertThat(EdgeModel.getModel(second).getColor()).isEqualTo(Color.GREEN);
         assertThat(EdgeModel.getModel(second).getDash()).isEqualTo(Dash.CLOSE_DOTS);
+    }
+
+    private void addConditionalBold(IStyle style) {
+        final IStyle emphasis = fixture.addStyle("Emphasis");
+        NodeStyleModel.createNodeStyleModel(fixture.definition(emphasis)).setBold(true);
+        matchingRule(ConditionalStyleModel.createConditionalStyleModel(fixture.definition(style)), emphasis);
     }
 
     private IStyle styleDefiningEdgeColorAndHorizontalGap() {

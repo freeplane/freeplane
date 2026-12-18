@@ -956,7 +956,7 @@ public class DynamicSvgBrowserTest {
         assertThat(viewport.getDomAttribute("transform")).isEqualTo(transform);
         assertNoteSizeSelected(0);
         chooseNoteSize(50);
-        assertThat(noteContent().findElement(By.tagName("strong")).getText()).isEqualTo("First note");
+        assertThat(noteContent().getShadowRoot().findElement(By.cssSelector("strong")).getText()).isEqualTo("First note");
         emptyMapSpace().click().perform();
         assertThat(visibleHighlights()).isEmpty();
         assertNoteSizeSelected(50);
@@ -967,7 +967,7 @@ public class DynamicSvgBrowserTest {
         assertNoteSizeSelected(0);
         assertThat(noteContent().isDisplayed()).isFalse();
         chooseNoteSize(50);
-        assertThat(noteContent().findElement(By.tagName("em")).getText()).isEqualTo("Second note");
+        assertThat(noteContent().getShadowRoot().findElement(By.cssSelector("em")).getText()).isEqualTo("Second note");
         driver.findElement(By.id("fit")).click();
         clickNode(parent);
         assertSelected(parent);
@@ -1078,12 +1078,12 @@ public class DynamicSvgBrowserTest {
         assertThat(driver.getCurrentUrl()).startsWith("file:");
         clickNode(root);
         chooseNoteSize(50);
-        assertThat(noteContent().findElement(By.tagName("strong")).getText()).isEqualTo("Bold Markdown");
+        assertThat(noteContent().getShadowRoot().findElement(By.cssSelector("strong")).getText()).isEqualTo("Bold Markdown");
 
         driver.findElement(By.id("search")).sendKeys("x^{17}");
 
         assertSearchMatch(parent, "1/1 matches");
-        WebElement formula = noteContent().findElement(By.tagName("img"));
+        WebElement formula = noteContent().getShadowRoot().findElement(By.cssSelector("img"));
         assertThat(formula.getDomAttribute("alt")).isEqualTo(latex);
         waitFor().until(browser -> ((Number) js("return arguments[0].naturalWidth", formula)).intValue() > 0);
         String src = formula.getDomAttribute("src"), prefix = "data:image/png;base64,";
@@ -1122,9 +1122,9 @@ public class DynamicSvgBrowserTest {
         chooseNoteSize(50);
 
         WebElement note = noteContent();
-        assertThat(note.findElement(By.tagName("strong")).getText()).isEqualTo("Formatted note");
-        assertThat(note.findElement(By.cssSelector("a[href]")).getDomAttribute("href")).isEqualTo("linked.html");
-        assertThat(note.findElements(By.cssSelector("script, form, input, img, [onerror], [href^='javascript:']"))).isEmpty();
+        assertThat(note.getShadowRoot().findElement(By.cssSelector("strong")).getText()).isEqualTo("Formatted note");
+        assertThat(note.getShadowRoot().findElement(By.cssSelector("a[href]")).getDomAttribute("href")).isEqualTo("linked.html");
+        assertThat(note.getShadowRoot().findElements(By.cssSelector("script, form, input, img, [onerror], [href^='javascript:']"))).isEmpty();
         assertThat(note.getText()).contains("External image", "Disallowed link");
         assertThat(js("return Boolean(window.noteScriptRan)")).isEqualTo(false);
         assertNoPageErrors();

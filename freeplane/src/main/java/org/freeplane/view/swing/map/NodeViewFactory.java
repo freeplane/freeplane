@@ -37,7 +37,6 @@ import org.freeplane.features.mode.ModeController;
 import org.freeplane.features.nodestyle.NodeCss;
 import org.freeplane.features.nodestyle.NodeGeometryModel;
 import org.freeplane.features.nodestyle.NodeStyleController;
-import org.freeplane.features.nodestyle.NodeStyleShape;
 import org.freeplane.features.note.NoteController;
 import org.freeplane.features.note.NoteModel;
 import org.freeplane.features.styles.LogicalStyleController.StyleOption;
@@ -121,32 +120,16 @@ class NodeViewFactory {
 	private NodeGeometryModel shapeConfiguration(NodeView node, StyleOption styleOption) {
 	    final ModeController modeController = node.getMap().getModeController();
 	    final NodeModel model = node.getNode();
-	    NodeStyleController styleController = NodeStyleController.getController(modeController);
-	    NodeGeometryModel shapeConfiguration = styleController.getShapeConfiguration(model, styleOption);
-	    if (shapeConfiguration.getShape().equals(NodeStyleShape.combined)) {
-	        if (node.isFolded()) {
-	            shapeConfiguration= shapeConfiguration.withShape(NodeStyleShape.bubble);
-	        }
-	        else {
-	            shapeConfiguration = NodeGeometryModel.FORK;
-	        }
-	    }
-	    else if(shapeConfiguration.getShape().equals(NodeStyleShape.as_parent)){
-	        NodeView parent = node.getParentNodeView();
-	        if(parent == null)
-	            shapeConfiguration = NodeGeometryModel.DEFAULT_ROOT_OVAL;
-	        else {
-	            if(parent.isSelected())
-	                shapeConfiguration = shapeConfiguration(parent, StyleOption.FOR_UNSELECTED_NODE);
-	            else
-	                shapeConfiguration = parent.getMainView().getShapeConfiguration();
-	            if(shapeConfiguration == NodeGeometryModel.DEFAULT_ROOT_OVAL) {
-	                shapeConfiguration = NodeGeometryModel.FORK;
-	            }
-	        }
-	    }
-	    return shapeConfiguration;
+	    final NodeStyleController styleController = NodeStyleController.getController(modeController);
+	    return styleController.getShapeConfiguration(model, styleOption).resolveShape(node.isFolded(), () -> {
+	        final NodeView parent = node.getParentNodeView();
+	        if (parent == null)
+	            return null;
+	        return parent.isSelected() ? shapeConfiguration(parent, StyleOption.FOR_UNSELECTED_NODE)
+	                : parent.getMainView().getShapeConfiguration();
+	    });
 	}
+
     NodeView newNodeView(final NodeModel model, final MapView map) {
         return newNodeView(model, map, null, 0);
     }

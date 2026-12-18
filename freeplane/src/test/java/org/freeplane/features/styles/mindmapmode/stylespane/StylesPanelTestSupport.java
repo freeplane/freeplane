@@ -1,5 +1,6 @@
 package org.freeplane.features.styles.mindmapmode.stylespane;
 
+import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Graphics2D;
@@ -9,7 +10,10 @@ import java.awt.image.BufferedImage;
 
 import javax.swing.JList;
 import javax.swing.JMenuItem;
+import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.JToggleButton;
+import javax.swing.JViewport;
 
 import org.freeplane.core.ui.svgicons.FreeplaneIconFactory;
 import org.freeplane.features.styles.IStyle;
@@ -46,12 +50,24 @@ final class StylesPanelTestSupport {
         throw new AssertionError("Style row not found: " + style);
     }
 
+    static JToggleButton followSelection(StylesPanel panel) {
+        final BorderLayout layout = (BorderLayout) panel.getLayout();
+        final JPanel bar = (JPanel) layout.getLayoutComponent(BorderLayout.NORTH);
+        for (Component button : bar.getComponents())
+            if (button instanceof JToggleButton)
+                return (JToggleButton) button;
+        throw new AssertionError("Follow selection toggle not found");
+    }
+
     @SuppressWarnings("unchecked")
     static JList<StyleListItem> styleList(StylesPanel panel) {
         for (Component component : panel.getComponents()) {
             if (component instanceof JScrollPane) {
-                final JList<StyleListItem> list = (JList<StyleListItem>) ((JScrollPane) component).getViewport().getView();
+                final JViewport viewport = ((JScrollPane) component).getViewport();
+                final JList<StyleListItem> list = (JList<StyleListItem>) viewport.getView();
                 list.setSize(300, 400);
+                if (viewport.getHeight() == 0)
+                    viewport.setSize(list.getSize());
                 return list;
             }
         }
