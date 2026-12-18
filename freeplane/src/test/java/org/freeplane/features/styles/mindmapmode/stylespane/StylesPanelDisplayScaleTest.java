@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.assignmentIconOnWhite;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.click;
+import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.followSelection;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.paint;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.paintRow;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.renderer;
@@ -50,6 +51,8 @@ import javax.swing.JComponent;
 import javax.swing.JLayer;
 import javax.swing.JList;
 import javax.swing.JPanel;
+import javax.swing.JToggleButton;
+import javax.swing.JViewport;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 
@@ -61,6 +64,7 @@ import org.freeplane.core.ui.components.UITools;
 import org.freeplane.core.ui.svgicons.FreeplaneIconFactory;
 import org.freeplane.features.edge.EdgeModel;
 import org.freeplane.features.edge.EdgeStyle;
+import org.freeplane.features.icon.factory.IconFactory;
 import org.freeplane.features.map.NodeModel;
 import org.freeplane.features.nodestyle.NodeBorderModel;
 import org.freeplane.features.nodestyle.NodeStyleModel;
@@ -166,11 +170,60 @@ public class StylesPanelDisplayScaleTest {
 
             assertThat(LogicalStyleModel.getStyle(fixture.selected)).isEqualTo(style);
             assertThat(NodeStyleModel.getFontSize(fixture.selected)).as("overriding local size was removed").isNull();
+            verifyFollowSelection(fixture, scale);
         }
         finally {
             // Let the Styles tab finish its queued scroll and layout before restoring the controller.
             SwingUtilities.invokeLater(fixture::close);
         }
+    }
+
+    private static void verifyFollowSelection(StyleAssignmentTestFixture fixture, float scale) {
+        final ResourceController resources = ResourceController.getResourceController();
+        final String iconPath = "/images/sync.svg" + ResourceController.USE_ACCENT_COLOR_QUERY;
+        final URL url = StylesPanelDisplayScaleTest.class.getResource("/images/sync.svg");
+        final Icon icon = IconFactory.getInstance().getIcon(url, IconFactory.DEFAULT_UI_ICON_HEIGHT);
+        when(resources.getIcon(iconPath)).thenReturn(icon);
+        for (int i = 0; i < 6; i++)
+            fixture.addStyle("Before " + i);
+        final IStyle current = fixture.addStyle("Current");
+        LogicalStyleModel.createExtension(fixture.selected).setStyle(current);
+        final StylesPanel panel = fixture.openStylesPanel();
+        final JList<StyleListItem> list = styleList(panel);
+        final JToggleButton toggle = followSelection(panel);
+        panel.setSize(Math.round(600 * scale), Math.round(320 * scale));
+        panel.doLayout();
+        toggle.getParent().doLayout();
+        final int right = toggle.getX() + toggle.getWidth();
+        for (int width = right; width >= right - Math.round(12 * scale); width--) {
+            panel.setSize(width, panel.getHeight());
+            panel.doLayout();
+            toggle.getParent().doLayout();
+            assertThat(new Rectangle(toggle.getParent().getSize()).contains(toggle.getBounds()))
+                .as("Follow selection fits at width %s", width).isTrue();
+        }
+        assertThat(toggle.getIcon()).isSameAs(icon);
+        final int width = toggle.getWidth();
+        final int height = toggle.getHeight();
+        final BufferedImage rendered = paint(toggle, width, height);
+        toggle.setIcon(null);
+        final BufferedImage empty = paint(toggle, width, height);
+        toggle.setIcon(icon);
+        assertThat(rendered.getRGB(0, 0, width, height, null, 0, width))
+            .isNotEqualTo(empty.getRGB(0, 0, width, height, null, 0, width));
+        final JViewport viewport = (JViewport) list.getParent();
+        viewport.setSize(panel.getWidth(), Math.round(80 * scale));
+        viewport.doLayout();
+        final int index = rowFor(list, current);
+        final Rectangle cell = list.getCellBounds(index, index);
+        assertThat(viewport.getViewRect().intersects(cell)).isFalse();
+
+        toggle.dispatchEvent(press(toggle, new Rectangle(toggle.getSize())));
+        toggle.dispatchEvent(new MouseEvent(toggle, MouseEvent.MOUSE_RELEASED, 0, 0,
+            rendered.getWidth() / 2, rendered.getHeight() / 2, 1, false, MouseEvent.BUTTON1));
+
+        assertThat(toggle.isSelected()).isTrue();
+        assertThat(viewport.getViewRect().contains(cell)).isTrue();
     }
 
     private static BufferedImage paintPreviewText(String text, Font font) {
