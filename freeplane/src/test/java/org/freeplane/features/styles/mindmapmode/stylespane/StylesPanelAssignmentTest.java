@@ -201,6 +201,9 @@ public class StylesPanelAssignmentTest {
         final IStyle assigned = fixture.addStyle("Assigned");
         EdgeModel.createEdgeModel(fixture.definition(previous)).setColor(Color.MAGENTA);
         EdgeModel.createEdgeModel(fixture.definition(assigned)).setColor(Color.BLUE);
+        final IStyle lineType = fixture.addStyle("Line type");
+        EdgeModel.createEdgeModel(fixture.definition(lineType)).setDash(Dash.DASHES);
+        matchingRule(ConditionalStyleModel.createConditionalStyleModel(fixture.definition(assigned)), lineType);
         final NodeModel first = fixture.selected;
         final NodeModel second = addSelectedNode();
         LogicalStyleModel.createExtension(first).setStyle(previous);
@@ -503,11 +506,14 @@ public class StylesPanelAssignmentTest {
     @Test
     public void applyStyleClearsTheSameLocalValuesAsTheAssignmentButton() throws Exception {
         final IStyle assigned = styleDefiningEdgeColorAndHorizontalGap();
+        addConditionalBold(assigned);
         final NodeModel fromButton = fixture.selected;
         final NodeModel fromMenu = new NodeModel(fixture.map);
         fromMenu.setParent(fixture.root);
         localFormatting(fromButton, Color.GREEN, Dash.CLOSE_DOTS, 30, 40);
         localFormatting(fromMenu, Color.GREEN, Dash.CLOSE_DOTS, 30, 40);
+        NodeStyleModel.createNodeStyleModel(fromButton).setBold(false);
+        NodeStyleModel.createNodeStyleModel(fromMenu).setBold(false);
 
         SwingUtilities.invokeAndWait(() -> {
             final StylesPanel panel = fixture.openStylesPanel();
@@ -518,6 +524,8 @@ public class StylesPanelAssignmentTest {
 
             assertOverridingValuesRemoved(fromButton, Dash.CLOSE_DOTS, 40);
             assertOverridingValuesRemoved(fromMenu, Dash.CLOSE_DOTS, 40);
+            assertThat(NodeStyleModel.isBold(fromButton)).isNull();
+            assertThat(NodeStyleModel.isBold(fromMenu)).isNull();
         });
     }
 
@@ -707,6 +715,8 @@ public class StylesPanelAssignmentTest {
     public void shiftEnterAssignsAndRemovesOverridingLocalFormatting() throws Exception {
         final IStyle current = fixture.addStyle("Current");
         final IStyle next = styleDefiningEdgeColorAndHorizontalGap();
+        addConditionalBold(next);
+        NodeStyleModel.createNodeStyleModel(fixture.selected).setBold(false);
         LogicalStyleModel.createExtension(fixture.selected).setStyle(current);
         localFormatting(fixture.selected, Color.GREEN, Dash.CLOSE_DOTS, 30, 40);
 
@@ -724,6 +734,7 @@ public class StylesPanelAssignmentTest {
             assertThat(LogicalStyleModel.getStyle(fixture.selected)).isEqualTo(next);
             assertThat(list.getSelectedValue().style).isEqualTo(next);
             assertOverridingValuesRemoved(fixture.selected, Dash.CLOSE_DOTS, 40);
+            assertThat(NodeStyleModel.isBold(fixture.selected)).isNull();
         });
     }
 
@@ -991,6 +1002,12 @@ public class StylesPanelAssignmentTest {
         assertThat(EdgeModel.getModel(first).getColor()).isEqualTo(Color.RED);
         assertThat(EdgeModel.getModel(second).getColor()).isEqualTo(Color.GREEN);
         assertThat(EdgeModel.getModel(second).getDash()).isEqualTo(Dash.CLOSE_DOTS);
+    }
+
+    private void addConditionalBold(IStyle style) {
+        final IStyle emphasis = fixture.addStyle("Emphasis");
+        NodeStyleModel.createNodeStyleModel(fixture.definition(emphasis)).setBold(true);
+        matchingRule(ConditionalStyleModel.createConditionalStyleModel(fixture.definition(style)), emphasis);
     }
 
     private IStyle styleDefiningEdgeColorAndHorizontalGap() {
