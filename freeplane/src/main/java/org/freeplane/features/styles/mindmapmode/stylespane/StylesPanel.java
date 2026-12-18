@@ -981,7 +981,7 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 			modifications = 0;
 			hovered = null;
 			if (style != null) {
-				look = lookReader.readPreview(Controller.getCurrentController().getMap(), style, node);
+				look = lookReader.readPreview(definition);
 				if (canAssign)
 					assignmentSource = assignmentSources.get(style);
 				if (current)

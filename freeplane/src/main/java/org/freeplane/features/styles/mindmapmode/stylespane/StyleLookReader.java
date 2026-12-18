@@ -1,5 +1,7 @@
 package org.freeplane.features.styles.mindmapmode.stylespane;
 
+import static org.freeplane.features.styles.LogicalStyleController.StyleOption.FOR_UNSELECTED_NODE;
+
 import java.awt.Color;
 import java.awt.Font;
 import java.util.ArrayDeque;
@@ -11,53 +13,56 @@ import org.freeplane.core.util.ColorUtils;
 import org.freeplane.features.cloud.CloudController;
 import org.freeplane.features.cloud.CloudModel;
 import org.freeplane.features.edge.EdgeController;
-import org.freeplane.features.map.MapModel;
 import org.freeplane.features.map.NodeModel;
 import org.freeplane.features.mode.Controller;
 import org.freeplane.features.mode.ModeController;
+import org.freeplane.features.nodestyle.NodeGeometryModel;
 import org.freeplane.features.nodestyle.NodeStyleController;
-import org.freeplane.features.nodestyle.NodeStyleModel;
 import org.freeplane.features.nodestyle.NodeStyleShape;
-import org.freeplane.features.styles.IStyle;
-import org.freeplane.features.styles.LogicalStyleController;
-import org.freeplane.features.styles.LogicalStyleController.StyleOption;
 import org.freeplane.features.styles.MapStyle;
-import org.freeplane.features.styles.MapStyleModel;
 
 public class StyleLookReader {
-	public StyleLook readPreview(MapModel map, IStyle style, NodeModel node) {
-		final NodeModel styleNode = styleNode(map, style);
+	public StyleLook readPreview(NodeModel styleNode) {
 		if (styleNode == null)
 			return null;
 		final ModeController modeController = Controller.getCurrentModeController();
-		final Color mapBackground = MapStyle.getController(modeController).getBackground(map);
-		final StyleOption option = StyleOption.FOR_PREVIEW;
-		if (node == null) {
-			final CloudModel cloud = CloudModel.getModel(styleNode);
-			final Color cloudBackground = over(cloud == null ? null : cloud.getColor(), mapBackground);
-			return read(modeController, styleNode, over(NodeStyleModel.getBackgroundColor(styleNode), cloudBackground),
-			        cloud, cloudBackground);
-		}
+		final NodeStyleController nodeStyles = NodeStyleController.getController(modeController);
+		final Color mapBackground = MapStyle.getController(modeController).getBackground(styleNode.getMap());
 		final CloudController clouds = CloudController.getController(modeController);
-		final Color ancestorBackground = ancestorBackground(clouds, node, mapBackground);
-		return LogicalStyleController.getController(modeController).withStylesForPreview(node, style, () -> {
-			final CloudModel cloud = clouds.getCloud(node, option);
-			final Color cloudBackground = over(cloud == null ? null : cloud.getColor(), ancestorBackground);
-			final NodeStyleController nodeStyles = NodeStyleController.getController(modeController);
-			return read(modeController, node, over(nodeStyles.getBackgroundColor(node, option), cloudBackground),
-			        cloud, cloudBackground);
-		});
+		final Color ancestorBackground = ancestorBackground(clouds, styleNode, mapBackground);
+		final CloudModel cloud = clouds.getCloud(styleNode, FOR_UNSELECTED_NODE);
+		final Color cloudBackground = over(cloud == null ? null : cloud.getColor(), ancestorBackground);
+		final Color background = over(nodeStyles.getBackgroundColor(styleNode, FOR_UNSELECTED_NODE), cloudBackground);
+		final Font font = nodeStyles.getFont(styleNode, FOR_UNSELECTED_NODE);
+		final StyleEdge edge = readEdge(EdgeController.getController(modeController), styleNode);
+		final Color border = nodeStyles.getBorderColorMatchesEdgeColor(styleNode, FOR_UNSELECTED_NODE)
+		        ? edge.color : nodeStyles.getBorderColor(styleNode, FOR_UNSELECTED_NODE);
+		final Dash borderDash = nodeStyles.getBorderDashMatchesEdgeDash(styleNode, FOR_UNSELECTED_NODE)
+		        ? edge.dash : nodeStyles.getBorderDash(styleNode, FOR_UNSELECTED_NODE);
+		final float borderWidth = nodeStyles.getBorderWidthMatchesEdgeWidth(styleNode, FOR_UNSELECTED_NODE)
+		        ? edge.width * UITools.FONT_SCALE_FACTOR
+		        : (float) nodeStyles.getBorderWidth(styleNode, FOR_UNSELECTED_NODE).toBaseUnits();
+		final NodeStyleShape shape = shapeConfiguration(nodeStyles, styleNode).getShape();
+		return new StyleLook(background, nodeStyles.getColor(styleNode, FOR_UNSELECTED_NODE), border, font, shape,
+		        edge, borderWidth, borderDash, cloud == null ? null : cloudBackground, cloud == null ? null : cloud.getShape());
 	}
 
-	private NodeModel styleNode(MapModel map, IStyle style) {
-		final MapStyleModel mapStyles = map == null ? null : MapStyleModel.getExtension(map);
-		return mapStyles == null ? null : mapStyles.getStyleNodeSafe(style);
+	private StyleEdge readEdge(EdgeController edges, NodeModel node) {
+		return new StyleEdge(edges.getColor(node, FOR_UNSELECTED_NODE), edges.getWidth(node, FOR_UNSELECTED_NODE),
+		        edges.getDash(node, FOR_UNSELECTED_NODE), edges.getStyle(node, FOR_UNSELECTED_NODE));
+	}
+
+	private NodeGeometryModel shapeConfiguration(NodeStyleController nodeStyles, NodeModel node) {
+		return nodeStyles.getShapeConfiguration(node, FOR_UNSELECTED_NODE).resolveShape(node.isFolded(), () -> {
+			final NodeModel parent = node.getParentNode();
+			return parent == null ? null : shapeConfiguration(nodeStyles, parent);
+		});
 	}
 
 	private Color ancestorBackground(CloudController clouds, NodeModel node, Color mapBackground) {
 		final Deque<Color> colors = new ArrayDeque<>();
 		for (NodeModel ancestor = node.getParentNode(); ancestor != null; ancestor = ancestor.getParentNode()) {
-			final Color color = clouds.getColor(ancestor, StyleOption.FOR_UNSELECTED_NODE);
+			final Color color = clouds.getColor(ancestor, FOR_UNSELECTED_NODE);
 			if (color != null)
 				colors.push(color);
 		}
@@ -71,27 +76,5 @@ public class StyleLookReader {
 		if (color == null)
 			return background;
 		return color.getAlpha() == 255 ? color : ColorUtils.blendColors(color, background);
-	}
-
-	private StyleLook read(ModeController modeController, NodeModel node, Color background, CloudModel cloud,
-	                       Color cloudBackground) {
-		final StyleOption option = StyleOption.FOR_PREVIEW;
-		final NodeStyleController nodeStyles = NodeStyleController.getController(modeController);
-		final Font font = nodeStyles.getFont(node, option);
-		final EdgeController edges = EdgeController.getController(modeController);
-		final StyleEdge edge = new StyleEdge(edges.getColor(node, option), edges.getWidth(node, option),
-		        edges.getDash(node, option), edges.getStyle(node, option));
-		final Color border = nodeStyles.getBorderColorMatchesEdgeColor(node, option)
-		        ? edge.color : nodeStyles.getBorderColor(node, option);
-		final Dash borderDash = nodeStyles.getBorderDashMatchesEdgeDash(node, option)
-		        ? edge.dash : nodeStyles.getBorderDash(node, option);
-		NodeStyleShape shape = nodeStyles.getShape(node, option);
-		if (shape == NodeStyleShape.as_parent || shape == NodeStyleShape.combined)
-			shape = NodeStyleShape.bubble;
-		final float borderWidth = nodeStyles.getBorderWidthMatchesEdgeWidth(node, option)
-		        ? edge.width * UITools.FONT_SCALE_FACTOR
-		        : (float) nodeStyles.getBorderWidth(node, option).toBaseUnits();
-		return new StyleLook(background, nodeStyles.getColor(node, option), border, font, shape, edge, borderWidth,
-		        borderDash, cloud == null ? null : cloudBackground, cloud == null ? null : cloud.getShape());
 	}
 }

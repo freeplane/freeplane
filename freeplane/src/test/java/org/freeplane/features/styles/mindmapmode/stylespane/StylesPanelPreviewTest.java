@@ -61,14 +61,18 @@ import org.freeplane.features.edge.EdgeStyle;
 import org.freeplane.features.icon.NamedIcon;
 import org.freeplane.features.map.NodeModel;
 import org.freeplane.features.nodestyle.NodeBorderModel;
+import org.freeplane.features.nodestyle.NodeStyleController;
 import org.freeplane.features.nodestyle.NodeStyleModel;
 import org.freeplane.features.nodestyle.NodeStyleShape;
 import org.freeplane.features.note.NoteModel;
 import org.freeplane.features.styles.AutomaticLayoutController;
+import org.freeplane.features.styles.ConditionalStyleModel;
 import org.freeplane.features.styles.IStyle;
 import org.freeplane.features.styles.LogicalStyleController.StyleOption;
 import org.freeplane.features.styles.LogicalStyleModel;
+import org.freeplane.features.styles.MapStyle;
 import org.freeplane.features.styles.MapStyleModel;
+import org.freeplane.features.styles.PredefinedStyleTestSupport;
 import org.freeplane.features.styles.StyleCondition;
 import org.freeplane.features.styles.mindmapmode.styleeditorpanel.LocalModificationTracker;
 import org.freeplane.features.text.DetailModel;
@@ -144,75 +148,98 @@ public class StylesPanelPreviewTest {
     @Test
     public void resolvesFontAttributesIndependently() {
         final IStyle style = fixture.addStyle("Not bold");
-        format(fixture.definition(style)).setBold(false);
-        final NodeStyleModel local = format(fixture.selected);
-        local.setBold(true);
-        local.setFontFamilyName(Font.SANS_SERIF);
-        local.setFontSize(26);
-        local.setItalic(false);
-        local.setUnderlined(false);
-        final IStyle defaultStyle = MapStyleModel.DEFAULT_STYLE;
-        format(fixture.addStyle(defaultStyle)).setStrikedThrough(true);
+        final NodeModel definition = fixture.definition(style);
+        format(definition).setBold(false);
+        format(fixture.selected).setFontSize(26);
+        final NodeModel defaults = fixture.addStyle(MapStyleModel.DEFAULT_STYLE);
+        format(defaults).setBold(true);
+        format(defaults).setFontSize(18);
+        format(defaults).setItalic(true);
 
-        final Font mixed = preview(style).font;
-        assertThat(mixed.isBold()).isFalse();
-        assertThat(mixed.getSize()).isEqualTo(26);
-        assertThat(mixed.getAttributes().get(TextAttribute.STRIKETHROUGH)).isEqualTo(TextAttribute.STRIKETHROUGH_ON);
+        final NodeStyleController styles = NodeStyleController.getController(fixture.mode);
+        final Font font = preview(style).font;
+        assertThat(font).isEqualTo(styles.getFont(definition, StyleOption.FOR_UNSELECTED_NODE));
+        assertThat(font.isBold()).isFalse();
+        assertThat(font.isItalic()).isTrue();
+        assertThat(font.getSize()).isEqualTo(18);
 
-        final Font onlyStrikethrough = reader.readPreview(fixture.map, defaultStyle, null).font;
-        assertThat(onlyStrikethrough.getAttributes().get(TextAttribute.STRIKETHROUGH))
-            .isEqualTo(TextAttribute.STRIKETHROUGH_ON);
+        final NodeModel strikeOnly = PredefinedStyleTestSupport.predefinedStyleNode(MapStyleModel.DEFAULT_STYLE);
+        format(strikeOnly).setStrikedThrough(true);
+        assertThat(reader.readPreview(strikeOnly).font)
+            .isEqualTo(styles.getFont(strikeOnly, StyleOption.FOR_UNSELECTED_NODE));
     }
 
     @Test
-    public void remeasuresRowsWhenTheSelectedNodesFontSizeChanges() throws Exception {
-        final IStyle style = fixture.addStyle("Uses local size");
-        final NodeStyleModel local = format(fixture.selected);
+    public void keepsPreviewFormattingWhenSelectionChanges() throws Exception {
+        final IStyle style = fixture.addStyle("Bold");
+        final NodeStyleModel definition = format(fixture.definition(style));
+        definition.setBold(true);
+        final NodeModel other = new NodeModel(fixture.map);
+        other.setParent(fixture.root);
+        format(other).setFontSize(12);
+        format(other).setColor(Color.BLUE);
+        EdgeModel.createEdgeModel(other).setColor(Color.GREEN);
+
         SwingUtilities.invokeAndWait(() -> {
             final StylesPanel panel = new StylesPanel(fixture.mode);
             final JList<StyleListItem> list = styleList(panel);
-            final int index = rowFor(list, style);
-            final int original = list.getCellBounds(index, index).height;
+            final BufferedImage original = rowImage(list, style);
+            final Rectangle preview = previewBox(list, original.getHeight());
+            preview.add(new Rectangle(StyleRowLayout.ROW_INSET, 0, StyleRowLayout.EDGE_WIDTH, original.getHeight()));
 
-            local.setFontSize(42);
-            panel.onSelect(fixture.selected);
-            final int larger = list.getCellBounds(index, index).height;
-
-            local.setFontSize(null);
+            format(fixture.selected).setFontSize(42);
             panel.nodeChanged(null);
-            final int restored = list.getCellBounds(index, index).height;
-            assertThat(larger).isGreaterThan(original);
-            assertThat(restored).isEqualTo(original);
+            assertSamePreview(rowImage(list, style), original, preview);
+
+            when(fixture.selection.getSelected()).thenReturn(other);
+            panel.onSelect(other);
+            assertSamePreview(rowImage(list, style), original, preview);
+
+            when(fixture.selection.getSelected()).thenReturn(null);
+            panel.nodeChanged(null);
+            assertSamePreview(rowImage(list, style), original, preview);
+
+            definition.setFontSize(36);
+            panel.nodeChanged(null);
+            assertThat(cell(list, style).height).isGreaterThan(original.getHeight());
         });
     }
 
-    @Test
-    public void usesDirectStyleValuesBeforeLocalValuesForBackgroundAndCloud() {
-        final NodeModel parent = new NodeModel(fixture.map);
-        parent.setParent(fixture.root);
-        fixture.selected.setParent(parent);
-        final Color outerCloud = new Color(32, 96, 0, 87);
-        final Color innerCloud = new Color(255, 0, 0, 90);
-        final Color localCloud = new Color(0, 128, 128, 125);
-        final Color styleCloud = new Color(0, 128, 0, 120);
-        final Color localBackground = new Color(200, 190, 0, 150);
-        final Color styleBackground = new Color(0, 0, 255, 115);
-        CloudModel.createModel(fixture.root).setColor(outerCloud);
-        CloudModel.createModel(parent).setColor(innerCloud);
-        CloudModel.createModel(fixture.selected).setColor(localCloud);
-        format(fixture.selected).setBackgroundColor(localBackground);
-        final IStyle both = fixture.addStyle("Cloud and background");
-        CloudModel.createModel(fixture.definition(both)).setColor(styleCloud);
-        format(fixture.definition(both)).setBackgroundColor(styleBackground);
-        final IStyle backgroundOnly = fixture.addStyle("Background only");
-        format(fixture.definition(backgroundOnly)).setBackgroundColor(styleBackground);
-        final IStyle cloudOnly = fixture.addStyle("Cloud only");
-        CloudModel.createModel(fixture.definition(cloudOnly)).setColor(styleCloud);
+    private static void assertSamePreview(BufferedImage actual, BufferedImage original, Rectangle preview) {
+        assertThat(actual.getHeight()).isEqualTo(original.getHeight());
+        assertThat(pixels(actual, preview)).containsExactly(pixels(original, preview));
+    }
 
-        final Color ancestors = blend(innerCloud, blend(outerCloud, Color.WHITE));
-        assertThat(preview(both).background).isEqualTo(blend(styleBackground, blend(styleCloud, ancestors)));
-        assertThat(preview(backgroundOnly).background).isEqualTo(blend(styleBackground, blend(localCloud, ancestors)));
-        assertThat(preview(cloudOnly).background).isEqualTo(blend(localBackground, blend(styleCloud, ancestors)));
+    @Test
+    public void blendsStyleBackgroundOverStyleMapClouds() {
+        final NodeModel definition = styleMapNode(fixture.addStyle("Cloud and background"));
+        final NodeModel defaults = fixture.addStyle(MapStyleModel.DEFAULT_STYLE);
+        final Color outer = new Color(32, 96, 0, 87);
+        final Color inner = new Color(255, 0, 0, 90);
+        final Color inheritedCloud = new Color(0, 128, 128, 125);
+        final Color directCloud = new Color(0, 128, 0, 120);
+        final Color inheritedBackground = new Color(200, 190, 0, 150);
+        final Color directBackground = new Color(0, 0, 255, 115);
+        CloudModel.createModel(fixture.root).setColor(Color.BLACK);
+        CloudModel.createModel(fixture.selected).setColor(Color.MAGENTA);
+        format(fixture.selected).setBackgroundColor(Color.RED);
+        CloudModel.createModel(definition.getMap().getRootNode()).setColor(outer);
+        CloudModel.createModel(definition.getParentNode()).setColor(inner);
+        CloudModel.createModel(defaults).setColor(inheritedCloud);
+        CloudModel.getModel(defaults).setShape(CloudShape.RECT);
+        format(defaults).setBackgroundColor(inheritedBackground);
+
+        final Color ancestors = blend(inner, blend(outer, Color.WHITE));
+        final StyleLook inherited = reader.readPreview(definition);
+        assertThat(inherited.cloudShape).isEqualTo(CloudShape.RECT);
+        assertThat(inherited.cloudColor).isEqualTo(blend(inheritedCloud, ancestors));
+        assertThat(inherited.background).isEqualTo(blend(inheritedBackground, inherited.cloudColor));
+
+        CloudModel.createModel(definition).setColor(directCloud);
+        format(definition).setBackgroundColor(directBackground);
+        final StyleLook direct = reader.readPreview(definition);
+        assertThat(direct.cloudColor).isEqualTo(blend(directCloud, ancestors));
+        assertThat(direct.background).isEqualTo(blend(directBackground, direct.cloudColor));
     }
 
     @Test
@@ -258,14 +285,14 @@ public class StylesPanelPreviewTest {
 
         NodeBorderModel.setBorderColorMatchesEdgeColor(definition, true);
         NodeBorderModel.setBorderDashMatchesEdgeDash(definition, false);
-        final StyleLook matchingColor = reader.readPreview(fixture.map, style, null);
+        final StyleLook matchingColor = preview(style);
 
         assertThat(matchingColor.border).isEqualTo(Color.YELLOW);
         assertThat(matchingColor.borderDash).isEqualTo(Dash.DASHES);
 
         NodeBorderModel.setBorderColorMatchesEdgeColor(definition, false);
         NodeBorderModel.setBorderDashMatchesEdgeDash(definition, true);
-        final StyleLook matchingDash = reader.readPreview(fixture.map, style, null);
+        final StyleLook matchingDash = preview(style);
 
         assertThat(matchingDash.border).isEqualTo(Color.BLUE);
         assertThat(matchingDash.borderDash).isEqualTo(Dash.CLOSE_DOTS);
@@ -276,11 +303,16 @@ public class StylesPanelPreviewTest {
         final IStyle style = fixture.addStyle("Shape and Edge line type");
         NodeStyleModel.setShape(fixture.definition(style), NodeStyleShape.rectangle);
         EdgeModel.createEdgeModel(fixture.definition(style)).setDash(Dash.DASHES);
-        NodeBorderModel.setBorderColor(fixture.selected, Color.MAGENTA);
+        NodeStyleModel.setShape(fixture.selected, NodeStyleShape.oval);
+        NodeBorderModel.setBorderColor(fixture.selected, Color.RED);
         NodeBorderModel.setBorderColorMatchesEdgeColor(fixture.selected, false);
-        NodeBorderModel.setBorderWidthMatchesEdgeWidth(fixture.selected, true);
-        EdgeModel.createEdgeModel(fixture.selected).setWidth(4);
-        EdgeModel.createEdgeModel(fixture.addStyle(MapStyleModel.DEFAULT_STYLE)).setStyle(EdgeStyle.EDGESTYLE_LINEAR);
+        EdgeModel.createEdgeModel(fixture.selected).setWidth(9);
+        final NodeModel defaults = fixture.addStyle(MapStyleModel.DEFAULT_STYLE);
+        NodeBorderModel.setBorderColor(defaults, Color.MAGENTA);
+        NodeBorderModel.setBorderColorMatchesEdgeColor(defaults, false);
+        NodeBorderModel.setBorderWidthMatchesEdgeWidth(defaults, true);
+        EdgeModel.createEdgeModel(defaults).setWidth(4);
+        EdgeModel.getModel(defaults).setStyle(EdgeStyle.EDGESTYLE_LINEAR);
 
         final StyleLook look = preview(style);
         assertThat(look.shape).isEqualTo(NodeStyleShape.rectangle);
@@ -289,6 +321,36 @@ public class StylesPanelPreviewTest {
         assertThat(look.edge.width).isEqualTo(4);
         assertThat(look.edge.style).isEqualTo(EdgeStyle.EDGESTYLE_LINEAR);
         assertThat(look.edge.dash).isEqualTo(Dash.DASHES);
+    }
+
+    @Test
+    public void paintsCombinedAndInheritedStyleNodeShapes() throws Exception {
+        final IStyle style = fixture.addStyle("Shape");
+        final NodeModel definition = fixture.definition(style);
+        final NodeModel parent = new NodeModel(fixture.map);
+        definition.setParent(parent);
+        NodeStyleModel.setShape(parent, NodeStyleShape.rectangle);
+        NodeStyleModel.setShape(definition, NodeStyleShape.combined);
+        NodeBorderModel.setBorderColorMatchesEdgeColor(definition, false);
+        NodeBorderModel.setBorderColor(definition, Color.MAGENTA);
+        NodeBorderModel.setBorderWidth(definition, new Quantity<>(3, LengthUnit.px));
+
+        SwingUtilities.invokeAndWait(() -> {
+            final StylesPanel panel = new StylesPanel(fixture.mode);
+            final JList<StyleListItem> list = styleList(panel);
+            final BufferedImage fork = rowImage(list, style);
+            final Rectangle box = previewBox(list, fork.getHeight());
+            final Rectangle underline = colorBounds(fork, Color.MAGENTA, box);
+            assertThat(underline.width).isGreaterThan(box.width / 2);
+            assertThat(underline.y).isGreaterThan((int) box.getCenterY());
+
+            NodeStyleModel.setShape(definition, NodeStyleShape.as_parent);
+            panel.nodeChanged(null);
+            final Rectangle border = colorBounds(rowImage(list, style), Color.MAGENTA, box);
+            assertThat(border.y).isLessThan((int) box.getCenterY());
+            assertThat(border.height).isGreaterThan(box.height / 2);
+            assertThat(preview(style).shape).isEqualTo(NodeStyleShape.rectangle);
+        });
     }
 
     @Test
@@ -305,18 +367,47 @@ public class StylesPanelPreviewTest {
     }
 
     @Test
-    public void evaluatesFallbackRulesAgainstTheCurrentAssignment() {
+    public void inheritsEdgeColorFromTheStyleMapDespiteAutomaticColumnColors() throws Exception {
+        final IStyle style = fixture.addStyle("Inherited edge");
+        final NodeModel definition = styleMapNode(style);
+        when(fixture.mapStyles.getStyleNodeSafe(style)).thenReturn(definition);
+        final EdgeModel parentEdge = EdgeModel.createEdgeModel(definition.getParentNode());
+        parentEdge.setColor(Color.GREEN);
+        parentEdge.setWidth(3);
+        parentEdge.setStyle(EdgeStyle.EDGESTYLE_LINEAR);
+        NodeStyleModel.setShape(definition, NodeStyleShape.rectangle);
+        NodeBorderModel.setBorderColorMatchesEdgeColor(definition, true);
+        NodeBorderModel.setBorderWidthMatchesEdgeWidth(definition, true);
+        fixture.root.addExtension(new AutomaticEdgeColor(AutomaticEdgeColor.Rule.FOR_COLUMNS, 0));
+
+        SwingUtilities.invokeAndWait(() -> {
+            final JList<StyleListItem> list = styleList(new StylesPanel(fixture.mode));
+            final BufferedImage row = rowImage(list, style);
+            final StyleRowLayout layout = new StyleRowLayout(row.getWidth(), row.getHeight(), 0);
+            assertThat(pixels(row, layout.edge)).contains(Color.GREEN.getRGB());
+            assertThat(pixels(row, layout.style)).contains(Color.GREEN.getRGB());
+        });
+    }
+
+    @Test
+    public void ignoresConditionsMatchingOnlyTheSelectedNode() {
         final IStyle oldStyle = fixture.addStyle("Old style");
         format(fixture.definition(oldStyle)).setBackgroundColor(Color.YELLOW);
         LogicalStyleModel.createExtension(fixture.selected).setStyle(oldStyle);
         final IStyle matched = fixture.addStyle("Conditional match");
-        format(fixture.definition(matched)).setColor(Color.CYAN);
+        format(fixture.definition(matched)).setBackgroundColor(Color.CYAN);
         fixture.logicalStyles.addConditionalStyle(fixture.mapStyles.getConditionalStyleModel(), true,
             new StyleCondition(oldStyle), matched, false);
-        final IStyle target = fixture.addStyle("Previewed style");
+        final NodeModel definition = styleMapNode(fixture.addStyle("Previewed style"));
+        final IStyle inherited = fixture.addStyle("Style node condition");
+        format(fixture.definition(inherited)).setColor(Color.BLUE);
+        fixture.logicalStyles.addConditionalStyle(ConditionalStyleModel.createConditionalStyleModel(definition),
+            true, null, inherited, false);
 
-        final StyleLook look = preview(target);
-        assertThat(look.foreground).isEqualTo(Color.CYAN);
+        assertThat(NodeStyleController.getController(fixture.mode)
+            .getBackgroundColor(fixture.selected, StyleOption.FOR_UNSELECTED_NODE)).isEqualTo(Color.YELLOW);
+        final StyleLook look = reader.readPreview(definition);
+        assertThat(look.foreground).isEqualTo(Color.BLUE);
         assertThat(look.background).isEqualTo(Color.WHITE);
         assertThat(LogicalStyleModel.getStyle(fixture.selected)).isEqualTo(oldStyle);
         assertThat(fixture.selection.getSelected()).isSameAs(fixture.selected);
@@ -332,7 +423,8 @@ public class StylesPanelPreviewTest {
         CloudModel.createModel(fixture.definition(style)).setColor(cloud);
         format(fixture.definition(style)).setBackgroundColor(background);
 
-        final StyleLook look = reader.readPreview(fixture.map, style, null);
+        when(fixture.selection.getSelected()).thenReturn(null);
+        final StyleLook look = preview(style);
         assertThat(look.background).isEqualTo(blend(background, blend(cloud, Color.WHITE)));
     }
 
@@ -459,7 +551,7 @@ public class StylesPanelPreviewTest {
         SwingUtilities.invokeAndWait(() -> {
             final JList<StyleListItem> list = styleList(new StylesPanel(fixture.mode));
             final int height = cell(list, style).height;
-            final FontMetrics metrics = list.getFontMetrics(UITools.scale(reader.readPreview(fixture.map, style, null).font));
+            final FontMetrics metrics = list.getFontMetrics(UITools.scale(preview(style).font));
             final int justFits = list.getWidth() - previewBox(list, height).width + StyleRowLayout.scaled(8)
                 + 3 * (14 + StyleRowLayout.PADDING) + metrics.stringWidth("M");
             list.setSize(justFits, 400);
@@ -1120,8 +1212,15 @@ public class StylesPanelPreviewTest {
         return NodeStyleModel.createNodeStyleModel(node);
     }
 
+    private NodeModel styleMapNode(IStyle style) {
+        final NodeModel definition = PredefinedStyleTestSupport.predefinedStyleNode(style);
+        definition.getMap().putExtension(MapStyleModel.class, fixture.mapStyles);
+        when(MapStyle.getController(fixture.mode).getBackground(definition.getMap())).thenReturn(Color.WHITE);
+        return definition;
+    }
+
     private StyleLook preview(IStyle style) {
-        return reader.readPreview(fixture.map, style, fixture.selected);
+        return reader.readPreview(fixture.definition(style));
     }
 
     private static int[] paintRow(JList<StyleListItem> list, int index, int height) {

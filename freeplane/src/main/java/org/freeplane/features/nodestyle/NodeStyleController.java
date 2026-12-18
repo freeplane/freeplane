@@ -95,8 +95,7 @@ public class NodeStyleController implements IExtension {
 		fontHandlers.addGetter(IPropertyHandler.STYLE, new IPropertyHandler<Font, NodeModel>() {
 			public Font getProperty(final NodeModel node, LogicalStyleController.StyleOption option, final Font currentValue) {
 				return getStyleFont(currentValue, node.getMap(),
-				    LogicalStyleController.getController(modeController).getStyles(node, option),
-				    option == StyleOption.FOR_PREVIEW);
+				    LogicalStyleController.getController(modeController).getStyles(node, option));
 			}
 		});
 		textColorHandlers = new ExclusivePropertyChain<>();
@@ -399,7 +398,7 @@ public class NodeStyleController implements IExtension {
 		return ResourceController.getResourceController().getIntProperty("defaultfontsize", 10);
 	}
 
-	private Font getStyleFont(Font baseFont, MapModel map, Collection<IStyle> collection, boolean preview) {
+	private Font getStyleFont(Font baseFont, MapModel map, Collection<IStyle> collection) {
 		final MapStyleModel model = MapStyleModel.getExtension(map);
 		Boolean bold = null;
 		Boolean underline = null;
@@ -423,9 +422,9 @@ public class NodeStyleController implements IExtension {
 			if (fontFamilyName == null) fontFamilyName = styleModel.getFontFamilyName();
 			if (fontSize == null) fontSize = styleModel.getFontSize();
 			if(bold != null && underline != null && italic != null && fontFamilyName != null && fontSize != null
-			        && (preview ? strikedThrough != null : strikedThrough == null)) break;
+			        && strikedThrough == null) break;
 		}
-		return createFont(baseFont, fontFamilyName, fontSize, bold, italic, underline, strikedThrough, preview);
+		return createFont(baseFont, fontFamilyName, fontSize, bold, italic, underline, strikedThrough);
 	}
 
 	public HorizontalTextAlignment getHorizontalTextAlignment(final NodeModel node, StyleOption option) {
@@ -437,9 +436,8 @@ public class NodeStyleController implements IExtension {
 	}
 
 	private Font createFont(final Font baseFont, String family, Integer size,
-			Boolean bold, Boolean italic, Boolean underline, Boolean strikedThrough, boolean preview) {
-		if (family == null && size == null && bold == null && italic == null && underline == null
-		        && (!preview || strikedThrough == null)) {
+			Boolean bold, Boolean italic, Boolean underline, Boolean strikedThrough) {
+		if (family == null && size == null && bold == null && italic == null && underline == null) {
 			return baseFont;
 		}
 		if (family == null) {

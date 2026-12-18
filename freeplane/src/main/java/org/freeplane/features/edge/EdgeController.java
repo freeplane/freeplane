@@ -245,8 +245,7 @@ public class EdgeController implements IExtension {
 			if (styleNode == null) {
 				continue;
 			}
-			if (node != styleNode && map.getRootNode().containsExtension(AutomaticEdgeColor.class)
-			        && (option != StyleOption.FOR_PREVIEW || !logicalStyles.isPreviewedStyle(node, styleKey))) {
+			if (node != styleNode && map.getRootNode().containsExtension(AutomaticEdgeColor.class)) {
 				AutomaticLayoutController automaticLayoutController = modeController.getExtension(AutomaticLayoutController.class);
 				if (automaticLayoutController != null &&
 						(MapStyleModel.DEFAULT_STYLE.equals(styleKey) ||
