@@ -14,6 +14,7 @@ import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTe
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -94,12 +95,39 @@ public class StylesPanelAssignmentTest {
         }
     }
 
+    private EditStylesAction editStylesActionWithoutDialog() {
+        final EditStylesAction edit = mock(EditStylesAction.class);
+        doCallRealMethod().when(edit).actionPerformed(any());
+        return edit;
+    }
+
+    @Test
+    public void editStylesActionUsesTheSelectedNodesFirstStyle() throws Exception {
+        final IStyle conditional = fixture.addStyle("Conditional");
+        matchingRule(ConditionalStyleModel.createConditionalStyleModel(fixture.selected), conditional);
+        final EditStylesAction edit = editStylesActionWithoutDialog();
+
+        SwingUtilities.invokeAndWait(() -> edit.actionPerformed(null));
+
+        verify(edit).edit(conditional);
+    }
+
+    @Test
+    public void editStylesActionWithoutASelectedNodeRequestsNoSpecificStyle() throws Exception {
+        fixture.select();
+        final EditStylesAction edit = editStylesActionWithoutDialog();
+
+        SwingUtilities.invokeAndWait(() -> edit.actionPerformed(null));
+
+        verify(edit).edit(null);
+    }
+
     @Test
     public void editStylesOpensTheCurrentStyleAndEditOpensTheMenuRowsStyle() throws Exception {
         final IStyle current = fixture.addStyle("Current");
         final IStyle other = fixture.addStyle("Other");
         LogicalStyleModel.createExtension(fixture.selected).setStyle(current);
-        final EditStylesAction edit = mock(EditStylesAction.class);
+        final EditStylesAction edit = editStylesActionWithoutDialog();
         when(fixture.mode.getAction("EditStylesAction")).thenReturn(edit);
 
         SwingUtilities.invokeAndWait(() -> {
@@ -107,16 +135,16 @@ public class StylesPanelAssignmentTest {
             final JButton editStyles = findButton(panel, "EditStylesAction.text");
             assertThat(editStyles).isNotNull();
             editStyles.doClick(0);
-            menuItem(panel, other, "styles_panel.edit_style").doClick(0);
-
             verify(edit).edit(current);
+
+            menuItem(panel, other, "styles_panel.edit_style").doClick(0);
             verify(edit).edit(other);
             assertThat(LogicalStyleModel.getStyle(fixture.selected)).isEqualTo(current);
             assertThat(styleList(panel).getSelectedValue().style).isEqualTo(current);
 
             fixture.select();
             editStyles.doClick(0);
-            verify(edit).actionPerformed(null);
+            verify(edit).edit(null);
         });
     }
 

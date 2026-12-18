@@ -196,7 +196,7 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 		styles.addActionListener(e -> showManageMenu(styles));
 		final JButton manage = new JButton(TextUtils.removeMnemonic(TextUtils.getText(EDIT_ACTION + ".text")));
 		manage.setFocusable(false);
-		manage.addActionListener(e -> editStyle(currentStyle()));
+		manage.addActionListener(e -> modeController.getAction(EDIT_ACTION).actionPerformed(e));
 		final int buttonGap = scaled(4);
 		final ResourceController resources = ResourceController.getResourceController();
 		followSelection.setIcon(resources.getIcon("/images/sync.svg" + ResourceController.USE_ACCENT_COLOR_QUERY));
@@ -215,11 +215,6 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 			bar.add(button);
 		}
 		return bar;
-	}
-
-	private IStyle currentStyle() {
-		final NodeModel node = selectedNode();
-		return node == null ? null : LogicalStyleController.getController().getFirstStyle(node);
 	}
 
 	private void assignStyle(IStyle style, boolean removeOverridingLocalFormatting) {
@@ -492,9 +487,7 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 
 	private void editStyle(IStyle style) {
 		final AFreeplaneAction action = modeController.getAction(EDIT_ACTION);
-		if (style == null)
-			action.actionPerformed(null);
-		else if (action instanceof EditStylesAction)
+		if (action instanceof EditStylesAction)
 			((EditStylesAction) action).edit(style);
 	}
 
