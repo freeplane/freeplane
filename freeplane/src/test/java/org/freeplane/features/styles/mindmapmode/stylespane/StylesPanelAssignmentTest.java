@@ -24,6 +24,7 @@ import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.util.Arrays;
+import java.util.Collections;
 
 import javax.swing.JButton;
 import javax.swing.JComponent;
@@ -49,6 +50,8 @@ import org.freeplane.features.styles.LogicalStyleModel;
 import org.freeplane.features.styles.MapStyleModel;
 import org.freeplane.features.styles.StyleFactory;
 import org.freeplane.features.styles.mindmapmode.MLogicalStyleController;
+import org.freeplane.features.styles.mindmapmode.styleeditorpanel.LocalModificationTracker;
+import org.freeplane.features.text.DetailModel;
 import org.freeplane.main.mindmapmode.stylemode.EditStylesAction;
 import org.junit.After;
 import org.junit.Before;
@@ -475,6 +478,136 @@ public class StylesPanelAssignmentTest {
             assertOverridingValuesRemoved(fromButton, Dash.CLOSE_DOTS, 40);
             assertOverridingValuesRemoved(fromMenu, Dash.CLOSE_DOTS, 40);
         });
+    }
+
+    @Test
+    public void hoveringShowsSolidRectangleWithoutTakingKeyboardFocus() throws Exception {
+        final IStyle current = fixture.addStyle("Current");
+        final IStyle other = fixture.addStyle("Other");
+        LogicalStyleModel.createExtension(fixture.selected).setStyle(current);
+
+        SwingUtilities.invokeAndWait(() -> {
+            final JList<StyleListItem> list = styleList(fixture.openStylesPanel());
+            final int row = rowFor(list, other);
+            final Rectangle cell = list.getCellBounds(row, row);
+            final int[] withoutHover = topBorder(list, row);
+
+            mouse(list, MouseEvent.MOUSE_ENTERED, cell.getCenterX(), cell.getCenterY());
+
+            assertThat(topBorder(list, row)).containsOnly(list.getForeground().getRGB());
+            assertThat(list.hasFocus()).isFalse();
+            press(list, KeyEvent.VK_ENTER, 0);
+            assertThat(LogicalStyleModel.getStyle(fixture.selected)).isEqualTo(current);
+            assertThat(list.getSelectedValue().style).isEqualTo(current);
+
+            mouse(list, MouseEvent.MOUSE_EXITED, -1, -1);
+            assertThat(topBorder(list, row)).containsExactly(withoutHover);
+        });
+    }
+
+    @Test
+    public void keyboardFocusFollowsMouseOverStyles() throws Exception {
+        final IStyle current = fixture.addStyle("Current");
+        final IStyle other = fixture.addStyle("Other");
+        LogicalStyleModel.createExtension(fixture.selected).setStyle(current);
+
+        SwingUtilities.invokeAndWait(() -> {
+            final JList<StyleListItem> list = styleList(fixture.openStylesPanel());
+            final int first = rowFor(list, current);
+            final int second = rowFor(list, other);
+            final Rectangle cell = list.getCellBounds(second, second);
+            final int[] unfocused = topBorder(list, first);
+            focus(list, FocusEvent.FOCUS_GAINED);
+
+            mouse(list, MouseEvent.MOUSE_ENTERED, cell.getCenterX(), cell.getCenterY());
+
+            assertThat(topBorder(list, first)).containsExactly(unfocused);
+            assertThat(topBorder(list, second)).containsOnly(list.getForeground().getRGB());
+            assertThat(list.getSelectedIndex()).isEqualTo(first);
+            assertThat(LogicalStyleModel.getStyle(fixture.selected)).isEqualTo(current);
+
+            mouse(list, MouseEvent.MOUSE_EXITED, -1, -1);
+            assertThat(topBorder(list, second)).contains(list.getForeground().getRGB(), list.getBackground().getRGB());
+            press(list, KeyEvent.VK_ENTER, 0);
+            assertThat(LogicalStyleModel.getStyle(fixture.selected)).isEqualTo(other);
+        });
+    }
+
+    @Test
+    public void arrowKeysSuppressHoverUntilMouseMoves() throws Exception {
+        final IStyle first = fixture.addStyle("First");
+        final IStyle second = fixture.addStyle("Second");
+        LogicalStyleModel.createExtension(fixture.selected).setStyle(first);
+
+        SwingUtilities.invokeAndWait(() -> {
+            final JList<StyleListItem> list = styleList(fixture.openStylesPanel());
+            final int currentRow = rowFor(list, first);
+            final int otherRow = rowFor(list, second);
+            final Rectangle cell = list.getCellBounds(otherRow, otherRow);
+            final int[] unfocused = topBorder(list, otherRow);
+            focus(list, FocusEvent.FOCUS_GAINED);
+            final int[] dashed = topBorder(list, currentRow);
+
+            mouse(list, MouseEvent.MOUSE_MOVED, cell.getCenterX(), cell.getCenterY());
+            assertThat(topBorder(list, otherRow)).containsOnly(list.getForeground().getRGB());
+            press(list, KeyEvent.VK_UP, 0);
+            assertThat(topBorder(list, currentRow)).containsExactly(dashed);
+            assertThat(topBorder(list, otherRow)).containsExactly(unfocused);
+
+            press(list, KeyEvent.VK_DOWN, 0);
+            assertThat(topBorder(list, otherRow)).contains(list.getForeground().getRGB(), list.getBackground().getRGB());
+            mouse(list, MouseEvent.MOUSE_MOVED, cell.getCenterX() + 1, cell.getCenterY());
+            assertThat(topBorder(list, otherRow)).containsOnly(list.getForeground().getRGB());
+            assertThat(LogicalStyleModel.getStyle(fixture.selected)).isEqualTo(first);
+        });
+    }
+
+    @Test
+    public void hoveringOutsideStyleAssignmentTargetsHidesSolidRectangle() throws Exception {
+        final IStyle current = fixture.addStyle("Current");
+        LogicalStyleModel.createExtension(fixture.selected).setStyle(current);
+        DetailModel.createDetailText(fixture.definition(current)).setText("Details");
+
+        SwingUtilities.invokeAndWait(() -> {
+            LocalModificationTracker.publish(fixture.selected, 1, Collections.singletonList(
+                new LocalModificationTracker.Item("Font size", () -> {})));
+            try {
+                final JList<StyleListItem> list = styleList(fixture.openStylesPanel());
+                final int row = rowFor(list, current);
+                final Rectangle cell = list.getCellBounds(row, row);
+                final StyleRowLayout layout = new StyleRowLayout(cell.width, cell.height, 0);
+                final Rectangle marker = StyleModificationMarker.boundsIn(layout.style);
+                final int[] withoutHover = topBorder(list, row);
+
+                for (Rectangle excluded : Arrays.asList(layout.assignAndRemove, layout.menu, marker)) {
+                    mouse(list, MouseEvent.MOUSE_MOVED, cell.getCenterX(), cell.getCenterY());
+                    assertThat(topBorder(list, row)).containsOnly(list.getSelectionForeground().getRGB());
+                    mouse(list, MouseEvent.MOUSE_MOVED, cell.x + excluded.getCenterX(), cell.y + excluded.getCenterY());
+                    assertThat(topBorder(list, row)).as("over %s", excluded).containsExactly(withoutHover);
+                }
+                mouse(list, MouseEvent.MOUSE_MOVED, cell.x + layout.edge.getCenterX(), cell.getCenterY());
+                assertThat(topBorder(list, row)).containsOnly(list.getSelectionForeground().getRGB());
+                mouse(list, MouseEvent.MOUSE_MOVED, cell.x + layout.style.x + StyleRowLayout.scaled(6), cell.getCenterY());
+                assertThat(topBorder(list, row)).as("over expansion mark").containsExactly(withoutHover);
+                mouse(list, MouseEvent.MOUSE_MOVED, cell.getCenterX(), cell.getCenterY());
+                mouse(list, MouseEvent.MOUSE_MOVED, cell.getCenterX(), cell.y);
+                assertThat(topBorder(list, row)).as("over padding").containsExactly(withoutHover);
+            }
+            finally {
+                LocalModificationTracker.publish(null, 0, Collections.emptyList());
+            }
+        });
+    }
+
+    private static void mouse(JList<?> list, int eventId, double x, double y) {
+        list.dispatchEvent(new MouseEvent(list, eventId, 0, 0, (int) x, (int) y, 0, false));
+    }
+
+    private static int[] topBorder(JList<StyleListItem> list, int row) {
+        final BufferedImage image = paintRow(renderer(list, row), list.getCellBounds(row, row));
+        final int inset = StyleRowLayout.scaled(5);
+        final int width = StyleRowLayout.scaled(12);
+        return image.getRGB(inset + 1, inset, width, 1, null, 0, width);
     }
 
     @Test

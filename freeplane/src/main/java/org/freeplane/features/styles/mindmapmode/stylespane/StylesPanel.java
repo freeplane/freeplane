@@ -145,6 +145,11 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 		tooltipManager.ignoreGlobalShowTooltipOption(list);
 		final MouseAdapter mouseHandler = new MouseAdapter() {
 			@Override
+			public void mouseEntered(MouseEvent e) {
+				updateHover(e.getPoint());
+			}
+
+			@Override
 			public void mouseMoved(MouseEvent e) {
 				updateHover(e.getPoint());
 			}
@@ -207,15 +212,28 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 		int index = list.locationToIndex(point);
 		Target target = null;
 		final Rectangle cell = index < 0 ? null : list.getCellBounds(index, index);
-		if (cell != null && cell.contains(point) && model.get(index).isStyle())
-			target = layoutFor(index, cell.width, false).controls.targetAt(new Point(point.x - cell.x, point.y - cell.y));
+		if (cell != null && cell.contains(point) && model.get(index).isStyle()) {
+			final StyleRowLayout layout = layoutFor(index, cell.width, false).controls;
+			final Point inCell = new Point(point.x - cell.x, point.y - cell.y);
+			target = layout.targetAt(inCell);
+			if (target == Target.STYLE && (selectedNode() == null || modificationMarkerAt(index, layout, inCell) != null))
+				target = null;
+		}
 		else
 			index = -1;
 		if (index != hoveredIndex || target != hoveredTarget) {
 			hoveredIndex = index;
 			hoveredTarget = target;
+			// Follow the pointer only within an already focused list, without scrolling a partially visible row.
+			if (target == Target.STYLE && list.focusedIndex >= 0)
+				list.focusedIndex = index;
 			list.repaint();
 		}
+	}
+
+	private Rectangle modificationMarkerAt(int index, StyleRowLayout layout, Point inCell) {
+		final Rectangle marker = StyleModificationMarker.boundsIn(layout.style);
+		return marker.contains(inCell) && modificationsOf(model.get(index).style) > 0 ? marker : null;
 	}
 
 	private void handleMouse(MouseEvent e) {
@@ -238,8 +256,8 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 		NodeTooltipManager.getSharedInstance().hideTipWindow();
 		final StyleRowLayout layout = layoutFor(index, cell.width, false).controls;
 		final Point inCell = new Point(point.x - cell.x, point.y - cell.y);
-		if (modificationsOf(style) > 0 && StyleModificationMarker.boundsIn(layout.style).contains(inCell)) {
-			final Rectangle marker = StyleModificationMarker.boundsIn(layout.style);
+		final Rectangle marker = modificationMarkerAt(index, layout, inCell);
+		if (marker != null) {
 			LocalModificationMenu.show(list, cell.x + marker.x, cell.y + marker.y + marker.height, selectedNode());
 			return;
 		}
@@ -665,9 +683,13 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 		private void moveFocus(int direction) {
 			if (focusedIndex < 0)
 				return;
+			if (hoveredTarget == Target.STYLE)
+				hoveredTarget = null;
 			final int index = nextStyleIndex(focusedIndex + direction, direction);
 			if (index >= 0)
 				setFocusedIndex(index);
+			else
+				repaint();
 		}
 
 		private int nextStyleIndex(int startIndex, int direction) {
@@ -680,8 +702,11 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 
 		private void setFocusedIndex(int index) {
 			focusedIndex = index;
-			if (index >= 0)
+			if (index >= 0) {
+				if (hoveredTarget == Target.STYLE && hoveredIndex != index)
+					hoveredTarget = null;
 				ensureIndexIsVisible(index);
+			}
 			repaint();
 		}
 
@@ -1275,8 +1300,9 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 				paintAccelerator(g, layout.controls.accelerator);
 				paintAssignAndRemove(g, layout.controls.assignAndRemove);
 				paintMenuArrow(g, layout.controls.menu, hovered == Target.MENU);
-				if (focused)
-					paintFocus(g, minimizedHeight);
+				final boolean styleHovered = canAssign && hovered == Target.STYLE;
+				if (focused || styleHovered)
+					paintFocusOrHover(g, minimizedHeight, styleHovered);
 				paintExpandedContents(g, layout);
 			}
 			finally {
@@ -1440,11 +1466,12 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 			g.fillRoundRect(bounds.x, bounds.y, bounds.width, bounds.height, arc, arc);
 		}
 
-		private void paintFocus(Graphics2D g, int height) {
+		private void paintFocusOrHover(Graphics2D g, int height, boolean styleHovered) {
 			g.setColor(current ? list.getSelectionForeground() : list.getForeground());
 			final float scale = UITools.FONT_SCALE_FACTOR;
-			g.setStroke(new BasicStroke(scale, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10f,
-			    new float[] {2f * scale, 2f * scale}, 0f));
+			g.setStroke(styleHovered ? new BasicStroke(scale)
+			        : new BasicStroke(scale, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10f,
+			            new float[] {2f * scale, 2f * scale}, 0f));
 			paintRowRectangle(g, scaled(5), height);
 		}
 

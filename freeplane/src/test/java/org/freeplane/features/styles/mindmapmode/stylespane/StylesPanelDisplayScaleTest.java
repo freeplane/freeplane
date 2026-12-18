@@ -149,6 +149,19 @@ public class StylesPanelDisplayScaleTest {
             assertThat(list.getToolTipText(hover(list, menuX, cell.y + cell.height / 2))).isEqualTo("styles_panel.menu");
             assertThat(list.getToolTipText(hover(list, cell.x + iconPixel.x, cell.y + iconPixel.y)))
                 .isEqualTo("styles_panel.assign_and_remove_overriding_local_formatting");
+            final int inset = Math.round(5 * scale);
+            final int rowY = cell.y + cell.height / 2;
+            final int previewX = cell.x + colorBounds(image, Color.RED).x;
+            list.dispatchEvent(hover(list, previewX, rowY));
+            final BufferedImage hovered = paintRow(renderer(list, row), cell);
+            assertThat(colorRun(hovered, list.getForeground(), inset, inset, 1, 0))
+                .as("solid hover rectangle across the row").isEqualTo(cell.width - 2 * inset);
+            list.dispatchEvent(hover(list, menuX, rowY));
+            assertThat(paintRow(renderer(list, row), cell).getRGB(inset, inset)).isEqualTo(image.getRGB(inset, inset));
+            list.dispatchEvent(hover(list, cell.x + edgeStart + 2, rowY));
+            assertThat(paintRow(renderer(list, row), cell).getRGB(inset, inset)).isEqualTo(list.getForeground().getRGB());
+            list.dispatchEvent(hover(list, cell.x + iconPixel.x, cell.y + iconPixel.y));
+            assertThat(paintRow(renderer(list, row), cell).getRGB(inset, inset)).isEqualTo(image.getRGB(inset, inset));
             click(list, cell.x + iconPixel.x, cell.y + iconPixel.y);
 
             assertThat(LogicalStyleModel.getStyle(fixture.selected)).isEqualTo(style);
