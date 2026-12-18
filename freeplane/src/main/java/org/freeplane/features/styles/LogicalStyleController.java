@@ -99,7 +99,7 @@ public class LogicalStyleController implements IExtension {
 		addStyleGetter(IPropertyHandler.NODE, new IPropertyHandler<Collection<IStyle>, NodeModel>() {
 			public Collection<IStyle> getProperty(NodeModel node, LogicalStyleController.StyleOption option, Collection<IStyle> currentValue) {
 				final MapStyleModel styleModel = MapStyleModel.getExtension(node.getMap());
-				add(node, styleModel, currentValue, new StyleNode(node), null);
+				addStyleChain(node, styleModel, currentValue, new StyleNode(node), null);
 				return currentValue;
 			}
 		});
@@ -109,7 +109,7 @@ public class LogicalStyleController implements IExtension {
 				if(! (map instanceof StyleMapModel)) {
 					final MapStyleModel styleModel = MapStyleModel.getExtension(map);
 					Collection<IStyle> condStyles = styleModel.getConditionalStyleModel().getStyles(node);
-					addAll(node, styleModel, currentValue, condStyles, StyleAssignmentSource.MAP_CONDITIONAL);
+					addStyleChains(node, styleModel, currentValue, condStyles, StyleAssignmentSource.MAP_CONDITIONAL);
 				}
 				return currentValue;
 			}
@@ -117,7 +117,7 @@ public class LogicalStyleController implements IExtension {
 		addStyleGetter(IPropertyHandler.DEFAULT, new IPropertyHandler<Collection<IStyle>, NodeModel>() {
 			public Collection<IStyle> getProperty(NodeModel node, LogicalStyleController.StyleOption option, Collection<IStyle> currentValue) {
 			    if(! MapStyleModel.isDefaultStyleNode(node))
-			        add(node, currentValue, MapStyleModel.DEFAULT_STYLE, null);
+			        addStyleChain(node, currentValue, MapStyleModel.DEFAULT_STYLE, null);
 				return currentValue;
 			}
 		});
@@ -134,50 +134,52 @@ public class LogicalStyleController implements IExtension {
 		});
 	}
 
-	protected Collection<IStyle> getResursively(NodeModel node, Collection<IStyle> collection) {
+	protected Collection<IStyle> collectStyleChains(NodeModel node, Collection<IStyle> styles) {
 		final MapStyleModel styleModel = MapStyleModel.getExtension(node.getMap());
-		Collection<IStyle> set = new LinkedHashSet<IStyle>();
-		addAll(node, styleModel, set, collection, null);
-		return set;
+		Collection<IStyle> collectedStyles = new LinkedHashSet<IStyle>();
+		addStyleChains(node, styleModel, collectedStyles, styles, null);
+		return collectedStyles;
 	}
 
-	protected void addAll(NodeModel node, MapStyleModel styleModel, Collection<IStyle> currentValue,
-	                      Collection<IStyle> collection, StyleAssignmentSource source) {
-		for (IStyle styleKey : collection)
-			add(node, styleModel, currentValue, styleKey, source);
+	protected void addStyleChains(NodeModel node, MapStyleModel styleModel, Collection<IStyle> collectedStyles,
+	                              Collection<IStyle> styles, StyleAssignmentSource assignmentSource) {
+		for (IStyle style : styles)
+			addStyleChain(node, styleModel, collectedStyles, style, assignmentSource);
 	}
 
-	public void add(NodeModel node, Collection<IStyle> currentValue, IStyle style, StyleAssignmentSource source) {
+	public void addStyleChain(NodeModel node, Collection<IStyle> collectedStyles, IStyle style,
+	                          StyleAssignmentSource assignmentSource) {
 		final MapStyleModel styleModel = MapStyleModel.getExtension(node.getMap());
-		add(node, styleModel, currentValue, style, source);
+		addStyleChain(node, styleModel, collectedStyles, style, assignmentSource);
 	}
 
-	protected void add(NodeModel node, MapStyleModel styleModel, Collection<IStyle> currentValue,
-	                   IStyle styleKey, StyleAssignmentSource source) {
-		if (!currentValue.add(styleKey))
+	protected void addStyleChain(NodeModel node, MapStyleModel styleModel, Collection<IStyle> collectedStyles,
+	                             IStyle style, StyleAssignmentSource assignmentSource) {
+		if (!collectedStyles.add(style))
 			return;
-		if (source != null && currentValue instanceof ActualStyleOrder)
-			((ActualStyleOrder) currentValue).recordSource(styleKey, source);
-		final NodeModel styleNode = styleModel.getStyleNode(styleKey);
+		if (assignmentSource != null && collectedStyles instanceof ActualStyleOrder)
+			((ActualStyleOrder) collectedStyles).recordSource(style, assignmentSource);
+		final NodeModel styleNode = styleModel.getStyleNode(style);
 		if (styleNode == null)
 			return;
-		if (styleKey instanceof StyleNode) {
-			final IStyle style = LogicalStyleModel.getStyle(styleNode);
-			if (style != null)
-				add(node, styleModel, currentValue, style, StyleAssignmentSource.EXPLICIT);
+		if (style instanceof StyleNode) {
+			final IStyle explicitStyle = LogicalStyleModel.getStyle(styleNode);
+			if (explicitStyle != null)
+				addStyleChain(node, styleModel, collectedStyles, explicitStyle, StyleAssignmentSource.EXPLICIT);
 			if (styleNode == node)
-				source = StyleAssignmentSource.NODE_CONDITIONAL;
+				assignmentSource = StyleAssignmentSource.NODE_CONDITIONAL;
 		}
-		addConditionalStyles(node, styleModel, currentValue, styleNode, source);
+		addMatchingConditionalStyleChains(node, styleModel, collectedStyles, styleNode, assignmentSource);
 	}
 
-	private void addConditionalStyles(NodeModel node, MapStyleModel styleModel, Collection<IStyle> currentValue,
-	                                 NodeModel styleNode, StyleAssignmentSource source) {
+	private void addMatchingConditionalStyleChains(NodeModel node, MapStyleModel styleModel,
+	                                               Collection<IStyle> collectedStyles, NodeModel styleNode,
+	                                               StyleAssignmentSource assignmentSource) {
 		final ConditionalStyleModel conditionalStyleModel = styleNode.getExtension(ConditionalStyleModel.class);
 		if (conditionalStyleModel != null) {
 			Collection<IStyle> styles = conditionalStyleModel.getStyles(node);
 			cachedNode = null;
-			addAll(node, styleModel, currentValue, styles, source);
+			addStyleChains(node, styleModel, collectedStyles, styles, assignmentSource);
 		}
 	}
 
@@ -445,7 +447,7 @@ public class LogicalStyleController implements IExtension {
 		final MapStyleModel styleModel = MapStyleModel.getExtension(node.getMap());
 		Collection<IStyle> condStyles = styleModel.getConditionalStyleModel().getStyles(node);
 		clearCache();
-		return getResursively(node, condStyles);
+		return collectStyleChains(node, condStyles);
 	}
 
 	public Collection<IStyle>  getConditionalNodeStyles(final NodeModel node) {
@@ -461,7 +463,7 @@ public class LogicalStyleController implements IExtension {
 			clearCache();
 			condStyles.addAll(styles);
 		}
-		final Collection<IStyle> all = getResursively(node, condStyles);
+		final Collection<IStyle> all = collectStyleChains(node, condStyles);
 		if(style != null){
 			all.remove(style);
 		}

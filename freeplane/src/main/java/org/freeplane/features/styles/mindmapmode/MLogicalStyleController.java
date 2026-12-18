@@ -195,17 +195,17 @@ public class MLogicalStyleController extends LogicalStyleController {
 			if (!event.getProperty().equals(LogicalStyleModel.class)) {
 			    return;
 			}
-			final IStyle styleKey = (IStyle) event.getNewValue();
+			final IStyle style = (IStyle) event.getNewValue();
 			final MapStyleModel mapStyles = MapStyleModel.getExtension(map);
-			if (mapStyles.getStyleNode(styleKey) == null)
+			if (mapStyles.getStyleNode(style) == null)
 				return;
 
 			// Evaluate every condition while the node still has all its local values.
 			final Set<IStyle> assignedStyleChain = new LinkedHashSet<>();
-			LogicalStyleController.getController(modeController).add(node, assignedStyleChain, styleKey, null);
+			LogicalStyleController.getController(modeController).addStyleChain(node, assignedStyleChain, style, null);
 			final Set<NodeModel> styleNodes = new LinkedHashSet<>();
-			for (IStyle style : assignedStyleChain) {
-				final NodeModel styleNode = mapStyles.getStyleNode(style);
+			for (IStyle chainStyle : assignedStyleChain) {
+				final NodeModel styleNode = mapStyles.getStyleNode(chainStyle);
 				if (styleNode != null)
 					styleNodes.add(styleNode);
 			}

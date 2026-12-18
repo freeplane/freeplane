@@ -2,14 +2,12 @@
 
 - **Task Identifier:** 2026-12-18-style-chain
 
-- **Scope:** Extend removal of overriding local formatting during style
-  assignment to include matching conditional styles of the assigned
-  style, recursively. Keep assignment that preserves local formatting
-  and removal of all local formatting distinct.
+- **Scope:** Revert overriding local formatting using the assigned style
+  chain and name the methods that collect style chains.
 
-- **Motivation:** Moving a property from a style to an unconditional
-  rule on its style node currently changes which local values survive
-  assignment, even when both definitions supply the same formatting.
+- **Motivation:** Assignment needs to distinguish properties contributed
+  by the assigned style chain from properties supplied independently.
+  That distinction also matters at the call sites.
 
 - **Scenario:** Two selected nodes have local background colors, bold
   settings and font sizes. Warning defines a red background. A rule on
@@ -44,6 +42,17 @@
   handles assignment. Its nested `StyleRemover` listens for changes to
   the explicit style. The extension copiers own the rules for removing
   individual properties under `LogicalStyleKeys.NODE_STYLE`.
+
+## Subtask: Revert overriding local formatting across the assigned style chain
+- **Status:** review
+- **Scope:** Extend removal of overriding local formatting during style
+  assignment to include matching conditional styles of the assigned
+  style, recursively. Keep assignment that preserves local formatting
+  and removal of all local formatting distinct.
+
+- **Motivation:** Moving a property from a style to an unconditional
+  rule on its style node currently changes which local values survive
+  assignment, even when both definitions supply the same formatting.
 
 - **Research:**
 
@@ -251,3 +260,137 @@
       - **=** `appliesStyleAndClearsEachSelectedNodesOwnLocalValues`:
         the separate menu command clears even unrelated local values
         on selected nodes, preserves contents and supports undo.
+
+## Subtask: Name the methods that collect style chains
+- **Status:** review
+- **Scope:** Rename the style chain methods and their parameters in
+  `LogicalStyleController` and update their callers. Keep the behavior
+  of the first subtask unchanged.
+- **Motivation:** The current names do not distinguish expanding a
+  supplied style from resolving the full style order of a node.
+- **Constraints:** Keep this refactoring in a separate commit. Preserve
+  method visibility, parameter order, return types and style order.
+  Keep `getStyles` unchanged.
+
+- **Briefing:** The shared assignment flow is described in the first
+  subtask. `LogicalStyleController` also collects styles for automatic
+  layout and for the Format panel's conditional style lists.
+
+- **Research:**
+
+  ```plantuml
+  @startuml
+  set separator none
+  package org.freeplane.features.styles {
+    class LogicalStyleController {
+      # getResursively(\nnode: NodeModel,\ncollection: Collection<IStyle>\n)\n: Collection<IStyle>
+      # addAll(\nnode: NodeModel,\nstyleModel: MapStyleModel,\ncurrentValue: Collection<IStyle>,\ncollection: Collection<IStyle>,\nsource: StyleAssignmentSource\n)\n: void
+      + add(\nnode: NodeModel,\ncurrentValue: Collection<IStyle>,\nstyle: IStyle,\nsource: StyleAssignmentSource\n)\n: void
+      # add(\nnode: NodeModel,\nstyleModel: MapStyleModel,\ncurrentValue: Collection<IStyle>,\nstyleKey: IStyle,\nsource: StyleAssignmentSource\n)\n: void
+      - addConditionalStyles(\nnode: NodeModel,\nstyleModel: MapStyleModel,\ncurrentValue: Collection<IStyle>,\nstyleNode: NodeModel,\nsource: StyleAssignmentSource\n)\n: void
+    }
+    class AutomaticLayoutController
+    package mindmapmode {
+      class MLogicalStyleController
+      class StyleRemover {
+        + nodeChanged(event: NodeChangeEvent): void
+      }
+    }
+  }
+  MLogicalStyleController --|> LogicalStyleController
+  MLogicalStyleController *-- StyleRemover : registers
+  StyleRemover --> LogicalStyleController : assigned style chain
+  AutomaticLayoutController --> LogicalStyleController : automatic level
+  @enduml
+  ```
+
+  The two single-style overloads share one recursive implementation.
+  The collection-returning method creates a fresh ordered set for
+  `getConditionalMapStyles` and `getConditionalNodeStyles`. The latter
+  removes the explicitly assigned style from the result.
+
+  `freeplane/build.gradle` lists the styles package in `bundleExports`;
+  the root build uses it for the OSGi `Export-Package` header.
+  External callers and subclasses can therefore depend on these names.
+  No such dependency outside the repository was verified.
+
+  The assignment tests cover nested rules, cycles and assignment
+  sources. No direct tests of the two conditional style lists were
+  found. The first subtask's README, glossary and architecture decision
+  findings also apply here.
+
+- **Analysis:**
+  - Name the operations after the style chains they collect so that
+    callers can distinguish them from full style resolution.
+  - Keep the refactoring separate so that the behavior change can be
+    reviewed without the renames.
+
+- **Design:**
+
+  ```plantuml
+  @startuml
+  set separator none
+  package org.freeplane.features.styles {
+    class "<plain>**±**</plain> LogicalStyleController" as LogicalStyleController {
+      # <plain>**±**</plain> collectStyleChains(\nnode: NodeModel,\nstyles: Collection<IStyle>\n)\n: Collection<IStyle>
+      # <plain>**±**</plain> addStyleChains(\nnode: NodeModel,\nstyleModel: MapStyleModel,\ncollectedStyles: Collection<IStyle>,\nstyles: Collection<IStyle>,\nassignmentSource: StyleAssignmentSource\n)\n: void
+      + <plain>**±**</plain> addStyleChain(\nnode: NodeModel,\ncollectedStyles: Collection<IStyle>,\nstyle: IStyle,\nassignmentSource: StyleAssignmentSource\n)\n: void
+      # <plain>**±**</plain> addStyleChain(\nnode: NodeModel,\nstyleModel: MapStyleModel,\ncollectedStyles: Collection<IStyle>,\nstyle: IStyle,\nassignmentSource: StyleAssignmentSource\n)\n: void
+      - <plain>**±**</plain> addMatchingConditionalStyleChains(\nnode: NodeModel,\nstyleModel: MapStyleModel,\ncollectedStyles: Collection<IStyle>,\nstyleNode: NodeModel,\nassignmentSource: StyleAssignmentSource\n)\n: void
+    }
+    class "<plain>**±**</plain> AutomaticLayoutController" as AutomaticLayoutController
+    package mindmapmode {
+      class "<plain>**±**</plain> MLogicalStyleController" as MLogicalStyleController
+      class "<plain>**±**</plain> StyleRemover" as StyleRemover {
+        + <plain>**±**</plain> nodeChanged(event: NodeChangeEvent): void
+      }
+    }
+  }
+  MLogicalStyleController --|> LogicalStyleController
+  MLogicalStyleController *-- StyleRemover : registers
+  StyleRemover --> LogicalStyleController : assigned style chain
+  AutomaticLayoutController --> LogicalStyleController : automatic level
+  @enduml
+  ```
+
+  Rename the same methods in place. The singular operation expands one
+  starting style. The plural operation expands each supplied style into
+  the same collection. The conditional operation follows matching rules
+  on the style node. The collection-returning operation starts with a
+  fresh ordered set. Preserve rule order, duplicate handling, recursion
+  guards, assignment sources and cache invalidation.
+
+  Update all calls, including the node, map and Default style handlers,
+  both conditional style lists, automatic layout and assignment with
+  revert. Use `explicitStyle` for the local explicit style where the new
+  parameter name `style` would conflict. In the removal listener use
+  `style` for the assigned style and `chainStyle` for the loop element.
+
+  Do not retain forwarding methods. External code calling or overriding
+  renamed public or protected methods must update those references and
+  rebuild. No changes to the OSGi exports or the `freeplane_api` module.
+
+  - **Living documents:** None affected
+
+- **Test specification:**
+  - **Automated tests:**
+    - **+** `LogicalStyleControllerTest`
+      - **+** `conditionalStyleListsKeepTheirOwnOrderWithoutDuplicates`:
+        use the existing style preview fixture. Give the explicit style,
+        a node rule and a map rule a shared nested style. Check the
+        exact node and map lists, including first occurrence order, no
+        duplicate styles and exclusion of the explicit style from the
+        node list. Check each list again after reading the other.
+    - **=** `AssignStyleActionTest`
+      - **=** `clearsOnlyPropertiesInEachNodesAssignedStyleChain`:
+        preserve the assignment and removal results for each node,
+        including undo and redo.
+      - **=** `resolvesNestedRulesBeforeClearingAnyLocalValue`:
+        preserve the timing of nested rule evaluation.
+      - **=** `reapplyingAStyleClearsOverridesDespiteACycle`:
+        preserve cycle handling and the inactive and last rule checks.
+    - **=** `StylesPanelAssignmentTest`
+      - **=** `showsAllFourAssignmentSourcesWithoutSelectingOtherRows`:
+        preserve the explicit, node, map and automatic level sources.
+      - **=** `keepsFirstAssignmentSourceWhenLaterRulesAddTheSameStyle`:
+        retain the first source when rules reach the same style.
