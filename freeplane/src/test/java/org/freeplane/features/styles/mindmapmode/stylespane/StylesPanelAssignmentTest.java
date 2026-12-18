@@ -465,6 +465,8 @@ public class StylesPanelAssignmentTest {
             final NodeStyleModel look = NodeStyleModel.createNodeStyleModel(fixture.definition(style));
             look.setShape(NodeStyleShape.rectangle);
             look.setBackgroundColor(Color.WHITE);
+            // Antialiased magenta text on white cannot match the icon color #242424.
+            look.setColor(Color.MAGENTA);
             look.setFontSize(16);
         }
     }
@@ -507,7 +509,7 @@ public class StylesPanelAssignmentTest {
         assertThat(renderer.getAccessibleContext().getAccessibleName()).isEqualTo(style.toString());
         final Rectangle preview = new StyleRowLayout(cell.width, cell.height, 0).style;
         final BufferedImage painted = paintRow(renderer, cell);
-        // Sample inside the preview border and to the right of these fixtures' names.
+        // Sample inside the preview border where the assignment icon would appear.
         final int sourceAreaWidth = StyleRowLayout.scaled(28);
         final int sourceAreaX = preview.x + preview.width - sourceAreaWidth - StyleRowLayout.scaled(4);
         final int halfHeight = StyleRowLayout.scaled(4);
@@ -779,6 +781,8 @@ public class StylesPanelAssignmentTest {
         addDistantStyle();
         SwingUtilities.invokeAndWait(() -> {
             openViewport(current);
+            viewport.setSize(list.getWidth(), cell(current).union(cell(focused)).height);
+            viewport.doLayout();
             focus(list, FocusEvent.FOCUS_GAINED);
             press(list, KeyEvent.VK_DOWN, 0);
             scrollBelow(current);
