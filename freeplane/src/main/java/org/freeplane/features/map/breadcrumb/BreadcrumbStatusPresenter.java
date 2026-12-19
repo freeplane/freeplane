@@ -105,7 +105,7 @@ public class BreadcrumbStatusPresenter implements INodeSelectionListener {
 		copyLabel.setVisible(true);
 		final List<String> names = namesOf(nodes);
 		final List<BreadcrumbFormatter.Part> newParts = formatter().parts(names, availableWidth());
-		show(BreadcrumbFormatter.join(newParts), String.join(BreadcrumbFormatter.SEPARATOR, names), newParts, nodes);
+		show(BreadcrumbFormatter.join(newParts), TextUtils.getText("breadcrumb_click_to_select"), newParts, nodes);
 	}
 
 	private void configureCopyLabel() {
