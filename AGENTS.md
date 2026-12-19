@@ -24,6 +24,21 @@
 - Packages: `org.freeplane.*`. New plugins: `freeplane_plugin_<feature>`; configure OSGi exports/bnd in module `build.gradle`.
 - Keep public APIs in `freeplane_api`; avoid leaking internals across modules.
 
+### Explanatory comments
+
+- Do not add explanatory comments by default. First use intention-revealing
+  names and make responsibilities clear in the code structure.
+- Extract a method only when it represents a coherent responsibility and
+  its name makes the caller easier to understand, not merely to replace a
+  comment.
+- Express required behavior in executable tests with names that describe
+  the expected behavior.
+- Record why a change was necessary in the commit message and issue.
+  Record architectural decisions in an ADR when warranted.
+- Before adding an explanatory comment, explicitly justify what names,
+  code structure and tests cannot convey and why the explanation must
+  be next to the code.
+
 ## Display Scaling
 - On the Windows DPI scaling trial branch, the standard launcher lets Java 11 and later apply Windows monitor DPI scaling. Freeplane converts points to logical pixels at 96 pixels per inch and applies **Display scale (%)** separately; do not apply the monitor DPI scale again when sizing custom Swing UI elements. Windows on Java 8 retains the prior launcher override and startup scale calculation. macOS and Linux scaling are unchanged.
 - Apply `UITools.FONT_SCALE_FACTOR` to custom dimensions, strokes, and dash lengths. Use `UITools.scale(...)` for raw node fonts used in previews. Do not scale Swing fonts already scaled by `FrameController`, icon sizes from the standard icon factory, or point-based lengths already converted through `LengthUnit` a second time. `LengthUnit.px` does not apply the factor.

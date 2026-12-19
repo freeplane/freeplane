@@ -56,6 +56,7 @@ import javax.swing.KeyStroke;
 import javax.swing.ListCellRenderer;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
+import javax.swing.ToolTipManager;
 import javax.swing.UIManager;
 import javax.swing.JViewport;
 import javax.swing.text.Position;
@@ -152,9 +153,7 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 		list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
 		list.setCellRenderer(new StyleRow());
 		list.setFixedCellHeight(-1);
-		final NodeTooltipManager tooltipManager = NodeTooltipManager.getSharedInstance();
-		tooltipManager.registerComponent(list);
-		tooltipManager.ignoreGlobalShowTooltipOption(list);
+		useOnlyNodeTooltipManager();
 		final MouseAdapter mouseHandler = new MouseAdapter() {
 			@Override
 			public void mouseEntered(MouseEvent e) {
@@ -188,6 +187,13 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 		add(scrollPane, BorderLayout.CENTER);
 		add(createManageButtonBar(), BorderLayout.NORTH);
 		reloadStyles();
+	}
+
+	private void useOnlyNodeTooltipManager() {
+		ToolTipManager.sharedInstance().unregisterComponent(list);
+		final NodeTooltipManager tooltipManager = NodeTooltipManager.getSharedInstance();
+		tooltipManager.registerComponent(list);
+		tooltipManager.ignoreGlobalShowTooltipOption(list);
 	}
 
 	private JComponent createManageButtonBar() {
