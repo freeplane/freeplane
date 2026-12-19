@@ -24,6 +24,7 @@
 				<Entry name="CopySingleAction" />
 				<Entry name="CopyIDAction" />
 				<Entry name="CopyNodeURIAction" />
+				<Entry name="CopyBreadcrumbPathAction" />
 				<Entry name="CopyAttributes" />
 				<Entry name="SelectedPasteAction"/>
 				<Entry name="PasteAttributes" />
@@ -189,6 +190,7 @@
 				<Entry name="CopySingleAction" accelerator="control shift C" />
 				<Entry name="CopyIDAction" />
 				<Entry name="CopyNodeURIAction" />
+				<Entry name="CopyBreadcrumbPathAction" />
 				<Entry name="CopyAttributes" />
 			</Entry>
 			<Entry usedBy="EDITOR">
@@ -331,6 +333,7 @@
 				<Entry name="ToggleLeftToolbarAction" />
 				<Entry name="ToggleStatusAction" />
 				<Entry name="SetBooleanPropertyAction.show_creation_modification_in_status" />
+				<Entry name="SetBooleanPropertyAction.show_breadcrumb_in_status" />
 				<Entry name="ToggleScrollbarsAction" />
 				<Entry name="ToggleMapOverviewAction" />
 				<Entry name="ToggleBookmarksToolbarAction" />
@@ -737,6 +740,7 @@
 					<Entry name="CopySingleAction" accelerator="control shift C" />
 					<Entry name="CopyIDAction" />
 					<Entry name="CopyNodeURIAction" />
+					<Entry name="CopyBreadcrumbPathAction" />
 					<Entry name="CopyAttributes" />
 				</Entry>
 			<Entry usedBy = "EDITOR" >
