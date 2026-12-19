@@ -2,7 +2,7 @@ package org.freeplane.core.ui.svgicons;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.freeplane.core.ui.svgicons.SVGIconTestSupport.configureIconProperties;
-import static org.freeplane.core.ui.svgicons.SVGIconTestSupport.renderStylesTabIcon;
+import static org.freeplane.core.ui.svgicons.SVGIconTestSupport.renderTabIcon;
 import static org.freeplane.core.ui.svgicons.SVGIconTestSupport.withLookAndFeel;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -22,7 +22,7 @@ import org.junit.Test;
 import com.formdev.flatlaf.FlatLightLaf;
 
 public class SVGIconAccentColorTest {
-    private static final Color STROKE = new Color(0x0071bc);
+    private static final Color ACCENT = new Color(0x0071bc);
     private Controller previousController;
 
     @Before
@@ -43,16 +43,16 @@ public class SVGIconAccentColorTest {
     @Test
     public void resolvesTheSameColorAsSvgRendering() throws Exception {
         withLookAndFeel(new FlatLightLaf(), () ->
-            assertAccentMatchesRenderedStroke(UIManager.getColor("TabbedPane.underlineColor")));
+            assertAccentMatchesFormatTabDot(UIManager.getColor("TabbedPane.underlineColor")));
 
         withLookAndFeel(new MetalLookAndFeel(), () -> {
             UIManager.getLookAndFeelDefaults().put("Panel.background", Color.WHITE);
-            assertAccentMatchesRenderedStroke(new Color(0x3c83c5));
+            assertAccentMatchesFormatTabDot(new Color(0x3c83c5));
         });
 
         withLookAndFeel(new MetalLookAndFeel(), () -> {
             UIManager.getLookAndFeelDefaults().put("Panel.background", Color.BLACK);
-            assertAccentMatchesRenderedStroke(new Color(0x4c87c8));
+            assertAccentMatchesFormatTabDot(new Color(0x4c87c8));
         });
     }
 
@@ -65,12 +65,12 @@ public class SVGIconAccentColorTest {
         });
     }
 
-    private static void assertAccentMatchesRenderedStroke(Color expected) {
-        final Color resolved = FreeplaneIconFactory.resolveSVGAccentColor(STROKE);
-        final BufferedImage icon = renderStylesTabIcon(72);
-        final Color stroke = new Color(icon.getRGB(44, 69), true);
+    private static void assertAccentMatchesFormatTabDot(Color expected) {
+        final Color resolved = FreeplaneIconFactory.resolveSVGAccentColor(ACCENT);
+        final BufferedImage icon = renderTabIcon("formatTab.svg", 36);
+        final Color dot = new Color(icon.getRGB(10, 11), true);
 
-        assertThat(stroke).isEqualTo(expected);
-        assertThat(resolved).isEqualTo(stroke);
+        assertThat(dot).isEqualTo(expected);
+        assertThat(resolved).isEqualTo(dot);
     }
 }

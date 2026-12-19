@@ -29,8 +29,6 @@ import org.freeplane.core.util.Compat;
 import com.kitfox.svg.SVGCache;
 
 public final class SVGIconTestSupport {
-    private static final String STYLES_TAB_ICON = "/images/panelTabs/stylesTab.svg";
-
     private SVGIconTestSupport() {}
 
     public static void configureIconProperties(ResourceController resources) {
@@ -59,38 +57,38 @@ public final class SVGIconTestSupport {
         final Field replacementCache = SVGIconCreator.class.getDeclaredField("uiColorReplacements");
         replacementCache.setAccessible(true);
         final Object previousReplacements = replacementCache.get(null);
-        final URL icon = stylesTabIconUrl();
-        final URI document = SVGCache.getSVGUniverse().getStreamBuiltURI(icon.getPath() + "?" + icon.getQuery());
         try {
             UIManager.setLookAndFeel(lookAndFeel);
             replacementCache.set(null, null);
-            SVGCache.getSVGUniverse().removeDocument(document);
             render.run();
         }
         finally {
-            SVGCache.getSVGUniverse().removeDocument(document);
             replacementCache.set(null, previousReplacements);
             UIManager.setLookAndFeel(previousLookAndFeel);
         }
     }
 
-    public static BufferedImage renderStylesTabIcon(int tabSize) {
-        final Icon icon = FreeplaneIconFactory.createSVGIcon(stylesTabIconUrl(), tabSize);
-        assertThat(icon.getIconWidth()).isEqualTo(tabSize);
-        assertThat(icon.getIconHeight()).isEqualTo(tabSize);
+    static BufferedImage renderTabIcon(String fileName, int tabSize) {
+        final URL resource = tabIconUrl(fileName);
+        final URI document = SVGCache.getSVGUniverse().getStreamBuiltURI(resource.getPath() + "?" + resource.getQuery());
         final BufferedImage image = new BufferedImage(tabSize, tabSize, BufferedImage.TYPE_INT_ARGB);
         final Graphics2D graphics = image.createGraphics();
         try {
+            SVGCache.getSVGUniverse().removeDocument(document);
+            final Icon icon = FreeplaneIconFactory.createSVGIcon(resource, tabSize);
+            assertThat(icon.getIconWidth()).isEqualTo(tabSize);
+            assertThat(icon.getIconHeight()).isEqualTo(tabSize);
             icon.paintIcon(null, graphics, 0, 0);
         }
         finally {
             graphics.dispose();
+            SVGCache.getSVGUniverse().removeDocument(document);
         }
         return image;
     }
 
-    private static URL stylesTabIconUrl() {
-        final URL icon = SVGIconTestSupport.class.getResource(STYLES_TAB_ICON);
+    private static URL tabIconUrl(String fileName) {
+        final URL icon = SVGIconTestSupport.class.getResource("/images/panelTabs/" + fileName);
         assertThat(icon).isNotNull();
         try {
             return new URL(icon.toExternalForm() + ResourceController.USE_ACCENT_COLOR_QUERY);

@@ -1,9 +1,8 @@
 package org.freeplane.core.ui.svgicons;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.within;
 import static org.freeplane.core.ui.svgicons.SVGIconTestSupport.configureIconProperties;
-import static org.freeplane.core.ui.svgicons.SVGIconTestSupport.renderStylesTabIcon;
+import static org.freeplane.core.ui.svgicons.SVGIconTestSupport.renderTabIcon;
 import static org.freeplane.core.ui.svgicons.SVGIconTestSupport.withLookAndFeel;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -24,7 +23,9 @@ import com.formdev.flatlaf.FlatDarkLaf;
 import com.formdev.flatlaf.FlatLightLaf;
 
 public class StylesTabIconTest {
-    private static final int TAB_SIZE = 16;
+    private static final String STYLES_TAB = "stylesTab.svg";
+    private static final Color MAGENTA = new Color(0xb25abf);
+    private static final Color BLUE = new Color(0x6193e1);
     private Controller previousController;
 
     @Before
@@ -43,39 +44,36 @@ public class StylesTabIconTest {
     }
 
     @Test
-    public void rendersDiagonalPalettesWithTransparentBackground() throws Exception {
+    public void rendersBlueEllipseOverMagentaRoundedRectangleOnTransparentBackground() throws Exception {
         withLookAndFeel(new FlatLightLaf(), () -> {
-            final BufferedImage image = renderStylesTabIcon(TAB_SIZE);
-            final Color accent = UIManager.getColor("TabbedPane.underlineColor");
-            final Color foreground = UIManager.getColor("Label.foreground");
+            final BufferedImage image = renderTabIcon(STYLES_TAB, 16);
 
-            assertPaintedPixel(image, 3, 3, accent, "rear palette dot");
-            assertPaintedPixel(image, 8, 8, accent, "front palette dot");
-            assertPaintedPixel(image, 1, 4, foreground, "rear palette contour");
-            assertPaintedPixel(image, 9, 6, foreground, "front palette contour");
-            assertPaintedPixel(image, 9, 15, accent, "bottom of the front selection outline");
-            assertThat(new Color(image.getRGB(15, 15), true).getAlpha()).as("outside the rounded corner").isZero();
-            assertThat(new Color(image.getRGB(6, 5), true).getAlpha()).as("between the front outline and palette").isZero();
+            assertThat(image.getRGB(5, 4)).as("upper-left rectangle").isEqualTo(MAGENTA.getRGB());
+            assertThat(image.getRGB(10, 11)).as("lower-right ellipse").isEqualTo(BLUE.getRGB());
+            assertThat(image.getRGB(9, 8)).as("ellipse over rectangle").isEqualTo(BLUE.getRGB());
+            assertTransparent(image, 15, 0, "above the ellipse");
+            assertTransparent(image, 0, 15, "below the rectangle");
+            assertTransparent(image, 15, 15, "outside the ellipse");
         });
     }
 
     @Test
-    public void usesLookAndFeelColorsForPaletteAndSelectionOutline() throws Exception {
+    public void usesForegroundBordersAndKeepsBothNodeFillsInLightAndDarkThemes() throws Exception {
         for (LookAndFeel lookAndFeel : new LookAndFeel[] {new FlatLightLaf(), new FlatDarkLaf()}) {
             withLookAndFeel(lookAndFeel, () -> {
-                final BufferedImage image = renderStylesTabIcon(TAB_SIZE);
-                assertPaintedPixel(image, 1, 4, UIManager.getColor("Label.foreground"), "rear palette contour");
-                assertPaintedPixel(image, 8, 8, UIManager.getColor("TabbedPane.underlineColor"), "front palette dot");
-                assertPaintedPixel(image, 9, 15, UIManager.getColor("TabbedPane.underlineColor"), "front selection outline");
+                final BufferedImage image = renderTabIcon(STYLES_TAB, 72);
+                final int foreground = UIManager.getColor("Label.foreground").getRGB();
+
+                assertThat(image.getRGB(2, 20)).as("rectangle border").isEqualTo(foreground);
+                assertThat(image.getRGB(45, 69)).as("ellipse border").isEqualTo(foreground);
+                assertThat(image.getRGB(27, 22)).as("rectangle fill").isEqualTo(MAGENTA.getRGB());
+                assertThat(image.getRGB(45, 50)).as("ellipse fill").isEqualTo(BLUE.getRGB());
+                assertTransparent(image, 1, 3, "outside the rounded corner");
             });
         }
     }
 
-    private static void assertPaintedPixel(BufferedImage image, int x, int y, Color expected, String description) {
-        final Color pixel = new Color(image.getRGB(x, y), true);
-        assertThat(pixel.getAlpha()).as(description).isGreaterThan(32);
-        assertThat(pixel.getRed()).as(description + " red").isCloseTo(expected.getRed(), within(5));
-        assertThat(pixel.getGreen()).as(description + " green").isCloseTo(expected.getGreen(), within(5));
-        assertThat(pixel.getBlue()).as(description + " blue").isCloseTo(expected.getBlue(), within(5));
+    private static void assertTransparent(BufferedImage image, int x, int y, String description) {
+        assertThat(new Color(image.getRGB(x, y), true).getAlpha()).as(description).isZero();
     }
 }
