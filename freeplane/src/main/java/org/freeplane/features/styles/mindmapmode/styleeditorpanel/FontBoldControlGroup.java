@@ -67,8 +67,8 @@ public class FontBoldControlGroup implements ControlGroup {
 
 		@Override
 		void adjustForStyle(NodeModel node) {
-		    StylePropertyAdjuster.adjustPropertyControl(node, mSetNodeFontBold);
-		    StylePropertyAdjuster.adjustPropertyControl(node, mNodeFontBold);
+		    StylePropertyAdjuster.adjustPropertyControl(node, mSetNodeFontBold, false);
+		    StylePropertyAdjuster.adjustPropertyControl(node, mNodeFontBold, false);
 		}
 	}
 

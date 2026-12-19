@@ -23,6 +23,7 @@ import javax.swing.text.html.HTMLDocument;
 import javax.swing.text.html.StyleSheet;
 
 import org.freeplane.core.resources.ResourceController;
+import org.freeplane.core.ui.components.html.ScaledHTML;
 import org.freeplane.core.util.HtmlUtils;
 import org.freeplane.core.util.LogUtils;
 import org.freeplane.features.mode.ModeController;
@@ -83,6 +84,12 @@ public class ZoomableLabel extends JLabel {
 	protected MapView getMap() {
 		return getNodeView().getMap();
 	}
+
+    void setViewFont(Font font) {
+        MapView map = getMap();
+        ScaledHTML.setFontResolver(this, font, map.fontResolver());
+        setFont(map.resolveFont(font));
+    }
 
 	@Override
 	public void paint(final Graphics g) {

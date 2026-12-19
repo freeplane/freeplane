@@ -27,11 +27,17 @@ import java.util.List;
 import java.util.ListIterator;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.FutureTask;
+import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 
 import javax.swing.Icon;
 import javax.swing.JViewport;
+import javax.swing.plaf.basic.BasicHTML;
+import javax.swing.text.View;
 
 import org.freeplane.api.ChildNodesLayout;
+import org.freeplane.core.ui.components.UITools;
 import org.freeplane.core.undo.IActor;
 import org.freeplane.core.undo.IUndoHandler;
 import org.freeplane.core.undo.UndoHandler;
@@ -116,6 +122,64 @@ public class MapViewExportTest extends MapViewTitleTestSupport {
         }));
         assertThat(view.getZoom()).isEqualTo(1.75f);
         assertThat(nodeView(parent).isFolded()).isTrue();
+    }
+
+    @Test
+    public void restoresInlineHtmlLayoutWhenTheDefaultFontStaysUnchanged() throws Exception {
+        FutureTask<Void> check = new FutureTask<>(() -> {
+            CaptureNodeView root = nodeView(map.getRootNode());
+            view.setZoom(1.5f);
+            MainView label = root.getMainView();
+            root.htmlDefaultFont = new Font(Font.SANS_SERIF, Font.PLAIN, 16);
+            String html = "<html>Start <span style='font-family: Monospaced; font-size: 20pt'>"
+                    + "iiii iiii iiii iiii iiii iiii iiii</span> end</html>";
+            label.setViewFont(root.htmlDefaultFont);
+            label.setText(html.replace("20pt", "10pt"));
+            float replacementHeight = htmlHeight(label);
+            label.setText(html);
+            float originalHeight = htmlHeight(label);
+            assertThat(originalHeight).isGreaterThan(replacementHeight);
+
+            when(resources.getProperty("fit_map")).thenReturn("PAGE");
+            MapViewExportCapture capture = new MapViewExportCapture(view);
+            UnaryOperator<Font> resolver = font -> Font.MONOSPACED.equals(font.getFamily())
+                    ? font.deriveFont((float) Math.round(10 * UITools.FONT_SCALE_FACTOR)) : font;
+            Map<String, Object> before = snapshot();
+            for (boolean fail : new boolean[]{false, true}) {
+                IllegalStateException failure = new IllegalStateException("capture failed");
+                Supplier<Void> duringCapture = () -> {
+                    assertThat(view.getRoot()).isSameAs(root);
+                    assertThat(label.getFont()).isSameAs(root.htmlDefaultFont);
+                    assertThat(htmlHeight(label)).isEqualTo(replacementHeight);
+                    if (fail)
+                        throw failure;
+                    return null;
+                };
+                List<Runnable> operations = Arrays.asList(
+                        () -> capture.capture(resolver, context -> duringCapture.get()),
+                        () -> capture.capturePrinting(resolver, bounds -> duringCapture.get()));
+                for (Runnable operation : operations) {
+                    if (fail)
+                        assertThatThrownBy(operation::run).isSameAs(failure);
+                    else
+                        operation.run();
+                    assertThat(snapshot()).isEqualTo(before);
+                    assertThat(view.getRoot()).isSameAs(root);
+                    assertThat(label.getText()).isEqualTo(html);
+                    assertThat(htmlHeight(label)).isEqualTo(originalHeight);
+                }
+            }
+            return null;
+        });
+        EventQueue.invokeAndWait(check);
+        check.get();
+    }
+
+    private float htmlHeight(MainView label) {
+        View htmlView = (View) label.getClientProperty(BasicHTML.propertyKey);
+        htmlView.getPreferredSpan(View.X_AXIS);
+        htmlView.setSize(75, 200);
+        return htmlView.getPreferredSpan(View.Y_AXIS);
     }
 
     @Test
@@ -294,6 +358,8 @@ public class MapViewExportTest extends MapViewTitleTestSupport {
     }
 
     private class CaptureNodeView extends NodeView {
+        private Font htmlDefaultFont;
+
         CaptureNodeView(NodeModel node) {
             super(node, view);
             MainView main = new MainView();
@@ -323,6 +389,13 @@ public class MapViewExportTest extends MapViewTitleTestSupport {
 
         @Override
         void fireFoldingChanged() { syncChildren(); }
+
+        @Override
+        void update(UpdateCause cause) {
+            super.update(cause);
+            if (htmlDefaultFont != null)
+                getMainView().setViewFont(htmlDefaultFont);
+        }
 
         @Override
         void updateIcons() { }

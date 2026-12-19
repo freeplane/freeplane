@@ -212,6 +212,12 @@ public class LinkController extends SelectionController implements IExtension {
 		Controller.getCurrentModeController().getMapController().addNodeSelectionListener(listener);
 	}
 
+	public void goToLinkedNode(final NodeModel target) {
+		onDeselect(Controller.getCurrentModeController().getMapController().getSelectedNode());
+		Controller.getCurrentModeController().getMapController().select(target);
+		onSelect(target);
+	}
+
 	private JButton addLinks(final JComponent arrowLinkPopup, final NodeModel source) {
 		GotoLinkNodeAction gotoLinkNodeAction = new GotoLinkNodeAction(this, source);
 		gotoLinkNodeAction.configureText("follow_graphical_link", source);
@@ -1059,7 +1065,7 @@ public class LinkController extends SelectionController implements IExtension {
 	                final IconRegistry iconRegistry = node.getMap().getIconRegistry();
                     iconRegistry.addIcon(icon);
                     final Quantity<LengthUnit> iconHeight = IconController.getController().getIconSize(node, option);
-                    iconImages.addIcon(icon, iconHeight);
+                    iconImages.addLinkIcon(icon, iconHeight);
 	            }
 	        }
 	    } catch (Exception e) {

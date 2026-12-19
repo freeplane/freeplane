@@ -20,6 +20,7 @@
 package org.freeplane.core.ui.components.html;
 
 import java.awt.Font;
+import java.util.function.UnaryOperator;
 
 import javax.swing.text.AttributeSet;
 import javax.swing.text.html.CSS;
@@ -35,19 +36,35 @@ public class ScaledStyleSheet extends StyleSheet{
      */
     private static final long serialVersionUID = 1L;
     private final float fontScaleFactor;
+    private final UnaryOperator<Font> fontResolver;
+    private final boolean scaleFonts;
 
     public ScaledStyleSheet() {
         this(UITools.FONT_SCALE_FACTOR);
     }
 
     public ScaledStyleSheet(float fontScaleFactor) {
-        this.fontScaleFactor = fontScaleFactor;
+        this(fontScaleFactor, null, true);
     }
 
-	public Font getFont(AttributeSet a) {
-	    final Font font = super.getFont(a);
-	    final float effectiveFontScaleFactor = getFontScaleFactor(a);
-	    return super.getFont(font.getFamily(), font.getStyle(), Math.round(font.getSize2D() * effectiveFontScaleFactor));
+    ScaledStyleSheet(UnaryOperator<Font> fontResolver, boolean scaleFonts) {
+        this(UITools.FONT_SCALE_FACTOR, fontResolver, scaleFonts);
+    }
+
+    private ScaledStyleSheet(float fontScaleFactor, UnaryOperator<Font> fontResolver, boolean scaleFonts) {
+        this.fontScaleFactor = fontScaleFactor;
+        this.fontResolver = fontResolver;
+        this.scaleFonts = scaleFonts;
+    }
+
+    @Override
+    public Font getFont(AttributeSet attributes) {
+        Font font = super.getFont(attributes);
+        if (scaleFonts) {
+            int size = Math.round(font.getSize2D() * getFontScaleFactor(attributes));
+            font = fontResolver == null ? super.getFont(font.getFamily(), font.getStyle(), size) : font.deriveFont((float) size);
+        }
+        return fontResolver == null ? font : fontResolver.apply(font);
     }
 
 	private float getFontScaleFactor(AttributeSet a) {

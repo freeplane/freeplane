@@ -55,8 +55,8 @@ class CssControlGroup implements ControlGroup{
         
         @Override
         void adjustForStyle(NodeModel node) {
-            StylePropertyAdjuster.adjustPropertyControl(node, mSetCss);
-            StylePropertyAdjuster.adjustPropertyControl(node, mCssButton);
+            StylePropertyAdjuster.adjustPropertyControl(node, mSetCss, false);
+            StylePropertyAdjuster.adjustPropertyControl(node, mCssButton, false);
         }
 	}
 	

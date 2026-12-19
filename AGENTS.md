@@ -24,9 +24,19 @@
 - Packages: `org.freeplane.*`. New plugins: `freeplane_plugin_<feature>`; configure OSGi exports/bnd in module `build.gradle`.
 - Keep public APIs in `freeplane_api`; avoid leaking internals across modules.
 
+## Display Scaling
+- On the Windows DPI scaling trial branch, the standard launcher lets Java 11 and later apply Windows monitor DPI scaling. Freeplane converts points to logical pixels at 96 pixels per inch and applies **Display scale (%)** separately; do not apply the monitor DPI scale again when sizing custom Swing UI elements. Windows on Java 8 retains the prior launcher override and startup scale calculation. macOS and Linux scaling are unchanged.
+- Apply `UITools.FONT_SCALE_FACTOR` to custom dimensions, strokes, and dash lengths. Use `UITools.scale(...)` for raw node fonts used in previews. Do not scale Swing fonts already scaled by `FrameController`, icon sizes from the standard icon factory, or point-based lengths already converted through `LengthUnit` a second time. `LengthUnit.px` does not apply the factor.
+- Use the same scaled geometry for layout, painting, and mouse hit testing. Verify custom UI elements at a scale factor other than `1`, including rendered text and clicks on the rendered controls.
+
 ## Testing Guidelines
 - JUnit 4, AssertJ, Mockito. Name tests `*Test` or behavior-style (e.g., `RuleReferenceShould`).
 - Add `-PTestLoggingFull` for verbose failures
+
+### Test scope
+- For a minor change, run the smallest relevant test set using the project’s test runner. For Gradle tests, use `--tests` to select the affected tests. Do not run the entire module or repository test suite automatically.
+- At the Spec Loop review checkpoint, this rule waives the requirement to rerun tests that cover only unchanged behavior. Tests covering changed behavior are still required. If a focused run cannot verify the change, state what remains unverified and ask before expanding the run.
+- Report which tests ran. Do not report earlier results as a fresh run or skipped tests as passed.
 
 ## Translations & i18n
 - Files: `freeplane/src/editor/resources/translations/Resources_*.properties`, `freeplane/src/viewer/resources/translations/Resources_en.properties`.

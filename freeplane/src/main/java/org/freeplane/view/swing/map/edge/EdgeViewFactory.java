@@ -33,6 +33,15 @@ public class EdgeViewFactory {
 	final private static EdgeViewFactory instance = new EdgeViewFactory();
 
 	public EdgeView getEdge(final NodeView source, final NodeView target, Component paintedComponent, boolean highlightsAscendantEdge) {
+		return getEdge(source, target, paintedComponent, highlightsAscendantEdge, true);
+	}
+
+	public EdgeView getConnectorEdge(NodeView source, NodeView target, Component paintedComponent) {
+		return getEdge(source, target, paintedComponent, false, false);
+	}
+
+	private EdgeView getEdge(NodeView source, NodeView target, Component paintedComponent,
+			boolean highlightsAscendantEdge, boolean startsAtNodeCenter) {
 		final EdgeStyle edgeStyle = target.getEdgeStyle();
 		if (source.getMap().getLayoutType() == MapViewLayout.OUTLINE) {
 			if(edgeStyle.equals(EdgeStyle.EDGESTYLE_HIDDEN))
@@ -49,10 +58,10 @@ public class EdgeViewFactory {
             return new SummaryEdgeView(source, target, paintedComponent, highlightsAscendantEdge);
         }
 		else if (edgeStyle.equals(EdgeStyle.EDGESTYLE_SHARP_LINEAR)) {
-			return new SharpLinearEdgeView(source, target, paintedComponent, highlightsAscendantEdge);
+			return new SharpLinearEdgeView(source, target, paintedComponent, highlightsAscendantEdge, startsAtNodeCenter);
 		}
 		else if (edgeStyle.equals(EdgeStyle.EDGESTYLE_SHARP_BEZIER)) {
-			return new SharpBezierEdgeView(source, target, paintedComponent, highlightsAscendantEdge);
+			return new SharpBezierEdgeView(source, target, paintedComponent, highlightsAscendantEdge, startsAtNodeCenter);
 		}
 		else if (edgeStyle.equals(EdgeStyle.EDGESTYLE_HORIZONTAL)) {
 			return new HorizontalEdgeView(source, target, paintedComponent, highlightsAscendantEdge);

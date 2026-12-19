@@ -94,8 +94,8 @@ public class NodeStyleController implements IExtension {
 		});
 		fontHandlers.addGetter(IPropertyHandler.STYLE, new IPropertyHandler<Font, NodeModel>() {
 			public Font getProperty(final NodeModel node, LogicalStyleController.StyleOption option, final Font currentValue) {
-				final Font defaultFont = getStyleFont(currentValue, node.getMap(), LogicalStyleController.getController(modeController).getStyles(node, option));
-				return defaultFont;
+				return getStyleFont(currentValue, node.getMap(),
+				    LogicalStyleController.getController(modeController).getStyles(node, option));
 			}
 		});
 		textColorHandlers = new ExclusivePropertyChain<>();
@@ -398,7 +398,7 @@ public class NodeStyleController implements IExtension {
 		return ResourceController.getResourceController().getIntProperty("defaultfontsize", 10);
 	}
 
-	private Font getStyleFont(final Font baseFont, final MapModel map, final Collection<IStyle> collection) {
+	private Font getStyleFont(Font baseFont, MapModel map, Collection<IStyle> collection) {
 		final MapStyleModel model = MapStyleModel.getExtension(map);
 		Boolean bold = null;
 		Boolean underline = null;
@@ -421,7 +421,8 @@ public class NodeStyleController implements IExtension {
 			if (italic == null) italic = styleModel.isItalic();
 			if (fontFamilyName == null) fontFamilyName = styleModel.getFontFamilyName();
 			if (fontSize == null) fontSize = styleModel.getFontSize();
-			if(bold != null && underline != null && italic != null && fontFamilyName != null && fontSize != null && strikedThrough == null) break;
+			if(bold != null && underline != null && italic != null && fontFamilyName != null && fontSize != null
+			        && strikedThrough == null) break;
 		}
 		return createFont(baseFont, fontFamilyName, fontSize, bold, italic, underline, strikedThrough);
 	}

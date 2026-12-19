@@ -15,32 +15,63 @@
   button { flex: none; cursor: pointer; } button:hover { background: #edf3fc; }
   button:focus-visible, input:focus-visible { outline: 2px solid #175cce; outline-offset: 2px; }
   .icon-button { width: 32px; padding: 0; font-size: 18px; }
-  #toggle-all svg { width: 20px; height: 20px; vertical-align: middle; pointer-events: none; }
+  .icon-button svg { width: 20px; height: 20px; vertical-align: middle; pointer-events: none; }
   input { flex: 1 1 150px; min-width: 100px; width: 190px; max-width: 100%; }
   @media (max-width: 850px) { h1 { flex-basis: 140px; } input { width: 170px; } }
   #status { color: #586779; font-size: 12px; }
-  #canvas { display: block; flex: 1; min-height: 0; width: 100%; touch-action: none; cursor: grab; background: #d6e8e8ff; }
+  #map-and-notes { position: relative; display: flex; flex: 1; flex-direction: column; min-height: 0; }
+  #canvas { display: block; flex: 1; min-width: 0; min-height: 0; width: 100%; touch-action: none; cursor: grab; background: #d6e8e8ff; user-select: none; -webkit-user-select: none; }
+  [data-note-size="100"] #canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  [data-note-size="100"] #canvas, [data-note-size="100"] #canvas * { visibility: hidden !important; }
+  #note-panel { flex: none; flex-direction: column; min-width: 0; min-height: 0; max-width: 100%; max-height: 100%; overflow: hidden; background: white; border: 1px solid #d8dfe8; }
+  #note-panel:not([hidden]) { display: flex; }
+  .note-controls { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px 8px; }
+  .note-controls h2 { margin: 0 4px 0 0; font-size: inherit; }
+  .note-controls button[aria-pressed="true"] { background: #dceaff; border-color: #175cce; }
+  .note-size-fill { transform: rotate(-90deg); transform-box: view-box; transform-origin: center; }
+  [data-note-position="top"] .note-size-fill { transform: rotate(90deg); }
+  [data-note-position="left"] .note-size-fill { transform: none; }
+  [data-note-position="right"] .note-size-fill { transform: rotate(180deg); }
+  #note-content { flex: 1; min-height: 0; overflow: auto; padding: 0 12px 8px; overflow-wrap: anywhere; }
+  [data-note-position="top"] #note-panel, [data-note-position="left"] #note-panel { order: -1; }
+  #map-and-notes:is([data-note-position="left"], [data-note-position="right"]) { flex-direction: row; }
+  @media (max-width: 850px) {
+    #map-and-notes:is([data-note-position="left"], [data-note-position="right"]) { flex-direction: column; }
+    [data-note-position="left"] #note-panel { order: 0; }
+    :is([data-note-position="left"], [data-note-position="right"]) .note-size-fill { transform: rotate(-90deg); }
+  }
   #canvas.dragging { cursor: grabbing; }
+  #canvas.select-mode, #canvas.select-mode * { user-select: text; -webkit-user-select: text; }
+  #canvas.selection-key-held { cursor: default; }
+  #canvas.selection-key-held .artwork, #canvas.selection-key-held .artwork * { cursor: text; }
   .edge { fill: none; stroke: #a2afc0; stroke-width: 1.5; }
   .summary-edge { fill: none; stroke: #62788b; stroke-width: 1.8; }
   .crosslink { fill: none; }
-  .artwork { pointer-events: none; }
+  .artwork { user-select: text; -webkit-user-select: text; }
+  .artwork [font-family^="export-font-"] { font-synthesis: none; }
   .node-link { cursor: pointer; }
+  .node-link:focus { outline: none; }
   .node-link:focus-visible .link-hitarea { stroke: #175cce; stroke-width: 3; }
   .node-highlight { fill: #ffcc0030; stroke: #d69000; stroke-width: 3; rx: 7; pointer-events: none; }
-  .toggle { cursor: pointer; outline: none; } .toggle circle { fill: white; stroke: #667c96; stroke-width: 1.5; }
+  .toggle { cursor: pointer; outline: none; user-select: none; -webkit-user-select: none; } .toggle circle { fill: white; stroke: #667c96; stroke-width: 1.5; }
   .toggle:focus circle { stroke: #175cce; stroke-width: 3; }
   .toggle text { font: 16px system-ui; text-anchor: middle; dominant-baseline: central; fill: #213047; pointer-events: none; }
 </style>
 <header>
   <h1 title="__MAP_TITLE__">__MAP_TITLE__</h1>
   <nav aria-label="Map controls">
-    <button id="fit" title="Fit map" aria-label="Fit map">Fit</button><button id="toggle-all" class="icon-button" title="Collapse all" aria-label="Collapse all"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 11 L12 6 L17 11 M7 18 L12 13 L17 18"/></svg></button><button id="zoom-out" class="icon-button" title="Zoom out" aria-label="Zoom out">−</button><button id="zoom-in" class="icon-button" title="Zoom in" aria-label="Zoom in">+</button>
-    <input id="search" type="search" aria-label="Search all nodes" placeholder="Search nodes…">
+    <button id="fit" title="Fit map" aria-label="Fit map">Fit</button>
+    <button id="expand-all" class="icon-button" title="Expand all" aria-label="Expand all"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 6 L12 11 L17 6 M7 13 L12 18 L17 13"/></svg></button>
+    <button id="collapse-all" class="icon-button" title="Collapse all" aria-label="Collapse all"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 11 L12 6 L17 11 M7 18 L12 13 L17 18"/></svg></button>
+    <button id="zoom-out" class="icon-button" title="Zoom out" aria-label="Zoom out">−</button><button id="zoom-in" class="icon-button" title="Zoom in" aria-label="Zoom in">+</button>
+    <input id="search" type="search" autocomplete="off" aria-label="Search all nodes" placeholder="Search nodes…">
+    <button id="previous" class="icon-button" title="Previous match" aria-label="Previous match">←</button>
     <button id="next" class="icon-button" title="Next match" aria-label="Next match">→</button><span id="status" role="status" aria-live="polite"></span>
   </nav>
 </header>
-<svg id="canvas" xmlns="http://www.w3.org/2000/svg" aria-label="Interactive mind map"><g id="viewport"><g id="edges"></g><g id="crosslinks"></g><g id="nodes"></g></g></svg>
+<main id="map-and-notes">
+  <svg id="canvas" xmlns="http://www.w3.org/2000/svg" aria-label="Interactive mind map"><g id="viewport"><g id="edges"></g><g id="crosslinks"></g><g id="nodes"></g></g></svg>
+</main>
 <template id="dynamic-svg-notice">__NOTICE__</template>
 <template id="dynamic-svg-license">__LICENSE__</template>
 <script id="manifest" type="application/json">/*__MANIFEST__*/</script>
@@ -55,32 +86,63 @@
     const fields = (value, names) => { if (!object(value, names.split(' '))) throw new Error('Invalid dynamic SVG schema'); };
     const string = value => typeof value === 'string';
     const point = value => { fields(value, 'x y'); if (!Number.isFinite(value.x) || !Number.isFinite(value.y)) throw new Error('Invalid point'); };
-    fields(data, 'rootId nodes links summaries fontFaces');
-    if (!string(data.rootId) || ![data.nodes, data.links, data.summaries, data.fontFaces].every(Array.isArray)) throw new Error('Invalid manifest');
+    fields(data, 'rootId nodes links summaries fontFaces glyphPaths notePanelPosition');
+    if (!string(data.rootId) || ![data.nodes, data.links, data.summaries, data.fontFaces, data.glyphPaths].every(Array.isArray)) throw new Error('Invalid manifest');
+    if (!['top', 'left', 'right', 'bottom'].includes(data.notePanelPosition)) throw new Error('Invalid note panel position');
+    const noteField = value => value === null || (string(value) && value.length > 0);
     const ids = new Map();
     data.nodes.forEach(n => {
-      fields(n, 'id parentId label searchText width height artwork topOrLeft firstGroup summary alwaysUnfolded collapsed contentVisible linkHref');
+      fields(n, 'id parentId label searchText width height artwork topOrLeft firstGroup summary summaryHelper alwaysUnfolded collapsed contentVisible linkHref linkIconBounds noteHtml noteImageText');
       if (![n.id, n.label, n.searchText, n.artwork].every(string) || !n.id || ids.has(n.id)
           || !(n.parentId === null || string(n.parentId)) || !(n.linkHref === null || string(n.linkHref))
-          || ![n.topOrLeft, n.firstGroup, n.summary, n.alwaysUnfolded, n.collapsed, n.contentVisible].every(v => typeof v === 'boolean')
+          || ![n.topOrLeft, n.firstGroup, n.summary, n.summaryHelper, n.alwaysUnfolded, n.collapsed, n.contentVisible].every(v => typeof v === 'boolean')
           || ![n.width, n.height].every(v => Number.isFinite(v) && v >= 0)) throw new Error('Invalid node');
-      if (!n.contentVisible && (n.label || n.searchText || n.artwork || n.linkHref !== null || n.width || n.height)) throw new Error('Hidden node contains content');
+      if (n.linkIconBounds !== null) {
+        fields(n.linkIconBounds, 'x y width height');
+        const {x, y, width, height} = n.linkIconBounds;
+        if (!n.contentVisible || !n.linkHref || ![x, y, width, height].every(Number.isFinite)
+            || x < 0 || y < 0 || width <= 0 || height <= 0 || width > n.width - x || height > n.height - y)
+          throw new Error('Invalid link icon bounds');
+      }
+      if (n.summaryHelper && (n.contentVisible || !n.alwaysUnfolded || n.collapsed || !(n.firstGroup || n.summary))) throw new Error('Invalid summary helper');
+      if (!noteField(n.noteHtml) || !noteField(n.noteImageText) || (n.noteHtml === null && n.noteImageText !== null)) throw new Error('Invalid note fields');
+      if (!n.contentVisible && (n.label || n.searchText || n.artwork || n.linkHref !== null || n.noteHtml !== null || n.width || n.height)) throw new Error('Hidden node contains content');
       ids.set(n.id, n);
     });
     if (!ids.has(data.rootId)) throw new Error('Missing root');
     data.nodes.forEach(n => { if ((n.parentId === null) !== (n.id === data.rootId) || (n.parentId !== null && !ids.has(n.parentId))) throw new Error('Invalid node parent'); });
+    const connectorPoints = new Map([
+      ['CUBIC_CURVE', ['sourceControl', 'targetControl']],
+      ['LINE', []],
+      ['LINEAR_PATH', ['sourceBend', 'targetBend']]
+    ]);
     data.links.forEach(link => {
       fields(link, 'sourceId targetId resolved geometry');
       if (!ids.get(link.sourceId)?.contentVisible || !ids.get(link.targetId)?.contentVisible) throw new Error('Invalid connector endpoint');
       const style = link.resolved, g = link.geometry;
+      if (style?.shape === 'EDGE_LIKE') {
+        fields(style, 'shape');
+        if (g !== null || link.sourceId === link.targetId) throw new Error('Invalid Simulate edge connector');
+        return;
+      }
       fields(style, 'color alpha shape');
-      fields(g, 'zoom sourceAnchor targetAnchor sourceControl targetControl arrowPolygons strokeWidth strokeDash strokeCap strokeJoin');
-      if (!/^#[0-9a-f]{6}$/i.test(style.color) || !Number.isInteger(style.alpha) || style.alpha < 0 || style.alpha > 255
-          || style.shape !== 'CUBIC_CURVE' || g.zoom !== 1 || !Number.isFinite(g.strokeWidth) || g.strokeWidth <= 0
+      const extraPoints = connectorPoints.get(style.shape);
+      if (!extraPoints) throw new Error('Invalid connector shape');
+      const points = ['sourceAnchor', 'targetAnchor', ...extraPoints];
+      fields(g, 'zoom arrowPolygons strokeWidth strokeDash strokeCap strokeJoin ' + points.join(' '));
+      if (!string(style.color) || !/^#[0-9a-f]{6}$/i.test(style.color)
+          || !Number.isInteger(style.alpha) || style.alpha < 0 || style.alpha > 255
+          || g.zoom !== 1 || !Number.isFinite(g.strokeWidth) || g.strokeWidth <= 0
           || ![0,1,2].includes(g.strokeCap) || ![0,1,2].includes(g.strokeJoin)
           || !Array.isArray(g.strokeDash) || !g.strokeDash.every(v => Number.isFinite(v) && v >= 0) || !Array.isArray(g.arrowPolygons)) throw new Error('Invalid connector');
-      [g.sourceAnchor, g.targetAnchor, g.sourceControl, g.targetControl].forEach(point);
-      g.arrowPolygons.forEach(a => { fields(a, 'end points'); if (!['source','target'].includes(a.end) || !Array.isArray(a.points) || a.points.length < 3) throw new Error('Invalid arrow'); a.points.forEach(point); });
+      points.forEach(name => point(g[name]));
+      const ends = new Set();
+      g.arrowPolygons.forEach(a => {
+        fields(a, 'end points');
+        if (!['source','target'].includes(a.end) || ends.has(a.end) || !Array.isArray(a.points) || a.points.length < 3) throw new Error('Invalid arrow');
+        ends.add(a.end);
+        a.points.forEach(point);
+      });
     });
     data.summaries.forEach(s => {
       fields(s, 'markerId startMarkerId parentId memberIds summaryChildIds');
@@ -88,11 +150,36 @@
           || !ids.get(s.startMarkerId).firstGroup || ![s.memberIds, s.summaryChildIds].every(Array.isArray)
           || !s.memberIds.length || !s.summaryChildIds.length || ![...s.memberIds,...s.summaryChildIds].every(id => ids.has(id))) throw new Error('Invalid summary');
     });
-    data.fontFaces.forEach(f => {
+    data.fontFaces.forEach((f, index) => {
       fields(f, 'family style weight format data');
-      if (!string(f.family) || !['normal','italic'].includes(f.style) || !Number.isInteger(f.weight) || f.weight < 1 || f.weight > 1000
-          || !['truetype','opentype'].includes(f.format) || !string(f.data) || !/^[A-Za-z0-9+/]*={0,2}$/.test(f.data)) throw new Error('Invalid font face');
+      if (f.family !== `export-font-${index}` || !['normal','italic'].includes(f.style) || !Number.isInteger(f.weight) || f.weight < 1 || f.weight > 1000
+          || !['truetype','opentype'].includes(f.format) || !string(f.data) || f.data.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(f.data)) throw new Error('Invalid font face');
     });
+    data.glyphPaths.forEach(path => {
+      fields(path, 'd fillRule');
+      if (!['nonzero', 'evenodd'].includes(path.fillRule) || !string(path.d) || !validPathData(path.d)) throw new Error('Invalid glyph path');
+    });
+  }
+  function validPathData(data) {
+    if (data[0] !== 'M') return false;
+    const coordinate = /-?(?:\d+(?:\.\d+)?|\.\d+)/y;
+    const counts = { M: 2, L: 2, Q: 4, C: 6, Z: 0 };
+    let index = 0;
+    while (index < data.length) {
+      const count = counts[data[index++]];
+      if (count === undefined) return false;
+      for (let i = 0; i < count; i++) {
+        const start = index;
+        while (data[index] === ' ') index++;
+        if (i > 0 && start === index) return false;
+        coordinate.lastIndex = index;
+        const match = coordinate.exec(data);
+        if (!match || !Number.isFinite(Number(match[0]))) return false;
+        index = coordinate.lastIndex;
+      }
+      while (data[index] === ' ') index++;
+    }
+    return true;
   }
   const NS = 'http://www.w3.org/2000/svg';
   const canvas = document.getElementById('canvas'), viewport = document.getElementById('viewport');
@@ -114,6 +201,20 @@
   function assignSide(n, left = false) { n.left = left; n.children.forEach(c => assignSide(c, n === root ? c.topOrLeft === true : left)); }
   assignSide(root);
   const contentNodes = nodes.filter(n => n.contentVisible);
+  const notes = new Map();
+  const noteTags = new Set('a b blockquote br caption code col colgroup dd del div dl dt em font h1 h2 h3 h4 h5 h6 hr i img li ol p pre s small span strong sub sup table tbody td tfoot th thead tr u ul'.split(' '));
+  const noteBlockTags = new Set('blockquote br caption dd div dl dt h1 h2 h3 h4 h5 h6 hr li ol p pre table td th tr ul'.split(' '));
+  const discardedNoteTags = new Set('base button datalist embed form frame frameset head iframe input link meta noscript object script select style template textarea title'.split(' '));
+  const noteStyleProperties = 'background-color color font-family font-size font-style font-weight text-align text-decoration vertical-align'.split(' ');
+  const noteBaseCss = `
+    *, *::before, *::after { box-sizing: border-box; }
+    p { margin: 0; }
+    table { border: 1px solid; border-spacing: 0; }
+    th, td { border: 1px solid; }
+    img { max-width: 100%; height: auto; }
+    pre { white-space: pre-wrap; }
+  `;
+  contentNodes.forEach(n => { if (n.noteHtml !== null) notes.set(n.id, prepareNote(n)); });
   const summaries = data.summaries.map(s => ({ ...s, members: s.memberIds.map(id => byId.get(id)), labels: [byId.get(s.markerId)] }));
   const groupedMarkers = new Set(summaries.map(s => s.markerId));
   const links = data.links;
@@ -129,10 +230,126 @@
     });
   });
   const collapsibleNodes = nodes.filter(n => n.items.length && !n.alwaysUnfolded);
-  const toggleAll = document.getElementById('toggle-all'), toggleAllIcon = toggleAll.querySelector('path');
   let visibleLinks = 0, fontWarning = '';
   let scale = 1, panX = 30, panY = 30, matches = [], matchIndex = -1, query = '', activeId = null;
   const el = (name, attrs = {}) => { const e = document.createElementNS(NS, name); Object.entries(attrs).forEach(([k,v]) => e.setAttribute(k,v)); return e; };
+  const mapAndNotes = document.getElementById('map-and-notes');
+  let lastVisibleMapSize, centerOnRestore = null;
+  const showNote = notes.size ? createNotePanel() : null;
+  const glyphIds = new Set();
+  if (data.glyphPaths.length) {
+    const defs = el('defs');
+    data.glyphPaths.forEach((path, index) => {
+      const id = `export-glyph-${index}`;
+      glyphIds.add(id);
+      defs.append(el('path', { id, d: path.d, 'fill-rule': path.fillRule }));
+    });
+    canvas.prepend(defs);
+  }
+  function createNotePanel() {
+    mapAndNotes.dataset.notePosition = data.notePanelPosition;
+    const panel = document.createElement('section');
+    panel.id = 'note-panel'; panel.hidden = true; panel.setAttribute('aria-label', 'Notes');
+    const controls = document.createElement('div'); controls.className = 'note-controls';
+    const heading = document.createElement('h2'); heading.textContent = 'Notes';
+    controls.append(heading);
+    const content = document.createElement('div'); content.id = 'note-content'; content.tabIndex = 0; content.hidden = true;
+    const shadow = content.attachShadow({ mode: 'open' });
+    const noteBody = document.createElement('div');
+    shadow.append(Object.assign(document.createElement('style'), { textContent: noteBaseCss }), noteBody);
+    panel.append(controls, content);
+    mapAndNotes.append(panel);
+
+    let percent = 0, selectedButton;
+    function updateSize(show) {
+      const wasHidden = mapIsHidden();
+      if (!wasHidden && show && percent === 100) size();
+      panel.hidden = !show;
+      content.hidden = percent === 0;
+      panel.style.flexBasis = percent ? `${percent}%` : '';
+      mapAndNotes.dataset.noteSize = show ? percent : '';
+      if (wasHidden && !mapIsHidden() && centerOnRestore) {
+        center(centerOnRestore);
+        centerOnRestore = null;
+      }
+    }
+    for (const value of [0, 25, 50, 75, 100]) {
+      const label = `${value}%`;
+      const button = document.createElement('button');
+      button.type = 'button'; button.className = 'icon-button'; button.title = label;
+      button.setAttribute('aria-label', label);
+      button.setAttribute('aria-pressed', value === percent);
+      const icon = el('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true', focusable: 'false' });
+      icon.append(el('rect', { x: 4, y: 4, width: 16 * value / 100, height: 16, fill: 'currentColor', class: 'note-size-fill' }),
+        el('rect', { x: 4, y: 4, width: 16, height: 16, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5 }));
+      button.append(icon);
+      if (value === percent) selectedButton = button;
+      button.addEventListener('click', () => {
+        selectedButton.setAttribute('aria-pressed', 'false');
+        selectedButton = button;
+        selectedButton.setAttribute('aria-pressed', 'true');
+        percent = value;
+        updateSize(true);
+      });
+      controls.append(button);
+    }
+    return note => {
+      updateSize(Boolean(note));
+      if (note) noteBody.replaceChildren(note.content.cloneNode(true));
+      else noteBody.replaceChildren();
+    };
+  }
+  function noteLink(href) {
+    if (href === null || !href.trim()) return false;
+    try {
+      const protocol = new URL(href, document.baseURI).protocol;
+      return ['http:', 'https:', 'mailto:'].includes(protocol)
+        || (protocol === 'file:' && !/^[a-z][a-z\d+.-]*:/i.test(href.replace(/[\u0000-\u0020]/g, '')));
+    } catch { return false; }
+  }
+  function prepareNote(n) {
+    const source = document.createElement('template');
+    source.innerHTML = n.noteHtml;
+    const content = document.createDocumentFragment(), text = [];
+    function copy(from, to) {
+      if (from.nodeType === Node.TEXT_NODE) {
+        to.append(from.data); text.push(from.data); return;
+      }
+      if (!(from instanceof HTMLElement) || discardedNoteTags.has(from.localName)) return;
+      const tag = from.localName;
+      if (!noteTags.has(tag)) { from.childNodes.forEach(child => copy(child, to)); return; }
+      if (tag === 'img' && !/^data:image\/(?:png|jpeg|gif|webp);base64,[a-z0-9+/]+={0,2}$/i.test(from.getAttribute('src') || '')) {
+        const alt = from.getAttribute('alt') || '';
+        to.append(alt); text.push(alt); return;
+      }
+      const safe = document.createElement(tag);
+      if (tag === 'a' && noteLink(from.getAttribute('href'))) {
+        safe.setAttribute('href', from.getAttribute('href'));
+        if (!from.getAttribute('href').startsWith('#')) { safe.target = '_blank'; safe.rel = 'noopener noreferrer'; }
+      }
+      if (tag === 'img') {
+        safe.alt = n.noteImageText ?? from.getAttribute('alt') ?? '';
+        safe.setAttribute('src', from.getAttribute('src'));
+      }
+      if (tag === 'font') {
+        for (const attr of ['color', 'face', 'size']) if (from.hasAttribute(attr)) safe.setAttribute(attr, from.getAttribute(attr));
+      }
+      if (tag === 'td' || tag === 'th') {
+        for (const attr of ['colspan', 'rowspan']) if (/^\d{1,4}$/.test(from.getAttribute(attr) || '')) safe.setAttribute(attr, from.getAttribute(attr));
+      }
+      for (const property of noteStyleProperties) {
+        const value = from.style.getPropertyValue(property);
+        if (value) safe.style.setProperty(property, value);
+      }
+      const block = noteBlockTags.has(tag);
+      if (block) text.push(' ');
+      from.childNodes.forEach(child => copy(child, safe));
+      if (block) text.push(' ');
+      to.append(safe);
+    }
+    source.content.childNodes.forEach(child => copy(child, content));
+    return { content, searchText: (n.noteImageText ?? text.join('')).replace(/\s+/g, ' ').trim().toLocaleLowerCase() };
+  }
   function artwork(markup, index, width, height) {
     const doc = new DOMParser().parseFromString(markup, 'image/svg+xml');
     if (doc.querySelector('parsererror') || doc.documentElement.localName !== 'svg') throw new Error('Invalid SVG artwork');
@@ -150,7 +367,8 @@
         if (attr.localName === 'id') value = idMap.get(value);
         if (attr.localName === 'href') {
           if (value.startsWith('#') && idMap.has(value.slice(1))) value = '#' + idMap.get(value.slice(1));
-          else if (e.localName !== 'image' || !value.startsWith('data:image/')) { e.removeAttributeNode(attr); continue; }
+          else if (!(e.localName === 'use' && value.startsWith('#') && glyphIds.has(value.slice(1)))
+              && !(e.localName === 'image' && value.startsWith('data:image/'))) { e.removeAttributeNode(attr); continue; }
         }
         if (attr.localName === 'aria-labelledby' || attr.localName === 'aria-describedby') value = value.split(/\s+/).map(id => idMap.get(id) || id).join(' ');
         e.setAttributeNS(attr.namespaceURI, attr.name, value);
@@ -161,26 +379,34 @@
     svg.setAttribute('class', 'artwork'); svg.setAttribute('aria-hidden', 'true');
     return document.importNode(svg, true);
   }
+  function appendNodeLink(n, artworkWidth) {
+    const anchor = el('a', { class: 'node-link', href: n.linkHref, target: '_blank', rel: 'noopener noreferrer', 'aria-label': `Open link: ${n.label}`, tabindex: 0 });
+    const title = el('title'); title.textContent = n.linkHref;
+    anchor.append(title);
+    let bounds = n.linkIconBounds;
+    if (!bounds) {
+      const side = Math.min(20, n.height);
+      bounds = { x: artworkWidth + (n.width - artworkWidth - side) / 2, y: (n.height - side) / 2, width: side, height: side };
+      const icon = el('svg', { ...bounds, viewBox: '0 0 24 24', 'aria-hidden': 'true', focusable: 'false' });
+      icon.append(el('path', { d: 'M10 13l4-4M7 12l-2 2a3.5 3.5 0 005 5l3-3a3.5 3.5 0 000-5M17 12l2-2a3.5 3.5 0 00-5-5l-3 3a3.5 3.5 0 000 5',
+        fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round' }));
+      anchor.append(icon);
+    }
+    anchor.append(el('rect', { ...bounds, class: 'link-hitarea', fill: 'transparent', 'pointer-events': 'all' }));
+    n.group.append(anchor);
+  }
   nodes.forEach((n,index) => {
     if (!isContent(n) && !n.items.length) return;
+    const artworkWidth = n.width;
+    if (n.linkHref && !n.linkIconBounds) n.width += 24;
     n.group = el('g', { 'data-node-id': n.id, role: 'group', 'aria-label': n.label });
     n.highlight = el('rect', { class: 'node-highlight', x: -5, y: -5, width: n.width + 10, height: n.height + 10, visibility: 'hidden' });
     n.group.append(n.highlight);
-    const nodeArtwork = isContent(n) ? artwork(n.artwork, index, n.width, n.height) : el('g');
-    const validHref = n.linkHref;
-    if (validHref) {
-      const anchor = el('a', { class: 'node-link', href: validHref, target: '_blank', rel: 'noopener noreferrer', 'aria-label': `Open link: ${n.label}`, tabindex: 0 });
-      anchor.addEventListener('click', event => {
-        if (!validHref.startsWith('#')) return;
-        let id = validHref.slice(1);
-        try { id = decodeURIComponent(id); } catch {}
-        const target = byId.get(id);
-        if (target?.contentVisible) { event.preventDefault(); reveal(target); }
-      });
-      const title = el('title'); title.textContent = validHref;
-      anchor.append(title, nodeArtwork, el('rect', { class: 'link-hitarea', x: 0, y: 0, width: n.width, height: n.height, fill: 'transparent', 'pointer-events': 'all' }));
-      n.group.append(anchor);
-    } else n.group.append(nodeArtwork);
+    if (isContent(n)) {
+      n.group.append(el('rect', { x: 0, y: 0, width: artworkWidth, height: n.height, fill: 'transparent', 'pointer-events': 'all' }),
+        artwork(n.artwork, index, artworkWidth, n.height));
+      if (n.linkHref) appendNodeLink(n, artworkWidth);
+    }
     if (n.items.length && !n.alwaysUnfolded) {
       n.button = el('g', { class: 'toggle', role: 'button', tabindex: 0, transform: `translate(${n.left ? -15 : n.width + 15},${n.height / 2})` });
       n.button.append(el('circle', { r: 10 })); n.sign = el('text'); n.button.append(n.sign);
@@ -192,12 +418,92 @@
   });
   function transform() { viewport.setAttribute('transform', `translate(${panX},${panY}) scale(${scale})`); }
   function updateStatus() {
-    const expand = collapsibleNodes.some(n => n.collapsed), label = expand ? 'Expand all' : 'Collapse all';
-    toggleAll.setAttribute('title', label); toggleAll.setAttribute('aria-label', label);
-    toggleAllIcon.setAttribute('d', expand ? 'M7 6 L12 11 L17 6 M7 13 L12 18 L17 13' : 'M7 11 L12 6 L17 11 M7 18 L12 13 L17 18');
     const visibleNodes = contentNodes.filter(n => n.visible).length;
     const count = (visible, total) => visible === total ? total : `${visible}/${total}`;
     status.textContent = `${count(visibleNodes, contentNodes.length)} nodes · ${count(visibleLinks, links.length)} links` + (query ? ` · ${matches.length ? `${matchIndex + 1}/${matches.length} matches` : 'No matches'}` : '') + fontWarning;
+  }
+  function edgePath(x1, y1, x2, y2) {
+    const mid = (x1 + x2) / 2;
+    return `M${x1},${y1} C${mid},${y1} ${mid},${y2} ${x2},${y2}`;
+  }
+  function nodeEdgePath(from, to, left) {
+    const x1 = left ? from.x - (from.left ? 26 : 0) : from.x + from.width + 26;
+    const x2 = left ? to.x + to.width : to.x;
+    return edgePath(x1, from.y + from.height / 2, x2, to.y + to.height / 2);
+  }
+  function drawSummaryEdge(summary, target) {
+    const mid = (summary.minY + summary.maxY) / 2;
+    const endX = target.left ? target.x + target.width : target.x;
+    const endY = target.y + target.height / 2;
+    edgeLayer.append(el('path', { class: 'summary-edge', 'data-target-id': target.id,
+      d: `M${summary.bracketX},${mid} L${endX},${endY}` }));
+  }
+  function drawNodeEdge(node, drawnBrackets) {
+    if (!isContent(node) || groupedMarkers.has(node.id)) return;
+    let parent = byId.get(node.parentId);
+    if (!parent?.visible) return;
+    if (parent.summaryHelper) {
+      while (parent?.visible && parent.summaryHelper) {
+        const bracket = drawnBrackets.get(parent.id);
+        if (bracket) {
+          drawSummaryEdge(bracket, node);
+          return;
+        }
+        parent = byId.get(parent.parentId);
+      }
+      if (!parent?.visible || !isContent(parent)) return;
+    } else if (!isContent(parent) && !parent.summary) return;
+    edgeLayer.append(el('path', { class: 'edge', 'data-target-id': node.id, d: nodeEdgePath(parent, node, node.left) }));
+  }
+  function simulateEdgePath(from, to) {
+    if (to.x + to.width < from.x) return nodeEdgePath(from, to, true);
+    if (from.x + from.width < to.x) return nodeEdgePath(from, to, false);
+    return edgePath(from.x + from.width, from.y + from.height / 2, to.x + to.width, to.y + to.height / 2);
+  }
+  function drawConnector(link, from, to) {
+    const style = link.resolved, geometry = link.geometry;
+    const path = el('path', { class: 'crosslink', 'data-source-id': from.id, 'data-target-id': to.id });
+    const title = el('title'); title.textContent = `${from.label} → ${to.label}`; path.append(title);
+    if (style.shape === 'EDGE_LIKE') {
+      path.classList.add('edge');
+      path.setAttribute('d', simulateEdgePath(from, to));
+      linkLayer.append(path);
+      return;
+    }
+    const x1 = from.x + geometry.sourceAnchor.x, y1 = from.y + geometry.sourceAnchor.y;
+    const x2 = to.x + geometry.targetAnchor.x, y2 = to.y + geometry.targetAnchor.y;
+    const start = `M${x1},${y1}`, end = `${x2},${y2}`;
+    let d;
+    switch (style.shape) {
+      case 'CUBIC_CURVE':
+        d = `${start} C${x1 + geometry.sourceControl.x},${y1 + geometry.sourceControl.y} ${x2 + geometry.targetControl.x},${y2 + geometry.targetControl.y} ${end}`;
+        break;
+      case 'LINEAR_PATH':
+        d = `${start} L${x1 + geometry.sourceBend.x},${y1 + geometry.sourceBend.y} L${x2 + geometry.targetBend.x},${y2 + geometry.targetBend.y} L${end}`;
+        break;
+      case 'LINE': d = `${start} L${end}`; break;
+      default: throw new Error('Unsupported native connector capture');
+    }
+    const stroke = {
+      stroke: style.color, 'stroke-width': geometry.strokeWidth, 'stroke-opacity': style.alpha / 255,
+      'stroke-dasharray': geometry.strokeDash.length ? geometry.strokeDash.join(' ') : 'none',
+      'stroke-linecap': ['butt', 'round', 'square'][geometry.strokeCap], 'stroke-linejoin': ['miter', 'round', 'bevel'][geometry.strokeJoin]
+    };
+    for (const [name, value] of Object.entries({ ...stroke, d })) path.setAttribute(name, value);
+    linkLayer.append(path);
+
+    // A line's tangent can rotate after folding moves either endpoint.
+    // Cubic controls and linear-path bends keep their endpoint tangents.
+    const isLine = style.shape === 'LINE';
+    const length = isLine ? Math.hypot(x2 - x1, y2 - y1) : 1;
+    if (length === 0) return;
+    const alongX = isLine ? (x2 - x1) / length : 1, alongY = isLine ? (y2 - y1) / length : 0;
+    geometry.arrowPolygons.forEach(arrow => {
+      const x = arrow.end === 'source' ? x1 : x2, y = arrow.end === 'source' ? y1 : y2;
+      linkLayer.append(el('polygon', { ...stroke, 'data-arrow-end': arrow.end,
+        points: arrow.points.map(p => `${x + p.x * alongX - p.y * alongY},${y + p.x * alongY + p.y * alongX}`).join(' '),
+        fill: style.color, 'fill-opacity': style.alpha / 255 }));
+    });
   }
   function layout() {
     nodes.forEach(n => { n.visible = false; });
@@ -246,89 +552,152 @@
       });
     }
     measure(root); position(root, 0, 0); edgeLayer.replaceChildren(); linkLayer.replaceChildren();
+    const drawnBrackets = new Map();
+    summaries.forEach(summary => {
+      if (summary.members.some(n => n.visible)) drawnBrackets.set(summary.markerId, summary);
+    });
     nodes.filter(n => n.group).forEach(n => {
       n.group.style.display = n.visible ? '' : 'none';
       if (!n.visible) return;
       n.group.setAttribute('transform', `translate(${n.x},${n.y})`);
       n.highlight.setAttribute('visibility', n.id === activeId ? 'visible' : 'hidden');
       if (n.button) { n.sign.textContent = n.collapsed ? '+' : '−'; n.button.setAttribute('aria-expanded', !n.collapsed); n.button.setAttribute('aria-label', `${n.collapsed ? 'Expand' : 'Collapse'} ${n.label}`); }
-      const p = byId.get(n.parentId);
-      if (isContent(n) && p && p.visible && (isContent(p) || p.summary) && !groupedMarkers.has(n.id)) {
-        const x1 = n.left ? p.x - (p.left ? 26 : 0) : p.x + p.width + 26, y1 = p.y + p.height / 2, x2 = n.left ? n.x + n.width : n.x, y2 = n.y + n.height / 2, mid = (x1 + x2) / 2;
-        edgeLayer.append(el('path', { class: 'edge', 'data-target-id': n.id, d: `M${x1},${y1} C${mid},${y1} ${mid},${y2} ${x2},${y2}` }));
-      }
+      drawNodeEdge(n, drawnBrackets);
     });
-    summaries.forEach(s => {
-      if (!s.members.some(n => n.visible)) return;
-      const tick = s.members[0].left ? 12 : -12, x = s.bracketX, mid = (s.minY + s.maxY) / 2;
+    drawnBrackets.forEach(s => {
+      const tick = s.members[0].left ? 12 : -12, x = s.bracketX;
       edgeLayer.append(el('path', { class: 'summary-edge', 'data-summary-id': s.markerId, d: `M${x + tick},${s.minY} H${x} V${s.maxY} H${x + tick}` }));
-      s.labels.filter(n => n.visible).forEach(n => {
-        const endX = n.left ? n.x + n.width : n.x, endY = n.y + n.height / 2;
-        edgeLayer.append(el('path', { class: 'summary-edge', d: `M${x},${mid} L${endX},${endY}` }));
-      });
+      s.labels.filter(n => n.visible && !n.summaryHelper).forEach(n => drawSummaryEdge(s, n));
     });
     visibleLinks = 0;
     links.forEach(link => {
       const from = byId.get(link.sourceId), to = byId.get(link.targetId);
       if (!from?.visible || !to?.visible) return;
-      const style = link.resolved, geometry = link.geometry;
-      if (!style || !geometry || style.shape !== 'CUBIC_CURVE' || geometry.zoom !== 1) throw new Error('Unsupported native connector capture');
-      const x1 = from.x + geometry.sourceAnchor.x, y1 = from.y + geometry.sourceAnchor.y;
-      const x2 = to.x + geometry.targetAnchor.x, y2 = to.y + geometry.targetAnchor.y;
-      const attrs = { class: 'crosslink', 'data-source-id': from.id, 'data-target-id': to.id,
-        stroke: style.color, 'stroke-width': geometry.strokeWidth, 'stroke-opacity': style.alpha / 255,
-        'stroke-dasharray': geometry.strokeDash.length ? geometry.strokeDash.join(' ') : 'none',
-        'stroke-linecap': ['butt', 'round', 'square'][geometry.strokeCap], 'stroke-linejoin': ['miter', 'round', 'bevel'][geometry.strokeJoin],
-        d: `M${x1},${y1} C${x1 + geometry.sourceControl.x},${y1 + geometry.sourceControl.y} ${x2 + geometry.targetControl.x},${y2 + geometry.targetControl.y} ${x2},${y2}` };
-      const path = el('path', attrs);
-      const title = el('title'); title.textContent = `${from.label} → ${to.label}`; path.append(title); linkLayer.append(path);
-      // Native arrow polygons share the captured endpoint tangent. Translating the
-      // anchor and its control vector together keeps that tangent unchanged.
-      geometry.arrowPolygons.forEach(arrow => {
-        const x = arrow.end === 'source' ? x1 : x2, y = arrow.end === 'source' ? y1 : y2;
-        linkLayer.append(el('polygon', { 'data-arrow-end': arrow.end,
-          points: arrow.points.map(p => `${x + p.x},${y + p.y}`).join(' '),
-          fill: style.color, 'fill-opacity': style.alpha / 255, stroke: style.color, 'stroke-opacity': style.alpha / 255,
-          'stroke-width': geometry.strokeWidth, 'stroke-linecap': attrs['stroke-linecap'], 'stroke-linejoin': attrs['stroke-linejoin'],
-          'stroke-dasharray': attrs['stroke-dasharray'] }));
-      });
+      drawConnector(link, from, to);
       visibleLinks++;
     });
     updateStatus();
   }
   function toggle(id) { const n = byId.get(id); if (n && n.items.length && !n.alwaysUnfolded) { n.collapsed = !n.collapsed; layout(); } }
-  function size() { return canvas.getBoundingClientRect(); }
+  function mapIsHidden() { return mapAndNotes.dataset.noteSize === '100'; }
+  function size() {
+    if (!mapIsHidden()) lastVisibleMapSize = canvas.getBoundingClientRect();
+    return lastVisibleMapSize;
+  }
   function fit() {
     const box = size(), bounds = viewport.getBBox(), minX = bounds.x - 12, minY = bounds.y - 12, width = bounds.width + 24, height = bounds.height + 24;
     scale = Math.min(2, (box.width - 50) / width, (box.height - 50) / height); scale = Math.max(.02, scale);
     panX = (box.width - width * scale) / 2 - minX * scale; panY = (box.height - height * scale) / 2 - minY * scale; transform();
   }
   function zoom(factor, x = size().width / 2, y = size().height / 2) { const next = Math.max(.02, Math.min(8, scale * factor)); panX = x - (x - panX) * next / scale; panY = y - (y - panY) * next / scale; scale = next; transform(); }
-  function showMatch() { if (!matches.length) { activeId = null; layout(); return; } reveal(matches[matchIndex]); }
-  function reveal(n) { activeId = n.id;
+  function selectNode(n) {
+    byId.get(activeId)?.highlight.setAttribute('visibility', 'hidden');
+    activeId = n?.id ?? null;
+    centerOnRestore = null;
+    if (!n) return;
+    n.highlight.setAttribute('visibility', 'visible');
+    showNote?.(notes.get(n.id));
+  }
+  function showMatch() {
+    if (!matches.length) { selectNode(null); updateStatus(); return; }
+    reveal(matches[matchIndex]);
+  }
+  function nodeAtFragment(fragment) {
+    if (!fragment || fragment === '#') return null;
+    let id = fragment.slice(1);
+    try { id = decodeURIComponent(id); } catch {}
+    const node = byId.get(id);
+    return node?.contentVisible ? node : null;
+  }
+  function reveal(n) {
+    selectNode(n);
     let p = byId.get(n.parentId); while (p) { p.collapsed = false; p = byId.get(p.parentId); } layout();
-    const box = size(); panX = box.width / 2 - (n.x + n.width / 2) * scale; panY = box.height / 2 - (n.y + n.height / 2) * scale; transform(); }
-  function search(value) { query = String(value).trim().toLocaleLowerCase(); searchInput.value = value; matches = query ? contentNodes.filter(n => n.searchText.toLocaleLowerCase().includes(query)) : []; matchIndex = matches.length ? 0 : -1; showMatch(); return matches.map(n => n.id); }
-  function nextMatch() { if (matches.length) { matchIndex = (matchIndex + 1) % matches.length; showMatch(); } }
-  toggleAll.addEventListener('click', () => {
-    const expand = collapsibleNodes.some(n => n.collapsed);
-    collapsibleNodes.forEach(n => { n.collapsed = !expand && n !== root; });
-    layout(); fit();
-  });
+    if (mapIsHidden()) centerOnRestore = n;
+    else center(n);
+  }
+  function center(n) {
+    const box = size(); panX = box.width / 2 - (n.x + n.width / 2) * scale; panY = box.height / 2 - (n.y + n.height / 2) * scale; transform();
+  }
+  function search(value) {
+    query = String(value).trim().toLocaleLowerCase(); searchInput.value = value;
+    matches = query ? contentNodes.filter(n => n.searchText.toLocaleLowerCase().includes(query)
+      || notes.get(n.id)?.searchText.includes(query)) : [];
+    matchIndex = matches.length ? 0 : -1; showMatch(); return matches.map(n => n.id);
+  }
+  function moveMatch(direction) {
+    if (!matches.length) return;
+    matchIndex = (matchIndex + direction + matches.length) % matches.length;
+    showMatch();
+  }
+  function setAllCollapsed(collapsed) {
+    collapsibleNodes.forEach(n => { n.collapsed = collapsed && n !== root; });
+    layout();
+    fit();
+  }
+  document.getElementById('expand-all').addEventListener('click', () => setAllCollapsed(false));
+  document.getElementById('collapse-all').addEventListener('click', () => setAllCollapsed(true));
   document.getElementById('fit').addEventListener('click', fit);
   document.getElementById('zoom-in').addEventListener('click', () => zoom(1.25)); document.getElementById('zoom-out').addEventListener('click', () => zoom(.8));
-  searchInput.addEventListener('input', () => search(searchInput.value)); searchInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); nextMatch(); } }); document.getElementById('next').addEventListener('click', nextMatch);
-  canvas.addEventListener('wheel', e => { e.preventDefault(); const box = size(); zoom(Math.exp(-e.deltaY * .001), e.clientX - box.left, e.clientY - box.top); }, { passive: false });
-  let drag = null;
-  canvas.addEventListener('pointerdown', e => { if (e.button !== 0 || e.target.closest('.toggle, .node-link, a')) return; drag = { x: e.clientX, y: e.clientY, panX, panY }; canvas.setPointerCapture(e.pointerId); canvas.classList.add('dragging'); });
-  canvas.addEventListener('pointermove', e => { if (drag) { panX = drag.panX + e.clientX - drag.x; panY = drag.panY + e.clientY - drag.y; transform(); } });
-  const endDrag = () => { drag = null; canvas.classList.remove('dragging'); }; canvas.addEventListener('pointerup', endDrag); canvas.addEventListener('pointercancel', endDrag);
+  searchInput.addEventListener('input', () => search(searchInput.value));
+  searchInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); moveMatch(1); } });
+  document.getElementById('previous').addEventListener('click', () => moveMatch(-1));
+  document.getElementById('next').addEventListener('click', () => moveMatch(1));
+  canvas.addEventListener('wheel', e => {
+    e.preventDefault();
+    // Normalize line/page deltas (Firefox) to pixels; Chromium already sends pixels.
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? size().height : 1;
+    const dx = (e.deltaX || 0) * unit, dy = (e.deltaY || 0) * unit;
+    // trackpad pinch and Ctrl+wheel still zoom
+    if (e.ctrlKey) { const box = size(); zoom(Math.exp(-dy * .001), e.clientX - box.left, e.clientY - box.top); return; }
+    // Shift+wheel scrolls horizontally. Chromium on Linux often reports this as deltaX, so fall back to deltaY.
+    if (e.shiftKey) { panX -= (dx || dy) } else { panX -= dx; panY -= dy; }
+    transform();
+  }, { passive: false });
+  const onLink = t => t.closest('.toggle, .node-link');
+  // On macOS, Control-press can act as a secondary click instead of selecting text.
+  const macOS = navigator.platform.startsWith('Mac');
+  const selectionKey = macOS ? 'Meta' : 'Control';
+  const selectionKeyHeld = e => macOS ? e.metaKey : e.ctrlKey;
+  let drag = null, dragMoved = false, suppressClick = false;
+  canvas.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || e.target.closest('.toggle')) return;
+    suppressClick = false;
+    // The click that follows text selection must not open a link.
+    if (selectionKeyHeld(e)) { suppressClick = true; canvas.classList.add('select-mode'); return; }
+    drag = { x: e.clientX, y: e.clientY, panX, panY }; dragMoved = false;
+  });
+  window.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!dragMoved && Math.hypot(dx, dy) > 4) { dragMoved = true; suppressClick = true; canvas.classList.add('dragging'); }
+    if (dragMoved) { panX = drag.panX + dx; panY = drag.panY + dy; transform(); }
+  });
+  window.addEventListener('pointerup', () => { drag = null; dragMoved = false; canvas.classList.remove('dragging', 'select-mode'); });
+  // Stop the browser's native link drag and text selection from taking a plain left-drag.
+  canvas.addEventListener('mousedown', e => { if (e.button === 0 && !selectionKeyHeld(e)) e.preventDefault(); });
+  canvas.addEventListener('dragstart', e => { if (onLink(e.target)) e.preventDefault(); });
+  canvas.addEventListener('click', e => {
+    if (suppressClick && e.detail !== 0) { suppressClick = false; e.preventDefault(); return; }
+    if (e.defaultPrevented || e.button !== 0 || e.target.closest('.toggle') || selectionKeyHeld(e)) return;
+    const node = byId.get(e.target.closest('[data-node-id]')?.dataset.nodeId);
+    if (!node?.contentVisible) { selectNode(null); return; }
+    if (e.target.closest('a.node-link')) {
+      const target = node.linkHref.startsWith('#') ? nodeAtFragment(node.linkHref) : null;
+      if (target) { e.preventDefault(); reveal(target); }
+      return;
+    }
+    selectNode(node);
+  });
+  const setSelectionKeyHeld = on => canvas.classList.toggle('selection-key-held', on);
+  window.addEventListener('keydown', e => { if (e.key === selectionKey) setSelectionKeyHeld(true); });
+  window.addEventListener('keyup', e => { if (e.key === selectionKey) setSelectionKeyHeld(false); });
+  window.addEventListener('blur', () => setSelectionKeyHeld(false));
 
   async function initialize() {
     await Promise.all(data.fontFaces.map(async face => {
       try {
         const mime = face.format === 'opentype' ? 'font/otf' : 'font/ttf';
-        const font = new FontFace(JSON.stringify(face.family), `url("data:${mime};base64,${face.data}")`, {style: face.style, weight: String(face.weight)});
+        const font = new FontFace(face.family, `url("data:${mime};base64,${face.data}")`, {style: face.style, weight: String(face.weight)});
         await font.load(); document.fonts.add(font);
       } catch {
         fontWarning = ' · Font embedding incomplete; recipient-machine fonts are in use';
@@ -336,6 +705,8 @@
     }));
     await document.fonts.ready;
     layout(); fit();
+    const target = nodeAtFragment(window.location.hash);
+    if (target) reveal(target);
   }
   initialize().catch(error => { status.textContent = 'Dynamic SVG viewer failed: ' + error.message; });
 })();

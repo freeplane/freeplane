@@ -21,5 +21,5 @@ jobs:
       with:
         distribution: 'temurin'
         java-version: ${{ matrix.java-version }}
-    - run: gradle build --info
-    - run: gradle -PTestLoggingFull=true check_translation check
+    - run: xvfb-run -a gradle build --info
+    - run: xvfb-run -a gradle -PTestLoggingFull=true check_translation check

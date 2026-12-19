@@ -21,6 +21,7 @@
 package org.freeplane.main.application;
 
 import java.awt.Color;
+import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Graphics;
@@ -82,35 +83,53 @@ public class FreeplaneSplashModern extends JWindow {
 	@Override
 	public void paint(final Graphics g) {
 		final Graphics2D g2 = (Graphics2D) g;
-		splashImage.paintIcon(this, g2, 0, 0);
+		paintSplashImage(this, g2, splashImage);
 		final String splashResourceType = splashResource.getProtocol();
 		final String classResourceType = getClass().getResource(FreeplaneSplashModern.class.getSimpleName() + ".class").getProtocol();
 		if(! splashResourceType.equals(classResourceType))
 			return;
 		g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
 		final FreeplaneVersion version = FreeplaneVersion.getVersion();
-		final String versionString = getVersionText(version);
 		g2.setColor(Color.WHITE);
 		createVersionTextFont();
 		final float versionFontSize= 20;
-		g2.setFont(versionTextFont.deriveFont(versionFontSize));
-		int versionStringWidth = g2.getFontMetrics().stringWidth(versionString);
+		final Font numberFont = versionTextFont.deriveFont(versionFontSize);
+		final String number = version.numberToString();
+		final String status = getStatusText(version, numberFont);
+		final Font statusFont = displayableFont(numberFont, status);
+		final String separator = status.isEmpty() ? "" : " ";
+		final int numberWidth = g2.getFontMetrics(numberFont).stringWidth(number + separator);
+		final int statusWidth = g2.getFontMetrics(statusFont).stringWidth(status);
 		int distanceToRightEdge = 48;
-		final int xCoordinate = splashImage.getIconWidth() - versionStringWidth - distanceToRightEdge;
+		final int xCoordinate = splashImage.getIconWidth() - numberWidth - statusWidth - distanceToRightEdge;
 		final int yCoordinate = 28;
-		g2.drawString(versionString, xCoordinate, yCoordinate);
+		g2.setFont(numberFont);
+		g2.drawString(number + separator, xCoordinate, yCoordinate);
+		g2.setFont(statusFont);
+		g2.drawString(status, xCoordinate + numberWidth, yCoordinate);
 	}
 
-	private String getVersionText(final FreeplaneVersion version) {
-	    final String freeplaneNumber = version.numberToString();
-		final String status = version.getType().toLowerCase();
-		if("".equals(status))
-			return freeplaneNumber;
-		else{
-			final String versionString = freeplaneNumber + " " + status;
-			return versionString;
+	static void paintSplashImage(Component component, Graphics2D graphics, ImageIcon image) {
+		Graphics2D imageGraphics = (Graphics2D) graphics.create();
+		try {
+			imageGraphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+			image.paintIcon(component, imageGraphics, 0, 0);
+		} finally {
+			imageGraphics.dispose();
 		}
-    }
+	}
+
+	private Font displayableFont(final Font preferredFont, final String text) {
+		if(preferredFont.canDisplayUpTo(text) == -1)
+			return preferredFont;
+		return new Font(Font.SERIF, Font.PLAIN, preferredFont.getSize());
+	}
+
+	private String getStatusText(final FreeplaneVersion version, final Font font) {
+		final String status = version.getType();
+		final String lowerCaseStatus = status.toLowerCase();
+		return font.canDisplayUpTo(lowerCaseStatus) == -1 ? lowerCaseStatus : status;
+	}
 
 	@Override
 	public void setVisible(final boolean b) {

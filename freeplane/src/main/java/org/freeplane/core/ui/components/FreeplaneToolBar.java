@@ -36,6 +36,7 @@ import javax.swing.SwingConstants;
 import org.freeplane.core.ui.AFreeplaneAction;
 import org.freeplane.core.ui.menubuilders.menu.JButtonWithDropdownMenu;
 import org.freeplane.core.ui.menubuilders.menu.UnitGridBagLayout;
+import org.freeplane.core.ui.svgicons.DisabledButtonIcon;
 import org.freeplane.core.util.Compat;
 
 /**
@@ -170,14 +171,9 @@ public class FreeplaneToolBar extends JToolBar {
 
 
 	public static AbstractButton createButton(AFreeplaneAction action) {
-		AbstractButton button = new JButton(action);
-		if (action.isSelectable()) {
-			button = new JAutoToggleButton(action);
-		}
-		else {
-			button = new JButton(action);
-		}
-	    return button;
+		AbstractButton button = action.isSelectable() ? new JAutoToggleButton(action) : new JButton(action);
+		DisabledButtonIcon.install(button);
+		return button;
 	}
 
 	private void configureToolbarButton(AbstractButton abstractButton) {

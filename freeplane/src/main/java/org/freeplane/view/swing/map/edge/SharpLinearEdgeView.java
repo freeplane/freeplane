@@ -22,8 +22,8 @@ package org.freeplane.view.swing.map.edge;
 import java.awt.Component;
 import java.awt.Graphics2D;
 import java.awt.Point;
-import java.awt.Polygon;
 import java.awt.Stroke;
+import java.awt.geom.Path2D;
 
 import org.freeplane.view.swing.map.NodeView;
 import org.freeplane.view.swing.map.link.CollisionDetector;
@@ -32,9 +32,10 @@ import org.freeplane.view.swing.map.link.CollisionDetector;
  * This class represents a sharp Edge of a MindMap.
  */
 public class SharpLinearEdgeView extends SharpEdgeView {
-	public SharpLinearEdgeView(NodeView source, NodeView target, Component paintedComponent, boolean highlightsAscendantEdge) {
-	    super(source, target, paintedComponent, highlightsAscendantEdge);
-    }
+	SharpLinearEdgeView(NodeView source, NodeView target, Component paintedComponent,
+			boolean highlightsAscendantEdge, boolean startsAtNodeCenter) {
+		super(source, target, paintedComponent, highlightsAscendantEdge, startsAtNodeCenter);
+	}
 
 	@Override
 	public Stroke getStroke() {
@@ -43,33 +44,20 @@ public class SharpLinearEdgeView extends SharpEdgeView {
 
 	@Override
 	protected void draw(final Graphics2D g) {
-        final int deltaX = getDeltaX();
-        final int deltaY = getDeltaY();
-        if(start != shapeStart) {
-        	final int xs[] = { start.x, shapeStart.x + deltaX, end.x, shapeStart.x - deltaX};
-        	final int ys[] = { start.y, shapeStart.y + deltaY, end.y, shapeStart.y - deltaY};
-        	g.fillPolygon(xs, ys, 4);
-        } else {
-        	final int xs[] = { shapeStart.x + deltaX, end.x, shapeStart.x - deltaX};
-        	final int ys[] = { shapeStart.y + deltaY, end.y, shapeStart.y - deltaY };
-        	g.fillPolygon(xs, ys, 3);
-        }
+		paintShape(g, geometry().shape(), false);
 	}
 
 	@Override
 	public boolean detectCollision(final Point p) {
-		final int w = getMap().getZoomed(getWidth() / 2 + 1);
-		final Polygon polygon;
-		if(start != shapeStart) {
-        	final int xs[] = { start.x, shapeStart.x, end.x, shapeStart.x, start.x};
-        	final int ys[] = { start.y, shapeStart.y, end.y, shapeStart.y, start.y};
-			polygon = new Polygon(xs, ys, 5);
-		}
-		else {
-			final int xs[] = { start.x, end.x, start.x };
-			final int ys[] = { start.y + w, end.y, start.y - w };
-			polygon = new Polygon(xs, ys, 3);
-		}
-		return new CollisionDetector().detectCollision(p, polygon);
+		if (isClippedAtSource(p))
+			return false;
+		final Path2D shape = geometry().shape();
+		return shape.contains(p) || new CollisionDetector().detectCollision(p, shape);
+	}
+
+	private SharpLinearGeometry geometry() {
+		final int[] endDirection = SharpEdgeBase.direction(getEndConnectorLocation());
+		return new SharpLinearGeometry(startPoint(), endPoint(), endDirection[0], endDirection[1],
+				startHalfWidth(), targetBorderWidth() / 2, sourceShape());
 	}
 }

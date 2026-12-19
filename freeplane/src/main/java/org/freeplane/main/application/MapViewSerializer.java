@@ -20,20 +20,27 @@
 package org.freeplane.main.application;
 
 import java.awt.Component;
+import java.io.File;
 import java.io.IOException;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 import javax.swing.JPanel;
 
+import org.freeplane.core.util.Compat;
+import org.freeplane.core.util.LogUtils;
 import org.freeplane.features.map.DocuMapAttribute;
 import org.freeplane.features.map.MapController;
 import org.freeplane.features.mode.Controller;
 import org.freeplane.features.mode.ModeController;
 import org.freeplane.features.mode.mindmapmode.MModeController;
+import org.freeplane.features.ui.IMapViewManager;
 import org.freeplane.view.swing.map.MapView;
 import org.freeplane.view.swing.map.MapViewScrollPane;
 import org.freeplane.view.swing.map.overview.MapViewPane;
@@ -47,6 +54,9 @@ import net.infonode.docking.ViewSerializer;
  */
 class MapViewSerializer implements ViewSerializer {
     private Collection<View> viewsToBeRemoved = new ArrayList<View>();
+    private List<View> restoredViews = new ArrayList<>();
+    private List<URL> notRestoredMapUrls = new ArrayList<>();
+    private final Map<File, List<View>> placeholders = new HashMap<>();
 
 	public void writeView(View view, ObjectOutputStream out) throws IOException {
     	if(view.isDisplayable()) {
@@ -66,33 +76,82 @@ class MapViewSerializer implements ViewSerializer {
     }
 
     public View readView(ObjectInputStream in) throws IOException {
-    	try {
-    		if (in.readBoolean()){
-    			String modeName = in.readUTF();
-    			URL mapUrl = (URL) in.readObject();
-    			if(mapUrl == null)
-    				return newViewToBeRemoved();
-    			Controller controller = Controller.getCurrentController();
-    			controller.selectMode(modeName);
-    			ModeController modeController = Controller.getCurrentModeController();
-    			MapController mapController = modeController.getMapController();
-    			mapController.openMap(mapUrl);
-    			MapView mapViewComponent = (MapView) controller.getMapViewManager().getMapViewComponent();
-    			final Component pNewMap;
-    			if(mapViewComponent.getParent() == null) {
-                    pNewMap = mapViewComponent;
-                }
-                else {
-                	mapController.createMapView(mapViewComponent.getMap());
-                	pNewMap = controller.getMapViewManager().getMapViewComponent();
-                }
-    			return newDockedView(pNewMap, pNewMap.getName());
-    		}
-            return newViewToBeRemoved();
+        URL mapUrl = null;
+        try {
+            if (!in.readBoolean())
+                return newViewToBeRemoved();
+            String modeName = in.readUTF();
+            mapUrl = (URL) in.readObject();
+            if (mapUrl == null)
+                return newViewToBeRemoved();
+
+            Controller controller = Controller.getCurrentController();
+            controller.selectMode(modeName);
+            ModeController modeController = Controller.getCurrentModeController();
+            MapController mapController = modeController.getMapController();
+            mapController.openMap(mapUrl);
+            IMapViewManager viewManager = controller.getMapViewManager();
+            if (!viewManager.tryToChangeToMapView(mapUrl))
+                return newViewToBeRemoved(mapUrl, null);
+
+            MapView mapView = (MapView) viewManager.getMapViewComponent();
+            if (mapView.getParent() != null) {
+                mapController.createMapView(mapView.getMap());
+                mapView = (MapView) viewManager.getMapViewComponent();
+            }
+            View restoredView = newDockedView(mapView, mapView.getName());
+            if (restoredView == null)
+                return newViewToBeRemoved(mapUrl, null);
+
+            restoredViews.add(restoredView);
+            return restoredView;
         }
         catch (Exception e) {
-        	return newViewToBeRemoved();
+            return newViewToBeRemoved(mapUrl, e);
         }
+    }
+
+    List<View> takeRestoredViews() {
+        List<View> views = restoredViews;
+        restoredViews = new ArrayList<>();
+        return views;
+    }
+
+    List<URL> takeNotRestoredMapUrls() {
+        List<URL> urls = notRestoredMapUrls;
+        notRestoredMapUrls = new ArrayList<>();
+        return urls;
+    }
+
+    private View newViewToBeRemoved(URL mapUrl, Exception cause) {
+        if (mapUrl == null)
+            return newViewToBeRemoved();
+        notRestoredMapUrls.add(mapUrl);
+        LogUtils.warn("Could not restore the map view for " + mapUrl, cause);
+        final File file = Compat.urlToFile(mapUrl);
+        if (file == null)
+            return newViewToBeRemoved();
+        final View placeholder = new View(file.getName(), null, new JPanel());
+        placeholders.computeIfAbsent(file, key -> new ArrayList<>()).add(placeholder);
+        return placeholder;
+    }
+
+    View takePlaceholder(File file) {
+        final List<View> filePlaceholders = placeholders.get(file);
+        if (filePlaceholders == null)
+            return null;
+        final View placeholder = filePlaceholders.remove(filePlaceholders.size() - 1);
+        if (filePlaceholders.isEmpty())
+            placeholders.remove(file);
+        return placeholder;
+    }
+
+    void closePlaceholders() {
+        for (List<View> filePlaceholders : placeholders.values()) {
+            for (View placeholder : filePlaceholders)
+                placeholder.close();
+        }
+        placeholders.clear();
     }
 
 	private View newViewToBeRemoved() {

@@ -68,8 +68,8 @@ public class FontNameControlGroup implements ControlGroup {
 
         @Override
         void adjustForStyle(NodeModel node) {
-            StylePropertyAdjuster.adjustPropertyControl(node, mSetNodeFontName);
-            StylePropertyAdjuster.adjustPropertyControl(node, mNodeFontName);
+            StylePropertyAdjuster.adjustPropertyControl(node, mSetNodeFontName, false);
+            StylePropertyAdjuster.adjustPropertyControl(node, mNodeFontName, false);
         }
 	}
 
