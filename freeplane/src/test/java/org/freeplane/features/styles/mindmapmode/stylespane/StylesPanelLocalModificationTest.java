@@ -12,6 +12,7 @@ import java.awt.Toolkit;
 import java.awt.Window;
 import java.awt.event.MouseEvent;
 import java.util.Collections;
+import java.util.function.BiConsumer;
 
 import javax.swing.JButton;
 import javax.swing.JFrame;
@@ -19,11 +20,13 @@ import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JToolTip;
+import javax.swing.JViewport;
 import javax.swing.MenuSelectionManager;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import javax.swing.ToolTipManager;
 
+import org.freeplane.core.ui.components.UITools;
 import org.freeplane.features.edge.EdgeModel;
 import org.freeplane.features.map.NodeModel;
 import org.freeplane.features.nodestyle.NodeStyleModel;
@@ -35,6 +38,57 @@ import org.freeplane.view.swing.map.NodeTooltipManager;
 import org.junit.Test;
 
 public class StylesPanelLocalModificationTest {
+    @Test
+    public void showsTooltipDirectlyAboveBadge() throws Exception {
+        hoverBadgeAtRowOffsetFromScreenTop(100, (badge, tooltip) ->
+            assertThat(tooltip.y + tooltip.height).isEqualTo(badge.y));
+    }
+
+    @Test
+    public void showsTooltipDirectlyBelowBadgeWhenItDoesNotFitAbove() throws Exception {
+        hoverBadgeAtRowOffsetFromScreenTop(0, (badge, tooltip) ->
+            assertThat(tooltip.y).isEqualTo(badge.y + badge.height));
+    }
+
+    private static void hoverBadgeAtRowOffsetFromScreenTop(int offset, BiConsumer<Rectangle, Rectangle> check)
+            throws Exception {
+        try (StyleAssignmentTestFixture fixture = new StyleAssignmentTestFixture()) {
+            final IStyle style = fixture.addStyle("Current");
+            LogicalStyleModel.createExtension(fixture.selected).setStyle(style);
+            SwingUtilities.invokeAndWait(() -> {
+                final JFrame frame = new JFrame();
+                try {
+                    LocalModificationTracker.publish(fixture.selected, 1, Collections.singletonList(
+                        new LocalModificationTracker.Item("Font size", () -> {})));
+                    final JList<StyleListItem> list = StylesPanelTestSupport.styleList(fixture.openStylesPanel());
+                    final JViewport viewport = new JViewport();
+                    viewport.setView(list);
+                    final Rectangle screen = UITools.getAvailableScreenBounds(frame);
+                    frame.setUndecorated(true);
+                    frame.setContentPane(viewport);
+                    frame.setLocation(screen.x, screen.y + offset);
+                    final int row = StylesPanelTestSupport.rowFor(list, style);
+                    frame.setSize(list.getWidth(), list.getCellBounds(row, row).height);
+                    showAndFocus(frame, list);
+                    viewport.setViewPosition(list.getCellBounds(row, row).getLocation());
+
+                    final Rectangle badge = badgeBounds(list, style);
+                    hover(list, center(badge));
+                    final JToolTip tooltip = findShowingTooltip(LocalModificationMenu.hintedTooltipFor(1), Window.getWindows());
+                    assertThat(tooltip).isNotNull();
+                    final Point origin = list.getLocationOnScreen();
+                    badge.translate(origin.x, origin.y);
+                    check.accept(badge, new Rectangle(tooltip.getLocationOnScreen(), tooltip.getSize()));
+                }
+                finally {
+                    NodeTooltipManager.getSharedInstance().hideTipWindow();
+                    frame.dispose();
+                    LocalModificationTracker.publish(null, 0, Collections.emptyList());
+                }
+            });
+        }
+    }
+
     @Test
     public void hidesBadgeTooltipWhileLocalModificationMenuIsOpen() throws Exception {
         try (StyleAssignmentTestFixture fixture = new StyleAssignmentTestFixture()) {
@@ -87,20 +141,33 @@ public class StylesPanelLocalModificationTest {
         final JList<StyleListItem> list = StylesPanelTestSupport.styleList(panel);
         frame.setContentPane(panel);
         frame.setSize(600, 400);
+        showAndFocus(frame, list);
+        return list;
+    }
+
+    private static void showAndFocus(JFrame frame, JList<?> list) {
         frame.setVisible(true);
         list.requestFocusInWindow();
         for (int i = 0; i < 100 && frame.getFocusOwner() == null; i++)
             processEventsFor(20);
         assertThat(frame.getFocusOwner()).as("focused Styles window").isNotNull();
-        return list;
     }
 
     private static Point badgeCenter(JList<StyleListItem> list, IStyle style) {
+        return center(badgeBounds(list, style));
+    }
+
+    private static Point center(Rectangle bounds) {
+        return new Point(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+    }
+
+    private static Rectangle badgeBounds(JList<StyleListItem> list, IStyle style) {
         final int row = StylesPanelTestSupport.rowFor(list, style);
         final Rectangle cell = list.getCellBounds(row, row);
         final StyleRowLayout layout = new StyleRowLayout(cell.width, cell.height, 0);
         final Rectangle marker = StyleModificationMarker.boundsIn(layout.style);
-        return new Point(cell.x + marker.x + marker.width / 2, cell.y + marker.y + marker.height / 2);
+        marker.translate(cell.x, cell.y);
+        return marker;
     }
 
     private static void hover(Component component, Point point) {
@@ -120,22 +187,22 @@ public class StylesPanelLocalModificationTest {
     }
 
     private static boolean isTooltipShowing(String text) {
-        for (Window window : Window.getWindows())
-            if (window.isShowing() && containsTooltip(window, text))
-                return true;
-        return false;
+        return findShowingTooltip(text, Window.getWindows()) != null;
     }
 
-    private static boolean containsTooltip(Container parent, String text) {
-        for (Component child : parent.getComponents()) {
-            if (!child.isShowing())
+    private static JToolTip findShowingTooltip(String text, Component[] components) {
+        for (Component component : components) {
+            if (!component.isShowing())
                 continue;
-            if (child instanceof JToolTip && text.equals(((JToolTip) child).getTipText()))
-                return true;
-            if (child instanceof Container && containsTooltip((Container) child, text))
-                return true;
+            if (component instanceof JToolTip && text.equals(((JToolTip) component).getTipText()))
+                return (JToolTip) component;
+            if (component instanceof Container) {
+                final JToolTip tooltip = findShowingTooltip(text, ((Container) component).getComponents());
+                if (tooltip != null)
+                    return tooltip;
+            }
         }
-        return false;
+        return null;
     }
 
     @Test
