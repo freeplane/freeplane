@@ -206,7 +206,7 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
             links.add(captureConnector(view, connector, content, ids));
         JsonObject manifest = new JsonObject();
         manifest.addProperty("rootId", ids.get(context.root.getNode()));
-        manifest.addProperty("mapBackgroundColor", ColorUtils.colorToRGBAString(context.mapBackground));
+        manifest.addProperty("mapBackgroundColor", ColorUtils.colorToRGBAString(view.getBackground()));
         manifest.add("nodes", records);
         manifest.add("links", links);
         manifest.add("summaries", summaries);

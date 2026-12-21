@@ -9,6 +9,7 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.awt.Color;
 import java.awt.Component;
 import java.awt.Font;
 import java.awt.Graphics;
@@ -263,6 +264,18 @@ public class ExportDynamicSvgTest {
         JsonObject payload = DynamicSvgDocumentTest.manifest(read(output));
         assertThat(node(payload, failing).get("noteHtml").getAsString()).contains("Invalid note formula");
         assertThat(node(payload, sibling).get("label").getAsString()).isEqualTo("other node");
+    }
+
+    @Test
+    public void exportsMapBackgroundColorWithOpacity() throws Exception {
+        map.onEdt(() -> { map.view.setBackground(new Color(0x12, 0x34, 0xab, 0x66)); return null; });
+        Path output = temporary.getRoot().toPath().resolve("background.html");
+
+        export(registeredEngine(), output);
+
+        assertThat(errors).isEmpty();
+        assertThat(DynamicSvgDocumentTest.manifest(read(output)).get("mapBackgroundColor").getAsString())
+                .isEqualTo("#1234ab66");
     }
 
     @Test

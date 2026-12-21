@@ -207,6 +207,18 @@ public class DynamicSvgBrowserTest {
     }
 
     @Test
+    public void displaysTheExportedMapBackgroundColor() throws Exception {
+        map.onEdt(() -> { map.view.setBackground(new Color(18, 52, 171, 102)); return null; });
+        Path file = directory.resolve("background.html");
+        exportCurrentMap(file);
+
+        open(file);
+
+        assertThat(js("return getComputedStyle(document.getElementById('canvas')).backgroundColor"))
+                .isEqualTo("rgba(18, 52, 171, 0.4)");
+    }
+
+    @Test
     public void foldControlsUpdateTheRenderedMap() {
         node(parent).findElement(By.cssSelector(".toggle circle")).click();
         assertThat(node(leaf).isDisplayed()).isTrue();
@@ -1128,6 +1140,19 @@ public class DynamicSvgBrowserTest {
         assertThat(note.getText()).contains("External image", "Disallowed link");
         assertThat(js("return Boolean(window.noteScriptRan)")).isEqualTo(false);
         assertNoPageErrors();
+    }
+
+    @Test
+    public void rejectsInvalidMapBackgroundColorInTheBrowser() throws Exception {
+        String html = new String(Files.readAllBytes(output), StandardCharsets.UTF_8);
+        JsonObject payload = DynamicSvgDocumentTest.manifest(html);
+
+        payload.remove("mapBackgroundColor");
+        assertManifestRejected(html, payload, "missing background", "Invalid dynamic SVG schema");
+        payload.addProperty("mapBackgroundColor", true);
+        assertManifestRejected(html, payload, "non-string background", "Invalid map background color");
+        payload.addProperty("mapBackgroundColor", "#123456");
+        assertManifestRejected(html, payload, "missing background opacity", "Invalid map background color");
     }
 
     @Test

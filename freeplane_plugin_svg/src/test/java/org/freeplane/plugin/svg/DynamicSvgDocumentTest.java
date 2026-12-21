@@ -124,6 +124,10 @@ public class DynamicSvgDocumentTest {
             DynamicSvgDocument captured = map.onEdt(() -> new ExportDynamicSvg().capture(new MapViewExportCapture(map.view), null, output));
             Map<String, Consumer<JsonObject>> invalid = new LinkedHashMap<>();
             invalid.put("missing field", payload -> payload.getAsJsonArray("nodes").get(0).getAsJsonObject().remove("artwork"));
+            invalid.put("missing map background color", payload -> payload.remove("mapBackgroundColor"));
+            invalid.put("non-string map background color", payload -> payload.addProperty("mapBackgroundColor", true));
+            invalid.put("missing map background opacity", payload -> payload.addProperty("mapBackgroundColor", "#123456"));
+            invalid.put("invalid map background color", payload -> payload.addProperty("mapBackgroundColor", "#123456gg"));
             invalid.put("missing note position", payload -> payload.remove("notePanelPosition"));
             invalid.put("invalid note position", payload -> payload.addProperty("notePanelPosition", "middle"));
             invalid.put("missing link icon bounds", payload -> payload.getAsJsonArray("nodes").get(1).getAsJsonObject().remove("linkIconBounds"));

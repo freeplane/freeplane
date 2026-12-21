@@ -204,7 +204,7 @@ public final class DynamicSvgTestMap implements AutoCloseable {
         view.attachRootViewForTest(nativeView(model.getRootNode()));
         view.setBackground(Color.WHITE);
         view.replaceSelection(new NodeView[]{nativeView(model.getRootNode())});
-        JViewport viewport = new JViewport();
+        JViewport viewport = new MapViewScrollPane.MapViewPort();
         viewport.setView(view);
         viewport.setSize(800, 600);
         view.setSize(1600, 1200);

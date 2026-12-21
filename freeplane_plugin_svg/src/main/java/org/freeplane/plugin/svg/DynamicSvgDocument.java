@@ -70,6 +70,7 @@ final class DynamicSvgDocument {
     private void validate(JsonObject payload) {
         fields(payload, "rootId mapBackgroundColor nodes links summaries fontFaces glyphPaths notePanelPosition");
         require(string(payload.get("rootId")), "root ID");
+        require(isRgbaColor(payload.get("mapBackgroundColor")), "map background color");
         JsonElement notePanelPosition = payload.get("notePanelPosition");
         require(string(notePanelPosition) && Arrays.asList("top", "left", "right", "bottom")
                 .contains(notePanelPosition.getAsString()), "note panel position");
@@ -181,6 +182,10 @@ final class DynamicSvgDocument {
 
     private boolean string(JsonElement value) {
         return value.isJsonPrimitive() && value.getAsJsonPrimitive().isString();
+    }
+
+    private boolean isRgbaColor(JsonElement value) {
+        return string(value) && value.getAsString().matches("#[0-9a-fA-F]{8}");
     }
 
     private boolean nonemptyString(JsonElement value) {

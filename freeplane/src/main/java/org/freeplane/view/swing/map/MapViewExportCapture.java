@@ -1,6 +1,8 @@
 package org.freeplane.view.swing.map;
 
-import java.awt.*;
+import java.awt.Font;
+import java.awt.Graphics2D;
+import java.awt.Rectangle;
 import java.awt.geom.Rectangle2D;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -61,7 +63,7 @@ public final class MapViewExportCapture {
             List<NodeView> nodes = new ArrayList<>();
             unfoldForExport(view.getRoot(), initialFolding, viewFolding, nodes);
             view.prepareForExport();
-            context = new ExportContext(view.getRoot(), nodes, initialFolding, view.getBackground());
+            context = new ExportContext(view.getRoot(), nodes, initialFolding);
             return capture.apply(context);
         } finally {
             if (context != null)
@@ -110,14 +112,12 @@ public final class MapViewExportCapture {
         public final NodeView root;
         public final List<NodeView> nodes;
         public final Map<NodeModel, Boolean> initialFolding;
-        public final  Color mapBackground;
         private boolean active = true;
 
-        private ExportContext(NodeView root, List<NodeView> nodes, Map<NodeModel, Boolean> initialFolding, Color mapBackground) {
+        private ExportContext(NodeView root, List<NodeView> nodes, Map<NodeModel, Boolean> initialFolding) {
             this.root = root;
             this.nodes = Collections.unmodifiableList(new ArrayList<>(nodes));
             this.initialFolding = Collections.unmodifiableMap(new LinkedHashMap<>(initialFolding));
-            this.mapBackground = mapBackground;
         }
 
         public Rectangle2D paintNode(NodeView node, Graphics2D graphics) {
