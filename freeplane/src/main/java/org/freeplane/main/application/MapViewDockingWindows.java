@@ -134,6 +134,8 @@ class MapViewDockingWindows implements IMapViewChangeListener, PropertyChangeLis
 	private boolean mPaneSelectionUpdate = true;
 	private boolean loadingLayoutFromObjectInputStream;
 	private byte[] emptyConfigurations;
+	private static final String MAP_NAVIGATION_BY_RECENT_USE = "map_navigation_by_recent_use";
+	private final MapViewRecency<Component> mapViewRecency = new MapViewRecency<>();
 	private final MapViewSerializer viewSerializer;
 	private DockingWindowsTheme theme;
 	private Dimension capturedWindowSize = null;
@@ -560,6 +562,7 @@ class MapViewDockingWindows implements IMapViewChangeListener, PropertyChangeLis
 		if (pNewMap == null) {
 			return;
 		}
+		mapViewRecency.activate(pNewMap);
 		if(loadingLayoutFromObjectInputStream) {
             if(mapViews.contains(pNewMap))
                 return;
@@ -647,6 +650,7 @@ class MapViewDockingWindows implements IMapViewChangeListener, PropertyChangeLis
 
     @Override
     public void afterViewClose(final Component pOldMapView) {
+        mapViewRecency.remove(pOldMapView);
         pOldMapView.removePropertyChangeListener(MapView.TITLE_REFRESH_PROPERTY, this);
         ((MapView) pOldMapView).setCustomizedTabNameSupplier(null);
         for (int i = 0; i < mapViews.size(); ++i) {
@@ -848,12 +852,29 @@ class MapViewDockingWindows implements IMapViewChangeListener, PropertyChangeLis
         return MapDisplayNameResolver.resolveLabel((MapView) mapViewComponent);
 	}
 
+	void installMapViewCycleEnd() {
+		KeyboardFocusManager.getCurrentKeyboardFocusManager()
+		    .addKeyEventDispatcher(new MapViewCycleEndListener(mapViewRecency::endCycle));
+	}
+
+	private boolean cycleMostRecentlyUsedMapView(int direction) {
+		if (!ResourceController.getResourceController().getBooleanProperty(MAP_NAVIGATION_BY_RECENT_USE))
+			return false;
+		final Component target = mapViewRecency.cycle(direction);
+		if (target == null)
+			return false;
+		Controller.getCurrentController().getMapViewManager().changeToMapView(target);
+		return true;
+	}
+
 	public void selectNextMapView() {
-		selectMap(1);
+		if (!cycleMostRecentlyUsedMapView(1))
+			selectMap(1);
 	}
 
 	public void selectPreviousMapView() {
-		selectMap(-1);
+		if (!cycleMostRecentlyUsedMapView(-1))
+			selectMap(-1);
 	}
 
 	private void selectMap(final int tabIndexChange) {
