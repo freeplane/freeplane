@@ -43,6 +43,7 @@ import javax.swing.SwingUtilities;
 import org.apache.batik.svggen.SVGGraphics2D;
 import org.freeplane.core.resources.ResourceController;
 import org.freeplane.core.ui.components.UITools;
+import org.freeplane.core.util.ColorUtils;
 import org.freeplane.core.util.HtmlUtils;
 import org.freeplane.core.util.Hyperlink;
 import org.freeplane.core.util.LogUtils;
@@ -205,6 +206,7 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
             links.add(captureConnector(view, connector, content, ids));
         JsonObject manifest = new JsonObject();
         manifest.addProperty("rootId", ids.get(context.root.getNode()));
+        manifest.addProperty("mapBackgroundColor", ColorUtils.colorToRGBAString(context.mapBackground));
         manifest.add("nodes", records);
         manifest.add("links", links);
         manifest.add("summaries", summaries);

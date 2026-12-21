@@ -68,7 +68,7 @@ final class DynamicSvgDocument {
     }
 
     private void validate(JsonObject payload) {
-        fields(payload, "rootId nodes links summaries fontFaces glyphPaths notePanelPosition");
+        fields(payload, "rootId mapBackgroundColor nodes links summaries fontFaces glyphPaths notePanelPosition");
         require(string(payload.get("rootId")), "root ID");
         JsonElement notePanelPosition = payload.get("notePanelPosition");
         require(string(notePanelPosition) && Arrays.asList("top", "left", "right", "bottom")

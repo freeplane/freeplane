@@ -86,7 +86,7 @@
     const fields = (value, names) => { if (!object(value, names.split(' '))) throw new Error('Invalid dynamic SVG schema'); };
     const string = value => typeof value === 'string';
     const point = value => { fields(value, 'x y'); if (!Number.isFinite(value.x) || !Number.isFinite(value.y)) throw new Error('Invalid point'); };
-    fields(data, 'rootId nodes links summaries fontFaces glyphPaths notePanelPosition');
+    fields(data, 'rootId mapBackgroundColor nodes links summaries fontFaces glyphPaths notePanelPosition');
     if (!string(data.rootId) || ![data.nodes, data.links, data.summaries, data.fontFaces, data.glyphPaths].every(Array.isArray)) throw new Error('Invalid manifest');
     if (!['top', 'left', 'right', 'bottom'].includes(data.notePanelPosition)) throw new Error('Invalid note panel position');
     const noteField = value => value === null || (string(value) && value.length > 0);
@@ -183,6 +183,7 @@
   }
   const NS = 'http://www.w3.org/2000/svg';
   const canvas = document.getElementById('canvas'), viewport = document.getElementById('viewport');
+  canvas.style.backgroundColor = data.mapBackgroundColor;
   const nodeLayer = document.getElementById('nodes'), edgeLayer = document.getElementById('edges');
   const linkLayer = document.getElementById('crosslinks');
   const status = document.getElementById('status'), searchInput = document.getElementById('search');
