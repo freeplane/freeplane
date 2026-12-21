@@ -349,6 +349,38 @@ public class DynamicSvgBrowserTest {
     }
 
     @Test
+    public void preservesNodeAndSummaryEdgeColorsAfterFoldingAndUnfolding() throws Exception {
+        map.setEdgeColor(parent, new Color(18, 52, 171, 102));
+        map.setEdgeColor(leaf, Color.BLUE);
+        map.setEdgeColor(summary, Color.RED);
+        map.setEdgeColor(summaryLabel, Color.GREEN);
+        Path file = directory.resolve("edge-colors.html");
+        exportCurrentMap(file);
+        open(file);
+
+        assertThat(stroke(edgeTo(parent))).isEqualTo("rgba(18, 52, 171, 0.4)");
+        assertThat(stroke(summaryBracket(summary))).isEqualTo("rgb(255, 0, 0)");
+        assertThat(stroke(edgeTo(summaryLabel))).isEqualTo("rgb(0, 255, 0)");
+        assertThat(driver.findElements(edgeTo(leaf))).isEmpty();
+
+        WebElement rootToggle = node(map.model.getRootNode()).findElement(By.cssSelector(".toggle"));
+        rootToggle.sendKeys(Keys.SPACE);
+        assertThat(summaryBrackets()).isEmpty();
+        rootToggle.sendKeys(Keys.SPACE);
+        node(parent).findElement(By.cssSelector(".toggle circle")).click();
+
+        assertThat(stroke(edgeTo(parent))).isEqualTo("rgba(18, 52, 171, 0.4)");
+        assertThat(stroke(edgeTo(leaf))).isEqualTo("rgb(0, 0, 255)");
+        assertThat(stroke(summaryBracket(summary))).isEqualTo("rgb(255, 0, 0)");
+        assertThat(stroke(edgeTo(summaryLabel))).isEqualTo("rgb(0, 255, 0)");
+        assertNoPageErrors();
+    }
+
+    private String stroke(By path) {
+        return (String) js("return getComputedStyle(arguments[0]).stroke", driver.findElement(path));
+    }
+
+    @Test
     public void drawsSimulateEdgeAsAnEdgeWithoutChangingFolding() throws Exception {
         NodeModel root = map.model.getRootNode();
         NodeModel sibling = map.add(root, "same column", false);
@@ -356,6 +388,8 @@ public class DynamicSvgBrowserTest {
         parent.setSide(Side.BOTTOM_OR_RIGHT);
         sibling.setSide(Side.BOTTOM_OR_RIGHT);
         left.setSide(Side.TOP_OR_LEFT);
+        map.setEdgeColor(left, new Color(100, 150, 200, 102));
+        map.setEdgeColor(leaf, Color.RED);
         map.connect(parent, leaf, ConnectorShape.EDGE_LIKE);
         map.connect(parent, sibling, ConnectorShape.EDGE_LIKE);
         map.connect(root, left, ConnectorShape.EDGE_LIKE);
@@ -368,6 +402,9 @@ public class DynamicSvgBrowserTest {
         assertThat(driver.findElements(connectorPath(parent, leaf))).isEmpty();
         assertThat(node(leaf).isDisplayed()).isFalse();
         assertSamePathAsParentChildEdge(root, left);
+        assertThat(stroke(connectorPath(root, left))).isEqualTo("rgb(70, 105, 140)");
+        assertThat(js("return Number(getComputedStyle(arguments[0]).strokeOpacity)",
+                driver.findElement(connectorPath(root, left)))).isEqualTo(0.4);
         WebElement sameColumn = driver.findElement(connectorPath(parent, sibling));
         assertThat(sameColumn.isDisplayed()).isTrue();
         assertThat(sameColumn.getDomAttribute("d")).contains(" C");
@@ -381,6 +418,7 @@ public class DynamicSvgBrowserTest {
         node(parent).findElement(By.cssSelector(".toggle circle")).click();
         assertThat(node(leaf).isDisplayed()).isTrue();
         assertSamePathAsParentChildEdge(parent, leaf);
+        assertThat(stroke(connectorPath(parent, leaf))).isEqualTo("rgb(178, 0, 0)");
 
         node(parent).findElement(By.cssSelector(".toggle")).sendKeys(Keys.SPACE);
         assertThat(node(leaf).isDisplayed()).isFalse();
@@ -437,7 +475,6 @@ public class DynamicSvgBrowserTest {
         WebElement connector = driver.findElement(connectorPath(source, target));
         WebElement edge = driver.findElement(By.cssSelector("#edges .edge[data-target-id='" + target.getID() + "']"));
         assertThat(connector.getDomAttribute("d")).isEqualTo(edge.getDomAttribute("d"));
-        assertThat(connector.getCssValue("stroke")).isEqualTo(edge.getCssValue("stroke"));
         assertThat(connector.getCssValue("stroke-width")).isEqualTo(edge.getCssValue("stroke-width"));
         assertThat(connectorArrows(connector)).isEmpty();
     }
@@ -1153,6 +1190,28 @@ public class DynamicSvgBrowserTest {
         assertManifestRejected(html, payload, "non-string background", "Invalid map background color");
         payload.addProperty("mapBackgroundColor", "#123456");
         assertManifestRejected(html, payload, "missing background opacity", "Invalid map background color");
+    }
+
+    @Test
+    public void rejectsInvalidEdgeColorsInTheBrowser() throws Exception {
+        String html = new String(Files.readAllBytes(output), StandardCharsets.UTF_8);
+        JsonObject payload = DynamicSvgDocumentTest.manifest(html);
+        JsonObject branch = manifestNode(payload, parent);
+
+        branch.remove("edgeColor");
+        assertManifestRejected(html, payload, "missing edge color", "Invalid dynamic SVG schema");
+        branch.addProperty("edgeColor", true);
+        assertManifestRejected(html, payload, "non-string edge color", "Invalid edge color");
+        branch.addProperty("edgeColor", "#123456zz");
+        assertManifestRejected(html, payload, "malformed edge color", "Invalid edge color");
+
+        JsonObject invalid = DynamicSvgDocumentTest.manifest(html);
+        JsonObject style = DynamicSvgDocumentTest.simulateEdge(invalid).getAsJsonObject("resolved");
+        style.addProperty("color", "#12345678");
+        assertManifestRejected(html, invalid, "invalid Simulate edge color", "Invalid connector color");
+        style.addProperty("color", "#123456");
+        style.addProperty("alpha", -1);
+        assertManifestRejected(html, invalid, "invalid Simulate edge opacity", "Invalid connector color");
     }
 
     @Test

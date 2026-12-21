@@ -33,6 +33,7 @@ import javax.swing.filechooser.FileFilter;
 import org.freeplane.core.resources.components.IPropertyControlCreator;
 import org.freeplane.core.ui.IndexedTree;
 import org.freeplane.core.ui.components.UITools;
+import org.freeplane.features.edge.EdgeController;
 import org.freeplane.features.export.mindmapmode.ExportController;
 import org.freeplane.features.export.mindmapmode.IExportEngine;
 import org.freeplane.features.filter.Filter;
@@ -437,6 +438,33 @@ public class ExportDynamicSvgTest {
     }
 
     @Test
+    public void exportsResolvedEdgeColorsPerNode() throws Exception {
+        NodeModel root = map.model.getRootNode();
+        NodeModel branch = map.add(root, "branch", true);
+        NodeModel leaf = map.add(branch, "leaf", false);
+        map.addFirstGroupNode(root, "");
+        map.add(root, "member", false);
+        NodeModel summary = map.addSummaryNode(root, "summary");
+        EdgeController edges = mock(EdgeController.class);
+        when(map.mode.getExtension(EdgeController.class)).thenReturn(edges);
+        when(edges.areEdgeColorsAvailable(map.model)).thenReturn(true);
+        when(edges.getEdgeColor(map.model, 1)).thenReturn(new Color(0x12, 0x34, 0xab, 0x66));
+        map.setEdgeColorRule(branch, EdgeController.Rules.BY_BRANCH);
+        map.setEdgeColorRule(leaf, EdgeController.Rules.BY_PARENT);
+        map.setEdgeColor(summary, Color.RED);
+        map.attach();
+        Path output = temporary.getRoot().toPath().resolve("edge-colors.html");
+
+        export(registeredEngine(), output);
+
+        assertThat(errors).isEmpty();
+        JsonObject payload = DynamicSvgDocumentTest.manifest(read(output));
+        assertThat(node(payload, branch).get("edgeColor").getAsString()).isEqualTo("#1234ab66");
+        assertThat(node(payload, leaf).get("edgeColor").getAsString()).isEqualTo("#1234ab66");
+        assertThat(node(payload, summary).get("edgeColor").getAsString()).isEqualTo("#ff0000ff");
+    }
+
+    @Test
     public void exportsAllConnectorShapesWithoutWarnings() throws Exception {
         NodeModel root = map.model.getRootNode();
         NodeModel source = map.add(root, "source", false);
@@ -448,6 +476,7 @@ public class ExportDynamicSvgTest {
         ConnectorModel linearPath = map.connect(target, self, ConnectorShape.LINEAR_PATH);
         ConnectorModel edge = map.connect(source, self, ConnectorShape.EDGE_LIKE);
         ConnectorModel selfEdge = map.connect(self, self, ConnectorShape.EDGE_LIKE);
+        map.setEdgeColor(self, new Color(100, 150, 200, 102));
         when(map.links.getWidth(line)).thenReturn(5);
         when(map.links.getDashArray(line)).thenReturn(new int[]{3, 7});
         when(map.links.getOpacity(line)).thenReturn(123);
@@ -476,9 +505,12 @@ public class ExportDynamicSvgTest {
         assertThat(linearGeometry.keySet()).contains("sourceBend", "targetBend").doesNotContain("sourceControl", "targetControl");
         JsonObject edgeLink = link(links, edge, ConnectorShape.EDGE_LIKE);
         assertThat(edgeLink.get("geometry").isJsonNull()).isTrue();
-        assertThat(edgeLink.getAsJsonObject("resolved").keySet()).containsExactly("shape");
-        assertThat(link(links, selfEdge, ConnectorShape.CUBIC_CURVE).getAsJsonObject("geometry").keySet())
-                .contains("sourceControl", "targetControl");
+        assertThat(edgeLink.getAsJsonObject("resolved").get("color").getAsString()).isEqualTo("#46698c");
+        assertThat(edgeLink.getAsJsonObject("resolved").get("alpha").getAsInt()).isEqualTo(102);
+        JsonObject selfEdgeLink = link(links, selfEdge, ConnectorShape.CUBIC_CURVE);
+        assertThat(selfEdgeLink.getAsJsonObject("geometry").keySet()).contains("sourceControl", "targetControl");
+        assertThat(selfEdgeLink.getAsJsonObject("resolved").get("color").getAsString()).isEqualTo("#0000ff");
+        assertThat(selfEdgeLink.getAsJsonObject("resolved").get("alpha").getAsInt()).isEqualTo(200);
         for (ConnectorModel connector : Arrays.asList(curve, line, selfLine, linearPath, edge, selfEdge)) {
             assertThat(connector.getStartInclination()).isEqualTo(new Point(60, 20));
             assertThat(connector.getEndInclination()).isEqualTo(new Point(60, -20));

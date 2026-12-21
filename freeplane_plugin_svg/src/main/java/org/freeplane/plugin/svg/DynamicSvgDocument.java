@@ -29,6 +29,7 @@ import com.google.gson.JsonObject;
 
 final class DynamicSvgDocument {
     private static final Gson JSON = new GsonBuilder().serializeNulls().create();
+    private static final Pattern RGBA_COLOR = Pattern.compile("#[0-9a-fA-F]{8}");
     private static final Pattern TOKEN = Pattern.compile("__MAP_TITLE__|/\\*__MANIFEST__\\*/|__CSP__|__NOTICE__|__LICENSE__");
     final String title;
     final JsonObject manifest;
@@ -79,7 +80,8 @@ final class DynamicSvgDocument {
         Map<String, JsonObject> nodes = new LinkedHashMap<>();
         for (JsonElement element : payload.getAsJsonArray("nodes")) {
             JsonObject node = element.getAsJsonObject();
-            fields(node, "id parentId label searchText width height artwork topOrLeft firstGroup summary summaryHelper alwaysUnfolded collapsed contentVisible linkHref linkIconBounds noteHtml noteImageText");
+            fields(node, "id parentId label searchText width height artwork edgeColor topOrLeft firstGroup summary summaryHelper alwaysUnfolded collapsed contentVisible linkHref linkIconBounds noteHtml noteImageText");
+            require(isRgbaColor(node.get("edgeColor")), "edge color");
             for (String name : Arrays.asList("id", "label", "searchText", "artwork"))
                 require(string(node.get(name)), "node " + name);
             for (String name : Arrays.asList("parentId", "linkHref"))
@@ -185,7 +187,7 @@ final class DynamicSvgDocument {
     }
 
     private boolean isRgbaColor(JsonElement value) {
-        return string(value) && value.getAsString().matches("#[0-9a-fA-F]{8}");
+        return string(value) && RGBA_COLOR.matcher(value.getAsString()).matches();
     }
 
     private boolean nonemptyString(JsonElement value) {
@@ -213,17 +215,16 @@ final class DynamicSvgDocument {
         }
         require(link.get("resolved").isJsonObject(), "connector style");
         JsonObject style = link.getAsJsonObject("resolved");
-        require(style.has("shape") && string(style.get("shape")), "connector shape");
+        fields(style, "color alpha shape");
+        require(string(style.get("shape")), "connector shape");
+        require(string(style.get("color")) && style.get("color").getAsString().matches("#[0-9a-fA-F]{6}"), "connector color");
+        integer(style.get("alpha"), 0, 255);
         String shape = style.get("shape").getAsString();
         if (shape.equals("EDGE_LIKE")) {
-            fields(style, "shape");
             require(link.get("geometry").isJsonNull() && !link.get("sourceId").equals(link.get("targetId")),
                     "Simulate edge requires different endpoints and no captured geometry");
             return;
         }
-        fields(style, "color alpha shape");
-        require(string(style.get("color")) && style.get("color").getAsString().matches("#[0-9a-fA-F]{6}"), "connector color");
-        integer(style.get("alpha"), 0, 255);
         require(link.get("geometry").isJsonObject(), "connector geometry");
         JsonObject geometry = link.getAsJsonObject("geometry");
         String[] pathPoints;

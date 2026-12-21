@@ -63,12 +63,15 @@ import org.freeplane.core.ui.IMouseListener;
 import org.freeplane.core.ui.IUserInputListenerFactory;
 import org.freeplane.core.ui.components.MultipleImageIcon;
 import org.freeplane.core.util.Compat;
+import org.freeplane.core.util.ConstantObject;
 import org.freeplane.core.util.Hyperlink;
 import org.freeplane.core.util.ObjectRule;
+import org.freeplane.core.util.RuleReference;
 import org.freeplane.features.attribute.Attribute;
 import org.freeplane.features.attribute.AttributeController;
 import org.freeplane.features.attribute.AttributeRegistry;
 import org.freeplane.features.attribute.NodeAttributeTableModel;
+import org.freeplane.features.edge.EdgeController;
 import org.freeplane.features.export.mindmapmode.ExportController;
 import org.freeplane.features.export.mindmapmode.IExportEngine;
 import org.freeplane.features.filter.Filter;
@@ -246,6 +249,14 @@ public final class DynamicSvgTestMap implements AutoCloseable {
     }
 
     public NodeView node(NodeModel model) { return nativeView(model); }
+
+    public void setEdgeColor(NodeModel node, Color color) {
+        nativeView(node).setEdgeColorRule(new ConstantObject<>(color));
+    }
+
+    public void setEdgeColorRule(NodeModel node, EdgeController.Rules rule) {
+        nativeView(node).setEdgeColorRule(new RuleReference<>(rule));
+    }
 
     public void configureLabel(NodeModel node, Font font, int maximumWidth) {
         NativeNodeView view = nativeView(node);
@@ -469,15 +480,18 @@ public final class DynamicSvgTestMap implements AutoCloseable {
             main.setText(node.getText());
             main.setBounds(0, 0, 280, 35);
             getContent().setBounds(0, 0, 280, 60);
-            // The headless fixture bypasses NodeView.updateEdge(), which normally supplies this rule.
+            setEdgeColorRule(new ConstantObject<>(EdgeController.STANDARD_EDGE_COLOR));
+            node.addViewer(this);
+        }
+
+        void setEdgeColorRule(ObjectRule<Color, EdgeController.Rules> rule) {
             try {
                 Field edgeColor = NodeView.class.getDeclaredField("edgeColor");
                 edgeColor.setAccessible(true);
-                edgeColor.set(this, mock(ObjectRule.class));
+                edgeColor.set(this, rule);
             } catch (ReflectiveOperationException failure) {
                 throw new AssertionError(failure);
             }
-            node.addViewer(this);
         }
 
         void syncChildren() {
