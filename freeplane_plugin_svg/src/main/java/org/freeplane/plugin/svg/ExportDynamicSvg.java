@@ -43,6 +43,7 @@ import javax.swing.SwingUtilities;
 import org.apache.batik.svggen.SVGGraphics2D;
 import org.freeplane.core.resources.ResourceController;
 import org.freeplane.core.ui.components.UITools;
+import org.freeplane.core.util.ColorUtils;
 import org.freeplane.core.util.HtmlUtils;
 import org.freeplane.core.util.Hyperlink;
 import org.freeplane.core.util.LogUtils;
@@ -188,6 +189,7 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
                 record.addProperty("artwork", "");
                 record.add("linkIconBounds", JsonNull.INSTANCE);
             }
+            record.addProperty("edgeColor", ColorUtils.colorToRGBAString(node.getEdgeColor()));
             record.addProperty("topOrLeft", node.isTopOrLeft());
             record.addProperty("firstGroup", node.isFirstGroupNode());
             record.addProperty("summary", node.isSummary());
@@ -205,6 +207,7 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
             links.add(captureConnector(view, connector, content, ids));
         JsonObject manifest = new JsonObject();
         manifest.addProperty("rootId", ids.get(context.root.getNode()));
+        manifest.addProperty("mapBackgroundColor", ColorUtils.colorToRGBAString(view.getBackground()));
         manifest.add("nodes", records);
         manifest.add("links", links);
         manifest.add("summaries", summaries);
@@ -453,15 +456,12 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
         result.addProperty("targetId", ids.get(model.getTarget()));
         result.add("resolved", resolved);
         resolved.addProperty("shape", shape.name());
-        if (shape == ConnectorShape.EDGE_LIKE) {
-            result.add("geometry", JsonNull.INSTANCE);
-        } else {
-            Color color = links.getColor(model);
-            resolved.addProperty("color", String.format(java.util.Locale.ROOT, "#%02x%02x%02x",
-                    color.getRed(), color.getGreen(), color.getBlue()));
-            resolved.addProperty("alpha", links.getOpacity(model));
-            result.add("geometry", captureConnectorGeometry(view, model, source, target, shape, sourceId));
-        }
+        boolean simulatesEdge = shape == ConnectorShape.EDGE_LIKE;
+        Color color = simulatesEdge ? target.getEdgeColor().darker() : links.getColor(model);
+        resolved.addProperty("color", ColorUtils.colorToString(color));
+        resolved.addProperty("alpha", simulatesEdge ? color.getAlpha() : links.getOpacity(model));
+        result.add("geometry", simulatesEdge ? JsonNull.INSTANCE
+                : captureConnectorGeometry(view, model, source, target, shape, sourceId));
         return result;
     }
 

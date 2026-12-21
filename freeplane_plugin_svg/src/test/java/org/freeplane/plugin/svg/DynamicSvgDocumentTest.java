@@ -124,6 +124,13 @@ public class DynamicSvgDocumentTest {
             DynamicSvgDocument captured = map.onEdt(() -> new ExportDynamicSvg().capture(new MapViewExportCapture(map.view), null, output));
             Map<String, Consumer<JsonObject>> invalid = new LinkedHashMap<>();
             invalid.put("missing field", payload -> payload.getAsJsonArray("nodes").get(0).getAsJsonObject().remove("artwork"));
+            invalid.put("missing map background color", payload -> payload.remove("mapBackgroundColor"));
+            invalid.put("non-string map background color", payload -> payload.addProperty("mapBackgroundColor", true));
+            invalid.put("missing map background opacity", payload -> payload.addProperty("mapBackgroundColor", "#123456"));
+            invalid.put("invalid map background color", payload -> payload.addProperty("mapBackgroundColor", "#123456gg"));
+            invalid.put("missing edge color", payload -> firstNode(payload).remove("edgeColor"));
+            invalid.put("non-string edge color", payload -> firstNode(payload).addProperty("edgeColor", true));
+            invalid.put("invalid edge color", payload -> firstNode(payload).addProperty("edgeColor", "#123456"));
             invalid.put("missing note position", payload -> payload.remove("notePanelPosition"));
             invalid.put("invalid note position", payload -> payload.addProperty("notePanelPosition", "middle"));
             invalid.put("missing link icon bounds", payload -> payload.getAsJsonArray("nodes").get(1).getAsJsonObject().remove("linkIconBounds"));
@@ -179,13 +186,16 @@ public class DynamicSvgDocumentTest {
                 geometry.add("sourceBend", geometry.remove("sourceControl"));
                 geometry.remove("targetControl");
             });
-            invalid.put("Simulate edge with geometry", payload -> firstLink(payload).add("resolved", simulateEdgeStyle()));
+            invalid.put("Simulate edge with geometry", payload ->
+                    firstLink(payload).getAsJsonObject("resolved").addProperty("shape", "EDGE_LIKE"));
             invalid.put("Simulate edge with identical IDs", payload -> {
-                JsonObject link = firstLink(payload);
+                JsonObject link = simulateEdge(payload);
                 link.add("targetId", link.get("sourceId"));
-                link.add("resolved", simulateEdgeStyle());
-                link.add("geometry", JsonNull.INSTANCE);
             });
+            invalid.put("invalid Simulate edge color", payload ->
+                    simulateEdge(payload).getAsJsonObject("resolved").addProperty("color", "#12345678"));
+            invalid.put("invalid Simulate edge opacity", payload ->
+                    simulateEdge(payload).getAsJsonObject("resolved").addProperty("alpha", 256));
             invalid.put("malformed connector point", payload -> firstLink(payload).getAsJsonObject("geometry")
                     .addProperty("sourceAnchor", 5));
             invalid.put("non-finite connector coordinate", payload -> firstLink(payload).getAsJsonObject("geometry")
@@ -226,10 +236,15 @@ public class DynamicSvgDocumentTest {
         return payload.getAsJsonArray("links").get(0).getAsJsonObject();
     }
 
-    private static JsonObject simulateEdgeStyle() {
-        JsonObject style = new JsonObject();
-        style.addProperty("shape", "EDGE_LIKE");
-        return style;
+    private static JsonObject firstNode(JsonObject payload) {
+        return payload.getAsJsonArray("nodes").get(0).getAsJsonObject();
+    }
+
+    static JsonObject simulateEdge(JsonObject payload) {
+        JsonObject link = firstLink(payload);
+        link.getAsJsonObject("resolved").addProperty("shape", "EDGE_LIKE");
+        link.add("geometry", JsonNull.INSTANCE);
+        return link;
     }
 
     static JsonObject glyphPath(String d, String fillRule) {

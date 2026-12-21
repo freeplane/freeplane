@@ -20,7 +20,7 @@
   @media (max-width: 850px) { h1 { flex-basis: 140px; } input { width: 170px; } }
   #status { color: #586779; font-size: 12px; }
   #map-and-notes { position: relative; display: flex; flex: 1; flex-direction: column; min-height: 0; }
-  #canvas { display: block; flex: 1; min-width: 0; min-height: 0; width: 100%; touch-action: none; cursor: grab; background: #d6e8e8ff; user-select: none; -webkit-user-select: none; }
+  #canvas { display: block; flex: 1; min-width: 0; min-height: 0; width: 100%; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
   [data-note-size="100"] #canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
   [data-note-size="100"] #canvas, [data-note-size="100"] #canvas * { visibility: hidden !important; }
   #note-panel { flex: none; flex-direction: column; min-width: 0; min-height: 0; max-width: 100%; max-height: 100%; overflow: hidden; background: white; border: 1px solid #d8dfe8; }
@@ -44,8 +44,8 @@
   #canvas.select-mode, #canvas.select-mode * { user-select: text; -webkit-user-select: text; }
   #canvas.selection-key-held { cursor: default; }
   #canvas.selection-key-held .artwork, #canvas.selection-key-held .artwork * { cursor: text; }
-  .edge { fill: none; stroke: #a2afc0; stroke-width: 1.5; }
-  .summary-edge { fill: none; stroke: #62788b; stroke-width: 1.8; }
+  .edge { fill: none; stroke-width: 1.5; }
+  .summary-edge { fill: none; stroke-width: 1.8; }
   .crosslink { fill: none; }
   .artwork { user-select: text; -webkit-user-select: text; }
   .artwork [font-family^="export-font-"] { font-synthesis: none; }
@@ -85,18 +85,21 @@
       && Object.keys(value).length === fields.length && fields.every(key => Object.hasOwn(value, key));
     const fields = (value, names) => { if (!object(value, names.split(' '))) throw new Error('Invalid dynamic SVG schema'); };
     const string = value => typeof value === 'string';
+    const isRgbaColor = value => string(value) && /^#[0-9a-f]{8}$/i.test(value);
     const point = value => { fields(value, 'x y'); if (!Number.isFinite(value.x) || !Number.isFinite(value.y)) throw new Error('Invalid point'); };
-    fields(data, 'rootId nodes links summaries fontFaces glyphPaths notePanelPosition');
+    fields(data, 'rootId mapBackgroundColor nodes links summaries fontFaces glyphPaths notePanelPosition');
     if (!string(data.rootId) || ![data.nodes, data.links, data.summaries, data.fontFaces, data.glyphPaths].every(Array.isArray)) throw new Error('Invalid manifest');
+    if (!isRgbaColor(data.mapBackgroundColor)) throw new Error('Invalid map background color');
     if (!['top', 'left', 'right', 'bottom'].includes(data.notePanelPosition)) throw new Error('Invalid note panel position');
     const noteField = value => value === null || (string(value) && value.length > 0);
     const ids = new Map();
     data.nodes.forEach(n => {
-      fields(n, 'id parentId label searchText width height artwork topOrLeft firstGroup summary summaryHelper alwaysUnfolded collapsed contentVisible linkHref linkIconBounds noteHtml noteImageText');
+      fields(n, 'id parentId label searchText width height artwork edgeColor topOrLeft firstGroup summary summaryHelper alwaysUnfolded collapsed contentVisible linkHref linkIconBounds noteHtml noteImageText');
       if (![n.id, n.label, n.searchText, n.artwork].every(string) || !n.id || ids.has(n.id)
           || !(n.parentId === null || string(n.parentId)) || !(n.linkHref === null || string(n.linkHref))
           || ![n.topOrLeft, n.firstGroup, n.summary, n.summaryHelper, n.alwaysUnfolded, n.collapsed, n.contentVisible].every(v => typeof v === 'boolean')
           || ![n.width, n.height].every(v => Number.isFinite(v) && v >= 0)) throw new Error('Invalid node');
+      if (!isRgbaColor(n.edgeColor)) throw new Error('Invalid edge color');
       if (n.linkIconBounds !== null) {
         fields(n.linkIconBounds, 'x y width height');
         const {x, y, width, height} = n.linkIconBounds;
@@ -120,19 +123,18 @@
       fields(link, 'sourceId targetId resolved geometry');
       if (!ids.get(link.sourceId)?.contentVisible || !ids.get(link.targetId)?.contentVisible) throw new Error('Invalid connector endpoint');
       const style = link.resolved, g = link.geometry;
-      if (style?.shape === 'EDGE_LIKE') {
-        fields(style, 'shape');
+      fields(style, 'color alpha shape');
+      if (!string(style.color) || !/^#[0-9a-f]{6}$/i.test(style.color)
+          || !Number.isInteger(style.alpha) || style.alpha < 0 || style.alpha > 255) throw new Error('Invalid connector color');
+      if (style.shape === 'EDGE_LIKE') {
         if (g !== null || link.sourceId === link.targetId) throw new Error('Invalid Simulate edge connector');
         return;
       }
-      fields(style, 'color alpha shape');
       const extraPoints = connectorPoints.get(style.shape);
       if (!extraPoints) throw new Error('Invalid connector shape');
       const points = ['sourceAnchor', 'targetAnchor', ...extraPoints];
       fields(g, 'zoom arrowPolygons strokeWidth strokeDash strokeCap strokeJoin ' + points.join(' '));
-      if (!string(style.color) || !/^#[0-9a-f]{6}$/i.test(style.color)
-          || !Number.isInteger(style.alpha) || style.alpha < 0 || style.alpha > 255
-          || g.zoom !== 1 || !Number.isFinite(g.strokeWidth) || g.strokeWidth <= 0
+      if (g.zoom !== 1 || !Number.isFinite(g.strokeWidth) || g.strokeWidth <= 0
           || ![0,1,2].includes(g.strokeCap) || ![0,1,2].includes(g.strokeJoin)
           || !Array.isArray(g.strokeDash) || !g.strokeDash.every(v => Number.isFinite(v) && v >= 0) || !Array.isArray(g.arrowPolygons)) throw new Error('Invalid connector');
       points.forEach(name => point(g[name]));
@@ -183,6 +185,7 @@
   }
   const NS = 'http://www.w3.org/2000/svg';
   const canvas = document.getElementById('canvas'), viewport = document.getElementById('viewport');
+  canvas.style.backgroundColor = data.mapBackgroundColor;
   const nodeLayer = document.getElementById('nodes'), edgeLayer = document.getElementById('edges');
   const linkLayer = document.getElementById('crosslinks');
   const status = document.getElementById('status'), searchInput = document.getElementById('search');
@@ -435,7 +438,7 @@
     const mid = (summary.minY + summary.maxY) / 2;
     const endX = target.left ? target.x + target.width : target.x;
     const endY = target.y + target.height / 2;
-    edgeLayer.append(el('path', { class: 'summary-edge', 'data-target-id': target.id,
+    edgeLayer.append(el('path', { class: 'summary-edge', stroke: target.edgeColor, 'data-target-id': target.id,
       d: `M${summary.bracketX},${mid} L${endX},${endY}` }));
   }
   function drawNodeEdge(node, drawnBrackets) {
@@ -453,7 +456,8 @@
       }
       if (!parent?.visible || !isContent(parent)) return;
     } else if (!isContent(parent) && !parent.summary) return;
-    edgeLayer.append(el('path', { class: 'edge', 'data-target-id': node.id, d: nodeEdgePath(parent, node, node.left) }));
+    edgeLayer.append(el('path', { class: 'edge', stroke: node.edgeColor, 'data-target-id': node.id,
+      d: nodeEdgePath(parent, node, node.left) }));
   }
   function simulateEdgePath(from, to) {
     if (to.x + to.width < from.x) return nodeEdgePath(from, to, true);
@@ -462,7 +466,8 @@
   }
   function drawConnector(link, from, to) {
     const style = link.resolved, geometry = link.geometry;
-    const path = el('path', { class: 'crosslink', 'data-source-id': from.id, 'data-target-id': to.id });
+    const color = { stroke: style.color, 'stroke-opacity': style.alpha / 255 };
+    const path = el('path', { class: 'crosslink', 'data-source-id': from.id, 'data-target-id': to.id, ...color });
     const title = el('title'); title.textContent = `${from.label} → ${to.label}`; path.append(title);
     if (style.shape === 'EDGE_LIKE') {
       path.classList.add('edge');
@@ -485,7 +490,7 @@
       default: throw new Error('Unsupported native connector capture');
     }
     const stroke = {
-      stroke: style.color, 'stroke-width': geometry.strokeWidth, 'stroke-opacity': style.alpha / 255,
+      'stroke-width': geometry.strokeWidth,
       'stroke-dasharray': geometry.strokeDash.length ? geometry.strokeDash.join(' ') : 'none',
       'stroke-linecap': ['butt', 'round', 'square'][geometry.strokeCap], 'stroke-linejoin': ['miter', 'round', 'bevel'][geometry.strokeJoin]
     };
@@ -500,7 +505,7 @@
     const alongX = isLine ? (x2 - x1) / length : 1, alongY = isLine ? (y2 - y1) / length : 0;
     geometry.arrowPolygons.forEach(arrow => {
       const x = arrow.end === 'source' ? x1 : x2, y = arrow.end === 'source' ? y1 : y2;
-      linkLayer.append(el('polygon', { ...stroke, 'data-arrow-end': arrow.end,
+      linkLayer.append(el('polygon', { ...color, ...stroke, 'data-arrow-end': arrow.end,
         points: arrow.points.map(p => `${x + p.x * alongX - p.y * alongY},${y + p.x * alongY + p.y * alongX}`).join(' '),
         fill: style.color, 'fill-opacity': style.alpha / 255 }));
     });
@@ -566,7 +571,8 @@
     });
     drawnBrackets.forEach(s => {
       const tick = s.members[0].left ? 12 : -12, x = s.bracketX;
-      edgeLayer.append(el('path', { class: 'summary-edge', 'data-summary-id': s.markerId, d: `M${x + tick},${s.minY} H${x} V${s.maxY} H${x + tick}` }));
+      edgeLayer.append(el('path', { class: 'summary-edge', stroke: byId.get(s.markerId).edgeColor, 'data-summary-id': s.markerId,
+        d: `M${x + tick},${s.minY} H${x} V${s.maxY} H${x + tick}` }));
       s.labels.filter(n => n.visible && !n.summaryHelper).forEach(n => drawSummaryEdge(s, n));
     });
     visibleLinks = 0;
