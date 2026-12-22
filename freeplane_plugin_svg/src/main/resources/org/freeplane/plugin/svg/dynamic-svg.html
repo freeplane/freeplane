@@ -26,8 +26,11 @@
   #note-panel { flex: none; flex-direction: column; min-width: 0; min-height: 0; max-width: 100%; max-height: 100%; overflow: hidden; background: white; border: 1px solid #d8dfe8; }
   #note-panel:not([hidden]) { display: flex; }
   .note-controls { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px 8px; }
-  .note-controls h2 { margin: 0 4px 0 0; font-size: inherit; }
   .note-controls button[aria-pressed="true"] { background: #dceaff; border-color: #175cce; }
+  .note-toggle { display: flex; align-items: center; gap: 6px; margin-right: 4px; font-weight: 600; cursor: pointer; }
+  .note-toggle input { flex: none; width: 16px; height: 16px; min-width: 0; margin: 0; padding: 0; }
+  .note-sizes { display: flex; flex-wrap: wrap; gap: 4px; }
+  .note-sizes[hidden] { display: none; }
   .note-size-fill { transform: rotate(-90deg); transform-box: view-box; transform-origin: center; }
   [data-note-position="top"] .note-size-fill { transform: rotate(90deg); }
   [data-note-position="left"] .note-size-fill { transform: none; }
@@ -254,52 +257,55 @@
     const panel = document.createElement('section');
     panel.id = 'note-panel'; panel.hidden = true; panel.setAttribute('aria-label', 'Notes');
     const controls = document.createElement('div'); controls.className = 'note-controls';
-    const heading = document.createElement('h2'); heading.textContent = 'Notes';
-    controls.append(heading);
-    const content = document.createElement('div'); content.id = 'note-content'; content.tabIndex = 0; content.hidden = true;
+    const toggleLabel = document.createElement('label'); toggleLabel.className = 'note-toggle';
+    const enable = document.createElement('input'); enable.type = 'checkbox';
+    toggleLabel.append(enable, document.createTextNode('Notes'));
+    const sizes = document.createElement('div'); sizes.className = 'note-sizes';
+    controls.append(toggleLabel, sizes);
+    const content = document.createElement('div'); content.id = 'note-content'; content.tabIndex = 0;
     const shadow = content.attachShadow({ mode: 'open' });
     const noteBody = document.createElement('div');
     shadow.append(Object.assign(document.createElement('style'), { textContent: noteBaseCss }), noteBody);
     panel.append(controls, content);
     mapAndNotes.append(panel);
+    let hasNote = false, enabled = false, chosen = 25;
+    const buttons = new Map();
+    for (const value of [25, 50, 75, 100]) {
+      const label = `${value}%`;
+      const button = document.createElement('button');
+      button.type = 'button'; button.className = 'icon-button'; button.title = label;
+      button.setAttribute('aria-label', label);
+      const icon = el('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true', focusable: 'false' });
+      icon.append(el('rect', { x: 4, y: 4, width: 16 * value / 100, height: 16, fill: 'currentColor', class: 'note-size-fill' }),
+        el('rect', { x: 4, y: 4, width: 16, height: 16, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5 }));
+      button.append(icon);
+        button.addEventListener('click', () => { chosen = value; render(); });
+        buttons.set(value, button);
+        sizes.append(button);
+    }
+    enable.addEventListener('change', () => { enabled = enable.checked; render(); });
 
-    let percent = 0, selectedButton;
-    function updateSize(show) {
+    function render() {
       const wasHidden = mapIsHidden();
-      if (!wasHidden && show && percent === 100) size();
-      panel.hidden = !show;
+      const percent = enabled ? chosen : 0;
+      if (!wasHidden && hasNote && percent === 100) size();
+      panel.hidden = !hasNote;
       content.hidden = percent === 0;
+      enable.checked = enabled;
+      sizes.hidden = !enabled;
+      for (const [value, button] of buttons) button.setAttribute('aria-pressed', String(enabled && value === chosen));
       panel.style.flexBasis = percent ? `${percent}%` : '';
-      mapAndNotes.dataset.noteSize = show ? percent : '';
+      mapAndNotes.dataset.noteSize = hasNote ? percent : '';
       if (wasHidden && !mapIsHidden() && centerOnRestore) {
         center(centerOnRestore);
         centerOnRestore = null;
       }
     }
-    for (const value of [0, 25, 50, 75, 100]) {
-      const label = `${value}%`;
-      const button = document.createElement('button');
-      button.type = 'button'; button.className = 'icon-button'; button.title = label;
-      button.setAttribute('aria-label', label);
-      button.setAttribute('aria-pressed', value === percent);
-      const icon = el('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true', focusable: 'false' });
-      icon.append(el('rect', { x: 4, y: 4, width: 16 * value / 100, height: 16, fill: 'currentColor', class: 'note-size-fill' }),
-        el('rect', { x: 4, y: 4, width: 16, height: 16, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5 }));
-      button.append(icon);
-      if (value === percent) selectedButton = button;
-      button.addEventListener('click', () => {
-        selectedButton.setAttribute('aria-pressed', 'false');
-        selectedButton = button;
-        selectedButton.setAttribute('aria-pressed', 'true');
-        percent = value;
-        updateSize(true);
-      });
-      controls.append(button);
-    }
     return note => {
-      updateSize(Boolean(note));
+      hasNote = Boolean(note);
       if (note) noteBody.replaceChildren(note.content.cloneNode(true));
       else noteBody.replaceChildren();
+      render();
     };
   }
   function noteLink(href) {
