@@ -34,6 +34,7 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.io.File;
 import java.util.Collection;
+import java.util.Locale;
 
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -414,7 +415,7 @@ public abstract class AFilterComposerDialog extends JDialog implements IMapViewC
 
 		private MoveActionDestination() {
 			String name = name();
-			this.actionKey = name.charAt(0) + name.substring(1).toLowerCase() + "ConditionAction";
+			this.actionKey = name.charAt(0) + name.substring(1).toLowerCase(Locale.ENGLISH) + "ConditionAction";
 		}
 
 	}
