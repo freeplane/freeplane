@@ -5,13 +5,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
+import java.awt.GraphicsConfiguration;
+import java.awt.KeyboardFocusManager;
+import java.awt.MouseInfo;
 import java.awt.Point;
+import java.awt.PointerInfo;
 import java.awt.Rectangle;
 import java.awt.SecondaryLoop;
 import java.awt.Toolkit;
 import java.awt.Window;
 import java.awt.event.MouseEvent;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
 
 import javax.swing.JButton;
@@ -38,6 +45,9 @@ import org.freeplane.view.swing.map.NodeTooltipManager;
 import org.junit.Test;
 
 public class StylesPanelLocalModificationTest {
+    private String expectedTooltip;
+    private long waitStarted;
+
     @Test
     public void showsTooltipDirectlyAboveBadge() throws Exception {
         hoverBadgeAtRowOffsetFromScreenTop(100, (badge, tooltip) ->
@@ -50,7 +60,7 @@ public class StylesPanelLocalModificationTest {
             assertThat(tooltip.y).isEqualTo(badge.y + badge.height));
     }
 
-    private static void hoverBadgeAtRowOffsetFromScreenTop(int offset, BiConsumer<Rectangle, Rectangle> check)
+    private void hoverBadgeAtRowOffsetFromScreenTop(int offset, BiConsumer<Rectangle, Rectangle> check)
             throws Exception {
         try (StyleAssignmentTestFixture fixture = new StyleAssignmentTestFixture()) {
             final IStyle style = fixture.addStyle("Current");
@@ -69,16 +79,12 @@ public class StylesPanelLocalModificationTest {
                     frame.setLocation(screen.x, screen.y + offset);
                     final int row = StylesPanelTestSupport.rowFor(list, style);
                     frame.setSize(list.getWidth(), list.getCellBounds(row, row).height);
-                    showAndFocus(frame, list);
-                    viewport.setViewPosition(list.getCellBounds(row, row).getLocation());
-
-                    final Rectangle badge = badgeBounds(list, style);
-                    hover(list, center(badge));
-                    final JToolTip tooltip = findShowingTooltip(LocalModificationMenu.hintedTooltipFor(1), Window.getWindows());
-                    assertThat(tooltip).isNotNull();
-                    final Point origin = list.getLocationOnScreen();
-                    badge.translate(origin.x, origin.y);
-                    check.accept(badge, new Rectangle(tooltip.getLocationOnScreen(), tooltip.getSize()));
+                    withFocusedList(frame, list, style, () -> {
+                        viewport.setViewPosition(list.getCellBounds(row, row).getLocation());
+                        final Point badge = center(badgeBounds(list, style));
+                        final JToolTip tooltip = hoverUntilTooltipShows(list, badge, LocalModificationMenu.hintedTooltipFor(1));
+                        check.accept(badgeOnScreen(list, style), screenBounds(tooltip));
+                    });
                 }
                 finally {
                     NodeTooltipManager.getSharedInstance().hideTipWindow();
@@ -99,32 +105,34 @@ public class StylesPanelLocalModificationTest {
                 try {
                     LocalModificationTracker.publish(fixture.selected, 1, Collections.singletonList(
                         new LocalModificationTracker.Item("Font size", () -> {})));
-                    final JList<StyleListItem> list = showStyles(frame, fixture.openStylesPanel());
-                    final Point badge = badgeCenter(list, style);
-                    final String hint = LocalModificationMenu.hintedTooltipFor(1);
+                    final StylesPanel panel = fixture.openStylesPanel();
+                    final JList<StyleListItem> list = StylesPanelTestSupport.styleList(panel);
+                    frame.setContentPane(panel);
+                    frame.setSize(600, 400);
+                    withFocusedList(frame, list, style, () -> {
+                        final Point badge = center(badgeBounds(list, style));
+                        final String hint = LocalModificationMenu.hintedTooltipFor(1);
+                        hoverUntilTooltipShows(list, badge, hint);
 
-                    hover(list, badge);
-                    assertThat(isTooltipShowing(hint)).isTrue();
+                        StylesPanelTestSupport.click(list, badge.x, badge.y);
+                        final JPopupMenu menu = (JPopupMenu) MenuSelectionManager.defaultManager().getSelectedPath()[0];
+                        assertThat(menu.isShowing()).isTrue();
+                        assertThat(showingTooltip(hint)).as("badge tooltip after press").isNull();
 
-                    StylesPanelTestSupport.click(list, badge.x, badge.y);
-                    final JPopupMenu menu = (JPopupMenu) MenuSelectionManager.defaultManager().getSelectedPath()[0];
-                    assertThat(menu.isShowing()).isTrue();
-                    assertThat(isTooltipShowing(hint)).as("badge tooltip after press").isFalse();
+                        assertThat(hoverAndWaitForTooltip(list, badge, hint, longerTooltipDelay() + 100))
+                            .as("badge tooltip while menu is open").isNull();
+                        assertThat(menu.isShowing()).isTrue();
 
-                    hover(list, badge);
-                    assertThat(isTooltipShowing(hint)).as("badge tooltip while menu is open").isFalse();
-                    assertThat(menu.isShowing()).isTrue();
+                        final JButton restoreAll = (JButton) ((JPanel) menu.getComponent(0)).getComponent(1);
+                        hoverUntilTooltipShows(restoreAll, new Point(restoreAll.getWidth() / 2, restoreAll.getHeight() / 2),
+                            "format_panel.local_modifications_revert_all");
+                        assertThat(showingTooltip(hint)).as("badge tooltip over Revert all").isNull();
+                        restoreAll.dispatchEvent(new MouseEvent(restoreAll, MouseEvent.MOUSE_EXITED,
+                            System.currentTimeMillis(), 0, -1, -1, 0, false));
 
-                    final JButton restoreAll = (JButton) ((JPanel) menu.getComponent(0)).getComponent(1);
-                    hover(restoreAll, new Point(restoreAll.getWidth() / 2, restoreAll.getHeight() / 2));
-                    assertThat(isTooltipShowing("format_panel.local_modifications_revert_all")).isTrue();
-                    assertThat(isTooltipShowing(hint)).isFalse();
-                    restoreAll.dispatchEvent(new MouseEvent(restoreAll, MouseEvent.MOUSE_EXITED,
-                        System.currentTimeMillis(), 0, -1, -1, 0, false));
-
-                    menu.setVisible(false);
-                    hover(list, badge);
-                    assertThat(isTooltipShowing(hint)).isTrue();
+                        menu.setVisible(false);
+                        hoverUntilTooltipShows(list, badge, hint);
+                    });
                 }
                 finally {
                     NodeTooltipManager.getSharedInstance().hideTipWindow();
@@ -137,24 +145,28 @@ public class StylesPanelLocalModificationTest {
         }
     }
 
-    private static JList<StyleListItem> showStyles(JFrame frame, StylesPanel panel) {
-        final JList<StyleListItem> list = StylesPanelTestSupport.styleList(panel);
-        frame.setContentPane(panel);
-        frame.setSize(600, 400);
-        showAndFocus(frame, list);
-        return list;
-    }
-
-    private static void showAndFocus(JFrame frame, JList<?> list) {
+    private void withFocusedList(JFrame frame, JList<StyleListItem> list, IStyle style, Runnable check) {
         frame.setVisible(true);
         list.requestFocusInWindow();
-        for (int i = 0; i < 100 && frame.getFocusOwner() == null; i++)
-            processEventsFor(20);
-        assertThat(frame.getFocusOwner()).as("focused Styles window").isNotNull();
+        waitStarted = System.nanoTime();
+        try {
+            StylesPanelTestSupport.awaitFocus(list);
+            check.run();
+        }
+        catch (AssertionError failure) {
+            throw new AssertionError(failure.getMessage() + diagnostics(frame, list, style), failure);
+        }
     }
 
-    private static Point badgeCenter(JList<StyleListItem> list, IStyle style) {
-        return center(badgeBounds(list, style));
+    private static Rectangle badgeOnScreen(JList<StyleListItem> list, IStyle style) {
+        final Rectangle badge = badgeBounds(list, style);
+        final Point origin = list.getLocationOnScreen();
+        badge.translate(origin.x, origin.y);
+        return badge;
+    }
+
+    private static Rectangle screenBounds(Component component) {
+        return new Rectangle(component.getLocationOnScreen(), component.getSize());
     }
 
     private static Point center(Rectangle bounds) {
@@ -170,12 +182,33 @@ public class StylesPanelLocalModificationTest {
         return marker;
     }
 
-    private static void hover(Component component, Point point) {
+    private JToolTip hoverUntilTooltipShows(Component component, Point point, String text) {
+        final JToolTip tooltip = hoverAndWaitForTooltip(component, point, text, longerTooltipDelay() + 3000);
+        assertThat(tooltip).as("visible tooltip for %s", component.getClass().getSimpleName()).isNotNull();
+        return tooltip;
+    }
+
+    private JToolTip hoverAndWaitForTooltip(Component component, Point point, String text, int timeoutMillis) {
+        expectedTooltip = text;
+        waitStarted = System.nanoTime();
         for (int id : new int[] {MouseEvent.MOUSE_ENTERED, MouseEvent.MOUSE_MOVED})
             component.dispatchEvent(new MouseEvent(component, id, System.currentTimeMillis(), 0, point.x, point.y, 0, false));
-        final int longerTooltipDelay = Math.max(ToolTipManager.sharedInstance().getInitialDelay(),
+
+        JToolTip tooltip = showingTooltip(text);
+        while (tooltip == null && elapsedMillis() < timeoutMillis) {
+            processEventsFor(20);
+            tooltip = showingTooltip(text);
+        }
+        return tooltip;
+    }
+
+    private long elapsedMillis() {
+        return TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - waitStarted);
+    }
+
+    private static int longerTooltipDelay() {
+        return Math.max(ToolTipManager.sharedInstance().getInitialDelay(),
             NodeTooltipManager.getSharedInstance().getInitialDelay());
-        processEventsFor(longerTooltipDelay + 100);
     }
 
     private static void processEventsFor(int milliseconds) {
@@ -186,23 +219,51 @@ public class StylesPanelLocalModificationTest {
         loop.enter();
     }
 
-    private static boolean isTooltipShowing(String text) {
-        return findShowingTooltip(text, Window.getWindows()) != null;
+    private static JToolTip showingTooltip(String text) {
+        return showingTooltips().stream().filter(tip -> text.equals(tip.getTipText())).findFirst().orElse(null);
     }
 
-    private static JToolTip findShowingTooltip(String text, Component[] components) {
+    private static List<JToolTip> showingTooltips() {
+        final List<JToolTip> tooltips = new ArrayList<>();
+        collectShowingTooltips(Window.getWindows(), tooltips);
+        return tooltips;
+    }
+
+    private static void collectShowingTooltips(Component[] components, List<JToolTip> tooltips) {
         for (Component component : components) {
             if (!component.isShowing())
                 continue;
-            if (component instanceof JToolTip && text.equals(((JToolTip) component).getTipText()))
-                return (JToolTip) component;
-            if (component instanceof Container) {
-                final JToolTip tooltip = findShowingTooltip(text, ((Container) component).getComponents());
-                if (tooltip != null)
-                    return tooltip;
-            }
+            if (component instanceof JToolTip)
+                tooltips.add((JToolTip) component);
+            else if (component instanceof Container)
+                collectShowingTooltips(((Container) component).getComponents(), tooltips);
         }
-        return null;
+    }
+
+    private String diagnostics(JFrame frame, JList<StyleListItem> list, IStyle style) {
+        final KeyboardFocusManager focus = KeyboardFocusManager.getCurrentKeyboardFocusManager();
+        final PointerInfo pointer = MouseInfo.getPointerInfo();
+        final List<String> visible = new ArrayList<>();
+        for (JToolTip tip : showingTooltips())
+            visible.add(tip.getTipText() + " " + screenBounds(tip) + " " + graphics(tip));
+        return "\nTooltip text sought: " + expectedTooltip + "; visible tooltips: " + visible
+            + "\nElapsed: " + elapsedMillis() + " ms; initial delays (ms): NodeTooltipManager="
+            + NodeTooltipManager.getSharedInstance().getInitialDelay() + ", ToolTipManager="
+            + ToolTipManager.sharedInstance().getInitialDelay()
+            + "\nWindow: " + screenBounds(frame) + " " + graphics(frame)
+            + "\nAvailable screen: " + UITools.getAvailableScreenBounds(frame)
+            + "\nList: " + screenBounds(list) + "; badge: " + badgeOnScreen(list, style)
+            + "\nPointer: " + (pointer == null ? null : pointer.getLocation())
+            + "\nFocused window: " + focus.getFocusedWindow() + "\nFocus owner: " + focus.getFocusOwner()
+            + "\nUITools.FONT_SCALE_FACTOR=" + UITools.FONT_SCALE_FACTOR
+            + ", org.freeplane.windows.nativeDpiScaling=" + System.getProperty("org.freeplane.windows.nativeDpiScaling")
+            + ", sun.java2d.uiScale=" + System.getProperty("sun.java2d.uiScale");
+    }
+
+    private static String graphics(Component component) {
+        final GraphicsConfiguration config = component.getGraphicsConfiguration();
+        return config == null ? "no graphics configuration"
+            : config + " device=" + config.getDevice().getIDstring() + " " + config.getDefaultTransform();
     }
 
     @Test
