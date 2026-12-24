@@ -24,6 +24,7 @@ import java.awt.event.FocusEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.awt.geom.Rectangle2D;
 import java.net.URI;
 import java.net.URL;
 import java.util.ArrayList;
@@ -122,6 +123,8 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 	private static final String FOLLOW_SELECTION = "styles.followSelection";
 	private static final String MANAGE_STYLES_MENU = "menu_manageStyles";
 	private static final int HEADER_PADDING = scaled(5);
+	private static final int CURRENT_FRAME_INSET = scaled(2);
+	private static final float CURRENT_FRAME_WIDTH = 3f * UITools.FONT_SCALE_FACTOR;
 	private static final int ASSIGNMENT_SOURCE_SIZE = scaled(14);
 	private static final int CONTENT_ICON_SIZE = scaled(14);
 	private static final String MINIMIZE_OTHER_STYLES = "minimizeOtherStylesWhenExpanding";
@@ -167,9 +170,7 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 
 			@Override
 			public void mouseExited(MouseEvent e) {
-				hoveredIndex = -1;
-				hoveredTarget = null;
-				list.repaint();
+				clearHover();
 			}
 		};
 		list.addMouseListener(mouseHandler);
@@ -184,8 +185,17 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 				scrollToCurrentStyle();
 			}
 		});
+		final JComponent bar = createManageButtonBar();
+		final MouseAdapter panelClick = new MouseAdapter() {
+			@Override
+			public void mousePressed(MouseEvent event) {
+				focusStyleOnPanelClick(event);
+			}
+		};
+		bar.addMouseListener(panelClick);
+		scrollPane.getViewport().addMouseListener(panelClick);
 		add(scrollPane, BorderLayout.CENTER);
-		add(createManageButtonBar(), BorderLayout.NORTH);
+		add(bar, BorderLayout.NORTH);
 		reloadStyles();
 	}
 
@@ -241,6 +251,12 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 		menu.show(invoker, 0, invoker.getHeight());
 	}
 
+	private void clearHover() {
+		hoveredIndex = -1;
+		hoveredTarget = null;
+		list.repaint();
+	}
+
 	private void updateHover(Point point) {
 		int index = list.locationToIndex(point);
 		Target target = null;
@@ -269,16 +285,24 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 		return marker.contains(inCell) && modificationsOf(model.get(index).style) > 0 ? marker : null;
 	}
 
+	private void focusStyleOnPanelClick(MouseEvent event) {
+		if (event.getID() != MouseEvent.MOUSE_PRESSED || !SwingUtilities.isLeftMouseButton(event) || event.isPopupTrigger())
+			return;
+		clearHover();
+		if (list.hasFocus())
+			list.focusCurrentStyle();
+		else
+			list.requestFocusInWindow();
+	}
+
 	private void handleMouse(MouseEvent e) {
 		final Point point = e.getPoint();
 		final int index = list.locationToIndex(point);
-		if (index < 0)
+		final Rectangle cell = index < 0 ? null : list.getCellBounds(index, index);
+		if (cell == null || !cell.contains(point) || !model.get(index).isStyle()) {
+			focusStyleOnPanelClick(e);
 			return;
-		final Rectangle cell = list.getCellBounds(index, index);
-		if (cell == null || !cell.contains(point))
-			return;
-		if (!model.get(index).isStyle())
-			return;
+		}
 		final IStyle style = model.get(index).style;
 		if (e.isPopupTrigger()) {
 			showMenu(style, point, false);
@@ -310,6 +334,8 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 				list.setFocusedIndex(index);
 			assignStyle(style, target == Target.ASSIGN_AND_REMOVE);
 		}
+		else if (inCell.y < layout.edge.height && !layout.accelerator.contains(inCell))
+			focusStyleOnPanelClick(e);
 	}
 
 	private void showMenu(IStyle style, Point location, boolean alignRightEdge) {
@@ -1367,7 +1393,7 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 				paintMenuArrow(g, layout.controls.menu, hovered == Target.MENU);
 				final boolean styleHovered = canAssign && hovered == Target.STYLE;
 				if (focused || styleHovered)
-					paintFocusOrHover(g, minimizedHeight, styleHovered);
+					paintFocusOrHover(g, layout.controls, styleHovered);
 				paintExpandedContents(g, layout);
 			}
 			finally {
@@ -1393,8 +1419,9 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 			if (currentFrameColor == null)
 				currentFrameColor = FreeplaneIconFactory.resolveSVGAccentColor(new Color(0x0071bc));
 			g.setColor(currentFrameColor);
-			g.setStroke(new BasicStroke(3f * UITools.FONT_SCALE_FACTOR));
-			paintRowRectangle(g, scaled(2), height);
+			g.setStroke(new BasicStroke(CURRENT_FRAME_WIDTH));
+			g.drawRect(CURRENT_FRAME_INSET, CURRENT_FRAME_INSET,
+			    getWidth() - 2 * CURRENT_FRAME_INSET - 1, height - 2 * CURRENT_FRAME_INSET - 1);
 		}
 
 		private Font styleFont() {
@@ -1531,17 +1558,18 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 			g.fillRoundRect(bounds.x, bounds.y, bounds.width, bounds.height, arc, arc);
 		}
 
-		private void paintFocusOrHover(Graphics2D g, int height, boolean styleHovered) {
+		private void paintFocusOrHover(Graphics2D g, StyleRowLayout layout, boolean styleHovered) {
 			g.setColor(current ? list.getSelectionForeground() : list.getForeground());
-			final float scale = UITools.FONT_SCALE_FACTOR;
-			g.setStroke(styleHovered ? new BasicStroke(scale)
-			        : new BasicStroke(scale, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10f,
-			            new float[] {2f * scale, 2f * scale}, 0f));
-			paintRowRectangle(g, scaled(5), height);
-		}
-
-		private void paintRowRectangle(Graphics2D g, int inset, int height) {
-			g.drawRect(inset, inset, getWidth() - 2 * inset - 1, height - 2 * inset - 1);
+			final float strokeWidth = 2f * UITools.FONT_SCALE_FACTOR;
+			g.setStroke(styleHovered ? new BasicStroke(strokeWidth)
+			        : new BasicStroke(strokeWidth, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10f,
+			            new float[] {strokeWidth, strokeWidth}, 0f));
+			final float frame = current ? CURRENT_FRAME_INSET + (CURRENT_FRAME_WIDTH + 1) / 2f : 0;
+			final float left = (frame + layout.edge.x) / 2;
+			final float right = layout.assignAndRemove.x - StyleRowLayout.GAP / 2f;
+			final float top = (frame + layout.style.y) / 2;
+			final float bottom = (layout.style.y + layout.style.height + layout.edge.height - frame) / 2;
+			g.draw(new Rectangle2D.Float(left, top, right - left, bottom - top));
 		}
 	}
 }

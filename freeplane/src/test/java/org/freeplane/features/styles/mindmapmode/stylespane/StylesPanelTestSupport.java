@@ -1,19 +1,29 @@
 package org.freeplane.features.styles.mindmapmode.stylespane;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Graphics2D;
+import java.awt.KeyboardFocusManager;
 import java.awt.Rectangle;
+import java.awt.SecondaryLoop;
+import java.awt.Toolkit;
+import java.awt.event.FocusEvent;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
+import java.util.function.Consumer;
 
+import javax.swing.JButton;
+import javax.swing.JFrame;
 import javax.swing.JList;
 import javax.swing.JMenuItem;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JToggleButton;
 import javax.swing.JViewport;
+import javax.swing.Timer;
 
 import org.freeplane.core.ui.svgicons.FreeplaneIconFactory;
 import org.freeplane.features.styles.IStyle;
@@ -37,8 +47,44 @@ final class StylesPanelTestSupport {
         return list.getCellBounds(index, index);
     }
 
-    static void click(JList<?> list, int x, int y) {
-        list.dispatchEvent(new MouseEvent(list, MouseEvent.MOUSE_PRESSED, 0, MouseEvent.BUTTON1_DOWN_MASK,
+    static void withFocusOutsideList(StylesPanel panel, Consumer<JButton> test) {
+        final JFrame frame = new JFrame();
+        try {
+            final JButton outside = new JButton("Outside Styles");
+            frame.add(outside, BorderLayout.NORTH);
+            frame.add(panel, BorderLayout.CENTER);
+            frame.setSize(600, 300);
+            frame.setVisible(true);
+            outside.requestFocusInWindow();
+            awaitFocus(outside);
+            test.accept(outside);
+        }
+        finally {
+            frame.dispose();
+        }
+    }
+
+    static void focus(JList<?> list, int eventId) {
+        KeyboardFocusManager.getCurrentKeyboardFocusManager().redispatchEvent(list, new FocusEvent(list, eventId));
+    }
+
+    static void awaitFocus(Component component) {
+        if (component.hasFocus())
+            return;
+        final SecondaryLoop loop = Toolkit.getDefaultToolkit().getSystemEventQueue().createSecondaryLoop();
+        final long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(3);
+        final Timer check = new Timer(20, e -> {
+            if (component.hasFocus() || System.nanoTime() >= deadline)
+                loop.exit();
+        });
+        check.start();
+        loop.enter();
+        check.stop();
+        assertThat(component.hasFocus()).as("focus on %s", component.getClass().getSimpleName()).isTrue();
+    }
+
+    static void click(Component component, int x, int y) {
+        component.dispatchEvent(new MouseEvent(component, MouseEvent.MOUSE_PRESSED, 0, MouseEvent.BUTTON1_DOWN_MASK,
             x, y, 1, false, MouseEvent.BUTTON1));
     }
 
@@ -94,6 +140,44 @@ final class StylesPanelTestSupport {
             graphics.dispose();
         }
         return image;
+    }
+
+    static void assertCenteredRectangle(BufferedImage before, BufferedImage after, int frameInset) {
+        final int width = before.getWidth();
+        final int height = before.getHeight();
+        final StyleRowLayout layout = new StyleRowLayout(width, height, 0);
+        final int buttons = layout.assignAndRemove.x;
+        final int right = buttons - StyleRowLayout.GAP;
+        final int bottom = layout.style.y + layout.style.height;
+        final Rectangle leftLine = new Rectangle(0, 0, -1, -1);
+        final Rectangle rightLine = new Rectangle(0, 0, -1, -1);
+        final Rectangle topLine = new Rectangle(0, 0, -1, -1);
+        final Rectangle bottomLine = new Rectangle(0, 0, -1, -1);
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                if (before.getRGB(x, y) == after.getRGB(x, y))
+                    continue;
+                if (x >= buttons)
+                    throw new AssertionError("Rectangle overlaps buttons at " + x + ", " + y);
+                if (x < frameInset || y < frameInset || y >= height - frameInset)
+                    throw new AssertionError("Rectangle overlaps selection at " + x + ", " + y);
+                if (y >= layout.style.y && y < bottom)
+                    (x < width / 2 ? leftLine : rightLine).add(new Rectangle(x, y, 1, 1));
+                if (x >= layout.edge.x && x < right)
+                    (y < height / 2 ? topLine : bottomLine).add(new Rectangle(x, y, 1, 1));
+            }
+        }
+        assertCenteredStroke("left", frameInset, layout.edge.x, leftLine.x, leftLine.width);
+        assertCenteredStroke("right", right, buttons, rightLine.x, rightLine.width);
+        assertCenteredStroke("top", frameInset, layout.style.y, topLine.y, topLine.height);
+        assertCenteredStroke("bottom", bottom, height - frameInset, bottomLine.y, bottomLine.height);
+    }
+
+    private static void assertCenteredStroke(String side, int start, int end, int position, int thickness) {
+        assertThat(thickness).as("%s stroke width", side).isEqualTo(StyleRowLayout.scaled(2));
+        final int before = position - start;
+        final int after = end - position - thickness;
+        assertThat(Math.abs(before - after)).as("%s gaps: %s and %s", side, before, after).isLessThanOrEqualTo(1);
     }
 
     static BufferedImage assignmentIconOnWhite(String iconName, int size) {

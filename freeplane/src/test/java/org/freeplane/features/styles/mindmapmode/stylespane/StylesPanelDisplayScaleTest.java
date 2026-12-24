@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.assignmentIconOnWhite;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.click;
+import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.focus;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.followSelection;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.paint;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.paintRow;
@@ -28,6 +29,7 @@ import java.awt.GraphicsEnvironment;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
+import java.awt.event.FocusEvent;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.io.File;
@@ -153,23 +155,39 @@ public class StylesPanelDisplayScaleTest {
             assertThat(list.getToolTipText(hover(list, menuX, cell.y + cell.height / 2))).isEqualTo("styles_panel.menu");
             assertThat(list.getToolTipText(hover(list, cell.x + iconPixel.x, cell.y + iconPixel.y)))
                 .isEqualTo("styles_panel.assign_and_remove_overriding_local_formatting");
-            final int inset = Math.round(5 * scale);
+            final int top = Math.round(3 * scale);
+            final int left = Math.round(4 * scale);
+            focus(list, FocusEvent.FOCUS_GAINED);
+            final BufferedImage focused = paintRow(renderer(list, row), cell);
+            StylesPanelTestSupport.assertCenteredRectangle(dashedBorder, focused, 0);
+            focus(list, FocusEvent.FOCUS_LOST);
+
             final int rowY = cell.y + cell.height / 2;
             final int previewX = cell.x + colorBounds(image, Color.RED).x;
             list.dispatchEvent(hover(list, previewX, rowY));
             final BufferedImage hovered = paintRow(renderer(list, row), cell);
-            assertThat(colorRun(hovered, list.getForeground(), inset, inset, 1, 0))
-                .as("solid hover rectangle across the row").isEqualTo(cell.width - 2 * inset);
+            StylesPanelTestSupport.assertCenteredRectangle(dashedBorder, hovered, 0);
+            final StyleRowLayout layout = new StyleRowLayout(cell.width, cell.height, 0);
+            assertThat(colorRun(hovered, list.getForeground(), left, top, 1, 0))
+                .as("solid hover rectangle").isCloseTo(layout.assignAndRemove.x - left - top + Math.round(2 * scale), within(1));
             list.dispatchEvent(hover(list, menuX, rowY));
-            assertThat(paintRow(renderer(list, row), cell).getRGB(inset, inset)).isEqualTo(image.getRGB(inset, inset));
+            assertThat(paintRow(renderer(list, row), cell).getRGB(left, top)).isEqualTo(image.getRGB(left, top));
             list.dispatchEvent(hover(list, cell.x + edgeStart + 2, rowY));
-            assertThat(paintRow(renderer(list, row), cell).getRGB(inset, inset)).isEqualTo(list.getForeground().getRGB());
+            assertThat(paintRow(renderer(list, row), cell).getRGB(left, top)).isEqualTo(list.getForeground().getRGB());
             list.dispatchEvent(hover(list, cell.x + iconPixel.x, cell.y + iconPixel.y));
-            assertThat(paintRow(renderer(list, row), cell).getRGB(inset, inset)).isEqualTo(image.getRGB(inset, inset));
+            assertThat(paintRow(renderer(list, row), cell).getRGB(left, top)).isEqualTo(image.getRGB(left, top));
             click(list, cell.x + iconPixel.x, cell.y + iconPixel.y);
 
             assertThat(LogicalStyleModel.getStyle(fixture.selected)).isEqualTo(style);
             assertThat(NodeStyleModel.getFontSize(fixture.selected)).as("overriding local size was removed").isNull();
+            assertThat(list.isSelectedIndex(row)).isTrue();
+            list.dispatchEvent(hover(list, cell.x, rowY));
+            final BufferedImage selected = paintRow(renderer(list, row), cell);
+            focus(list, FocusEvent.FOCUS_GAINED);
+            StylesPanelTestSupport.assertCenteredRectangle(selected, paintRow(renderer(list, row), cell), Math.round(4 * scale));
+            list.dispatchEvent(hover(list, previewX, rowY));
+            StylesPanelTestSupport.assertCenteredRectangle(selected, paintRow(renderer(list, row), cell), Math.round(4 * scale));
+            focus(list, FocusEvent.FOCUS_LOST);
             verifyFollowSelection(fixture, scale);
         }
         finally {

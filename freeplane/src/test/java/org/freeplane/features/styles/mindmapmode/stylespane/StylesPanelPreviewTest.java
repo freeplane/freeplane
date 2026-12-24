@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.awt.Color;
@@ -37,6 +38,7 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import javax.swing.ImageIcon;
+import javax.swing.InputVerifier;
 import javax.swing.JEditorPane;
 import javax.swing.JFrame;
 import javax.swing.JList;
@@ -945,7 +947,8 @@ public class StylesPanelPreviewTest {
         LogicalStyleModel.createExtension(fixture.selected).setStyle(assigned);
 
         SwingUtilities.invokeAndWait(() -> {
-            final JList<StyleListItem> list = styleList(new StylesPanel(fixture.mode));
+            final StylesPanel panel = new StylesPanel(fixture.mode);
+            final JList<StyleListItem> list = styleList(panel);
             final BufferedImage minimized = rowImage(list, style);
             final int height = minimized.getHeight();
             clickMark(list, style, minimized);
@@ -958,9 +961,16 @@ public class StylesPanelPreviewTest {
             assertThat(pixels(expanded, left)).containsExactly(pixels(minimized, left));
             assertThat(pixels(expanded, right)).containsExactly(pixels(minimized, right));
 
-            final int rowY = cell(list, style).y;
-            click(list, 55, rowY + colorBounds(expanded, DETAILS_TEXT).y);
-            click(list, 55, rowY + colorBounds(expanded, NOTE_TEXT).y);
+            StylesPanelTestSupport.withFocusOutsideList(panel, outside -> {
+                final InputVerifier verifier = mock(InputVerifier.class);
+                outside.setInputVerifier(verifier);
+                final int rowY = cell(list, style).y;
+                final BufferedImage visible = rowImage(list, style);
+                click(list, 55, rowY + colorBounds(visible, DETAILS_TEXT).y);
+                click(list, 55, rowY + colorBounds(visible, NOTE_TEXT).y);
+                verifyNoInteractions(verifier);
+                assertThat(outside.hasFocus()).isTrue();
+            });
             assertThat(LogicalStyleModel.getStyle(fixture.selected)).isEqualTo(assigned);
             assertThat(list.getSelectedIndex()).isEqualTo(rowFor(list, assigned));
         });

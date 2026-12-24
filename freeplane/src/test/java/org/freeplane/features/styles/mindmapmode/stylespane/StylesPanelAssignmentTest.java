@@ -2,15 +2,18 @@ package org.freeplane.features.styles.mindmapmode.stylespane;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.assignmentIconOnWhite;
+import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.awaitFocus;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.click;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.clickAssignAndRemove;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.clickPreview;
+import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.focus;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.followSelection;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.menuItem;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.paintRow;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.renderer;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.rowFor;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.styleList;
+import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.withFocusOutsideList;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
@@ -546,6 +549,212 @@ public class StylesPanelAssignmentTest {
     }
 
     @Test
+    public void clickingPanelFocusesAndRevealsCurrentStyle() throws Exception {
+        final IStyle first = fixture.addStyle("First");
+        final IStyle current = addDistantStyle();
+        final NodeModel levels = new NodeModel(fixture.map);
+        final int levelCount = fixture.mapStyles.getNodeStyles().size() - 1;
+        for (int i = 0; i < levelCount; i++)
+            levels.insert(new NodeModel(fixture.map));
+        when(fixture.mapStyles.getStyleNodeGroup(fixture.map, MapStyleModel.STYLES_AUTOMATIC_LAYOUT)).thenReturn(levels);
+        SwingUtilities.invokeAndWait(() -> {
+            openViewport(current);
+            withFocusOutsideList(panel, outside -> {
+                assertThat(followSelection(panel).isSelected()).isFalse();
+                final Rectangle padding = cell(first);
+                final int separator = rowFor(list, first) + 1;
+                assertThat(list.getModel().getElementAt(separator).isBlank()).isTrue();
+                final Rectangle blank = list.getCellBounds(separator, separator);
+                final Rectangle heading = list.getCellBounds(0, 0);
+                assertThat(list.getModel().getElementAt(0).isHeader()).isTrue();
+                final JComponent toolbar = (JComponent) followSelection(panel).getParent();
+
+                assertPanelClickReveals(current, outside, list, list.getWidth() / 2, heading.y + heading.height / 2);
+                assertPanelClickReveals(current, outside, list, list.getWidth() / 2, blank.y + blank.height / 2);
+                assertPanelClickReveals(current, outside, list, list.getWidth() / 2, padding.y);
+                assertPanelClickReveals(current, outside, toolbar, toolbar.getWidth() - 2, toolbar.getHeight() / 2);
+            });
+        });
+    }
+
+    private void assertPanelClickReveals(IStyle current, JButton outside, JComponent source, int x, int y) {
+        outside.requestFocusInWindow();
+        awaitFocus(outside);
+        viewport.setViewPosition(new Point());
+        assertThat(viewport.getViewRect().intersects(cell(current))).isFalse();
+        assertThat(source.getVisibleRect().contains(x, y)).isTrue();
+        assertThat(SwingUtilities.getDeepestComponentAt(source, x, y)).isSameAs(source);
+
+        click(source, x, y);
+
+        assertCurrentStyleFocusedAndVisible(current);
+    }
+
+    private void assertCurrentStyleFocusedAndVisible(IStyle current) {
+        awaitFocus(list);
+        assertThat(viewport.getViewRect().contains(cell(current))).isTrue();
+        assertThat(topBorder(list, rowFor(list, current)))
+            .contains(list.getSelectionForeground().getRGB(), list.getSelectionBackground().getRGB());
+        assertThat(list.getSelectedValue().style).isEqualTo(current);
+        assertThat(LogicalStyleModel.getStyle(fixture.selected)).isEqualTo(current);
+    }
+
+    @Test
+    public void clickingPanelAfterHoverFocusesAndRevealsCurrentStyle() throws Exception {
+        final IStyle other = fixture.addStyle("Other");
+        final IStyle current = addDistantStyle();
+        SwingUtilities.invokeAndWait(() -> {
+            openViewport(current);
+            withFocusOutsideList(panel, outside -> {
+                viewport.setViewPosition(new Point());
+                final Rectangle preview = cell(other);
+                mouse(list, MouseEvent.MOUSE_ENTERED, preview.getCenterX(), preview.getCenterY());
+                assertThat(topBorder(list, rowFor(list, other))).containsOnly(list.getForeground().getRGB());
+                assertThat(outside.hasFocus()).isTrue();
+
+                assertThat(viewport.getViewRect().intersects(cell(current))).isFalse();
+
+                click(list, list.getWidth() / 2, preview.y);
+
+                assertCurrentStyleFocusedAndVisible(current);
+            });
+        });
+    }
+
+    @Test
+    public void clickingPaddingAfterScrollingPastHoveredCurrentStyleRestoresDashedFocus() throws Exception {
+        final IStyle current = fixture.addStyle("Current");
+        fixture.addStyle("Between 1");
+        fixture.addStyle("Between 2");
+        final IStyle other = fixture.addStyle("Other");
+        addDistantStyle();
+        SwingUtilities.invokeAndWait(() -> {
+            openViewport(current);
+            withFocusOutsideList(panel, outside -> {
+                final Rectangle preview = cell(current);
+                final int x = (int) preview.getCenterX();
+                final int y = (int) preview.getCenterY();
+                mouse(list, MouseEvent.MOUSE_ENTERED, x, y);
+                assertThat(topBorder(list, rowFor(list, current))).containsOnly(list.getSelectionForeground().getRGB());
+                final int padding = cell(other).y;
+                viewport.setViewPosition(new Point(0, padding - y));
+                assertThat(viewport.getViewPosition().y + y).isEqualTo(padding);
+                assertThat(viewport.getViewRect().intersects(preview)).isFalse();
+                assertThat(outside.hasFocus()).isTrue();
+
+                click(list, x, padding);
+
+                assertCurrentStyleFocusedAndVisible(current);
+            });
+        });
+    }
+
+    @Test
+    public void clickingPanelAfterHoverReturnsFocusToCurrentStyle() throws Exception {
+        final IStyle current = fixture.addStyle("Current");
+        final IStyle other = fixture.addStyle("Other");
+        SwingUtilities.invokeAndWait(() -> {
+            openViewport(current);
+            withFocusOutsideList(panel, outside -> {
+                final Rectangle preview = cell(other);
+                final int x = (int) preview.getCenterX();
+                final int padding = preview.y;
+                click(list, x, padding);
+                assertCurrentStyleFocusedAndVisible(current);
+
+                mouse(list, MouseEvent.MOUSE_MOVED, x, preview.getCenterY());
+                assertThat(topBorder(list, rowFor(list, other))).containsOnly(list.getForeground().getRGB());
+                mouse(list, MouseEvent.MOUSE_MOVED, x, padding);
+                assertThat(topBorder(list, rowFor(list, other)))
+                    .contains(list.getForeground().getRGB(), list.getBackground().getRGB());
+
+                click(list, x, padding);
+
+                assertCurrentStyleFocusedAndVisible(current);
+                assertThat(topBorder(list, rowFor(list, other))).containsOnly(list.getBackground().getRGB());
+            });
+        });
+    }
+
+    @Test
+    public void clickingPanelAfterKeyboardNavigationReturnsFocusToCurrentStyle() throws Exception {
+        final IStyle current = fixture.addStyle("Current");
+        final IStyle other = fixture.addStyle("Other");
+        SwingUtilities.invokeAndWait(() -> {
+            openViewport(current);
+            withFocusOutsideList(panel, outside -> {
+                click(list, list.getWidth() / 2, 1);
+                awaitFocus(list);
+                press(list, KeyEvent.VK_DOWN, 0);
+                assertThat(topBorder(list, rowFor(list, other)))
+                    .contains(list.getForeground().getRGB(), list.getBackground().getRGB());
+
+                click(list, list.getWidth() / 2, 1);
+
+                assertCurrentStyleFocusedAndVisible(current);
+            });
+        });
+    }
+
+    @Test
+    public void clickingPanelRevealsCurrentStyleAfterManualScrolling() throws Exception {
+        final IStyle current = fixture.addStyle("Current");
+        addDistantStyle();
+        SwingUtilities.invokeAndWait(() -> {
+            openViewport(current);
+            withFocusOutsideList(panel, outside -> {
+                click(list, list.getWidth() / 2, 1);
+                assertCurrentStyleFocusedAndVisible(current);
+                scrollBelow(current);
+
+                click(list, list.getWidth() / 2, viewport.getViewPosition().y);
+
+                assertCurrentStyleFocusedAndVisible(current);
+            });
+        });
+    }
+
+    @Test
+    public void clickingPanelFocusesFirstStyleWhenNoStyleIsSelected() throws Exception {
+        final IStyle first = fixture.addStyle("First");
+        fixture.select();
+        SwingUtilities.invokeAndWait(() -> {
+            panel = fixture.openStylesPanel();
+            list = styleList(panel);
+            withFocusOutsideList(panel, outside -> {
+                final int below = cell(first).y + cell(first).height + 5;
+                assertThat(below).isLessThan(list.getHeight());
+
+                click(list, list.getWidth() / 2, below);
+
+                awaitFocus(list);
+                assertThat(list.getSelectedIndex()).isEqualTo(-1);
+                assertThat(topBorder(list, rowFor(list, first)))
+                    .contains(list.getForeground().getRGB(), list.getBackground().getRGB());
+            });
+        });
+    }
+
+    @Test
+    public void focusRectangleEndsBeforeAssignAndRemoveButton() throws Exception {
+        final IStyle current = fixture.addStyle("Current");
+        LogicalStyleModel.createExtension(fixture.selected).setStyle(current);
+        SwingUtilities.invokeAndWait(() -> {
+            final JList<StyleListItem> list = styleList(fixture.openStylesPanel());
+            final int row = rowFor(list, current);
+            final Rectangle cell = list.getCellBounds(row, row);
+            final BufferedImage before = paintRow(renderer(list, row), cell);
+
+            focus(list, FocusEvent.FOCUS_GAINED);
+
+            final BufferedImage focused = paintRow(renderer(list, row), cell);
+            assertThat(topBorder(list, row))
+                .contains(list.getSelectionForeground().getRGB(), list.getSelectionBackground().getRGB());
+            StylesPanelTestSupport.assertCenteredRectangle(before, focused, StyleRowLayout.scaled(4));
+        });
+    }
+
+    @Test
     public void hoveringShowsSolidRectangleWithoutTakingKeyboardFocus() throws Exception {
         final IStyle current = fixture.addStyle("Current");
         final IStyle other = fixture.addStyle("Other");
@@ -670,9 +879,9 @@ public class StylesPanelAssignmentTest {
 
     private static int[] topBorder(JList<StyleListItem> list, int row) {
         final BufferedImage image = paintRow(renderer(list, row), list.getCellBounds(row, row));
-        final int inset = StyleRowLayout.scaled(5);
+        final int y = StyleRowLayout.scaled(list.isSelectedIndex(row) ? 5 : 3);
         final int width = StyleRowLayout.scaled(12);
-        return image.getRGB(inset + 1, inset, width, 1, null, 0, width);
+        return image.getRGB(StyleRowLayout.ROW_INSET, y, width, 1, null, 0, width);
     }
 
     @Test
@@ -691,9 +900,7 @@ public class StylesPanelAssignmentTest {
             final int currentRow = rowFor(list, current);
             final int levelRow = rowFor(list, level);
             assertThat(levelRow - currentRow).isGreaterThan(1);
-            final Rectangle levelBounds = list.getCellBounds(levelRow, levelRow);
-            final int inset = StyleRowLayout.scaled(5);
-            final int withoutFocus = paintRow(renderer(list, levelRow), levelBounds).getRGB(inset, inset);
+            final int[] withoutFocus = topBorder(list, levelRow);
 
             for (int row = currentRow + 1; row < levelRow; row++) {
                 final Rectangle bounds = list.getCellBounds(row, row);
@@ -707,13 +914,13 @@ public class StylesPanelAssignmentTest {
 
             assertThat(list.getSelectedIndex()).isEqualTo(currentRow);
             assertThat(LogicalStyleModel.getStyle(fixture.selected)).isEqualTo(current);
-            assertThat(paintRow(renderer(list, levelRow), levelBounds).getRGB(inset, inset)).isNotEqualTo(withoutFocus);
+            assertThat(topBorder(list, levelRow)).contains(list.getForeground().getRGB(), list.getBackground().getRGB());
 
             press(list, KeyEvent.VK_UP, 0);
-            assertThat(paintRow(renderer(list, levelRow), levelBounds).getRGB(inset, inset)).isEqualTo(withoutFocus);
+            assertThat(topBorder(list, levelRow)).containsExactly(withoutFocus);
             press(list, KeyEvent.VK_DOWN, 0);
             focus(list, FocusEvent.FOCUS_LOST);
-            assertThat(paintRow(renderer(list, levelRow), levelBounds).getRGB(inset, inset)).isEqualTo(withoutFocus);
+            assertThat(topBorder(list, levelRow)).containsExactly(withoutFocus);
             press(list, KeyEvent.VK_ENTER, 0);
             assertThat(LogicalStyleModel.getStyle(fixture.selected)).isEqualTo(current);
 
@@ -1005,10 +1212,6 @@ public class StylesPanelAssignmentTest {
     private void scrollBelow(IStyle style) {
         viewport.setViewPosition(new Point(0, (int) cell(style).getMaxY()));
         assertThat(viewport.getViewRect().intersects(cell(style))).isFalse();
-    }
-
-    private static void focus(JList<?> list, int eventId) {
-        KeyboardFocusManager.getCurrentKeyboardFocusManager().redispatchEvent(list, new FocusEvent(list, eventId));
     }
 
     private static void press(JList<?> list, int key, int modifiers) {
