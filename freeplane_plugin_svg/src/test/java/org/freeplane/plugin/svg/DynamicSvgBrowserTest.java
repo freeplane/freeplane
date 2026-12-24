@@ -1384,12 +1384,13 @@ public class DynamicSvgBrowserTest {
 
     private void assertRootPosition(NodeModel root, double horizontalShare, double verticalShare) {
         org.openqa.selenium.Rectangle canvas = driver.findElement(By.id("canvas")).getRect();
-        org.openqa.selenium.Rectangle artwork = node(root).findElement(By.cssSelector(".artwork")).getRect();
+        org.openqa.selenium.Rectangle rootBounds = node(root)
+                .findElement(By.cssSelector(":scope > rect[fill='transparent']")).getRect();
         int margin = 25;
-        assertThat((double) artwork.x - canvas.x)
-                .isCloseTo(margin + (canvas.width - artwork.width - 2 * margin) * horizontalShare, within(1.0));
-        assertThat((double) artwork.y - canvas.y)
-                .isCloseTo(margin + (canvas.height - artwork.height - 2 * margin) * verticalShare, within(1.0));
+        assertThat((double) rootBounds.x - canvas.x)
+                .isCloseTo(margin + (canvas.width - rootBounds.width - 2 * margin) * horizontalShare, within(1.0));
+        assertThat((double) rootBounds.y - canvas.y)
+                .isCloseTo(margin + (canvas.height - rootBounds.height - 2 * margin) * verticalShare, within(1.0));
     }
 
     @Test
