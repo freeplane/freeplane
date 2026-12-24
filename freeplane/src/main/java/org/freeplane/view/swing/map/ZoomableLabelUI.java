@@ -152,38 +152,9 @@ public class ZoomableLabelUI extends BasicLabelUI {
 			if(viewR.width < 0)
 				viewR.width = 0;
 		}
-		else {
-			if(zLabel.getMaximumWidth() != Integer.MAX_VALUE){
-				final int maximumWidth = (int) (zLabel.getMaximumWidth() / scale);
-				final Insets insets = label.getInsets();
-				viewR.width = maximumWidth - insets.left - insets.right;
-				if(viewR.width < 0)
-					viewR.width = 0;
-				ScaledHTML.Renderer v = (ScaledHTML.Renderer) label.getClientProperty(BasicHTML.propertyKey);
-				if (v != null) {
-					int availableTextWidth = viewR.width;
-					if(icon != null && label.getVerticalTextPosition() != SwingConstants.BOTTOM)
-						availableTextWidth -= icon.getIconWidth() + label.getIconTextGap();
-					float minimumWidth = v.getMinimumSpan(View.X_AXIS);
-					if(minimumWidth > availableTextWidth){
-						viewR.width += minimumWidth - availableTextWidth;
-						availableTextWidth = (int) minimumWidth;
-					}
-					int currentWidth = v.getWidth();
-					if(currentWidth != availableTextWidth) {
-						float viewPreferredWidth = v.getPreferredWidth();
-
-						if(viewPreferredWidth > availableTextWidth){
-							v.setWidth(availableTextWidth);
-							layoutCompoundLabel(bidiSafeText, icon, viewR, iconR, textR, zLabel);
-							return bidiSafeText;
-						}
-						else if(currentWidth != viewPreferredWidth)
-							v.resetWidth();
-					}
-				}
-			}
-		}
+        else {
+            measureLabel(zLabel, icon, viewR);
+        }
 		Icon textRenderingIcon = zLabel.getTextRenderingIcon();
 		if(textRenderingIcon != null){
 			layoutLabelWithTextIcon(textRenderingIcon, icon, viewR, iconR, textR, zLabel);
@@ -266,6 +237,32 @@ public class ZoomableLabelUI extends BasicLabelUI {
 
 		return bidiSafeText;
 	}
+
+    private void measureLabel(ZoomableLabel label, Icon icon, Rectangle viewR) {
+        int maximumWidth = label.getMaximumWidth();
+        ScaledHTML.Renderer renderer = (ScaledHTML.Renderer) label.getClientProperty(BasicHTML.propertyKey);
+        if (maximumWidth == Integer.MAX_VALUE) {
+            if (renderer != null) {
+                renderer.setWrappingWidth(Integer.MAX_VALUE);
+                renderer.resetWidth();
+            }
+            return;
+        }
+        Insets insets = label.getInsets();
+        viewR.width = Math.max(0, (int) (maximumWidth / label.getZoom()) - insets.left - insets.right);
+        if (renderer == null)
+            return;
+
+        int iconWidth = icon != null && label.getVerticalTextPosition() != SwingConstants.BOTTOM
+                ? icon.getIconWidth() + label.getIconTextGap() : 0;
+        int wrappingWidth = Math.max(1, viewR.width - iconWidth);
+        renderer.setWrappingWidth(wrappingWidth);
+        int availableWidth = Math.max(wrappingWidth, (int) Math.ceil(renderer.getMinimumSpan(View.X_AXIS)));
+        viewR.width = availableWidth + iconWidth;
+        int width = Math.min(availableWidth, (int) renderer.getPreferredWidth());
+        if (renderer.getWidth() != width)
+            renderer.setWidth(width);
+    }
 
     private void layoutCompoundLabel(final String text, final Icon icon, final Rectangle viewR,
             final Rectangle iconR, final Rectangle textR, final ZoomableLabel zLabel) {

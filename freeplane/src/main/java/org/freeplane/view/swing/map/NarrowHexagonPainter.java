@@ -52,10 +52,17 @@ class NarrowHexagonPainter extends VariableInsetsPainter {
 		}
 		if(getShapeConfiguration().isUniform()){
 			final Dimension prefSize = getPreferredRectangleSizeWithoutMargin(mainView.getMaximumWidth());
-			double width = Math.ceil(prefSize.width + getMinimumHorizontalInset());
-			width = mainView.limitWidth(width, mainView.getPaintedBorderWidth());
-			prefSize.width = (int) width;
-			prefSize.height = (int) (width * UNIFORM_HEIGHT_TO_WIDTH_RELATION);
+            int border = mainView.getPaintedBorderWidth();
+            boolean wideContent = mainView.requiresMoreThanWrappingWidth();
+            double width = prefSize.width + getMinimumHorizontalInset();
+            if (wideContent) {
+                double w = prefSize.width + 2 * getMinimumHorizontalInset();
+                double h = prefSize.height + 2 * getMinimumVerticalInset();
+                width = Math.max(w, w / 2 + h / UNIFORM_HEIGHT_TO_WIDTH_RELATION) + border;
+            }
+            prefSize.width = mainView.limitWidth((int) Math.ceil(width), border);
+            double height = prefSize.width * UNIFORM_HEIGHT_TO_WIDTH_RELATION;
+            prefSize.height = (int) (wideContent ? Math.ceil(height) : height);
 			return prefSize;
 		}
 		else

@@ -226,6 +226,7 @@ public class ScaledHTML extends BasicHTML{
     	private int height;
     	private View view;
     	private ViewFactory factory;
+        private int wrappingWidth;
     	private JComponent host;
     	private boolean setSizeRunning;
     	private float initialWidth = NOT_INITIALIZED;
@@ -242,7 +243,25 @@ public class ScaledHTML extends BasicHTML{
     		// initially layout to the preferred size
     	}
 
+        public void setWrappingWidth(int wrappingWidth) {
+            if (this.wrappingWidth == wrappingWidth)
+                return;
+            this.wrappingWidth = wrappingWidth;
+            Element root = view.getElement();
+            view.setParent(null);
+            factory = SynchronousScaledEditorKit.createViewFactory(wrappingWidth);
+            view = factory.create(root);
+            initialWidth = initialHeight = NOT_INITIALIZED;
+            setSizeRunning = true;
+            view.setParent(this);
+        }
+
+        public boolean requiresMoreThanWrappingWidth() {
+            return wrappingWidth > 0 && getMinimumSpan(X_AXIS) > wrappingWidth;
+        }
+
         private void setSize(Renderer oldRenderer) {
+            setWrappingWidth(oldRenderer.wrappingWidth);
             initialWidth = oldRenderer.initialWidth;
             if(initialWidth != NOT_INITIALIZED) {
                 initialHeight = oldRenderer.initialHeight;
