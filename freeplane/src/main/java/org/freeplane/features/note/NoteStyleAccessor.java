@@ -7,6 +7,7 @@ import javax.swing.text.html.StyleSheet;
 
 import org.freeplane.api.HorizontalTextAlignment;
 import org.freeplane.core.ui.components.html.CssRuleBuilder;
+import org.freeplane.core.ui.components.html.TooltipHtml;
 import org.freeplane.features.map.MapModel;
 import org.freeplane.features.map.NodeModel;
 import org.freeplane.features.mode.Controller;
@@ -19,6 +20,7 @@ import org.freeplane.features.styles.MapStyleModel;
 
 public class NoteStyleAccessor {
 	final private String rule;
+	private final String tooltipDivStart;
 	final private Color noteForeground;
 	final private NodeCss noteCss;
 	final private Color noteBackground;
@@ -46,12 +48,13 @@ public class NoteStyleAccessor {
 			.withBackground((noteBackground != null ? noteBackground : //
 				controller.getMapViewManager().getMapViewComponent().getBackground()))
 			.withAlignment(horizontalAlignment.swingConstant);
-			if(asHtmlFragment)
-				cssRuleBuilder.withMaxWidthAsPt(zoom, NodeSizeModel.getMaxNodeWidth(noteStyleNode), style.getMaxWidth(node, StyleOption.FOR_UNSELECTED_NODE));
-			this.rule = cssRuleBuilder.toString();
+            this.rule = cssRuleBuilder.buildRule();
+            this.tooltipDivStart = asHtmlFragment ? TooltipHtml.openDiv(rule, zoom,
+                    NodeSizeModel.getMaxNodeWidth(noteStyleNode), style.getMaxWidth(node, StyleOption.FOR_UNSELECTED_NODE)) : null;
 		}
 		else {
 			this.rule = "";
+            this.tooltipDivStart = asHtmlFragment ? TooltipHtml.openDiv(rule, zoom) : null;
 			this.noteForeground = null;
 			this.noteBackground = null;
 			this.noteCss = NodeCss.EMPTY;
@@ -59,6 +62,10 @@ public class NoteStyleAccessor {
 		}
 
 	}
+    String getNoteTooltipDivStart() {
+        return tooltipDivStart;
+    }
+
 	public String getNoteCSSStyle() {
 		return rule;
 	}

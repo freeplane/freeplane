@@ -3,7 +3,6 @@ package org.freeplane.view.swing.map;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.GraphicsConfiguration;
-import java.awt.Rectangle;
 import java.io.File;
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -13,6 +12,7 @@ import javax.swing.JComponent;
 import javax.swing.JToolTip;
 
 import org.freeplane.core.resources.ResourceController;
+import org.freeplane.core.ui.components.UITools;
 import org.freeplane.features.mode.Controller;
 import org.freeplane.view.swing.features.filepreview.IViewerFactory;
 import org.freeplane.view.swing.features.filepreview.ImageRendererFactory;
@@ -36,7 +36,6 @@ public class FreeplaneTooltip extends JToolTip {
 
 	@Override
     public void setTipText(String tipText) {
-		final Dimension tooltipSize = tooltipSize(graphicsConfiguration);
 		try {
 			final URI uri = new URI(tipText);
 			final ViewerController viewerController = Controller.getCurrentModeController().getExtension(ViewerController.class);
@@ -45,7 +44,8 @@ public class FreeplaneTooltip extends JToolTip {
 				if (viewerFactory.accept(uri)) {
 					final URI absoluteUri = uri.isAbsolute() ? uri : baseUrl.toURI().resolve(uri);
 					if(! absoluteUri.getScheme().equals("file") || new File(absoluteUri).canRead()) {
-						final JComponent imageViewer = new ImageRendererFactory().createRenderer(viewerFactory, absoluteUri, tooltipSize);
+						final JComponent imageViewer = new ImageRendererFactory().createRenderer(viewerFactory, absoluteUri,
+                                tooltipSize(graphicsConfiguration.getBounds().width - 80));
 						imageViewer.setComponentOrientation(getComponentOrientation());
 						add(imageViewer);
 						return;
@@ -58,19 +58,16 @@ public class FreeplaneTooltip extends JToolTip {
 		}
 		final TextualTooltipRendererFactory tooltipScrollPaneFactory = new TextualTooltipRendererFactory(
 				contentType, baseUrl, tipText, getComponent(), getComponentOrientation(),
-				tooltipSize, honorDisplayProperties);
+				tooltipSize(UITools.getScreenBounds(graphicsConfiguration).width), honorDisplayProperties);
 		add(tooltipScrollPaneFactory.getTooltipRenderer());
 	}
 
-	private Dimension tooltipSize(GraphicsConfiguration graphicsConfiguration) {
-		final Rectangle screenBounds = graphicsConfiguration.getBounds();
-		final int screenHeight = screenBounds.height - 80;
-		final int screenWidth = screenBounds.width - 80;
-		final int maximumHeight = Math.min(screenHeight, getIntProperty("toolTipManager.max_tooltip_height"));
-		int maximumWidth = Math.min(screenWidth, getIntProperty("toolTipManager.max_tooltip_width"));
-		final Dimension maximumSize = new Dimension(maximumWidth, maximumHeight);
-		return maximumSize;
-	}
+    private Dimension tooltipSize(int screenWidth) {
+        int screenHeight = graphicsConfiguration.getBounds().height - 80;
+        return new Dimension(Math.min(screenWidth, getIntProperty("toolTipManager.max_tooltip_width")),
+                Math.min(screenHeight, getIntProperty("toolTipManager.max_tooltip_height")));
+    }
+
 	private int getIntProperty(String propertyName) {
 		return ResourceController.getResourceController().getIntProperty(propertyName, Integer.MAX_VALUE);
 	}

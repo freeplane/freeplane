@@ -37,6 +37,7 @@ import org.freeplane.core.io.ReadManager;
 import org.freeplane.core.io.WriteManager;
 import org.freeplane.core.resources.ResourceController;
 import org.freeplane.core.ui.components.html.CssRuleBuilder;
+import org.freeplane.core.ui.components.html.TooltipHtml;
 import org.freeplane.core.util.HtmlProcessor;
 import org.freeplane.core.util.HtmlUtils;
 import org.freeplane.core.util.Hyperlink;
@@ -387,6 +388,12 @@ public class TextController implements IExtension {
 		Controller.getCurrentModeController().getMapController().nodeRefresh(nodeChangeEvent);
 	}
 
+    private static String wrapTooltipBody(String text, String divStart) {
+        if (divStart.isEmpty() || !text.contains("<body>"))
+            return text;
+        return text.replace("<body>", "<body>" + divStart).replace("</body>", "</div></body>");
+    }
+
 	private void registerDetailsTooltip() {
 		modeController.addToolTipProvider(DETAILS_TOOLTIP, new ITooltipProvider() {
 			@Override
@@ -395,8 +402,8 @@ public class TextController implements IExtension {
 				if (!providesTooltip(node, details, tooltipTrigger, view)) {
 					return null;
 				}
-				final String htmlBodyStyle = (view instanceof MainView)
-						? getTooltipHtmlStyle(modeController, node, (MainView) view) : "";
+				final String divStart = (view instanceof MainView)
+						? getTooltipDivStart(modeController, node, (MainView) view) : "";
 				String data = details.getText();
 				String text;
 				try {
@@ -410,9 +417,7 @@ public class TextController implements IExtension {
 					text = HtmlUtils.plainToHTML(text);
 				}
 
-				final String tooltipText = htmlBodyStyle.isEmpty() ? text : text.replaceFirst("<body>", "<body><div style=\"" + htmlBodyStyle + "\">")
-				    .replaceFirst("</body>", "</div></body>");
-				return tooltipText;
+                return wrapTooltipBody(text, divStart);
 			}
 
 			private boolean providesTooltip(NodeModel node, final DetailModel details,
@@ -424,7 +429,7 @@ public class TextController implements IExtension {
 							isMinimized(node, view));
 			}
 
-			private String getTooltipHtmlStyle(final ModeController modeController, NodeModel node, MainView view) {
+			private String getTooltipDivStart(final ModeController modeController, NodeModel node, MainView view) {
 				final NodeStyleController style = modeController.getExtension(NodeStyleController.class);
 				final MapStyleModel model = MapStyleModel.getExtension(node.getMap());
 				final NodeModel detailStyleNode = model.getStyleNodeSafe(MapStyleModel.DETAILS_STYLE);
@@ -433,15 +438,13 @@ public class TextController implements IExtension {
 				Color detailForeground = style.getColor(detailStyleNode, StyleOption.FOR_UNSELECTED_NODE);
 				final int alignment = style.getHorizontalTextAlignment(detailStyleNode, StyleOption.FOR_UNSELECTED_NODE).swingConstant;
 				float zoom = view.getNodeView().getMap().getZoom();
-				final String htmlBodyStyle = new StringBuilder()
-				    .append(new CssRuleBuilder()
+				final String rule = new CssRuleBuilder()
 				        .withHTMLFont(detailFont)
 				        .withColor(detailForeground)
 				        .withBackground(detailBackground)
-				        .withAlignment(alignment)
-				        .withMaxWidthAsPt(zoom, NodeSizeModel.getMaxNodeWidth(detailStyleNode),
-				        style.getMaxWidth(node, StyleOption.FOR_UNSELECTED_NODE))).toString();
-				return htmlBodyStyle;
+				        .withAlignment(alignment).buildRule();
+                return TooltipHtml.openDiv(rule, zoom, NodeSizeModel.getMaxNodeWidth(detailStyleNode),
+                        style.getMaxWidth(node, StyleOption.FOR_UNSELECTED_NODE));
 			}
 		});
 	}
@@ -453,8 +456,8 @@ public class TextController implements IExtension {
 				if (tooltipTrigger != TooltipTrigger.LINK && ! isMinimized(node, view)) {
 					return null;
 				}
-				final String htmlBodyStyle = (view instanceof MainView)
-						? getTooltipHtmlStyle(modeController, node, (MainView) view) : "";
+				final String divStart = (view instanceof MainView)
+						? getTooltipDivStart(modeController, node, (MainView) view) : "";
 				final Object data = node.getUserObject();
 				String text;
 				try {
@@ -469,26 +472,19 @@ public class TextController implements IExtension {
 				if (!HtmlUtils.isHtml(text)) {
 					text = HtmlUtils.plainToHTML(text);
 				}
-				final String tooltipText = htmlBodyStyle.isEmpty() ? text
-						: text.replaceFirst("<body>",
-						"<body><div style=\"" + htmlBodyStyle.toString() + "\">")
-				    .replaceFirst("</body>", "</div></body>");
-				return tooltipText;
+                return wrapTooltipBody(text, divStart);
 			}
 
-			private String getTooltipHtmlStyle(final ModeController modeController, NodeModel node,
+			private String getTooltipDivStart(final ModeController modeController, NodeModel node,
 			        MainView view) {
 				final NodeStyleController style = modeController.getExtension(NodeStyleController.class);
 				final Font font = style.getFont(node, StyleOption.FOR_UNSELECTED_NODE);
 				float zoom = view.getNodeView().getMap().getZoom();
-				final String htmlBodyStyle = new StringBuilder()
-				    .append(new CssRuleBuilder().withHTMLFont(font)
+				final String rule = new CssRuleBuilder().withHTMLFont(font)
 				        .withColor(view.getUnselectedForeground())
 				        .withBackground(view.getNodeView().getTextBackground())
-				        .withAlignment(view.getHorizontalAlignment())
-				        .withMaxWidthAsPt(zoom, style.getMaxWidth(node, StyleOption.FOR_UNSELECTED_NODE)))
-				        .toString();
-				return htmlBodyStyle;
+				        .withAlignment(view.getHorizontalAlignment()).buildRule();
+                return TooltipHtml.openDiv(rule, zoom, style.getMaxWidth(node, StyleOption.FOR_UNSELECTED_NODE));
 			}
 		});
 	}

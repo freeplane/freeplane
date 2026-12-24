@@ -1,5 +1,7 @@
 package org.freeplane.core.ui.components.html;
 
+import java.util.function.ToIntFunction;
+
 import javax.swing.SizeRequirements;
 import javax.swing.text.Element;
 import javax.swing.text.View;
@@ -12,8 +14,16 @@ import com.lightdev.app.shtm.SHTMLEditorKit;
 
 @SuppressWarnings("serial")
 public class SynchronousScaledEditorKit extends ScaledEditorKit {
-    private static final ViewFactory synchronousFactory = createViewFactory(0);
-    private static final ScaledEditorKit kit = new SynchronousScaledEditorKit();
+    private static final ScaledEditorKit kit = new SynchronousScaledEditorKit(createViewFactory(0));
+    private final ViewFactory factory;
+
+    private SynchronousScaledEditorKit(ViewFactory factory) {
+        this.factory = factory;
+    }
+
+    public static ScaledEditorKit createForTooltip(int availableWidth) {
+        return new SynchronousScaledEditorKit(paragraphFactory(element -> TooltipHtml.wrappingWidth(element, availableWidth)));
+    }
 
     public static ScaledEditorKit create() {
         return kit;
@@ -21,18 +31,24 @@ public class SynchronousScaledEditorKit extends ScaledEditorKit {
 
     @Override
     public ViewFactory getViewFactory() {
-        return synchronousFactory;
+        return factory;
     }
 
     static ViewFactory createViewFactory(int wrappingWidth) {
+        return paragraphFactory(element -> wrappingWidth);
+    }
+
+    private static ViewFactory paragraphFactory(ToIntFunction<Element> widthForParagraph) {
         return new SHTMLEditorKit.SHTMLFactory() {
             @Override
             public View create(Element elem) {
                 View view = super.create(elem);
                 if (view instanceof InlineView && !"br".equals(elem.getName()))
                     return breakableText(elem);
-                if (view instanceof ParagraphView && !isInTableCell(elem))
-                    return wrappingWidth > 0 ? new WrappingParagraphView(elem, wrappingWidth) : defaultParagraph(elem);
+                if (view instanceof ParagraphView && !isInTableCell(elem)) {
+                    int width = widthForParagraph.applyAsInt(elem);
+                    return width > 0 ? new WrappingParagraphView(elem, width) : defaultParagraph(elem);
+                }
                 if (view instanceof ImageView)
                     ((ImageView) view).setLoadsSynchronously(true);
                 return view;

@@ -52,6 +52,7 @@ import org.freeplane.api.LengthUnit;
 import org.freeplane.api.Quantity;
 import org.freeplane.core.resources.ResourceController;
 import org.freeplane.core.ui.components.UITools;
+import org.freeplane.core.ui.components.html.HtmlLayoutTestSupport;
 import org.freeplane.core.util.ColorUtils;
 import org.freeplane.features.attribute.Attribute;
 import org.freeplane.features.attribute.NodeAttributeTableModel;
@@ -80,6 +81,8 @@ import org.freeplane.features.styles.mindmapmode.styleeditorpanel.LocalModificat
 import org.freeplane.features.text.DetailModel;
 import org.freeplane.features.text.TextController;
 import org.freeplane.view.swing.map.FreeplaneTooltip;
+import org.freeplane.view.swing.map.NodeTooltipManager;
+import org.freeplane.view.swing.map.TooltipTestSupport;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -1039,6 +1042,44 @@ public class StylesPanelPreviewTest {
                 assertPaintedTooltipEnding(list, noteHtml, Color.ORANGE);
             }
             finally {
+                frame.dispose();
+            }
+        });
+    }
+
+    @Test
+    public void scrollsWideContentInAClippedPreviewSection() throws Exception {
+        String words = HtmlLayoutTestSupport.TEXT;
+        String html = "<html><body><p>" + span(DETAILS_TEXT, words) + "</p>"
+                + "<table><tr><td>" + String.join("", Collections.nCopies(60, "W"))
+                + "</td><td bgcolor='#00ff00'>End</td></tr></table>"
+                + String.join("", Collections.nCopies(40, "<br>more")) + "</body></html>";
+        IStyle style = inspectionStyle("Wide details", html);
+        TooltipTestSupport.limits(260, 360);
+        SwingUtilities.invokeAndWait(() -> {
+            JFrame frame = new JFrame();
+            try {
+                StylesPanel panel = new StylesPanel(fixture.mode);
+                JList<StyleListItem> list = styleList(panel);
+                frame.setContentPane(panel);
+                frame.setBounds(30, 30, 300, 450);
+                TooltipTestSupport.show(frame, list);
+                clickMark(list, style, rowImage(list, style));
+                list.ensureIndexIsVisible(rowFor(list, style));
+                Rectangle details = colorBounds(rowImage(list, style), DETAILS_TEXT);
+                assertThat(details.isEmpty()).isFalse();
+                Point point = new Point(details.x, cell(list, style).y + details.y);
+                TooltipTestSupport tip = TooltipTestSupport.hover(list, point);
+                SwingUtilities.convertPointToScreen(point, list);
+                assertThat(tip.tooltip.getLocationOnScreen()).isEqualTo(new Point(point.x, point.y + 1));
+                assertThat(tip.lineStarts(words).size()).isGreaterThan(1);
+                JViewport viewport = tip.scroll.getViewport();
+                assertThat(colorBounds(HtmlLayoutTestSupport.paint(viewport), Color.GREEN).isEmpty()).isTrue();
+                tip.scrollRight();
+                assertThat(colorBounds(HtmlLayoutTestSupport.paint(viewport), Color.GREEN).width).isPositive();
+            }
+            finally {
+                NodeTooltipManager.getSharedInstance().hideTipWindow();
                 frame.dispose();
             }
         });

@@ -134,10 +134,8 @@ public class NoteController implements IExtension {
 				if (data == null)
 					return null;
 				float zoom = (view instanceof MainView) ?  ((MainView)view).getNodeView().getMap().getZoom() : 1f;
-				final String rule = new NoteStyleAccessor(modeController, node, zoom, true).getNoteCSSStyle();
-				final StringBuilder tooltipBodyBegin = new StringBuilder("<body><div style=\"");
-				tooltipBodyBegin.append(rule);
-				tooltipBodyBegin.append("\">");
+                final NoteStyleAccessor style = new NoteStyleAccessor(modeController, node, zoom, true);
+                final StringBuilder tooltipBodyBegin = new StringBuilder("<body>").append(style.getNoteTooltipDivStart());
 				if(ResourceController.getResourceController().getBooleanProperty(SHOW_NOTE_ICON_IN_TOOLTIP)) {
 					tooltipBodyBegin.append("<img src =\"");
 					tooltipBodyBegin.append(bwNoteIconUrl);

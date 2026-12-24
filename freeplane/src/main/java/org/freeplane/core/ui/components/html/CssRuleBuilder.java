@@ -5,7 +5,6 @@ import java.awt.Font;
 
 import javax.swing.SwingConstants;
 
-import org.freeplane.api.Quantity;
 import org.freeplane.api.TextWritingDirection;
 import org.freeplane.core.util.ColorUtils;
 import org.freeplane.features.nodestyle.FontUtils;
@@ -107,17 +106,4 @@ public class CssRuleBuilder {
 		return rule.toString();
 	}
 
-	public CssRuleBuilder withMaxWidthAsPt(float zoom, Quantity<?>... widths) {
-		int maxBaseUnits = -1;
-		for(Quantity<?> width : widths)
-			if(width != null) {
-				final int zoomedBaseUnits = (int) (zoom * width.toBaseUnits() + 0.5d);
-				maxBaseUnits = Math.max(maxBaseUnits, zoomedBaseUnits);
-			}
-		if(maxBaseUnits >= 0)
-	   		rule.append("width: ")
-			.append(maxBaseUnits).append("pt")
-			.append(";");
- 		return this;
-	}
 }

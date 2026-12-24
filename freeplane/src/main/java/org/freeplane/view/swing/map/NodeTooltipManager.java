@@ -21,6 +21,7 @@ import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JPopupMenu;
+import javax.swing.JScrollPane;
 import javax.swing.JToolTip;
 import javax.swing.MenuSelectionManager;
 import javax.swing.SwingUtilities;
@@ -177,7 +178,8 @@ public class NodeTooltipManager implements IExtension{
 		tip = insideComponent.createToolTip();
 		tip.setTipText(toolTipText);
 		focusOwnerRef = new WeakReference<Component>(focusOwner);
-		tipPopup = new JPopupMenu();
+        boolean textTooltip = tip instanceof FreeplaneTooltip && tip.getComponent(0) instanceof JScrollPane;
+        tipPopup = textTooltip ? createTextPopup() : new JPopupMenu();
 		tipPopup.setBorder(BorderFactory.createEmptyBorder());
 		tipPopup.setLayout(new GridLayout(1, 1));
 		tipPopup.add(tip);
@@ -189,9 +191,14 @@ public class NodeTooltipManager implements IExtension{
 		int popupAllowedHeight;
 
 		if (preferredToolTipLocation != null) {
-			desiredLocation = preferredToolTipLocation;
-			final Point onScreenLocation = new Point(desiredLocation);
-			SwingUtilities.convertPointToScreen(onScreenLocation, insideComponent);
+			desiredLocation = new Point(preferredToolTipLocation);
+            final Point onScreenLocation = new Point(desiredLocation);
+            SwingUtilities.convertPointToScreen(onScreenLocation, insideComponent);
+            if (insideComponent instanceof MainView) {
+                int rightmost = desktopBounds.x + desktopBounds.width - popupPreferredSize.width;
+                int x = Math.max(desktopBounds.x, Math.min(onScreenLocation.x, rightmost));
+                desiredLocation.translate(x - onScreenLocation.x, 0);
+            }
 			popupAllowedHeight = desktopBounds.y + desktopBounds.height - onScreenLocation.y;
 		} else {
 			// Check if tooltip should be shown above based on client property
@@ -216,13 +223,47 @@ public class NodeTooltipManager implements IExtension{
 				popupPreferredSize.width,
 				Math.min(popupAllowedHeight, popupPreferredSize.height));
 			tipPopup.setPreferredSize(popupSize);
-			tipPopup.show(insideComponent, desiredLocation.x, desiredLocation.y);
-			SwingUtilities.invokeLater(() -> {
-				focusOwner.requestFocus();
-				exitTimer.start();
-			});
+            tipPopup.show(insideComponent, desiredLocation.x, desiredLocation.y);
+            SwingUtilities.invokeLater(() -> {
+                if (!textTooltip)
+                    focusOwner.requestFocus();
+                exitTimer.start();
+            });
 		}
 	}
+
+    private JPopupMenu createTextPopup() {
+        JPopupMenu popup = new JPopupMenu() {
+            private Window popupWindow;
+            private boolean autoRequestFocus;
+            private boolean focusableWindow;
+
+            @Override
+            public void addNotify() {
+                super.addNotify();
+                Window window = SwingUtilities.windowForComponent(this);
+                if (window != null && window != SwingUtilities.windowForComponent(getInvoker())) {
+                    popupWindow = window;
+                    autoRequestFocus = window.isAutoRequestFocus();
+                    focusableWindow = window.getFocusableWindowState();
+                    window.setAutoRequestFocus(false);
+                    window.setFocusableWindowState(true);
+                }
+            }
+
+            @Override
+            public void removeNotify() {
+                if (popupWindow != null) {
+                    popupWindow.setFocusableWindowState(focusableWindow);
+                    popupWindow.setAutoRequestFocus(autoRequestFocus);
+                    popupWindow = null;
+                }
+                super.removeNotify();
+            }
+        };
+        popup.setFocusable(false);
+        return popup;
+    }
 
 	public void hideTipWindow() {
 		insideComponent = null;

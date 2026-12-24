@@ -3,21 +3,17 @@ package org.freeplane.view.swing.map;
 import java.awt.ComponentOrientation;
 import java.awt.Dimension;
 import java.awt.Insets;
-import java.awt.Rectangle;
-import java.awt.event.ComponentAdapter;
-import java.awt.event.ComponentEvent;
 import java.net.URL;
 import java.security.AccessControlException;
 
 import javax.swing.JComponent;
 import javax.swing.JEditorPane;
-import javax.swing.ScrollPaneConstants;
+import javax.swing.JScrollPane;
 import javax.swing.SwingUtilities;
+import javax.swing.text.View;
 import javax.swing.text.html.HTMLDocument;
-import javax.swing.text.html.HTMLEditorKit;
 import javax.swing.text.html.StyleSheet;
 
-import org.freeplane.core.ui.components.JRestrictedSizeScrollPane;
 import org.freeplane.core.ui.components.UITools;
 import org.freeplane.core.ui.components.html.SynchronousScaledEditorKit;
 import org.freeplane.core.util.HtmlUtils;
@@ -25,112 +21,71 @@ import org.freeplane.core.util.LogUtils;
 import org.freeplane.features.map.NodeModel;
 
 class TextualTooltipRendererFactory {
-	final private JEditorPane tip;
-	private int maximumWidth;
-	private final String contentType;
-	private final JRestrictedSizeScrollPane scrollPane;
-	private final JComponent component;
-	private final URL baseUrl;
-	TextualTooltipRendererFactory(
-	        String contentType, URL baseUrl, String tipText, JComponent component,
-	        ComponentOrientation componentOrientation, Dimension tooltipSize, boolean honorDisplayProperties){
-		this.contentType = contentType;
-		this.baseUrl = baseUrl;
-		this.component = component;
-		tip  = new JEditorPane();
-		tip.setContentType(contentType);
-		tip.putClientProperty(JEditorPane.HONOR_DISPLAY_PROPERTIES, honorDisplayProperties);
-		if(contentType.equals(FreeplaneTooltip.TEXT_HTML)) {
-			final HTMLEditorKit kit = SynchronousScaledEditorKit.create();
-			tip.setEditorKit(kit);
-			final HTMLDocument document = (HTMLDocument) tip.getDocument();
-			document.setPreservesUnknownTags(false);
-			final StyleSheet styleSheet = document.getStyleSheet();
-			styleSheet.addRule("p {margin-top:0;}");
-			styleSheet.addRule("table {border: 0; border-spacing: 0;}");
-			styleSheet.addRule("th, td {border: 1px solid;}");
-		}
-		tip.setComponentOrientation(componentOrientation);
-		tip.setEditable(false);
-		tip.setMargin(new Insets(0, 0, 0, 0));
-		final LinkOpener linkOpener = new LinkOpener(this::getNode);
-		tip.addMouseListener(linkOpener);
-		tip.addMouseMotionListener(linkOpener);
+    private final JEditorPane tip = new JEditorPane();
+    private final JScrollPane scrollPane = new JScrollPane(tip, JScrollPane.VERTICAL_SCROLLBAR_ALWAYS,
+            JScrollPane.HORIZONTAL_SCROLLBAR_AS_NEEDED);
 
-		scrollPane = new JRestrictedSizeScrollPane(tip);
-		scrollPane.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED);
-		scrollPane.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_ALWAYS);
-		final int scrollBarWidth = scrollPane.getVerticalScrollBar().getPreferredSize().width;
-		tooltipSize.width -= scrollBarWidth;
-		scrollPane.setMaximumSize(tooltipSize);
-		maximumWidth = tooltipSize.width;
-		UITools.setScrollbarIncrement(scrollPane);
-		tip.setOpaque(true);
-		scrollPane.addComponentListener(new ComponentAdapter() {
+    TextualTooltipRendererFactory(String contentType, URL baseUrl, String tipText, JComponent component,
+            ComponentOrientation orientation, Dimension limit, boolean honorDisplayProperties) {
+        tip.setContentType(contentType);
+        tip.putClientProperty(JEditorPane.HONOR_DISPLAY_PROPERTIES, honorDisplayProperties);
+        tip.setComponentOrientation(orientation);
+        tip.setEditable(false);
+        tip.setMargin(new Insets(0, 0, 0, 0));
+        tip.setOpaque(true);
+        LinkOpener linkOpener = new LinkOpener(() -> getNode(component));
+        tip.addMouseListener(linkOpener);
+        tip.addMouseMotionListener(linkOpener);
+        UITools.setScrollbarIncrement(scrollPane);
 
-			@Override
-            public void componentResized(ComponentEvent e) {
-				scrollUp();
-				scrollPane.removeComponentListener(this);
-            }
-
-		});
-		setTipText(tipText);
-
-	}
-
-	private NodeModel getNode() {
-		NodeView nodeView = (NodeView) SwingUtilities.getAncestorOfClass(NodeView.class, component);
-		return nodeView != null ? nodeView.getNode() : null;
-	}
-
-    private void setTipText(String tipText) {
-		try{
-        	setTipTextUnsafe(tipText);
+        int emptyEditorWidth = tip.getPreferredSize().width;
+        int bordersAndScrollbar = scrollPane.getPreferredSize().width - emptyEditorWidth;
+        int viewportWidth = Math.max(1, limit.width - bordersAndScrollbar);
+        if (FreeplaneTooltip.TEXT_HTML.equals(contentType)) {
+            View root = tip.getUI().getRootView(tip);
+            int editorInsetsAndCaret = emptyEditorWidth - (int) root.getPreferredSpan(View.X_AXIS);
+            configureHtml(baseUrl, Math.max(1, viewportWidth - editorInsetsAndCaret));
         }
-        catch (Exception e1) {
-        	if(e1 instanceof AccessControlException)
-        		LogUtils.warn(e1.getMessage());
-        	else
-        		LogUtils.severe(e1);
-            final String localizedMessage = e1.getLocalizedMessage();
-        	final String htmlEscapedText = HtmlUtils.plainToHTML(localizedMessage + '\n' + tipText);
-        	try{
-        		setTipTextUnsafe(htmlEscapedText);
-        	}
-        	catch (Exception e2){
-        	}
+        try {
+            layoutText(tipText, limit, viewportWidth);
+        }
+        catch (RuntimeException e) {
+            if (e instanceof AccessControlException)
+                LogUtils.warn(e.getMessage());
+            else
+                LogUtils.severe(e);
+            layoutText(HtmlUtils.plainToHTML(e.getLocalizedMessage() + '\n' + tipText), limit, viewportWidth);
         }
     }
 
-	private void setTipTextUnsafe(String tipText) throws Exception{
-		tip.setSize(0, 0);
-		tip.setPreferredSize(null);
-		tip.setText(tipText);
-		((HTMLDocument)tip.getDocument()).setBase(baseUrl);
-		Dimension preferredSize = tip.getPreferredSize();
-		if (preferredSize.width > maximumWidth && contentType.equals(FreeplaneTooltip.TEXT_HTML)) {
-			final HTMLDocument document = (HTMLDocument) tip.getDocument();
-			document.getStyleSheet().addRule("body { width: " + maximumWidth  + "}");
-			// bad hack: call "setEditable" only to update view
-			tip.setEditable(true);
-			tip.setEditable(false);
-			preferredSize = tip.getPreferredSize();
-			if (preferredSize.width > maximumWidth) {
-
-			}
-		}
-		tip.setSize(preferredSize);
-		preferredSize = tip.getPreferredSize();
-		tip.setPreferredSize(preferredSize);
-
-	}
-
-	JComponent getTooltipRenderer() {
-		return scrollPane;
-	}
-	private void scrollUp() {
-		tip.scrollRectToVisible(new Rectangle(1, 1));
+    private void configureHtml(URL baseUrl, int availableWidth) {
+        tip.setEditorKit(SynchronousScaledEditorKit.createForTooltip(availableWidth));
+        HTMLDocument document = (HTMLDocument) tip.getDocument();
+        document.setBase(baseUrl);
+        document.setPreservesUnknownTags(false);
+        StyleSheet styleSheet = document.getStyleSheet();
+        styleSheet.addRule("p {margin-top:0;}");
+        styleSheet.addRule("table {border: 0; border-spacing: 0;}");
+        styleSheet.addRule("th, td {border: 1px solid;}");
     }
 
+    private void layoutText(String text, Dimension limit, int viewportWidth) {
+        tip.setText(text);
+        tip.setCaretPosition(0);
+        int width = Math.max(tip.getMinimumSize().width, Math.min(tip.getPreferredSize().width, viewportWidth));
+        tip.setSize(width, Integer.MAX_VALUE);
+        int height = tip.getPreferredSize().height;
+        scrollPane.getViewport().setPreferredSize(new Dimension(Math.min(width, viewportWidth), height));
+        Dimension size = scrollPane.getPreferredSize();
+        scrollPane.setPreferredSize(new Dimension(Math.min(limit.width, size.width), Math.min(limit.height, size.height)));
+    }
+
+    private static NodeModel getNode(JComponent component) {
+        NodeView nodeView = (NodeView) SwingUtilities.getAncestorOfClass(NodeView.class, component);
+        return nodeView != null ? nodeView.getNode() : null;
+    }
+
+    JComponent getTooltipRenderer() {
+        return scrollPane;
+    }
 }
