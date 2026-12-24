@@ -854,7 +854,7 @@
 
 ## Subtask: Keep tooltips accessible between registered components of the same node
 
-- **Status:** in-progress
+- **Status:** review
 - **Scope:** When the pointer moves between registered components of the
   same node, keep the current tooltip visible. Replace it only if the
   pointer stays over the new component for the configured tooltip delay
@@ -864,7 +864,226 @@
 - **Motivation:** The attribute table can lie between the node text and
   the node tooltip. Entering the table immediately dismisses the node
   tooltip, preventing the pointer from reaching it along that path.
+- **Scenario:** The node tooltip is open below the attribute table.
+  Crossing several cells in less than one delay per cell keeps it open,
+  even if the whole trip takes longer than the delay. Pausing in one cell
+  for the full delay shows its tooltip instead, if it has one. Moving
+  back from the table to the node text follows the same rule.
 - **Constraints:** Use membership in the same node's content, not an
   explicit check for `AttributeTable`. Preserve tooltip placement and
   existing behavior when no tooltip is visible, when moving between
   different nodes and when either component is outside a node.
+- **Briefing:** `NodeTooltipManager` handles both the node and its
+  attribute table. The pointer can leave one registered component
+  without leaving the node's content. The popup is not part of that
+  content and can be in a separate window.
+- **Research:**
+
+  ```plantuml
+  @startuml
+  set separator none
+  package org.freeplane {
+    package view.swing.map {
+      class NodeView {
+        +getContent(): JComponent
+      }
+      class MainView
+      package attribute {
+        class AttributeTable
+      }
+      class NodeTooltipManager {
+        +registerComponent(JComponent): void
+        +hideTipWindow(): void
+        +getInitialDelay(): int
+      }
+    }
+    package core.ui {
+      class MouseInsideListener {
+        +isMouseInside(): boolean
+        +disconnect(): void
+      }
+    }
+  }
+  NodeView --> MainView : node text
+  NodeView --> AttributeTable : optional content
+  NodeTooltipManager --> MainView : registered by NodeViewFactory
+  NodeTooltipManager --> AttributeTable : registers itself
+  NodeTooltipManager --> MouseInsideListener : content and popup
+  @enduml
+  ```
+
+  - Only `MainView` and `AttributeTable` are registered within a node.
+    The same manager also handles bookmark buttons, the Styles panel
+    list, the active filter condition combo box and attribute tables
+    outside nodes. `AttributeView` adds the table container to node
+    content only in its reduced view.
+
+  ```plantuml
+  @startuml
+  participant MainView as Main
+  participant NodeTooltipManager as Manager
+  participant AttributeTable as Table
+  participant Timer as Enter
+  Main -> Manager : hover
+  Manager -> Manager : show node tooltip after initial delay
+  Table -> Manager : pointer enters table
+  Manager -> Manager : hide node tooltip and disconnect listeners
+  Manager -> Enter : restart
+  Table -> Manager : pointer moves to another cell
+  Manager -> Manager : update mouse event without restarting delay
+  Enter -> Manager : delay expires
+  Manager -> Table : getToolTipText(latest event)
+  @enduml
+  ```
+
+  - The initial delay is `toolTipManager.initialDelay` (default 750 ms,
+    minimum 0). The separate 150 ms exit check already tracks the whole
+    content for `MainView`, but only the registered component otherwise.
+    Crossing the empty space beside the table did not reproduce the
+    reported dismissal.
+  - The manager checks the selected menu path before showing a tooltip.
+    Swing puts the tooltip's own `JPopupMenu` on that path. The table
+    renderer can return text, an image URI or no tooltip.
+  - `NodeTooltipTest` and `AttributeTooltipTest` exercise separate
+    popups, not movement between their components. `TooltipTestSupport`
+    dispatches mouse events and processes Swing events while waiting.
+    `README.md` links to external documentation. No local tooltip
+    specification, project glossary or living document list was found.
+- **Analysis:**
+  - Keep the current tooltip visible within the same node so that the
+    pointer can reach it without suppressing tooltips on the way.
+  - Apply the configured delay separately to each component and table
+    cell so that time spent crossing other cells does not count.
+- **Design:**
+
+  ```plantuml
+  @startuml
+  set separator none
+  package org.freeplane {
+    package view.swing.map {
+      class "<plain>**±**</plain> NodeTooltipManager" as Manager {
+        + <plain>**=**</plain> registerComponent(JComponent): void
+        + <plain>**±**</plain> hideTipWindow(): void
+        + <plain>**=**</plain> getInitialDelay(): int
+      }
+      class "<plain>**=**</plain> NodeView" as Node {
+        + <plain>**=**</plain> getContent(): JComponent
+      }
+    }
+    package core.ui {
+      class "<plain>**=**</plain> MouseInsideListener" as Inside {
+        + <plain>**=**</plain> isMouseInside(): boolean
+        + <plain>**=**</plain> disconnect(): void
+      }
+    }
+  }
+  Manager --> Node : identify shared node content
+  Manager --> Inside : track content and visible popup separately
+  @enduml
+  ```
+
+  - Confine production changes to `NodeTooltipManager`. Find each
+    component's nearest `NodeView` and require both components to be
+    that view's content or descendants of it. Two missing views, a
+    shared map, the same model in different views or a parent and
+    child node do not qualify. Track the full content for either
+    component while its tooltip is visible.
+  - Keep the component and mouse event for the visible tooltip separate
+    from those awaiting the enter timer. Identify a table cell using
+    `JTable.rowAtPoint` and `columnAtPoint` in table coordinates.
+    A point outside the rows or columns cannot start a replacement.
+    Other registered components need only component identity.
+
+  ```plantuml
+  @startuml
+  participant "Registered component" as Component
+  participant NodeTooltipManager as Manager
+  participant "Enter timer" as Timer
+  participant "Visible tooltip" as Tip
+  Component -> Manager : enter another component or cell of the same node
+  Manager -> Timer : restart with configured initial delay
+  Component -> Manager : move within that component or cell
+  Manager -> Manager : update event without restarting
+  alt pointer leaves before expiry
+    Manager -> Timer : cancel pending replacement
+  else delay expires
+    Timer -> Manager : check current component and cell
+    Manager -> Component : getToolTipText(latest event)
+    opt tooltip available and allowed
+      Manager -> Component : createToolTip()
+      Manager -> Manager : calculate placement and available height
+    end
+    alt replacement can be shown
+      Manager -> Tip : hide
+      Manager -> Manager : show replacement without another delay
+    else no replacement
+      Manager -> Manager : keep visible tooltip
+    end
+  end
+  @enduml
+  ```
+
+  - Apply this rule only with a visible tooltip. Reuse the enter timer
+    for each new component or cell, including changes within one table.
+    Never restart it for movement inside the same component or cell.
+    Returning to the source of the visible tooltip cancels replacement.
+    After a lookup with no tooltip, do not retry on every mouse move.
+  - On exit from the pending component, entry into the popup, a mouse
+    press that dismisses the tooltip or any other dismissal, cancel
+    pending work. A late timer event must not replace or reopen a popup.
+    Keep the usual exit checks for leaving both content and popup.
+  - At expiry require a still-visible source popup and a showing,
+    eligible component still under the pointer in the same node content
+    and, for tables, the same cell. Retain the existing editor, focus,
+    tooltip preference and menu checks. Only the current tooltip alone
+    on the selected menu path is exempt from menu suppression.
+  - Keep the original popup and its scroll position until a replacement
+    can be shown. Use the existing display path with the new component's
+    tooltip text, location and size limits. Clear obsolete listeners,
+    timer state and cached text on dismissal. Do not change rendering,
+    focus handling or the configured delay.
+  - **Living documents:** None affected
+- **Test specification:**
+  - **Automated tests:**
+    - **±** `AttributeTooltipTest`
+      - **+** `keepsTheNodeTooltipWhileCrossingCellsToReachIt`: show
+        the node tooltip below a real attribute table in the same node.
+        Cross multiple cells, spending less than one delay in each but
+        longer in total. Enter the popup and wait past the last delay.
+        Check that the same popup remains visible and scrollable.
+      - **+** `replacesTheNodeTooltipAfterOneFullDelayInTheSameCell`:
+        change rows and columns before expiry. Each change starts a
+        full delay. Movement inside the final cell does not restart it.
+        Check that the node tooltip stays until expiry, then only the
+        final cell's tooltip appears at the table's usual position.
+      - **+** `keepsTheNodeTooltipWhenTheCellHasNoTooltip`: wait over
+        an unclipped cell, then move into the original popup. Check
+        popup identity and scroll position throughout.
+      - **+** `delaysReplacementWhenReturningFromTheTableToNodeText`:
+        start with a visible cell tooltip. Move to node text and check
+        replacement after the configured delay, not on entry.
+      - **=** `wrapsAnEscapedCellValueWithoutHorizontalScrolling`:
+        direct table hover still opens the cell tooltip.
+    - **±** `NodeTooltipTest`
+      - **+** `waitsSeparatelyForEachRegisteredComponentOfOneNode`:
+        move between two registered non-table components within one
+        node's content. Check the full delay for each and cancellation
+        on returning to the source. Include a zero configured delay.
+      - **+** `doesNotReopenADismissedTooltipAfterTheDelay`: dismiss
+        during a pending replacement and process events beyond expiry.
+        Check that no popup reappears. Verify that a real menu blocks
+        replacement but the tooltip's own popup does not.
+      - **+** `dismissesTheTooltipOutsideTheSameNode`:
+        moving to a child node, a different view of the same model or
+        a component outside node content still hides the old popup
+        immediately. Two components outside nodes do not share a delay.
+      - **=** `keepsFocusOnHoverAndAllowsCopyingSelectedTextOnClick`:
+        hover still preserves focus and copying still works on click.
+- **Implementation notes:**
+  - **Tradeoffs:**
+    - The replacement check uses the last mouse event's screen position
+      rather than polling the pointer independently of Swing events.
+      It converts that position to the component's current coordinates
+      when the delay expires. Reusing the event's original table
+      coordinates would identify the wrong cell if the table moved
+      under a stationary pointer.

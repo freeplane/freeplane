@@ -8,6 +8,7 @@ import static org.mockito.Mockito.*;
 
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Container;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.datatransfer.Clipboard;
@@ -25,12 +26,12 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
-import java.util.function.Consumer;
 
-import javax.swing.JButton;
+import javax.swing.JComponent;
 import javax.swing.JEditorPane;
-import javax.swing.JFrame;
+import javax.swing.JLabel;
 import javax.swing.JMenu;
+import javax.swing.JToolTip;
 import javax.swing.MenuElement;
 import javax.swing.MenuSelectionManager;
 import javax.swing.SwingUtilities;
@@ -41,7 +42,6 @@ import org.freeplane.api.LengthUnit;
 import org.freeplane.api.Quantity;
 import org.freeplane.core.ui.components.UITools;
 import org.freeplane.core.util.Hyperlink;
-import org.freeplane.core.util.ObjectRule;
 import org.freeplane.features.link.LinkController;
 import org.freeplane.features.map.ITooltipProvider.TooltipTrigger;
 import org.freeplane.features.map.NodeModel;
@@ -59,24 +59,6 @@ public class NodeTooltipTest extends NodeTooltipTestSupport {
     private static final String TITLE = "Title " + TEXT;
     private static final String DETAILS = "Details " + TEXT;
     private static final String NOTE = "Note " + TEXT;
-    private static final Point HOVER = new Point(10, 10);
-    private MapView mapView;
-    private MainView main;
-
-    private NodeView createView() {
-        mapView = mock(MapView.class);
-        when(mapView.getMap()).thenReturn(map);
-        when(mapView.getModeController()).thenReturn(mode);
-        when(mapView.getZoom()).thenReturn(1f);
-        when(mapView.getPaintingMode()).thenReturn(PaintingMode.LINKS);
-        NodeView view = new NodeView(node, mapView) {
-            @Override public Color getTextBackground() { return Color.WHITE; }
-        };
-        main = new MainView();
-        view.setMainView(main);
-        main.setPainter(new ForkPainter(main));
-        return view;
-    }
 
     @Test
     public void wrapsEachSectionAtItsOwnWidth() throws Exception {
@@ -309,36 +291,153 @@ public class NodeTooltipTest extends NodeTooltipTestSupport {
         });
     }
 
-    private void withNodePopup(Consumer<JFrame> check) throws Exception {
-        SwingUtilities.invokeAndWait(() -> {
-            JFrame frame = new JFrame();
-            try {
-                NodeView view = createView();
-                try {
-                    field(view, "edgeColor", mock(ObjectRule.class));
-                }
-                catch (Exception e) {
-                    throw new AssertionError(e);
-                }
-                view.setLayout(null);
-                main.setBounds(0, 0, 100, 30);
-                view.setBounds(0, 0, 100, 30);
-                NodeTooltipManager.getSharedInstance().registerComponent(main);
-                frame.setUndecorated(true);
-                frame.setLayout(null);
-                frame.add(view);
-                JButton focus = new JButton();
-                focus.setBounds(0, 35, 100, 25);
-                frame.add(focus);
-                frame.setBounds(80, 80, 120, 70);
-                show(frame, focus);
-                check.accept(frame);
-            }
-            finally {
-                MenuSelectionManager.defaultManager().clearSelectedPath();
-                NodeTooltipManager.getSharedInstance().hideTipWindow();
-                frame.dispose();
+    @Test
+    public void waitsSeparatelyForEachRegisteredComponentOfOneNode() throws Exception {
+        installProviders();
+        NoteModel.createNote(node).setText(NOTE);
+        withNodePopup(frame -> {
+            JLabel details = registeredLabel("Details");
+            addBelowNodeText(details);
+            NodeTooltipManager manager = NodeTooltipManager.getSharedInstance();
+            manager.setInitialDelay(300);
+            TooltipTestSupport original = hover(main, HOVER);
+
+            exit(main);
+            enter(details, HOVER);
+            processEvents(170);
+            exit(details);
+            enter(main, HOVER);
+            processEvents(350);
+            assertThat(currentTooltip()).isSameAs(original.tooltip);
+
+            exit(main);
+            enter(details, HOVER);
+            processEvents(170);
+            assertThat(currentTooltip()).isSameAs(original.tooltip);
+            TooltipTestSupport replacement = waitForReplacement(original.tooltip);
+            assertThat(replacement.text()).contains("Details");
+
+            exit(details);
+            enter(main, HOVER);
+            processEvents(170);
+            assertThat(currentTooltip()).isSameAs(replacement.tooltip);
+            TooltipTestSupport returned = waitForReplacement(replacement.tooltip);
+            assertThat(returned.text()).contains(NOTE);
+
+            manager.setInitialDelay(0);
+            exit(main);
+            enter(details, HOVER);
+            assertThat(waitForReplacement(returned.tooltip).text()).contains("Details");
+        });
+    }
+
+    @Test
+    public void keepsTheNodeTooltipWhenTheReplacementHasNoAvailableHeight() throws Exception {
+        installProviders();
+        NoteModel.createNote(node).setText(NOTE);
+        withNodePopup(frame -> {
+            JLabel details = registeredLabel("Details");
+            addBelowNodeText(details);
+            NodeTooltipManager.getSharedInstance().setInitialDelay(150);
+            TooltipTestSupport original = hover(main, HOVER);
+            Rectangle screen = UITools.getAvailableScreenBounds(details);
+            screen.height = details.getLocationOnScreen().y + details.getHeight() - 1 - screen.y;
+            try (MockedStatic<UITools> tools = mockStatic(UITools.class, CALLS_REAL_METHODS)) {
+                tools.when(() -> UITools.getAvailableScreenBounds(details)).thenReturn(screen);
+                exit(main);
+                enter(details, HOVER);
+                processEvents(250);
+                assertThat(currentTooltip()).isSameAs(original.tooltip);
             }
         });
+    }
+
+    @Test
+    public void doesNotReopenADismissedTooltipAfterTheDelay() throws Exception {
+        installProviders();
+        NoteModel.createNote(node).setText(NOTE);
+        withNodePopup(frame -> {
+            JLabel details = registeredLabel("Details");
+            addBelowNodeText(details);
+            NodeTooltipManager manager = NodeTooltipManager.getSharedInstance();
+            manager.setInitialDelay(150);
+            TooltipTestSupport original = hover(main, HOVER);
+            exit(main);
+            enter(details, HOVER);
+            assertThat(currentTooltip()).isSameAs(original.tooltip);
+            details.dispatchEvent(new MouseEvent(details, MouseEvent.MOUSE_PRESSED, System.currentTimeMillis(),
+                    0, HOVER.x, HOVER.y, 1, false, MouseEvent.BUTTON1));
+            processEvents(250);
+            assertThat(currentTooltip()).isNull();
+
+            hover(main, HOVER);
+            exit(main);
+            enter(details, HOVER);
+            JMenu menu = new JMenu("menu");
+            MenuSelectionManager.defaultManager().setSelectedPath(new MenuElement[] {menu});
+            processEvents(250);
+            assertThat(currentTooltip()).isNull();
+            assertThat(MenuSelectionManager.defaultManager().getSelectedPath()).containsExactly(menu);
+        });
+    }
+
+    @Test
+    public void dismissesTheTooltipOutsideTheSameNode() throws Exception {
+        installProviders();
+        NoteModel.createNote(node).setText(NOTE);
+        NodeModel child = new NodeModel("child", map);
+        node.insert(child);
+        withNodePopup(frame -> {
+            frame.setSize(520, 520);
+            NodeView parent = main.getNodeView();
+            parent.setSize(220, 30);
+            MainView childText = addOtherView(parent, child, 110);
+            MainView otherView = addOtherView(frame.getContentPane(), node, 230);
+            JLabel outside = registeredLabel("Outside");
+            frame.add(outside);
+            outside.setBounds(340, 0, 100, 30);
+            NodeTooltipManager manager = NodeTooltipManager.getSharedInstance();
+            manager.setInitialDelay(100);
+            for (JComponent target : new JComponent[] {childText, otherView, outside}) {
+                hover(main, HOVER);
+                exit(main);
+                enter(target, HOVER);
+                assertThat(currentTooltip()).isNull();
+                manager.hideTipWindow();
+            }
+
+            JLabel second = registeredLabel("Other");
+            frame.add(second);
+            second.setBounds(340, 40, 100, 30);
+            hover(outside, HOVER);
+            exit(outside);
+            enter(second, HOVER);
+            assertThat(currentTooltip()).isNull();
+        });
+    }
+
+    private MainView addOtherView(Container parent, NodeModel model, int x) {
+        NodeView view = new NodeView(model, mapView);
+        initializeEdgeColor(view);
+        MainView label = new MainView();
+        view.setMainView(label);
+        label.setPainter(new ForkPainter(label));
+        NodeTooltipManager.getSharedInstance().registerComponent(label);
+        view.setLayout(null);
+        label.setBounds(0, 0, 100, 30);
+        parent.add(view);
+        view.setBounds(x, 0, 100, 30);
+        return label;
+    }
+
+    private JLabel registeredLabel(String text) {
+        JLabel label = new JLabel(text) {
+            @Override public String getToolTipText(MouseEvent event) { return getText(); }
+            @Override public JToolTip createToolTip() {
+                return new FreeplaneTooltip(getGraphicsConfiguration(), FreeplaneTooltip.TEXT_HTML, false);
+            }
+        };
+        NodeTooltipManager.getSharedInstance().registerComponent(label);
+        return label;
     }
 }

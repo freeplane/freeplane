@@ -71,8 +71,25 @@ public final class TooltipTestSupport {
     }
 
     public static void enter(JComponent component, Point point) {
-        component.dispatchEvent(new MouseEvent(component, MouseEvent.MOUSE_ENTERED,
-                System.currentTimeMillis(), 0, point.x, point.y, 0, false));
+        dispatch(component, MouseEvent.MOUSE_ENTERED, point);
+    }
+
+    public static void move(JComponent component, Point point) {
+        dispatch(component, MouseEvent.MOUSE_MOVED, point);
+    }
+
+    public static void exit(JComponent component) {
+        dispatch(component, MouseEvent.MOUSE_EXITED, new Point(-1, -1));
+    }
+
+    private static void dispatch(JComponent component, int id, Point point) {
+        component.dispatchEvent(new MouseEvent(component, id, System.currentTimeMillis(), 0, point.x, point.y, 0, false));
+    }
+
+    public static TooltipTestSupport waitForReplacement(JToolTip previous) {
+        await(() -> currentTooltip() != null && currentTooltip() != previous);
+        assertThat(currentTooltip()).isNotNull().isNotSameAs(previous);
+        return new TooltipTestSupport(currentTooltip());
     }
 
     public static JToolTip currentTooltip() {

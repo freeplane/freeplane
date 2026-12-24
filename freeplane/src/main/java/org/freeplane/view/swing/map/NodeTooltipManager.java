@@ -22,7 +22,9 @@ import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
+import javax.swing.JTable;
 import javax.swing.JToolTip;
+import javax.swing.MenuElement;
 import javax.swing.MenuSelectionManager;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
@@ -66,20 +68,54 @@ public class NodeTooltipManager implements IExtension{
 
 	private final Timer enterTimer;
 	private final Timer exitTimer;
-	private String toolTipText;
-	private JComponent insideComponent;
-	private MouseEvent mouseEvent;
-
-	private JPopupMenu tipPopup;
-	/** The Window tip is being displayed in. This will be non-null if
-	 * the Window tip is in differs from that of insideComponent's Window.
-	 */
+    private Hover displayed;
+    private Hover pending;
+    private JPopupMenu tipPopup;
 	private JToolTip tip;
 	final private ComponentMouseListener componentMouseListener;
 	private WeakReference<Component> focusOwnerRef;
 	private MouseInsideListener mouseInsideContentListener;
 	private MouseInsideListener mouseInsideTooltipListener;
-    private Point preferredToolTipLocation;
+
+    private static final class Hover {
+        final JComponent component;
+        final Point location;
+        MouseEvent event;
+        int row;
+        int column;
+
+        Hover(MouseEvent event) {
+            component = (JComponent) event.getComponent();
+            location = component.getToolTipLocation(event);
+            update(event);
+        }
+
+        void update(MouseEvent event) {
+            this.event = event;
+            if (component instanceof JTable) {
+                JTable table = (JTable) component;
+                row = table.rowAtPoint(event.getPoint());
+                column = table.columnAtPoint(event.getPoint());
+            }
+        }
+
+        boolean isSameTarget(MouseEvent event) {
+            return component == event.getComponent() && isSameCell(event.getPoint());
+        }
+
+        boolean isUnderPointer() {
+            Point point = event.getLocationOnScreen();
+            SwingUtilities.convertPointFromScreen(point, component);
+            return component.getVisibleRect().contains(point) && isSameCell(point);
+        }
+
+        private boolean isSameCell(Point point) {
+            if (!(component instanceof JTable))
+                return true;
+            JTable table = (JTable) component;
+            return row == table.rowAtPoint(point) && column == table.columnAtPoint(point);
+        }
+    }
 
     public static NodeTooltipManager getSharedInstance(){
         return INSTANCE;
@@ -116,7 +152,8 @@ public class NodeTooltipManager implements IExtension{
 
 			@Override
 			public void onSelect(NodeModel node) {
-				NodeView view = (NodeView) SwingUtilities.getAncestorOfClass(NodeView.class, INSTANCE.insideComponent);
+                Hover source = INSTANCE.displayed != null ? INSTANCE.displayed : INSTANCE.pending;
+                NodeView view = source == null ? null : (NodeView) SwingUtilities.getAncestorOfClass(NodeView.class, source.component);
 				if(view != null && node.equals(view.getNode()))
 					return;
 				INSTANCE.hideTipWindow();
@@ -167,70 +204,80 @@ public class NodeTooltipManager implements IExtension{
 	}
 
 
-	private void showTipWindow() {
-		final KeyboardFocusManager focusManager = KeyboardFocusManager.getCurrentKeyboardFocusManager();
-		Component focusOwner = focusManager.getFocusOwner();
-		if (insideComponent == null || !insideComponent.isShowing()
-				|| ((insideComponent instanceof JComboBox && ((JComboBox)insideComponent).isPopupVisible()))
-				|| focusManager.getFocusedWindow() != SwingUtilities.windowForComponent(insideComponent)
-				|| focusOwner == null)
-			return;
-		tip = insideComponent.createToolTip();
-		tip.setTipText(toolTipText);
-		focusOwnerRef = new WeakReference<Component>(focusOwner);
-        boolean textTooltip = tip instanceof FreeplaneTooltip && tip.getComponent(0) instanceof JScrollPane;
-        tipPopup = textTooltip ? createTextPopup() : new JPopupMenu();
-		tipPopup.setBorder(BorderFactory.createEmptyBorder());
-		tipPopup.setLayout(new GridLayout(1, 1));
-		tipPopup.add(tip);
-		mouseInsideTooltipListener = new MouseInsideListener(tipPopup);
-		final Rectangle desktopBounds = UITools.getAvailableScreenBounds(insideComponent);
-		final Dimension popupPreferredSize = tipPopup.getPreferredSize();
+    private void showTipWindow(Hover target, String text) {
+        JComponent component = target.component;
+        KeyboardFocusManager focusManager = KeyboardFocusManager.getCurrentKeyboardFocusManager();
+        Component focusOwner = focusManager.getFocusOwner();
+        if (!component.isShowing() || (component instanceof JComboBox && ((JComboBox<?>) component).isPopupVisible())
+                || focusManager.getFocusedWindow() != SwingUtilities.windowForComponent(component) || focusOwner == null)
+            return;
+        JToolTip newTip = component.createToolTip();
+        newTip.setTipText(text);
+        boolean textTooltip = newTip instanceof FreeplaneTooltip && newTip.getComponent(0) instanceof JScrollPane;
+        JPopupMenu popup = textTooltip ? createTextPopup() : new JPopupMenu();
+        popup.setBorder(BorderFactory.createEmptyBorder());
+        popup.setLayout(new GridLayout(1, 1));
+        popup.add(newTip);
+        final Rectangle desktopBounds = UITools.getAvailableScreenBounds(component);
+        final Dimension popupPreferredSize = popup.getPreferredSize();
 
-		Point desiredLocation;
-		int popupAllowedHeight;
+        Point desiredLocation;
+        int popupAllowedHeight;
 
-		if (preferredToolTipLocation != null) {
-			desiredLocation = new Point(preferredToolTipLocation);
+        if (target.location != null) {
+            desiredLocation = new Point(target.location);
             final Point onScreenLocation = new Point(desiredLocation);
-            SwingUtilities.convertPointToScreen(onScreenLocation, insideComponent);
-            if (insideComponent instanceof MainView) {
+            SwingUtilities.convertPointToScreen(onScreenLocation, component);
+            if (component instanceof MainView) {
                 int rightmost = desktopBounds.x + desktopBounds.width - popupPreferredSize.width;
                 int x = Math.max(desktopBounds.x, Math.min(onScreenLocation.x, rightmost));
                 desiredLocation.translate(x - onScreenLocation.x, 0);
             }
-			popupAllowedHeight = desktopBounds.y + desktopBounds.height - onScreenLocation.y;
-		} else {
-			// Check if tooltip should be shown above based on client property
-			Object tooltipLocationProperty = insideComponent.getClientProperty(TOOLTIP_LOCATION_PROPERTY);
-			boolean showAbove = TOOLTIP_LOCATION_ABOVE.equals(tooltipLocationProperty);
+            popupAllowedHeight = desktopBounds.y + desktopBounds.height - onScreenLocation.y;
+        } else {
+            // Check if tooltip should be shown above based on client property
+            Object tooltipLocationProperty = component.getClientProperty(TOOLTIP_LOCATION_PROPERTY);
+            boolean showAbove = TOOLTIP_LOCATION_ABOVE.equals(tooltipLocationProperty);
 
-			if (showAbove) {
-				desiredLocation = new Point(0, -popupPreferredSize.height);
-				final Point onScreenLocation = new Point(desiredLocation);
-				SwingUtilities.convertPointToScreen(onScreenLocation, insideComponent);
-				popupAllowedHeight = onScreenLocation.y - desktopBounds.y;
-			} else {
-				desiredLocation = new Point(0, insideComponent.getHeight() - 1);
-				final Point onScreenLocation = new Point(desiredLocation);
-				SwingUtilities.convertPointToScreen(onScreenLocation, insideComponent);
-				popupAllowedHeight = desktopBounds.y + desktopBounds.height - onScreenLocation.y;
-			}
-		}
+            if (showAbove) {
+                desiredLocation = new Point(0, -popupPreferredSize.height);
+                final Point onScreenLocation = new Point(desiredLocation);
+                SwingUtilities.convertPointToScreen(onScreenLocation, component);
+                popupAllowedHeight = onScreenLocation.y - desktopBounds.y;
+            } else {
+                desiredLocation = new Point(0, component.getHeight() - 1);
+                final Point onScreenLocation = new Point(desiredLocation);
+                SwingUtilities.convertPointToScreen(onScreenLocation, component);
+                popupAllowedHeight = desktopBounds.y + desktopBounds.height - onScreenLocation.y;
+            }
+        }
 
-		if(popupAllowedHeight > 0) {
-			Dimension popupSize = new Dimension(
-				popupPreferredSize.width,
-				Math.min(popupAllowedHeight, popupPreferredSize.height));
-			tipPopup.setPreferredSize(popupSize);
-            tipPopup.show(insideComponent, desiredLocation.x, desiredLocation.y);
-            SwingUtilities.invokeLater(() -> {
-                if (!textTooltip)
-                    focusOwner.requestFocus();
-                exitTimer.start();
-            });
-		}
-	}
+        if (popupAllowedHeight <= 0 || target != pending)
+            return;
+        popup.setPreferredSize(new Dimension(popupPreferredSize.width, Math.min(popupAllowedHeight, popupPreferredSize.height)));
+        hideTipWindow();
+        displayed = target;
+        tip = newTip;
+        tipPopup = popup;
+        focusOwnerRef = new WeakReference<>(focusOwner);
+        JComponent content = nodeContent(component);
+        trackMouse(content != null ? content : component, target.event);
+        mouseInsideTooltipListener = new MouseInsideListener(popup) {
+            @Override
+            public void mouseEntered(MouseEvent event) {
+                super.mouseEntered(event);
+                cancelPendingTooltip();
+            }
+        };
+        popup.show(component, desiredLocation.x, desiredLocation.y);
+        SwingUtilities.invokeLater(() -> {
+            if (popup != tipPopup)
+                return;
+            if (!textTooltip)
+                focusOwner.requestFocus();
+            exitTimer.start();
+        });
+    }
 
     private JPopupMenu createTextPopup() {
         JPopupMenu popup = new JPopupMenu() {
@@ -265,12 +312,20 @@ public class NodeTooltipManager implements IExtension{
         return popup;
     }
 
-	public void hideTipWindow() {
-		insideComponent = null;
-		preferredToolTipLocation = null;
-		toolTipText = null;
-		mouseEvent = null;
-		if (tipPopup != null && tip != null) {
+    private void cancelPendingTooltip() {
+        enterTimer.stop();
+        pending = null;
+    }
+
+    public void hideTipWindow() {
+        cancelPendingTooltip();
+        exitTimer.stop();
+        displayed = null;
+        if (mouseInsideContentListener != null) {
+            mouseInsideContentListener.disconnect();
+            mouseInsideContentListener = null;
+        }
+        if (tipPopup != null) {
 			final Component component;
 			final Component focusOwner = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
 			if(focusOwner != null && SwingUtilities.isDescendingFrom(focusOwner, tip)){
@@ -283,12 +338,9 @@ public class NodeTooltipManager implements IExtension{
 				component.requestFocusInWindow();
 			tipPopup = null;
 			mouseInsideTooltipListener.disconnect();
-			mouseInsideContentListener.disconnect();
-			mouseInsideTooltipListener = mouseInsideContentListener = null;
+            mouseInsideTooltipListener = null;
 			tip = null;
 			focusOwnerRef = null;
-			enterTimer.stop();
-			exitTimer.stop();
 		}
 	}
 
@@ -337,7 +389,9 @@ public class NodeTooltipManager implements IExtension{
 		}
 		@Override
         public void mouseExited(MouseEvent event) {
-		}
+            if (displayed != null && pending != null && pending.component == event.getComponent())
+                cancelPendingTooltip();
+        }
 
 		@Override
         public void mouseDragged(MouseEvent e) {
@@ -361,49 +415,95 @@ public class NodeTooltipManager implements IExtension{
         }
         if(event.getX() < 0 || event.getY() < 0 || event.getX() >= component.getWidth() || event.getY() >= component.getHeight())
         	return;
-		if(insideComponent == component){
-			mouseEvent = event;
-			return;
-		}
-		hideTipWindow();
-		if(ResourceController.getResourceController().getBooleanProperty(RESOURCES_SHOW_NODE_TOOLTIPS)
-		        || Boolean.TRUE.equals(component.getClientProperty(RESOURCES_SHOW_NODE_TOOLTIPS))) {
-		    insideComponent = component;
-			mouseInsideContentListener = new MouseInsideListener(insideComponent instanceof MainView ? ((MainView)insideComponent).getNodeView().getContent() : insideComponent);
-			mouseInsideContentListener.mouseEntered(event);
-		    preferredToolTipLocation = component.getToolTipLocation(event);
-		    mouseEvent = event;
+        if (displayed != null && tipPopup.isShowing()) {
+            if (displayed.isSameTarget(event)) {
+                cancelPendingTooltip();
+                return;
+            }
+            if (sharesNodeContent(component)) {
+                scheduleReplacement(event);
+                return;
+            }
+            if (displayed.component == component)
+                return;
+        }
+        else if (displayed == null && pending != null && pending.component == component) {
+            pending.update(event);
+            return;
+        }
+        hideTipWindow();
+        if (isEnabledFor(component)) {
+            trackMouse(component instanceof MainView ? ((MainView) component).getNodeView().getContent() : component, event);
+            pending = new Hover(event);
             enterTimer.restart();
         }
-	}
+    }
 
-	protected boolean isMouseOverComponent() {
-		return mouseInsideContentListener.isMouseInside();
-	}
+    private boolean isEnabledFor(JComponent component) {
+        return ResourceController.getResourceController().getBooleanProperty(RESOURCES_SHOW_NODE_TOOLTIPS)
+                || Boolean.TRUE.equals(component.getClientProperty(RESOURCES_SHOW_NODE_TOOLTIPS));
+    }
 
+    private void trackMouse(JComponent content, MouseEvent event) {
+        mouseInsideContentListener = new MouseInsideListener(content);
+        mouseInsideContentListener.mouseEntered(event);
+    }
 
-	private class InsideTimerAction implements ActionListener {
-		@Override
-		public void actionPerformed(ActionEvent e) {
-			if (insideComponent != null){
-				if (isMouseOverComponent() && !editorActive() && ! isPopupMenuOpen()) {
-					// Lazy lookup
-					if (toolTipText == null && mouseEvent != null) {
-						toolTipText = insideComponent.getToolTipText(mouseEvent);
-					}
-					if (toolTipText != null) {
-						showTipWindow();
-						return;
-					}
-				}
-				hideTipWindow();
-			}
-		}
+    private static JComponent nodeContent(JComponent component) {
+        NodeView view = (NodeView) SwingUtilities.getAncestorOfClass(NodeView.class, component);
+        if (view == null)
+            return null;
+        JComponent content = view.getContent();
+        return content != null && SwingUtilities.isDescendingFrom(component, content) ? content : null;
+    }
 
-		private boolean isPopupMenuOpen() {
-			boolean popupOpen = MenuSelectionManager.defaultManager().getSelectedPath().length > 0;
-			return popupOpen;
-		}
+    private boolean sharesNodeContent(JComponent component) {
+        JComponent content = nodeContent(displayed.component);
+        return content != null && content == nodeContent(component);
+    }
+
+    private void scheduleReplacement(MouseEvent event) {
+        if (pending != null && pending.isSameTarget(event)) {
+            pending.event = event;
+            return;
+        }
+        cancelPendingTooltip();
+        Hover next = new Hover(event);
+        if (next.row < 0 || next.column < 0)
+            return;
+        pending = next;
+        enterTimer.restart();
+    }
+
+    protected boolean isMouseOverComponent() {
+        return mouseInsideContentListener != null && mouseInsideContentListener.isMouseInside();
+    }
+
+    private class InsideTimerAction implements ActionListener {
+        @Override
+        public void actionPerformed(ActionEvent e) {
+            Hover target = pending;
+            if (target == null)
+                return;
+            if (isMouseOverComponent() && target.component.isShowing() && isEnabledFor(target.component)
+                    && !editorActive() && !isPopupMenuOpen() && (displayed == null || canReplaceTooltip(target))) {
+                String text = target.component.getToolTipText(target.event);
+                if (text != null && pending == target)
+                    showTipWindow(target, text);
+            }
+            if (displayed == null && pending == target)
+                hideTipWindow();
+        }
+
+        private boolean canReplaceTooltip(Hover target) {
+            return tipPopup.isShowing() && !isMouseOverTip() && sharesNodeContent(target.component)
+                    && target.isUnderPointer();
+        }
+
+        private boolean isPopupMenuOpen() {
+            MenuElement[] path = MenuSelectionManager.defaultManager().getSelectedPath();
+            return path.length != 0 && !(path.length == 1 && path[0] == tipPopup);
+        }
 
 		private boolean editorActive() {
 			Component focusOwner = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
@@ -414,9 +514,12 @@ public class NodeTooltipManager implements IExtension{
 	private class ExitTimerAction implements ActionListener {
 		@Override
 		public void actionPerformed(ActionEvent e) {
-			if(tip == null || insideComponent == null){
-				return;
-			}
+            if (displayed == null)
+                return;
+            if (!tipPopup.isShowing()) {
+                hideTipWindow();
+                return;
+            }
             final KeyboardFocusManager currentKeyboardFocusManager = KeyboardFocusManager.getCurrentKeyboardFocusManager();
             final Window activeWindow = currentKeyboardFocusManager.getActiveWindow();
             if(activeWindow instanceof JDialog && ((JDialog) activeWindow).isModal()
@@ -443,10 +546,10 @@ public class NodeTooltipManager implements IExtension{
 			final JComponent mapViewComponent = Controller.getCurrentController().getMapViewManager().getMapViewComponent();
 			return mapViewComponent != null && SwingUtilities.isDescendingFrom(mapViewComponent, activeWindow);
 		}
+    }
 
-		protected boolean isMouseOverTip() {
-	        return mouseInsideTooltipListener.isMouseInside();
-        }
-	}
+    private boolean isMouseOverTip() {
+        return mouseInsideTooltipListener.isMouseInside();
+    }
 
 }
