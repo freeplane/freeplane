@@ -15,6 +15,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Map.Entry;
 
@@ -202,7 +203,7 @@ public class AddOnsController {
 		if (addOnsDir != null) {
 			File file = addOn.getAddOnPropertiesFile();
 			if (file == null) {
-				file = new File(addOnsDir, addOn.getName() + "." + addOn.getAddOnType().name().toLowerCase() + ".xml");
+				file = new File(addOnsDir, addOn.getName() + "." + addOn.getAddOnType().name().toLowerCase(Locale.ENGLISH) + ".xml");
 			}
 			FileUtils.dumpStringToFile(addOn.toXmlString(), file, "UTF-8");
 		}
