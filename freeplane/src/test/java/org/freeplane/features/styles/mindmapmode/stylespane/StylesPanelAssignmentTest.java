@@ -627,7 +627,7 @@ public class StylesPanelAssignmentTest {
         fixture.addStyle("Between 1");
         fixture.addStyle("Between 2");
         final IStyle other = fixture.addStyle("Other");
-        addDistantStyle();
+        addStylesToFillWindowBelow();
         SwingUtilities.invokeAndWait(() -> {
             openViewport(current);
             withFocusOutsideList(panel, outside -> {
@@ -699,7 +699,7 @@ public class StylesPanelAssignmentTest {
     @Test
     public void clickingPanelRevealsCurrentStyleAfterManualScrolling() throws Exception {
         final IStyle current = fixture.addStyle("Current");
-        addDistantStyle();
+        addStylesToFillWindowBelow();
         SwingUtilities.invokeAndWait(() -> {
             openViewport(current);
             withFocusOutsideList(panel, outside -> {
@@ -1196,6 +1196,13 @@ public class StylesPanelAssignmentTest {
         viewport = (JViewport) list.getParent();
         viewport.setSize(list.getWidth(), 90);
         viewport.doLayout();
+    }
+
+    private void addStylesToFillWindowBelow() {
+        final int minimumRowHeight = StyleRowLayout.MENU_SIZE + StyleRowLayout.ROW_VERTICAL_PADDING;
+        final int rows = (int) Math.ceil((double) StylesPanelTestSupport.TEST_WINDOW_HEIGHT / minimumRowHeight);
+        for (int i = 0; i < rows; i++)
+            fixture.addStyle("Below " + i);
     }
 
     private IStyle addDistantStyle() {

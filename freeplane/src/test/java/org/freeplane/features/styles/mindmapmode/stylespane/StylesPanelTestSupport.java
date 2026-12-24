@@ -29,6 +29,8 @@ import org.freeplane.core.ui.svgicons.FreeplaneIconFactory;
 import org.freeplane.features.styles.IStyle;
 
 final class StylesPanelTestSupport {
+    static final int TEST_WINDOW_HEIGHT = 300;
+
     private StylesPanelTestSupport() {}
 
     static void clickPreview(JList<StyleListItem> list, IStyle style) {
@@ -53,7 +55,7 @@ final class StylesPanelTestSupport {
             final JButton outside = new JButton("Outside Styles");
             frame.add(outside, BorderLayout.NORTH);
             frame.add(panel, BorderLayout.CENTER);
-            frame.setSize(600, 300);
+            frame.setSize(600, TEST_WINDOW_HEIGHT);
             frame.setVisible(true);
             outside.requestFocusInWindow();
             awaitFocus(outside);
