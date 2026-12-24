@@ -57,7 +57,6 @@ import org.freeplane.features.url.FreeplaneUriConverter;
 import org.freeplane.plugin.latex.LatexRenderer;
 import org.freeplane.plugin.markdown.MarkdownRenderer;
 import org.freeplane.view.swing.map.DynamicSvgTestMap;
-import org.freeplane.view.swing.map.MapViewExportCapture;
 import org.junit.After;
 import org.junit.Assume;
 import org.junit.Before;
@@ -551,7 +550,7 @@ public class DynamicSvgBrowserTest {
         NodeModel higherLabel = higherSummary.getChildAt(0);
         map.attach();
         Path higherLevel = directory.resolve("higher-level-summary.html");
-        DynamicSvgDocument document = map.onEdt(() -> new ExportDynamicSvg().capture(new MapViewExportCapture(map.view), null, higherLevel));
+        DynamicSvgDocument document = map.onEdt(() -> new ExportDynamicSvg().capture(map.view, null, higherLevel));
         document.write(higherLevel);
 
         openExport(higherLevel);
@@ -892,7 +891,7 @@ public class DynamicSvgBrowserTest {
 
     @Test
     public void keepsInitialViewWhenLinkedNodeIsNotExported() {
-        String initialFit = driver.findElement(By.id("viewport")).getDomAttribute("transform");
+        String initialView = driver.findElement(By.id("viewport")).getDomAttribute("transform");
         String url = output.toUri().toString();
 
         for (String fragment : Arrays.asList("#" + hidden.getID(), "#missing-node", "#at(parent)")) {
@@ -902,7 +901,7 @@ public class DynamicSvgBrowserTest {
             waitFor().until(browser -> browser.findElement(By.id("status")).getText().contains(" nodes"));
             assertThat(node(leaf).isDisplayed()).as(fragment).isFalse();
             assertThat(visibleHighlights()).as(fragment).isEmpty();
-            assertThat(driver.findElement(By.id("viewport")).getDomAttribute("transform")).as(fragment).isEqualTo(initialFit);
+            assertThat(driver.findElement(By.id("viewport")).getDomAttribute("transform")).as(fragment).isEqualTo(initialView);
             assertNoPageErrors();
         }
     }
@@ -1296,8 +1295,235 @@ public class DynamicSvgBrowserTest {
     }
 
     @Test
+    public void keepsToolbarButtonsStationaryWhenStatusTextChanges() throws Exception {
+        WebElement title = driver.findElement(By.cssSelector("header h1"));
+        WebElement expand = driver.findElement(By.id("expand-all"));
+        WebElement status = driver.findElement(By.id("status"));
+        String initialStatus = status.getText();
+        List<?> initialPositions = toolbarButtonPositions();
+
+        expand.click();
+
+        assertThat(status.getText()).isNotEqualTo(initialStatus);
+        assertThat(toolbarButtonPositions()).isEqualTo(initialPositions);
+        assertThat(expand.getLocation().x - title.getRect().x - title.getRect().width).isBetween(11, 13);
+
+        resizeViewport(760);
+        map.model.getRootNode().setUserObject("A long map title that does not fit next to the toolbar");
+        openMapAtZoom(1.5f);
+        assertThat(js("const title = document.querySelector('header h1'); return title.scrollWidth > title.clientWidth;"))
+                .isEqualTo(true);
+        List<?> narrowPositions = toolbarButtonPositions();
+        driver.findElement(By.id("search")).sendKeys("search target");
+        assertThat(driver.findElement(By.id("status")).getText()).contains("1/1 matches");
+        assertThat(toolbarButtonPositions()).isEqualTo(narrowPositions);
+    }
+
+    private List<?> toolbarButtonPositions() {
+        return (List<?>) js("return Array.from(document.querySelectorAll('header button'), button => {"
+                + "const box = button.getBoundingClientRect(); return [box.x, box.y]; });");
+    }
+
+    @Test
+    public void opensAtTheExportedZoom() throws Exception {
+        openMapAtZoom(1.496f);
+        assertThat(viewportScale()).isCloseTo(1.5, within(0.00001));
+
+        String linked = driver.getCurrentUrl() + "#" + leaf.getID();
+        driver.get("about:blank");
+        driver.get(linked);
+        waitFor().until(browser -> !visibleHighlights().isEmpty());
+        assertCentered(leaf);
+        assertThat(viewportScale()).isCloseTo(1.5, within(0.00001));
+    }
+
+    @Test
+    public void positionsRootProportionallyToVisibleMapBounds() throws Exception {
+        try (DynamicSvgTestMap branches = new DynamicSvgTestMap()) {
+            NodeModel root = branches.model.getRootNode();
+            openBranches(branches, "root-only.html", null);
+            assertRootPosition(root, 0.5, 0.5);
+
+            NodeModel filtered = branches.add(root, "filtered", true);
+            branches.add(filtered, "folded descendant", false);
+            NodeModel right = branches.add(root, "right", false);
+            filtered.setSide(Side.BOTTOM_OR_RIGHT);
+            right.setSide(Side.BOTTOM_OR_RIGHT);
+            openBranches(branches, "right-below.html", filtered);
+            assertRootPosition(root, 0, 0);
+
+            NodeModel left = branches.add(root, "left", true);
+            left.setSide(Side.TOP_OR_LEFT);
+            branches.add(left, "folded left", false);
+            branches.add(right, "visible right", false);
+            branches.onEdt(() -> { branches.view.setZoom(1.5f); return null; });
+            openBranches(branches, "asymmetric.html", filtered);
+            assertRootPosition(root, 1.0 / 3, 0);
+        }
+
+        try (DynamicSvgTestMap branches = new DynamicSvgTestMap()) {
+            NodeModel root = branches.model.getRootNode();
+            NodeModel left = branches.add(root, "left", false);
+            NodeModel filtered = branches.add(root, "filtered", true);
+            branches.add(filtered, "folded descendant", false);
+            left.setSide(Side.TOP_OR_LEFT);
+            filtered.setSide(Side.TOP_OR_LEFT);
+            openBranches(branches, "left-above.html", filtered);
+            assertRootPosition(root, 1, 1);
+        }
+    }
+
+    private void openBranches(DynamicSvgTestMap branches, String name, NodeModel filtered) throws Exception {
+        branches.attach();
+        if (filtered != null)
+            branches.filter(new Filter(node -> node != filtered, false, false, false, false, Filter.FilteredElement.NODE, null));
+        Path file = directory.resolve(name);
+        exportMap(branches, file);
+        open(file);
+    }
+
+    private void assertRootPosition(NodeModel root, double horizontalShare, double verticalShare) {
+        org.openqa.selenium.Rectangle canvas = driver.findElement(By.id("canvas")).getRect();
+        org.openqa.selenium.Rectangle artwork = node(root).findElement(By.cssSelector(".artwork")).getRect();
+        int margin = 25;
+        assertThat((double) artwork.x - canvas.x)
+                .isCloseTo(margin + (canvas.width - artwork.width - 2 * margin) * horizontalShare, within(1.0));
+        assertThat((double) artwork.y - canvas.y)
+                .isCloseTo(margin + (canvas.height - artwork.height - 2 * margin) * verticalShare, within(1.0));
+    }
+
+    @Test
+    public void indicatesTheActiveZoomPercentage() throws Exception {
+        openMapAtZoom(0.8f);
+        assertActiveZoom("80%");
+        WebElement original = driver.findElement(By.cssSelector("header button[aria-pressed='true']"));
+        String selectedBackground = original.getCssValue("background-color");
+
+        zoomToPercent(100);
+        assertActiveZoom("100%");
+        assertThat(original.getCssValue("background-color")).isNotEqualTo(selectedBackground);
+
+        driver.findElement(By.id("zoom-in")).click();
+        assertActiveZoom();
+        driver.findElement(By.id("zoom-out")).click();
+        assertActiveZoom("100%");
+        driver.findElement(By.id("fit")).click();
+        assertActiveZoom();
+    }
+
+    private void assertActiveZoom(String... percentages) {
+        assertThat(driver.findElements(By.cssSelector("header button[aria-pressed='true']")))
+                .extracting(WebElement::getText).containsExactly(percentages);
+    }
+
+    @Test
+    public void showsDistinctZoomPercentagesInAscendingOrder() throws Exception {
+        assertZoomButtons("100%");
+        assertActiveZoom("100%");
+
+        openMapAtZoom(0.8f);
+        assertZoomButtons("80%", "100%");
+
+        openMapAtZoom(1.004f);
+        assertZoomButtons("100%");
+        assertActiveZoom("100%");
+
+        openMapAtZoom(1.496f);
+        assertZoomButtons("100%", "150%");
+    }
+
+    private void assertZoomButtons(String... percentages) {
+        List<WebElement> controls = driver.findElements(By.cssSelector("header nav > *"));
+        assertThat(controls).extracting(control -> control.getDomAttribute("id"))
+                .startsWith("expand-all", "collapse-all", "fit", "zoom-out", "zoom-in");
+        int search = controls.indexOf(driver.findElement(By.id("search")));
+        List<WebElement> buttons = controls.subList(5, search);
+        assertThat(buttons).extracting(WebElement::getText).containsExactly(percentages);
+        for (WebElement button : buttons) {
+            String title = button.getText().equals("100%") ? "Actual size" : "Freeplane zoom at export time";
+            assertThat(button.getDomAttribute("title")).isEqualTo(title);
+        }
+    }
+
+    @Test
+    public void zoomPercentageButtonsPreserveTheViewportCenter() throws Exception {
+        openMapAtZoom(1.5f);
+        panCanvas();
+        double[] center = viewportCenter();
+
+        zoomToPercent(100);
+        assertThat(viewportScale()).isCloseTo(1, within(0.00001));
+        assertThat(viewportCenter()).containsExactly(center, within(0.001));
+
+        zoomToPercent(150);
+        assertThat(viewportScale()).isCloseTo(1.5, within(0.00001));
+        assertThat(viewportCenter()).containsExactly(center, within(0.001));
+        assertNoPageErrors();
+    }
+
+    @Test
+    public void supportsTheFullFreeplaneZoomRange() throws Exception {
+        openMapAtZoom(0.01f);
+        zoomToPercent(1);
+        assertThat(viewportScale()).isCloseTo(0.01, within(0.00001));
+        driver.findElement(By.id("zoom-out")).click();
+        assertThat(viewportScale()).isCloseTo(0.01, within(0.00001));
+
+        openMapAtZoom(32f);
+        zoomToPercent(3200);
+        assertThat(viewportScale()).isCloseTo(32, within(0.00001));
+        driver.findElement(By.id("zoom-in")).click();
+        assertThat(viewportScale()).isCloseTo(32, within(0.00001));
+    }
+
+    private void openMapAtZoom(float zoom) throws Exception {
+        map.onEdt(() -> { map.view.setZoom(zoom); return null; });
+        Path file = directory.resolve("zoom-" + zoom + ".html");
+        exportCurrentMap(file);
+        open(file);
+    }
+
+    private void panCanvas() {
+        WebElement canvas = driver.findElement(By.id("canvas"));
+        new Actions(driver).moveToElement(canvas, -canvas.getSize().width / 2 + 10, -canvas.getSize().height / 2 + 10)
+                .clickAndHold().moveByOffset(30, 20).release().perform();
+    }
+
+    private void zoomToPercent(int percent) {
+        driver.findElement(By.xpath("//header/nav/button[text()='" + percent + "%']")).click();
+    }
+
+    private double viewportScale() {
+        return ((Number) js("return document.getElementById('viewport').getCTM().a")).doubleValue();
+    }
+
+    private double[] viewportCenter() {
+        List<?> point = (List<?>) js("const box = document.getElementById('canvas').getBoundingClientRect();"
+                + "const center = new DOMPoint(box.left + box.width / 2, box.top + box.height / 2);"
+                + "const p = center.matrixTransform(document.getElementById('viewport').getScreenCTM().inverse());"
+                + "return [p.x, p.y];");
+        return new double[] { ((Number) point.get(0)).doubleValue(), ((Number) point.get(1)).doubleValue() };
+    }
+
+    @Test
+    public void rejectsInvalidZoomPercentagesInTheBrowser() throws Exception {
+        String html = new String(Files.readAllBytes(output), StandardCharsets.UTF_8);
+        JsonObject payload = DynamicSvgDocumentTest.manifest(html);
+
+        payload.remove("zoomPercent");
+        assertManifestRejected(html, payload, "missing zoom", "Invalid dynamic SVG schema");
+        payload.addProperty("zoomPercent", "150");
+        assertManifestRejected(html, payload, "non-numeric zoom", "Invalid zoom percentage");
+        for (Number zoom : Arrays.asList(0, 99.5, 3201)) {
+            payload.addProperty("zoomPercent", zoom);
+            assertManifestRejected(html, payload, "invalid zoom " + zoom, "Invalid zoom percentage");
+        }
+    }
+
+    @Test
     public void panZoomAndFitUpdateTheRenderedViewport() {
         WebElement viewport = driver.findElement(By.id("viewport"));
+        driver.findElement(By.id("fit")).click();
         String fitted = viewport.getAttribute("transform");
         driver.findElement(By.id("zoom-in")).click();
         assertThat(viewport.getAttribute("transform")).isNotEqualTo(fitted);
@@ -1307,8 +1533,7 @@ public class DynamicSvgBrowserTest {
         new Actions(driver).scrollFromOrigin(WheelInput.ScrollOrigin.fromElement(canvas), 0, 200).perform();
         assertThat(viewport.getAttribute("transform")).isNotEqualTo(beforeWheel);
         String beforePan = viewport.getAttribute("transform");
-        new Actions(driver).moveToElement(canvas, -canvas.getSize().width / 2 + 10, -canvas.getSize().height / 2 + 10)
-                .clickAndHold().moveByOffset(30, 20).release().perform();
+        panCanvas();
         assertThat(viewport.getAttribute("transform")).isNotEqualTo(beforePan);
         driver.findElement(By.id("fit")).click();
         assertThat(viewport.getAttribute("transform")).isEqualTo(fitted);
@@ -1325,7 +1550,7 @@ public class DynamicSvgBrowserTest {
         Path file = temporary.newFile("gentium.ttf").toPath();
         Files.write(file, bytes);
         SvgExportText text = new SvgExportText(new SvgExportFonts(Collections.singleton(file.toUri()), Collections.singleton(font)), "");
-        DynamicSvgDocument document = map.onEdt(() -> new ExportDynamicSvg().capture(new MapViewExportCapture(map.view), text, output));
+        DynamicSvgDocument document = map.onEdt(() -> new ExportDynamicSvg().capture(map.view, text, output));
         JsonObject face = document.manifest.getAsJsonArray("fontFaces").get(0).getAsJsonObject();
         document.write(output);
         open(output);
@@ -1342,7 +1567,7 @@ public class DynamicSvgBrowserTest {
 
     @Test
     public void keepsArtworkReferencesLocalAndMapScriptsInactive() throws Exception {
-        DynamicSvgDocument document = map.onEdt(() -> new ExportDynamicSvg().capture(new MapViewExportCapture(map.view), null, output));
+        DynamicSvgDocument document = map.onEdt(() -> new ExportDynamicSvg().capture(map.view, null, output));
         document.manifest.getAsJsonArray("glyphPaths").add(DynamicSvgDocumentTest.glyphPath("M0 0 L8 0 L8 8 Z", "nonzero"));
         document.manifest.getAsJsonArray("nodes").forEach(record -> {
             JsonObject node = record.getAsJsonObject();
@@ -1449,7 +1674,7 @@ public class DynamicSvgBrowserTest {
                 exportMap.attach();
                 exportMap.configureLabel(root, font, 180);
                 SvgExportText text = new SvgExportText(new SvgExportFonts(Collections.singleton(file.toUri()), Collections.singleton(font)), font.getFamily());
-                return new ExportDynamicSvg().capture(new MapViewExportCapture(exportMap.view), text, smaller);
+                return new ExportDynamicSvg().capture(exportMap.view, text, smaller);
             });
             JsonObject subsetFace = subset.manifest.getAsJsonArray("fontFaces").get(0).getAsJsonObject();
             assertThat(Base64.getDecoder().decode(subsetFace.get("data").getAsString()).length)
@@ -1508,7 +1733,7 @@ public class DynamicSvgBrowserTest {
         leaf.setUserObject("<html>Status: \u0645\u0631\u062d\u0628\u0627</html>");
         map.attach();
         SvgExportText text = new SvgExportText(new SvgExportFonts(Collections.emptyList(), Collections.emptyList()), "");
-        DynamicSvgDocument document = map.onEdt(() -> new ExportDynamicSvg().capture(new MapViewExportCapture(map.view), text, output));
+        DynamicSvgDocument document = map.onEdt(() -> new ExportDynamicSvg().capture(map.view, text, output));
         document.write(output);
         open(output);
 

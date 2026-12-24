@@ -20,7 +20,6 @@ import org.freeplane.core.resources.ResourceController;
 import org.freeplane.features.map.NodeModel;
 import org.freeplane.features.note.NoteModel;
 import org.freeplane.view.swing.map.DynamicSvgTestMap;
-import org.freeplane.view.swing.map.MapViewExportCapture;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -39,7 +38,7 @@ public class DynamicSvgDocumentTest {
             NodeModel child = map.add(map.model.getRootNode(), "alpha \u03b1", false);
             map.attach();
             Path output = temporary.getRoot().toPath().resolve("map.html");
-            DynamicSvgDocument document = map.onEdt(() -> new ExportDynamicSvg().capture(new MapViewExportCapture(map.view), null, output));
+            DynamicSvgDocument document = map.onEdt(() -> new ExportDynamicSvg().capture(map.view, null, output));
             byte[] font = DynamicSvgTestMap.gentiumBytes();
             JsonObject face = new JsonObject();
             face.addProperty("family", "export-font-0"); face.addProperty("style", "normal"); face.addProperty("weight", 400);
@@ -90,7 +89,7 @@ public class DynamicSvgDocumentTest {
             map.hyperlink(relative, "documents/linked.html#anchor");
             map.attach();
             Path output = temporary.newFile("escaped.html").toPath();
-            DynamicSvgDocument document = map.onEdt(() -> new ExportDynamicSvg().capture(new MapViewExportCapture(map.view), null, output));
+            DynamicSvgDocument document = map.onEdt(() -> new ExportDynamicSvg().capture(map.view, null, output));
 
             document.write(output);
 
@@ -121,9 +120,14 @@ public class DynamicSvgDocumentTest {
             map.hyperlink(second, "other.html");
             map.attach();
             Path output = temporary.newFile("preserved.html").toPath();
-            DynamicSvgDocument captured = map.onEdt(() -> new ExportDynamicSvg().capture(new MapViewExportCapture(map.view), null, output));
+            DynamicSvgDocument captured = map.onEdt(() -> new ExportDynamicSvg().capture(map.view, null, output));
             Map<String, Consumer<JsonObject>> invalid = new LinkedHashMap<>();
             invalid.put("missing field", payload -> payload.getAsJsonArray("nodes").get(0).getAsJsonObject().remove("artwork"));
+            invalid.put("missing zoom", payload -> payload.remove("zoomPercent"));
+            invalid.put("non-numeric zoom", payload -> payload.addProperty("zoomPercent", "150"));
+            invalid.put("fractional zoom", payload -> payload.addProperty("zoomPercent", 99.5));
+            invalid.put("zoom below minimum", payload -> payload.addProperty("zoomPercent", 0));
+            invalid.put("zoom above maximum", payload -> payload.addProperty("zoomPercent", 3201));
             invalid.put("missing map background color", payload -> payload.remove("mapBackgroundColor"));
             invalid.put("non-string map background color", payload -> payload.addProperty("mapBackgroundColor", true));
             invalid.put("missing map background opacity", payload -> payload.addProperty("mapBackgroundColor", "#123456"));

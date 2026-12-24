@@ -8,17 +8,17 @@
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; height: 100dvh; display: flex; flex-direction: column; font: 14px system-ui, sans-serif; color: #213047; background: #f6f8fb; }
-  header { flex: none; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding: 6px 12px; background: white; border-bottom: 1px solid #d8dfe8; }
-  h1 { flex: 1 1 180px; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; }
-  nav { display: flex; flex: 0 1 auto; flex-wrap: wrap; max-width: 100%; gap: 5px; align-items: center; }
+  header { flex: none; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: flex-start; padding: 6px 12px; background: white; border-bottom: 1px solid #d8dfe8; }
+  h1 { flex: none; max-width: min(180px, 100%); line-height: 32px; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; }
+  nav { display: flex; flex: 1 1 480px; flex-wrap: wrap; min-width: 0; gap: 5px; align-items: flex-start; }
   button, input { height: 32px; font: inherit; border: 1px solid #aab7c8; border-radius: 5px; background: white; padding: 4px 8px; }
   button { flex: none; cursor: pointer; } button:hover { background: #edf3fc; }
   button:focus-visible, input:focus-visible { outline: 2px solid #175cce; outline-offset: 2px; }
   .icon-button { width: 32px; padding: 0; font-size: 18px; }
   .icon-button svg { width: 20px; height: 20px; vertical-align: middle; pointer-events: none; }
-  input { flex: 1 1 150px; min-width: 100px; width: 190px; max-width: 100%; }
-  @media (max-width: 850px) { h1 { flex-basis: 140px; } input { width: 170px; } }
-  #status { color: #586779; font-size: 12px; }
+  input { flex: none; width: 190px; max-width: 100%; }
+  @media (max-width: 850px) { h1 { max-width: min(140px, 100%); } input { width: 170px; } }
+  #status { flex: 1 1 140px; min-width: 0; padding-top: 8px; color: #586779; font-size: 12px; }
   #map-and-notes { position: relative; display: flex; flex: 1; flex-direction: column; min-height: 0; }
   #canvas { display: block; flex: 1; min-width: 0; min-height: 0; width: 100%; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
   [data-note-size="100"] #canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -27,7 +27,7 @@
   #note-panel:not([hidden]) { display: flex; }
   .note-controls { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px 8px; }
   .note-controls h2 { margin: 0 4px 0 0; font-size: inherit; }
-  .note-controls button[aria-pressed="true"] { background: #dceaff; border-color: #175cce; }
+  button[aria-pressed="true"] { background: #dceaff; border-color: #175cce; }
   .note-size-fill { transform: rotate(-90deg); transform-box: view-box; transform-origin: center; }
   [data-note-position="top"] .note-size-fill { transform: rotate(90deg); }
   [data-note-position="left"] .note-size-fill { transform: none; }
@@ -60,10 +60,11 @@
 <header>
   <h1 title="__MAP_TITLE__">__MAP_TITLE__</h1>
   <nav aria-label="Map controls">
-    <button id="fit" title="Fit map" aria-label="Fit map">Fit</button>
     <button id="expand-all" class="icon-button" title="Expand all" aria-label="Expand all"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 6 L12 11 L17 6 M7 13 L12 18 L17 13"/></svg></button>
     <button id="collapse-all" class="icon-button" title="Collapse all" aria-label="Collapse all"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 11 L12 6 L17 11 M7 18 L12 13 L17 18"/></svg></button>
-    <button id="zoom-out" class="icon-button" title="Zoom out" aria-label="Zoom out">−</button><button id="zoom-in" class="icon-button" title="Zoom in" aria-label="Zoom in">+</button>
+    <button id="fit" title="Fit map" aria-label="Fit map">Fit</button>
+    <button id="zoom-out" class="icon-button" title="Zoom out" aria-label="Zoom out">−</button>
+    <button id="zoom-in" class="icon-button" title="Zoom in" aria-label="Zoom in">+</button>
     <input id="search" type="search" autocomplete="off" aria-label="Search all nodes" placeholder="Search nodes…">
     <button id="previous" class="icon-button" title="Previous match" aria-label="Previous match">←</button>
     <button id="next" class="icon-button" title="Next match" aria-label="Next match">→</button><span id="status" role="status" aria-live="polite"></span>
@@ -78,6 +79,7 @@
 <script>
 (() => {
   'use strict';
+  const minZoomPercent = 1, maxZoomPercent = 3200;
   const data = JSON.parse(document.getElementById('manifest').textContent);
   validateManifest(data);
   function validateManifest(data) {
@@ -87,9 +89,11 @@
     const string = value => typeof value === 'string';
     const isRgbaColor = value => string(value) && /^#[0-9a-f]{8}$/i.test(value);
     const point = value => { fields(value, 'x y'); if (!Number.isFinite(value.x) || !Number.isFinite(value.y)) throw new Error('Invalid point'); };
-    fields(data, 'rootId mapBackgroundColor nodes links summaries fontFaces glyphPaths notePanelPosition');
+    fields(data, 'rootId mapBackgroundColor zoomPercent nodes links summaries fontFaces glyphPaths notePanelPosition');
     if (!string(data.rootId) || ![data.nodes, data.links, data.summaries, data.fontFaces, data.glyphPaths].every(Array.isArray)) throw new Error('Invalid manifest');
     if (!isRgbaColor(data.mapBackgroundColor)) throw new Error('Invalid map background color');
+    if (!Number.isInteger(data.zoomPercent) || data.zoomPercent < minZoomPercent || data.zoomPercent > maxZoomPercent)
+      throw new Error('Invalid zoom percentage');
     if (!['top', 'left', 'right', 'bottom'].includes(data.notePanelPosition)) throw new Error('Invalid note panel position');
     const noteField = value => value === null || (string(value) && value.length > 0);
     const ids = new Map();
@@ -234,7 +238,8 @@
   });
   const collapsibleNodes = nodes.filter(n => n.items.length && !n.alwaysUnfolded);
   let visibleLinks = 0, fontWarning = '';
-  let scale = 1, panX = 30, panY = 30, matches = [], matchIndex = -1, query = '', activeId = null;
+  const zoomButtons = new Map();
+  let scale = 1, panX = 0, panY = 0, matches = [], matchIndex = -1, query = '', activeId = null;
   const el = (name, attrs = {}) => { const e = document.createElementNS(NS, name); Object.entries(attrs).forEach(([k,v]) => e.setAttribute(k,v)); return e; };
   const mapAndNotes = document.getElementById('map-and-notes');
   let lastVisibleMapSize, centerOnRestore = null;
@@ -590,12 +595,46 @@
     if (!mapIsHidden()) lastVisibleMapSize = canvas.getBoundingClientRect();
     return lastVisibleMapSize;
   }
+  function setScale(value) {
+    scale = value;
+    zoomButtons.forEach((button, percent) => button.setAttribute('aria-pressed', Math.abs(scale - percent / 100) < 1e-10));
+  }
+  const viewportMargin = 25;
+  function initialPan(viewportSize, rootStart, rootSize, before, after) {
+    const space = viewportSize - rootSize * scale;
+    const available = space - 2 * viewportMargin;
+    const start = available > 0 && before + after > 0
+      ? viewportMargin + available * before / (before + after)
+      : space / 2;
+    return start - rootStart * scale;
+  }
+  function positionRoot() {
+    const box = size();
+    let left = 0, right = 0, above = 0, below = 0;
+    for (const n of contentNodes) {
+      if (!n.visible) continue;
+      left = Math.max(left, root.x - n.x);
+      right = Math.max(right, n.x + n.width - (root.x + root.width));
+      above = Math.max(above, root.y - n.y);
+      below = Math.max(below, n.y + n.height - (root.y + root.height));
+    }
+    panX = initialPan(box.width, root.x, root.width, left, right);
+    panY = initialPan(box.height, root.y, root.height, above, below);
+    transform();
+  }
   function fit() {
     const box = size(), bounds = viewport.getBBox(), minX = bounds.x - 12, minY = bounds.y - 12, width = bounds.width + 24, height = bounds.height + 24;
-    scale = Math.min(2, (box.width - 50) / width, (box.height - 50) / height); scale = Math.max(.02, scale);
+    const fitted = Math.min(2, (box.width - 2 * viewportMargin) / width, (box.height - 2 * viewportMargin) / height);
+    setScale(Math.max(minZoomPercent / 100, fitted));
     panX = (box.width - width * scale) / 2 - minX * scale; panY = (box.height - height * scale) / 2 - minY * scale; transform();
   }
-  function zoom(factor, x = size().width / 2, y = size().height / 2) { const next = Math.max(.02, Math.min(8, scale * factor)); panX = x - (x - panX) * next / scale; panY = y - (y - panY) * next / scale; scale = next; transform(); }
+  function zoomTo(target, x = size().width / 2, y = size().height / 2) {
+    const next = Math.max(minZoomPercent / 100, Math.min(maxZoomPercent / 100, target));
+    panX = x - (x - panX) * next / scale;
+    panY = y - (y - panY) * next / scale;
+    setScale(next);
+    transform();
+  }
   function selectNode(n) {
     byId.get(activeId)?.highlight.setAttribute('visibility', 'hidden');
     activeId = n?.id ?? null;
@@ -643,7 +682,17 @@
   document.getElementById('expand-all').addEventListener('click', () => setAllCollapsed(false));
   document.getElementById('collapse-all').addEventListener('click', () => setAllCollapsed(true));
   document.getElementById('fit').addEventListener('click', fit);
-  document.getElementById('zoom-in').addEventListener('click', () => zoom(1.25)); document.getElementById('zoom-out').addEventListener('click', () => zoom(.8));
+  const zoomIn = document.getElementById('zoom-in');
+  document.getElementById('zoom-out').addEventListener('click', () => zoomTo(scale * .8));
+  zoomIn.addEventListener('click', () => zoomTo(scale * 1.25));
+  for (const percent of [...new Set([100, data.zoomPercent])].sort((a, b) => a - b)) {
+    const button = document.createElement('button');
+    button.textContent = percent + '%';
+    button.title = percent === 100 ? 'Actual size' : 'Freeplane zoom at export time';
+    button.addEventListener('click', () => zoomTo(percent / 100));
+    zoomButtons.set(percent, button);
+    searchInput.before(button);
+  }
   searchInput.addEventListener('input', () => search(searchInput.value));
   searchInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); moveMatch(1); } });
   document.getElementById('previous').addEventListener('click', () => moveMatch(-1));
@@ -654,7 +703,7 @@
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? size().height : 1;
     const dx = (e.deltaX || 0) * unit, dy = (e.deltaY || 0) * unit;
     // trackpad pinch and Ctrl+wheel still zoom
-    if (e.ctrlKey) { const box = size(); zoom(Math.exp(-dy * .001), e.clientX - box.left, e.clientY - box.top); return; }
+    if (e.ctrlKey) { const box = size(); zoomTo(scale * Math.exp(-dy * .001), e.clientX - box.left, e.clientY - box.top); return; }
     // Shift+wheel scrolls horizontally. Chromium on Linux often reports this as deltaX, so fall back to deltaY.
     if (e.shiftKey) { panX -= (dx || dy) } else { panX -= dx; panY -= dy; }
     transform();
@@ -710,9 +759,13 @@
       }
     }));
     await document.fonts.ready;
-    layout(); fit();
+    setScale(data.zoomPercent / 100);
     const target = nodeAtFragment(window.location.hash);
     if (target) reveal(target);
+    else {
+      layout();
+      positionRoot();
+    }
   }
   initialize().catch(error => { status.textContent = 'Dynamic SVG viewer failed: ' + error.message; });
 })();

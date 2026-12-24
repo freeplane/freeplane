@@ -96,7 +96,7 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
             controller.getViewController().setWaitingCursor(true);
             SvgExportText text = SvgExportText.fromPreferences(ResourceController.getResourceController());
             Path outputFile = chosenFile.toPath();
-            DynamicSvgDocument document = capture(new MapViewExportCapture(view), text, outputFile, omittedSummaryIds);
+            DynamicSvgDocument document = capture(view, text, outputFile, omittedSummaryIds);
             document.write(outputFile);
         } catch (Exception failure) {
             UITools.errorMessage(TextUtils.format("dynamic_svg_export_failed", failure.getLocalizedMessage()));
@@ -109,18 +109,20 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
                     JOptionPane.WARNING_MESSAGE);
     }
 
-    DynamicSvgDocument capture(MapViewExportCapture capture, SvgExportText exportText, Path outputFile) {
-        return capture(capture, exportText, outputFile, new LinkedHashSet<>());
+    DynamicSvgDocument capture(MapView view, SvgExportText exportText, Path outputFile) {
+        return capture(view, exportText, outputFile, new LinkedHashSet<>());
     }
 
-    private DynamicSvgDocument capture(MapViewExportCapture capture, SvgExportText exportText, Path outputFile,
+    private DynamicSvgDocument capture(MapView view, SvgExportText exportText, Path outputFile,
             Set<String> omittedSummaryIds) {
         UnaryOperator<Font> resolver = exportText == null ? null : exportText.fontResolver();
         if (exportText != null && exportText.embedsFonts())
             exportText.trackSelectableText();
         Path absoluteOutputFile = outputFile.toAbsolutePath().normalize();
-        DynamicSvgDocument document = capture.capture(resolver,
+        int zoomPercent = Math.round(view.getZoom() * 100f);
+        DynamicSvgDocument document = new MapViewExportCapture(view).capture(resolver,
                 context -> captureArtwork(context, exportText, absoluteOutputFile, omittedSummaryIds));
+        document.manifest.addProperty("zoomPercent", zoomPercent);
         if (exportText == null) {
             document.manifest.add("fontFaces", new JsonArray());
             document.manifest.add("glyphPaths", new JsonArray());

@@ -268,6 +268,18 @@ public class ExportDynamicSvgTest {
     }
 
     @Test
+    public void exportsRoundedZoomBeforeArtworkCapture() throws Exception {
+        map.onEdt(() -> { map.view.setZoom(1.496f); return null; });
+        Path output = temporary.getRoot().toPath().resolve("zoom.html");
+
+        export(registeredEngine(), output);
+
+        assertThat(errors).isEmpty();
+        assertThat(DynamicSvgDocumentTest.manifest(read(output)).get("zoomPercent").getAsInt()).isEqualTo(150);
+        assertThat(map.onEdt(() -> map.view.getZoom())).isEqualTo(1.496f);
+    }
+
+    @Test
     public void exportsMapBackgroundColorWithOpacity() throws Exception {
         map.onEdt(() -> { map.view.setBackground(new Color(0x12, 0x34, 0xab, 0x66)); return null; });
         Path output = temporary.getRoot().toPath().resolve("background.html");
