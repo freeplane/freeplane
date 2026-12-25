@@ -64,9 +64,17 @@ class SharpBezierGeometry {
 		final float bend = Math.max(minimumControlDistance, length * END_BEND_RATIO);
 		final Point2D.Float control1 = new Point2D.Float(from.x + directionX * length * STRAIGHT_PART,
 		    from.y + directionY * length * STRAIGHT_PART);
-		final Point2D.Float control2 = new Point2D.Float(to.x + endDirectionX * bend, to.y + endDirectionY * bend);
+        final Point2D.Float control2 = new Point2D.Float(
+                secondControlCoordinate(control1.x, to.x, endDirectionX * bend),
+                secondControlCoordinate(control1.y, to.y, endDirectionY * bend));
 		return new Border(from, control1, control2, to);
 	}
+
+    private static float secondControlCoordinate(float first, float end, float offset) {
+        float lower = Math.min(first, end);
+        float upper = Math.max(first, end);
+        return Math.max(lower, Math.min(upper, end + offset));
+    }
 
 	private static class Border {
 		final Point2D.Float from;

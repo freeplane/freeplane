@@ -105,6 +105,53 @@ public class SharpEdgeViewTest extends MapViewTitleTestSupport {
     }
 
     @Test
+    public void longSharpBezierEdgesStayOutOfTheRowAboveTheParent() {
+        placeSource(NodeStyleShape.rectangle, 10, 80, 100, 40);
+        placeForkTarget(335, 115, 40, 3);
+        when(source.layoutOrientation()).thenReturn(LayoutOrientation.LEFT_TO_RIGHT);
+        when(source.usesHorizontalLayout()).thenReturn(true);
+        when(target.getEdgeWidth()).thenReturn(4);
+        when(mapView.getZoom()).thenReturn(1.5f);
+
+        for (boolean root : new boolean[]{true, false}) {
+            when(source.isRoot()).thenReturn(root);
+            for (boolean compact : new boolean[]{true, false}) {
+                when(source.isAutoCompactLayoutEnabled()).thenReturn(compact);
+                EdgeView edge = branch(EdgeStyle.EDGESTYLE_SHARP_BEZIER);
+
+                BufferedImage image = paint(edge::paint);
+
+                assertThat(edge.getShapeStart()).isEqualTo(new Point(60, 100));
+                assertThat(edge.getEnd()).isEqualTo(new Point(360, 115));
+                assertThat(image.getRGB(232, 104)).isNotZero();
+                assertThat(image.getRGB(360, 115)).isNotZero();
+                assertThat(image.getRGB(0, 75, image.getWidth(), 1, null, 0, image.getWidth()))
+                        .as("above parent: root=%s, compact=%s", root, compact).containsOnly(0);
+            }
+        }
+    }
+
+    @Test
+    public void sharpBezierConnectorHitsFollowThePaintedBend() {
+        placeSource(NodeStyleShape.rectangle, 10, 40, 100, 40);
+        placeForkTarget(124, 232, 40, 3);
+        when(target.getEdgeWidth()).thenReturn(5);
+        EdgeLinkView connector = connector(EdgeStyle.EDGESTYLE_SHARP_BEZIER);
+        Point constrainedBend = new Point(113, 181);
+        Point oldBend = new Point(94, 181);
+
+        assertThat(connector.detectCollision(constrainedBend, false)).isTrue();
+        assertThat(connector.detectCollision(oldBend, false)).isFalse();
+
+        BufferedImage image = paint(connector::paint);
+
+        assertThat(image.getRGB(constrainedBend.x, constrainedBend.y)).isNotZero();
+        assertThat(image.getRGB(oldBend.x, oldBend.y)).isZero();
+        assertThat(connector.detectCollision(constrainedBend, false)).isTrue();
+        assertThat(connector.detectCollision(oldBend, false)).isFalse();
+    }
+
+    @Test
     public void sharpEdgesMeetAnUnderlineOnePixelBelowTheParentCenter() {
         placeSource(NodeStyleShape.rectangle, 10, 50, 100, 40);
         placeForkTarget(260, 34, 40, 5);
