@@ -32,8 +32,6 @@ public class OptionPanelTest {
     public void setUp() {
         previousController = Controller.getCurrentController();
         resources = mock(ResourceController.class);
-        when(resources.getIntProperty("display_scale")).thenReturn(100);
-        when(resources.getIntProperty("user_defined_screen_resolution", 96)).thenReturn(96);
         ResourceBundles resourceBundles = mock(ResourceBundles.class);
         when(resources.getResources()).thenReturn(resourceBundles);
         when(resourceBundles.getResourceString("reset_to_default")).thenReturn("Use default");

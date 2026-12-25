@@ -419,10 +419,12 @@
 - **Scope:** Reuse the node subtask's paragraph layout for HTML tooltips
   in nodes, bookmarks, the attribute table and the Styles panel. Verify
   wrapping, scrolling and sizing for all four. Adjust only node tooltip
-  positioning.
+  positioning. Preserve physical unit conversion when the scaling
+  factor supplied to `LengthUnit` is zero or negative.
 - **Motivation:** In #3041, the right side of a wide image in a note or
   details cannot be reached. The node's position should not determine
-  how much text fits on each line.
+  how much text fits on each line. At a zero scale, 2 cm converts to
+  zero pixels, so a tooltip can select 1 px as the larger width.
 - **Scenario:** A tooltip contains node text, hidden details and a note
   with a wide image. Moving the node near the right screen edge shifts
   the tooltip left without changing any line breaks. Scrolling reaches
@@ -432,6 +434,8 @@
   These three components keep their existing placement rules.
   Hovering leaves keyboard focus where it was. Clicking in the tooltip
   allows text selection and copying, even in a separate popup window.
+  If the scaling factor is set to zero or a negative value, 2 cm still
+  converts to the same width as before. Pixel widths do not change.
 - **Constraints:** Depends on the node subtask for shared paragraph
   layout. Retain independent wrapping widths for node text, notes and
   details, limited by the viewport. Keep vertical scrolling. Do not add
@@ -439,6 +443,8 @@
 - **Briefing:** The providers supply HTML, not Swing components.
   `FreeplaneTooltip` measures that HTML before `NodeTooltipManager`
   places the popup. The manager also handles non-node components.
+  In `freeplane_api`, `Quantity.toBaseUnits()` multiplies each width by
+  its unit's factor. All quantities of that unit share the factor.
 - **Research:**
 
   ```plantuml
@@ -576,11 +582,29 @@
     `BookmarkButtonConfigurator` requests placement above the button.
     `README.md` links to external documentation, not a local tooltip
     specification. No project glossary or living document list was found.
-  - `OptionPanelTest` installs a mocked resource controller without
-    display scale or screen resolution. Both integer lookups return
-    zero. During initialization, `UITools` sets the physical unit scale
-    before applying its fallback for a nonpositive font scale. Restoring
-    the controller does not restore the physical unit scale.
+
+  ```plantuml
+  @startuml
+  participant UITools
+  participant LengthUnit
+  UITools -> UITools : getScaleFactor(resources)
+  UITools -> LengthUnit : setScalingFactor(calculated scale)
+  UITools -> UITools : use fallback for FONT_SCALE_FACTOR only\nif calculated scale is not positive
+  @enduml
+  ```
+
+  - In fresh JVMs, either `OptionPanelTest` or
+    `StylesPanelAssignmentTest` could initialize `UITools` with a
+    mocked resource controller returning zero for display scale and
+    resolution. The point and centimeter factors became zero while the
+    font scale stayed at 1. Restoring the controller did not restore
+    those factors. `LengthUnit.setScalingFactor` divides by the current
+    point factor, so setting another scale after zero cannot repair it.
+  - Without a current controller, the resource lookup throws before
+    the length unit update. `UITools` catches the exception and uses
+    the default font scale. `QuantityTest` checks conversions between
+    centimeters and points, but not how changing the scaling factor
+    affects conversion to base units.
 - **Analysis:**
   - Use one HTML layout and scrolling path for all four callers because
     they share the same renderer and fixed body width workaround.
@@ -588,9 +612,14 @@
     other components retain their own placement rules.
   - Preserve keyboard focus on hover but allow focus on click so that
     tooltip text can be selected and copied without interrupting typing.
-  - Supply the display defaults in `OptionPanelTest` because its fixture
-    can initialize shared physical units with a zero scale. Keep
-    `TooltipHtmlTest`, production code and existing assertions unchanged.
+  - Ignore zero and negative scaling factors in `LengthUnit` because
+    it owns the shared conversion factors. Keep the current scale,
+    which need not equal the default font scale.
+  - Test conversion directly so that the result does not depend on
+    display settings or on which class initializes first.
+  - Keep scaling out of `OptionPanelTest` because other fixtures can
+    initialize `UITools` first. Preserve existing assertions and the
+    node layout fixture's maximum width.
 - **Design:**
 
   ```plantuml
@@ -770,6 +799,42 @@
     final popup width, then convert back to component coordinates. Keep
     the requested y and the existing behavior when no height is available.
     Do not modify the caller's point or reposition non-node tooltips.
+
+  ```plantuml
+  @startuml
+  set separator none
+  package org.freeplane.api {
+    enum "<plain>**±**</plain> LengthUnit" as Unit {
+      {static} + <plain>**±**</plain> setScalingFactor(double): void
+      + <plain>**=**</plain> factor(): double
+    }
+    class "<plain>**=**</plain> Quantity" as Quantity {
+      + <plain>**=**</plain> toBaseUnits(): double
+    }
+  }
+  Quantity --> Unit : length factor
+  @enduml
+  ```
+
+  ```plantuml
+  @startuml
+  participant UITools
+  participant LengthUnit
+  participant Quantity
+  UITools -> LengthUnit : setScalingFactor(newFactor)
+  alt newFactor <= 0
+    LengthUnit --> UITools : return without changing any factor
+  else
+    LengthUnit -> LengthUnit : rescale in, mm, cm and pt as before
+  end
+  Quantity -> LengthUnit : factor()
+  LengthUnit --> Quantity : current conversion factor
+  @enduml
+  ```
+
+  - Check the input before dividing by the current point factor.
+    Keep pixel conversion, `UITools`, map zoom and the test runner
+    unchanged.
   - **Living documents:** None affected
 - **Test specification:**
   - **Automated tests:**
@@ -779,18 +844,33 @@
       - **-** `considerZoomCalculatingWidth`: the same case checks zoom.
       - **-** `addMaxWidth`: the same case checks maximum selection.
       - **-** `ignoreNullWidth`: replaced by `omitsMissingWidths`.
-    - **±** `OptionPanelTest`
+    - **+** `LengthUnitTest`
+      - **+** `keepsLengthConversionsWhenTheScalingFactorIsZeroOrNegative`:
+        save the current point factor. Double it and check that 2 cm
+        converts to twice the original number of base units while 1 px
+        stays 1. Set the factor to zero and then to a negative value.
+        After each call, check that both conversions remain unchanged
+        at the doubled scale. Restore the saved factor in `finally`.
+        Use `LengthUnit` and `Quantity` directly without UI code or mocks.
+    - **=** `UIToolsDisplayScaleTest`
+      - **=** `usesDisplayScaleWithoutMonitorDpiOnTheNativeWindowsPath`:
+        preserve the point conversion and display scale calculation.
+      - **=** `keepsMonitorSizeHiddenByDefaultOnWindowsJava21`:
+        preserve monitor size visibility.
+      - **=** `usesStartupMonitorDpiWithoutTheNativeWindowsPath`:
+        preserve the calculated screen resolution and display scale.
+    - **=** `OptionPanelTest`
       - **=** `loadedValueCancelsPendingRemoval`: loading a value still
-        cancels pending removal. The shared fixture supplies the defaults
-        for `display_scale` (100) and `user_defined_screen_resolution`
-        (96) so that initializing the options panel preserves nonzero
-        physical unit conversion for subsequent tests.
+        cancels pending removal. Keep the original fixture without
+        scaling stubs or explicit initialization of `UITools`.
     - **+** `TooltipHtmlTest`
       - **+** `writesTheLargestZoomedWidthWithoutFixingTheDivSize`:
         check unit conversion, rounding and the largest of mixed widths
         in either order. The style survives without a CSS width.
-        The same assertions must hold in isolation and after
-        `OptionPanelTest.loadedValueCancelsPendingRemoval` in the same JVM.
+        Check in isolation and in the same JVM after either
+        `OptionPanelTest.loadedValueCancelsPendingRemoval` or
+        `StylesPanelAssignmentTest.focusRectangleEndsBeforeAssignAndRemoveButton`
+        initializes the scale first.
       - **+** `omitsMissingWidths`: ignore nulls among valid widths and
         omit the attribute when no positive width remains.
       - **+** `limitsParagraphsToTheNearestWidthAndTheViewport`:
@@ -857,7 +937,17 @@
         hover a clipped long value containing markup characters. Check
         literal text, bounded width, vertical access to the last line
         and unchanged placement relative to the table.
+    - **=** `StylesPanelAssignmentTest`
+      - **=** `focusRectangleEndsBeforeAssignAndRemoveButton`: after
+        `OptionPanelTest`, the focus rectangle still has the expected
+        scaled stroke width and stops before the buttons.
     - **±** `StylesPanelPreviewTest`
+      - **=** `wrapsOnlyTheRemainingStyleIconsBelowTheBorder`: after
+        `OptionPanelTest`, the minimized row still shows the red and
+        blue icons and expansion wraps only the remaining icons.
+      - **=** `sharesPreviewWidthBetweenStyleIconsAndName`: after
+        `OptionPanelTest`, the wide row still shows the red, blue and
+        orange icons alongside the style name.
       - **+** `scrollsWideContentInAClippedPreviewSection`: hover the
         clipped section and check its requested position where it fits,
         text wrapping and the last column after horizontal scrolling.
