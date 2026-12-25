@@ -4,8 +4,9 @@
 - **Scope:** Trial native Windows DPI scaling, make disabled button and
   menu icons DPI-aware wherever Java handles monitor scaling, and smooth
   the scaled splash artwork reported in
-  [#393](https://github.com/freeplane/freeplane/issues/393). Decide the
-  Windows release default separately after Windows verification and
+  [#393](https://github.com/freeplane/freeplane/issues/393). Keep map node
+  text visible when moving between monitors with different scales. Decide
+  the Windows release default separately after Windows verification and
   review of the rendering results.
 - **Motivation:** Freeplane calculates its display scale once at startup.
   Moving the window between monitors with different Windows scale settings
@@ -713,3 +714,110 @@
   - **Manual tests:** Start Freeplane on Windows at 100%, 125%, and 150%.
     Check artwork edges and verify the splash size and version label
     placement against the previous rendering at the same scale.
+
+## Subtask: Keep map node text visible when moving between monitors
+
+- **Status:** review
+- **Scope:** Resize map node labels to fit the destination monitor's text
+  measurements when the monitor scale changes. Cover the root and child
+  nodes, including a child with an icon. Exclude outline titles, which
+  use a separate text icon and layout path.
+- **Motivation:** Moving an open map from 125% to 100% on Windows cut off
+  the last letter of `DPI scaling test` and part of `Map text and flag icon`
+  on JetBrains Runtime 21. The stored node text was intact.
+- **Scenario:** Open a map at 125% Windows scaling and move the window to
+  a 100% monitor and back. The root and its children show their complete
+  titles on each monitor without editing, zooming or reopening the map.
+- **Constraints:** Preserve map zoom, **Display scale (%)**, node width
+  limits and the layout held during inline editing. Keep the existing
+  launcher and platform scaling policies.
+- **Briefing:** In `org.freeplane.view.swing.map`, `MainView` and
+  `DetailsView` share `ZoomableLabelUI`. At 100% map zoom, plain text uses
+  the component's font metrics. A monitor change can alter the logical
+  text width even though the font and map zoom stay the same.
+- **Research:** On Windows 11 x64, Freeplane 1.13.6 (`86b1ac1094`) moved
+  from a 125% physical monitor to a 100% virtual monitor at 100% map zoom
+  and 100% **Display scale (%)**. Each label received a
+  `graphicsConfiguration` event. `ZoomableLabelUI.propertyChange` updated
+  the renderer, but Swing still considered the plain text labels valid.
+  The table shows actual / preferred widths in logical pixels after moving.
+
+  | Runtime | Root | Child with flag | Second child |
+  | --- | ---: | ---: | ---: |
+  | JetBrains Runtime 21 | 90 / 96 | 144 / 151 | 78 / 80 |
+  | Zulu 21 | 95 / 96 | 150 / 151 | 82 / 80 |
+
+  Revalidating the map left all widths unchanged. Revalidating just the
+  root label corrected only the root. A temporary listener on each label
+  restored all three preferred widths in both directions on both runtimes.
+  The outline still clipped text after its text icons were rebuilt.
+
+  The handler is unchanged in `86be85200f`. `NodeHtmlLayoutTest` sets
+  content sizes explicitly before painting, so it cannot detect a missing
+  layout request on a monitor change. `AGENTS.md` covers scaling and
+  hit testing. `README.md` has no monitor-specific instructions.
+- **Analysis:**
+  - Use the existing label event because each affected label receives it
+    and refreshing the map alone leaves child sizes stale.
+  - Keep outline rendering separate because it uses `NodeButton` and
+    `TextIcon` and needs a different correction.
+- **Design:** In `ZoomableLabelUI.propertyChange(PropertyChangeEvent)`,
+  separate `graphicsConfiguration` from the grouped renderer updates.
+  Leave the non-null check on `ancestor`. Import
+  `java.awt.GraphicsConfiguration` and insert this branch immediately
+  after the font resolver branch, before the text and font checks.
+
+  ```java
+  else if ("graphicsConfiguration".equals(propertyName)
+          && e.getNewValue() != null) {
+      updateRendererOnPropertyChange(lbl, propertyName);
+      GraphicsConfiguration previous = (GraphicsConfiguration) e.getOldValue();
+      GraphicsConfiguration current = (GraphicsConfiguration) e.getNewValue();
+      if (previous != null) {
+          AffineTransform from = previous.getDefaultTransform();
+          AffineTransform to = current.getDefaultTransform();
+          if (from.getScaleX() != to.getScaleX()
+                  || from.getScaleY() != to.getScaleY()) {
+              lbl.revalidate();
+              lbl.repaint();
+          }
+      }
+  }
+  ```
+
+  The next Swing layout pass must size each affected label using the
+  destination metrics, subject to its existing size constraints. Leave
+  `preferredLayoutData` under the editor's control. Initial attachment
+  and same-scale moves retain their existing renderer update. Detachment
+  keeps the existing fallback. No extra listener or map traversal is needed.
+
+  - **Living documents:** None affected
+- **Test specification:**
+  - **Automated tests:**
+    - **+** `org.freeplane.view.swing.map.ZoomableLabelUITest`
+      - **+** `requestsNewLayoutWhenMonitorScaleChanges` — On the Swing
+        event thread, deliver a `graphicsConfiguration` change to a plain
+        text label through its installed UI. Observe layout and repaint
+        requests after setup. Require both for 125% to 100%, the reverse
+        move and a change on either axis alone. The regression must fail
+        on the original handler even if the preferred width is correct.
+      - **+** `keepsLayoutWhenMonitorScaleIsUnchanged` — With distinct
+        configurations at the same scale, including different screen
+        origins, a plain label requests no additional layout or repaint.
+      - **+** `handlesAttachmentAndDetachmentWithoutAScaleChange` — Send
+        null-to-screen and screen-to-null events. Initial attachment
+        still refreshes HTML rendering. Neither event requires a previous
+        and a current transform or forces a plain label to resize.
+      - **+** `keepsTheEditorLayoutDuringAMonitorMove` — Preserve a label's
+        layout, change scale, and check its fixed size and text bounds
+        until the editor releases them.
+  - **Manual tests:** Use a fresh Windows build with JetBrains Runtime 21
+    and Zulu 21 separately. At 100% map zoom and **Display scale (%)**,
+    move the same open window from 125% to 100% and back twice. A virtual
+    second display in extended mode is sufficient. Use the two titles
+    above, a flag on the first child and `Second node` on the other side.
+    After each move, verify the full text, compare actual and preferred
+    widths for these unconstrained nodes, and click near the final letter
+    to select each node. Confirm zoom and display scale stay unchanged.
+    Synthetic events cannot verify Windows font metrics or hit testing
+    across displays. Restore the original Windows display settings.

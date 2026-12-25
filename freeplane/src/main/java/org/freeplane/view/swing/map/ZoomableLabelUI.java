@@ -4,6 +4,7 @@ import java.awt.Dimension;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.GraphicsConfiguration;
 import java.awt.Insets;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
@@ -433,9 +434,21 @@ public class ZoomableLabelUI extends BasicLabelUI {
             updateRendererOnPropertyChange(lbl, propertyName);
             lbl.revalidate();
             lbl.repaint();
+        } else if ("graphicsConfiguration".equals(propertyName) && e.getNewValue() != null) {
+            updateRendererOnPropertyChange(lbl, propertyName);
+            GraphicsConfiguration previous = (GraphicsConfiguration) e.getOldValue();
+            GraphicsConfiguration current = (GraphicsConfiguration) e.getNewValue();
+            if (previous != null) {
+                AffineTransform from = previous.getDefaultTransform();
+                AffineTransform to = current.getDefaultTransform();
+                if (from.getScaleX() != to.getScaleX() || from.getScaleY() != to.getScaleY()) {
+                    lbl.revalidate();
+                    lbl.repaint();
+                }
+            }
         } else if (propertyName == "text" || "font" == propertyName || "foreground" == propertyName
 				|| "horizontalAlignment" == propertyName || "componentOrientation" == propertyName
-				|| ("ancestor" == propertyName || "graphicsConfiguration" == propertyName) && e.getNewValue() != null
+                || "ancestor" == propertyName && e.getNewValue() != null
 				|| ZoomableLabel.CUSTOM_CSS == propertyName)
 			updateRendererOnPropertyChange(lbl, propertyName);
 		else {
