@@ -248,7 +248,10 @@ public class NodeHtmlLayoutTest extends MapViewTitleTestSupport {
         catch (Exception e) {
             throw new AssertionError(e);
         }
-        NodeSizeModel.setMaxNodeWidth(model, new Quantity<>(MAX_WIDTH, LengthUnit.px));
+        Quantity<LengthUnit> maxWidth = new Quantity<>(MAX_WIDTH, LengthUnit.px);
+        NodeSizeModel.setMaxNodeWidth(model, maxWidth);
+        when(styles.getMaxWidth(model, node.getStyleOption())).thenReturn(maxWidth);
+        when(mapView.getZoomed(maxWidth.toBaseUnits())).thenReturn(MAX_WIDTH);
     }
 
     private void setContent(String nodeText, String details, String note) {

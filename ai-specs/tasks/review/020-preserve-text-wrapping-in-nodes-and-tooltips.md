@@ -193,6 +193,9 @@
 - **Analysis:**
   - Apply the same rule to node text, visible details and notes displayed
     on the map because each can determine the width of the same node.
+  - Supply the configured maximum node width in the test fixture because
+    hiding details measures an empty string and needs the style width.
+    Keep the rendering code and existing assertions unchanged.
 - **Design:**
 
   ```plantuml
@@ -390,6 +393,9 @@
         show details and notes and remove the wide content; only visible
         content contributes and the node returns to its original size.
         Layout must not alter stored text, widths or the map's saved state.
+        Use the same 240 px maximum node width for the model, the mocked
+        style controller and the map at zoom 1. Hiding details must not
+        log a caught exception from measuring the empty text.
       - **+** `remeasuresWhenWrappingWidthChanges`: on the same label
         change maximum node width below, at and above the image width,
         then remove the limit. Change the font, side icon, icon above
@@ -570,6 +576,11 @@
     `BookmarkButtonConfigurator` requests placement above the button.
     `README.md` links to external documentation, not a local tooltip
     specification. No project glossary or living document list was found.
+  - `OptionPanelTest` installs a mocked resource controller without
+    display scale or screen resolution. Both integer lookups return
+    zero. During initialization, `UITools` sets the physical unit scale
+    before applying its fallback for a nonpositive font scale. Restoring
+    the controller does not restore the physical unit scale.
 - **Analysis:**
   - Use one HTML layout and scrolling path for all four callers because
     they share the same renderer and fixed body width workaround.
@@ -577,6 +588,9 @@
     other components retain their own placement rules.
   - Preserve keyboard focus on hover but allow focus on click so that
     tooltip text can be selected and copied without interrupting typing.
+  - Supply the display defaults in `OptionPanelTest` because its fixture
+    can initialize shared physical units with a zero scale. Keep
+    `TooltipHtmlTest`, production code and existing assertions unchanged.
 - **Design:**
 
   ```plantuml
@@ -765,10 +779,18 @@
       - **-** `considerZoomCalculatingWidth`: the same case checks zoom.
       - **-** `addMaxWidth`: the same case checks maximum selection.
       - **-** `ignoreNullWidth`: replaced by `omitsMissingWidths`.
+    - **±** `OptionPanelTest`
+      - **=** `loadedValueCancelsPendingRemoval`: loading a value still
+        cancels pending removal. The shared fixture supplies the defaults
+        for `display_scale` (100) and `user_defined_screen_resolution`
+        (96) so that initializing the options panel preserves nonzero
+        physical unit conversion for subsequent tests.
     - **+** `TooltipHtmlTest`
       - **+** `writesTheLargestZoomedWidthWithoutFixingTheDivSize`:
         check unit conversion, rounding and the largest of mixed widths
         in either order. The style survives without a CSS width.
+        The same assertions must hold in isolation and after
+        `OptionPanelTest.loadedValueCancelsPendingRemoval` in the same JVM.
       - **+** `omitsMissingWidths`: ignore nulls among valid widths and
         omit the attribute when no positive width remains.
       - **+** `limitsParagraphsToTheNearestWidthAndTheViewport`:
