@@ -19,9 +19,7 @@
 	<xsl:key name="refid" match="node" use="@ID" />
 
 	<xsl:template match="/">
-		<xsl:text>#MindMapExport FreeplaneVersion:</xsl:text>
-		<xsl:value-of select="map/@version" />
-		<xsl:text>&#xA;</xsl:text>
+		<xsl:text>#MindMapExport&#xA;</xsl:text>
 		<xsl:text>&#xA;</xsl:text>
 		<xsl:apply-templates />
 	</xsl:template>
