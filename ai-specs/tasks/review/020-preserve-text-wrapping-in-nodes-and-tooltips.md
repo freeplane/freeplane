@@ -79,15 +79,21 @@
 - **Status:** review
 - **Scope:** Apply the shared HTML paragraph layout to node text, visible
   details and notes displayed on the map. Verify rendered content and
-  node dimensions across node shapes and zoom levels.
+  node dimensions across node shapes and zoom levels. Include SVG
+  export tests for inline font replacement and visible details.
 - **Motivation:** Part of an embedded image can disappear at the maximum
-  node width even when the image needs more space.
+  node width even when the image needs more space. A wrapping width can
+  also hide a change in natural text width from a font replacement test.
+  Checking only notes can miss an error displayed instead of details.
 - **Scenario:** A note displayed on the map contains an image wider than
   the maximum node width. The node grows to show the image. Node text
   and visible details keep their line breaks. Hiding the note removes
   its contribution to the node's size.
 - **Constraints:** A node must work without the tooltip changes. Do not
   add scrollbars to nodes or change which content is visible.
+  Confine the SVG corrections to tests in `freeplane_plugin_svg`.
+  Preserve all existing assertions. Run the full Gradle test suite
+  before the next commit.
 - **Briefing:** Node labels are measured before painting. The node shape
   can adjust the space available for text, and visible labels can then
   receive more space than requested. The map applies zoom when painting;
@@ -187,6 +193,15 @@
     not rendered HTML. `MapViewExportTest` exercises restoring inline
     HTML layout after font substitution. Neither checks the right edge
     of a wide image in the node.
+  - `SvgExportFontLayoutTest` starts with a 175 px maximum node width
+    and 150% zoom. It compares preferred HTML widths before, during
+    and after export. A separate case compares exported lines and
+    positions with a reference at a 112 px maximum node width.
+  - `DynamicSvgTestMap` passes 280 px to the details and note viewers.
+    Its attribute and tag setup supply a `NodeStyleController`, but
+    `detailsAndNotes` alone does not. Measuring plain details requires
+    the style's maximum node width. The note visibility case in
+    `ExportDynamicSvgTest` does not check the details in the artwork.
   - `README.md` describes Freeplane and links to external documentation;
     it does not specify rendering. No project glossary or living document
     list was found.
@@ -196,6 +211,11 @@
   - Supply the configured maximum node width in the test fixture because
     hiding details measures an empty string and needs the style width.
     Keep the rendering code and existing assertions unchanged.
+  - Measure natural HTML width without a width limit in the SVG font
+    restoration test because different fonts can reach the same
+    wrapping width. Keep the separate restricted-width comparison.
+  - Supply the details width in the SVG fixture and check the exported
+    details so that a caught layout exception cannot pass unnoticed.
 - **Design:**
 
   ```plantuml
@@ -412,6 +432,24 @@
     - **=** `MapViewExportTest`
       - **=** `restoresInlineHtmlLayoutWhenTheDefaultFontStaysUnchanged`:
         inline font layout is restored after normal and failed capture.
+    - **±** `SvgExportFontLayoutTest`
+      - **±** `restoresOriginalFontsAndLayoutAfterExport`: use
+        `Integer.MAX_VALUE` instead of 175 for the maximum node width.
+        For SVG and Dynamic SVG, the preferred HTML width must change
+        during export. Check restoration of the original font, layout,
+        zoom and map state after success and after a paint failure.
+      - **=** `wrapsMixedFontHtmlUsingTheReplacementBeforeCapture`:
+        retain the 112 px limit. Check line breaks and positions
+        against the reference rendered with the replacement font.
+    - **±** `ExportDynamicSvgTest`
+      - **±** `exportsNotesWithoutChangingShowNotesInMap`: in
+        `DynamicSvgTestMap.detailsAndNotes`, provide a
+        `NodeStyleController` for the node with the same 280 px
+        maximum width used for details and notes. Preserve existing
+        attribute and tag setup. Check that the leaf's exported
+        artwork contains `Details` both with notes hidden and with
+        notes visible. Check the captured output for the absence of
+        caught exceptions while measuring details.
 
 ## Subtask: Tooltips display wide HTML content within screen bounds
 

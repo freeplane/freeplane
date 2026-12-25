@@ -207,7 +207,7 @@ public class ExportDynamicSvgTest {
 
         JsonObject offLeaf = node(DynamicSvgDocumentTest.manifest(read(off)), leaf);
         assertThat(offLeaf.get("noteHtml").getAsString()).contains("<b>Inline note marker</b>");
-        assertThat(offLeaf.get("artwork").getAsString()).doesNotContain("Inline note marker");
+        assertThat(offLeaf.get("artwork").getAsString()).contains("Details").doesNotContain("Inline note marker");
         assertThat(map.node(branch).isFolded()).isTrue();
         assertThat(map.view.getNoteFont()).isNull();
 
@@ -218,7 +218,7 @@ public class ExportDynamicSvgTest {
         assertThat(errors).isEmpty();
         JsonObject onLeaf = node(DynamicSvgDocumentTest.manifest(read(on)), leaf);
         assertThat(onLeaf.get("noteHtml")).isEqualTo(offLeaf.get("noteHtml"));
-        assertThat(onLeaf.get("artwork").getAsString()).contains("Inline note marker");
+        assertThat(onLeaf.get("artwork").getAsString()).contains("Details", "Inline note marker");
         assertThat(map.node(branch).isFolded()).isTrue();
         assertThat(map.view.getNoteFont()).isEqualTo(font);
     }

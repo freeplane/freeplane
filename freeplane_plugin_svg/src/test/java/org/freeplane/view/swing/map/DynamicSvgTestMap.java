@@ -118,6 +118,8 @@ import org.osgi.framework.BundleContext;
 
 /** Native Swing content with the same controller fixture pattern as core map-view tests. */
 public final class DynamicSvgTestMap implements AutoCloseable {
+    private static final int DETAILS_AND_NOTES_MAX_WIDTH = 280;
+
     public final Controller controller = mock(Controller.class);
     public final ResourceController resources = mock(ResourceController.class);
     public final MModeController mode = mock(MModeController.class);
@@ -367,6 +369,12 @@ public final class DynamicSvgTestMap implements AutoCloseable {
     }
 
     public void detailsAndNotes(NodeModel node, Font detailFont, String details, Font noteFont, String note) throws Exception {
+        NodeStyleController nodeStyles = mode.getExtension(NodeStyleController.class);
+        if (nodeStyles == null) {
+            nodeStyles = mock(NodeStyleController.class);
+            when(mode.getExtension(NodeStyleController.class)).thenReturn(nodeStyles);
+        }
+        when(nodeStyles.getMaxWidth(eq(node), any())).thenReturn(new Quantity<>(DETAILS_AND_NOTES_MAX_WIDTH, LengthUnit.px));
         this.detailFont = detailFont;
         this.noteFont = noteFont;
         node.putExtension(new DetailModel("html", details, details, false));
@@ -527,8 +535,8 @@ public final class DynamicSvgTestMap implements AutoCloseable {
             if (showsTags)
                 updateIcons();
             if (showsDetailsAndNotes) {
-                NodeViewFactory.getInstance().updateDetails(this, 0, 280, cause);
-                NodeViewFactory.getInstance().updateNoteViewer(this, 0, 280, cause);
+                NodeViewFactory.getInstance().updateDetails(this, 0, DETAILS_AND_NOTES_MAX_WIDTH, cause);
+                NodeViewFactory.getInstance().updateNoteViewer(this, 0, DETAILS_AND_NOTES_MAX_WIDTH, cause);
             }
             if (attributes != null || showsTags || showsDetailsAndNotes) {
                 Dimension size = getContent().getPreferredSize();

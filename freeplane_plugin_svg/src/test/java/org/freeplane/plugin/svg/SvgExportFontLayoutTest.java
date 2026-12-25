@@ -543,7 +543,7 @@ public class SvgExportFontLayoutTest {
                             throw new IllegalStateException("paint failed");
                     }
                 });
-                map.configureLabel(root, original, 175);
+                map.configureLabel(root, original, Integer.MAX_VALUE);
                 Dimension originalSize = label.getPreferredSize();
                 Rectangle originalBounds = label.getBounds();
                 float originalHtmlWidth = preferredHtmlWidth(label);
