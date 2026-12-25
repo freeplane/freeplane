@@ -16,14 +16,23 @@ class SharpEdgeBase {
 	}
 
 	static Point2D.Float startOffset(Point2D.Float start, Point2D.Float end, float requestedHalfWidth,
-			Shape sourceShape, float outlineRadius) {
-		final float dx = end.x - start.x;
-		final float dy = end.y - start.y;
-		final double length = Math.hypot(dx, dy);
-		final double nx = length == 0 ? 0 : -dy / length;
-		final double ny = length == 0 ? 1 : dx / length;
-		final double halfWidth = clampedHalfWidth(start, nx, ny, requestedHalfWidth, sourceShape, outlineRadius);
-		return new Point2D.Float((float) (nx * halfWidth), (float) (ny * halfWidth));
+            Shape sourceShape, float outlineRadius, ConnectorLocation compactStartSide) {
+        final double nx;
+        final double ny;
+        if (compactStartSide != null && compactStartSide != ConnectorLocation.CENTER) {
+            int[] outward = direction(compactStartSide);
+            nx = -outward[1];
+            ny = outward[0];
+        }
+        else {
+            float dx = end.x - start.x;
+            float dy = end.y - start.y;
+            double length = Math.hypot(dx, dy);
+            nx = length == 0 ? 0 : -dy / length;
+            ny = length == 0 ? 1 : dx / length;
+        }
+        double halfWidth = clampedHalfWidth(start, nx, ny, requestedHalfWidth, sourceShape, outlineRadius);
+        return new Point2D.Float((float) (nx * halfWidth), (float) (ny * halfWidth));
 	}
 
 	private static double clampedHalfWidth(Point2D.Float start, double nx, double ny, float requested,

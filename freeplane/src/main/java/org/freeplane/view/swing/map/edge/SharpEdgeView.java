@@ -41,6 +41,7 @@ import org.freeplane.view.swing.map.NodeView;
 public abstract class SharpEdgeView extends EdgeView {
     private final boolean startsAtNodeCenter;
     private final Point sourceOrigin;
+    protected final ConnectorLocation compactStartSide;
 
     protected SharpEdgeView(NodeView source, NodeView target, Component paintedComponent,
             boolean highlightsAscendantEdge, boolean startsAtNodeCenter) {
@@ -54,6 +55,36 @@ public abstract class SharpEdgeView extends EdgeView {
             sourceOrigin = new Point();
             UITools.convertPointToAncestor(view, sourceOrigin, paintedComponent);
         }
+        if (startsAtNodeCenter && !source.isRoot() && source.isAutoCompactLayoutEnabled()) {
+            Rectangle bounds = view.getPaintedShape().getBounds();
+            bounds.translate(sourceOrigin.x, sourceOrigin.y);
+            bounds.grow(-1, -1);
+            compactStartSide = selectStartSide(bounds, endPoint());
+            setShapeStart(sideMidpoint(bounds, compactStartSide));
+        }
+        else
+            compactStartSide = null;
+    }
+
+    private ConnectorLocation selectStartSide(Rectangle bounds, Point2D.Float endpoint) {
+        ConnectorLocation selected = getStartConnectorLocation();
+        ConnectorLocation horizontal = endpoint.x <= bounds.getMinX() ? ConnectorLocation.LEFT
+                : endpoint.x >= bounds.getMaxX() ? ConnectorLocation.RIGHT : null;
+        ConnectorLocation vertical = endpoint.y <= bounds.getMinY() ? ConnectorLocation.TOP
+                : endpoint.y >= bounds.getMaxY() ? ConnectorLocation.BOTTOM : null;
+        if (selected == horizontal || selected == vertical)
+            return selected;
+        if (vertical != null && (horizontal == null || getSource().usesHorizontalLayout()))
+            return vertical;
+        return horizontal != null ? horizontal : selected;
+    }
+
+    private static Point sideMidpoint(Rectangle bounds, ConnectorLocation side) {
+        int[] direction = SharpEdgeBase.direction(side);
+        Point point = new Point();
+        point.setLocation(bounds.getCenterX() + direction[0] * bounds.getWidth() / 2,
+                bounds.getCenterY() + direction[1] * bounds.getHeight() / 2);
+        return point;
     }
 
     protected final Point2D.Float startPoint() {

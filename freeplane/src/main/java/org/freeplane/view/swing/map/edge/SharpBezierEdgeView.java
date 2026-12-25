@@ -55,7 +55,7 @@ public class SharpBezierEdgeView extends SharpEdgeView {
 		final int[] endDirection = SharpEdgeBase.direction(getEndConnectorLocation());
 		final float endHalfWidth = SharpEdgeBase.endHalfWidth(targetBorderWidth());
 		geometry = new SharpBezierGeometry(startPoint(), endPoint(), endDirection[0], endDirection[1],
-				startHalfWidth(), endHalfWidth, getMap().getZoom() * XCTRL, sourceShape());
+				startHalfWidth(), endHalfWidth, getMap().getZoom() * XCTRL, sourceShape(), compactStartSide);
 		return geometry;
 	}
 

@@ -14,6 +14,7 @@ import java.util.function.Consumer;
 import java.util.stream.IntStream;
 
 import org.freeplane.api.ChildNodesAlignment;
+import org.freeplane.api.ChildrenSides;
 import org.freeplane.api.Dash;
 import org.freeplane.api.LayoutOrientation;
 import org.freeplane.api.LengthUnit;
@@ -105,6 +106,156 @@ public class SharpEdgeViewTest extends MapViewTitleTestSupport {
     }
 
     @Test
+    public void compactSharpEdgesClearSiblingTextAndAttributes() {
+        when(target.getEdgeWidth()).thenReturn(12);
+        for (boolean childrenBelow : new boolean[]{false, true}) {
+            when(source.usesHorizontalLayout()).thenReturn(childrenBelow);
+            when(source.layoutOrientation()).thenReturn(childrenBelow
+                    ? LayoutOrientation.LEFT_TO_RIGHT : LayoutOrientation.TOP_TO_BOTTOM);
+            if (childrenBelow) {
+                placeSource(NodeStyleShape.fork, 38, 7, 30, 270);
+                placeForkTarget(165, 311, 40, 3);
+            } else {
+                placeSource(NodeStyleShape.fork, 7, 38, 270, 30);
+                placeForkTarget(311, 152, 40, 3);
+            }
+            for (EdgeStyle style : SHARP_STYLES) {
+                boolean bezier = style == EdgeStyle.EDGESTYLE_SHARP_BEZIER;
+                Point oldPath = bezier ? orientedPoint(215, 132, childrenBelow) : orientedPoint(226, 122, childrenBelow);
+                Point newPath = orientedPoint(bezier ? 286 : 293, 122, childrenBelow);
+                when(source.isAutoCompactLayoutEnabled()).thenReturn(false);
+                BufferedImage original = paint(branch(style)::paint);
+                assertThat(original.getRGB(oldPath.x, oldPath.y)).as("center start, %s", style).isNotZero();
+
+                when(source.isAutoCompactLayoutEnabled()).thenReturn(true);
+                EdgeView edge = branch(style);
+                assertThat(edge.detectCollision(newPath)).isTrue();
+                assertThat(edge.detectCollision(oldPath)).isFalse();
+                BufferedImage image = paint(edge::paint);
+
+                assertThat(edge.getShapeStart()).isEqualTo(orientedPoint(276, 53, childrenBelow));
+                assertThat(image.getRGB(newPath.x, newPath.y)).isNotZero();
+                assertThat(image.getRGB(edge.getEnd().x, edge.getEnd().y)).isNotZero();
+                assertThat(edge.detectCollision(newPath)).isTrue();
+                assertThat(edge.detectCollision(oldPath)).isFalse();
+                assertNoPaint(image, childrenBelow, 14, 83, 240, 23, "Key Phenomena");
+                assertNoPaint(image, childrenBelow, 14, 106, 240, 13, "attributes");
+                assertNoPaint(image, childrenBelow, 14, 120, 261, 22, "Mathematical Framework");
+            }
+        }
+    }
+
+    private static Point orientedPoint(int x, int y, boolean childrenBelow) {
+        return childrenBelow ? new Point(y, x) : new Point(x, y);
+    }
+
+    private static void assertNoPaint(BufferedImage image, boolean childrenBelow, int x, int y,
+            int width, int height, String area) {
+        Point corner = orientedPoint(x, y, childrenBelow);
+        int w = childrenBelow ? height : width;
+        int h = childrenBelow ? width : height;
+        assertThat(image.getRGB(corner.x, corner.y, w, h, null, 0, w)).as(area).containsOnly(0);
+    }
+
+    @Test
+    public void compactSharpEdgesShareOneStartPerParentSide() {
+        placeSource(NodeStyleShape.fork, 150, 140, 100, 40);
+        when(target.getEdgeWidth()).thenReturn(5);
+        for (float zoom : new float[]{1f, 1.5f}) {
+            when(mapView.getZoom()).thenReturn(zoom);
+            when(source.usesHorizontalLayout()).thenReturn(false);
+            when(source.layoutOrientation()).thenReturn(LayoutOrientation.TOP_TO_BOTTOM);
+            when(target.isTopOrLeft()).thenReturn(false);
+            assertSharedStart(new Point(249, 160), new Point(275, 60), new Point(340, 230));
+            when(target.isTopOrLeft()).thenReturn(true);
+            assertSharedStart(new Point(151, 160), new Point(50, 60), new Point(10, 230));
+
+            when(source.usesHorizontalLayout()).thenReturn(true);
+            when(source.layoutOrientation()).thenReturn(LayoutOrientation.LEFT_TO_RIGHT);
+            assertSharedStart(new Point(200, 141), new Point(70, 60), new Point(300, 10));
+            when(target.isTopOrLeft()).thenReturn(false);
+            assertSharedStart(new Point(200, 179), new Point(70, 210), new Point(300, 310));
+        }
+
+        when(source.usesHorizontalLayout()).thenReturn(false);
+        when(source.layoutOrientation()).thenReturn(LayoutOrientation.TOP_TO_BOTTOM);
+        when(source.getChildNodesAlignment()).thenReturn(ChildNodesAlignment.AFTER_PARENT);
+        when(source.childrenSides()).thenReturn(ChildrenSides.BOTH_SIDES);
+        assertSharedStart(new Point(200, 179), new Point(210, 220), new Point(270, 290));
+    }
+
+    private void assertSharedStart(Point expected, Point near, Point far) {
+        for (Point position : new Point[]{near, far}) {
+            placeForkTarget(position.x, position.y, 40, 3);
+            when(target.isFree()).thenReturn(position == far);
+            when(target.isFolded()).thenReturn(position == near);
+            for (EdgeStyle style : SHARP_STYLES) {
+                when(source.isRoot()).thenReturn(false);
+                when(source.isAutoCompactLayoutEnabled()).thenReturn(false);
+                EdgeView ordinary = branch(style);
+                assertThat(ordinary.getShapeStart()).isEqualTo(new Point(200, 160));
+
+                when(source.isAutoCompactLayoutEnabled()).thenReturn(true);
+                EdgeView compact = branch(style);
+                BufferedImage image = paint(compact::paint);
+                assertThat(compact.getShapeStart()).as("%s toward %s", style, position).isEqualTo(expected);
+                assertThat(compact.getEnd()).isEqualTo(ordinary.getEnd());
+                assertThat(image.getRGB(expected.x - 1, expected.y - 1, 2, 2, null, 0, 2))
+                        .as("%s base toward %s", style, position).contains(Color.BLACK.getRGB());
+
+                when(source.isRoot()).thenReturn(true);
+                EdgeView rootEdge = branch(style);
+                assertThat(rootEdge.getShapeStart()).isEqualTo(ordinary.getShapeStart());
+                assertThat(rootEdge.getEnd()).isEqualTo(ordinary.getEnd());
+            }
+        }
+    }
+
+    @Test
+    public void sharpEdgesUseTheSideFacingTheChildEndpoint() {
+        placeSource(NodeStyleShape.rectangle, 150, 80, 100, 40);
+        when(source.isAutoCompactLayoutEnabled()).thenReturn(true);
+        when(source.layoutOrientation()).thenReturn(LayoutOrientation.LEFT_TO_RIGHT);
+        when(source.usesHorizontalLayout()).thenReturn(true);
+        for (EdgeStyle style : SHARP_STYLES) {
+            when(target.isTopOrLeft()).thenReturn(false);
+            placeForkTarget(335, 115, 40, 3);
+            assertThat(branch(style).getShapeStart()).isEqualTo(new Point(248, 100));
+            placeForkTarget(335, 125, 40, 3);
+            assertThat(branch(style).getShapeStart()).isEqualTo(new Point(200, 118));
+
+            when(target.isTopOrLeft()).thenReturn(true);
+            placeForkTarget(10, 45, 40, 3);
+            assertThat(branch(style).getShapeStart()).isEqualTo(new Point(151, 100));
+            placeForkTarget(10, 35, 40, 3);
+            assertThat(branch(style).getShapeStart()).isEqualTo(new Point(200, 81));
+        }
+    }
+
+    @Test
+    public void wideCompactSharpEdgesStayInsideTheParentAtTheBase() {
+        when(source.isAutoCompactLayoutEnabled()).thenReturn(true);
+        when(target.getEdgeWidth()).thenReturn(100);
+        placeForkTarget(260, 12, 40, 3);
+        for (NodeStyleShape shape : new NodeStyleShape[]{NodeStyleShape.rectangle, NodeStyleShape.oval,
+                NodeStyleShape.bubble, NodeStyleShape.wide_hexagon, NodeStyleShape.narrow_hexagon}) {
+            placeSource(shape, 30, 30, 41, 41);
+            for (EdgeStyle style : SHARP_STYLES) {
+                EdgeView edge = branch(style);
+                Point start = edge.getShapeStart();
+                BufferedImage image = paint(edge::paint);
+                assertThat(start).as("%s on %s", style, shape).isEqualTo(new Point(69, 50));
+                assertThat(image.getRGB(100, 50)).as("%s from %s", style, shape).isNotZero();
+                for (int y = 0; y < 100; y++) {
+                    if (image.getRGB(start.x, y) != 0)
+                        assertThat(source.getMainView().getPaintedShape().intersects(start.x - 30, y - 30, 1, 1))
+                                .as("%s base on %s at y=%s", style, shape, y).isTrue();
+                }
+            }
+        }
+    }
+
+    @Test
     public void longSharpBezierEdgesStayOutOfTheRowAboveTheParent() {
         placeSource(NodeStyleShape.rectangle, 10, 80, 100, 40);
         placeForkTarget(335, 115, 40, 3);
@@ -121,9 +272,10 @@ public class SharpEdgeViewTest extends MapViewTitleTestSupport {
 
                 BufferedImage image = paint(edge::paint);
 
-                assertThat(edge.getShapeStart()).isEqualTo(new Point(60, 100));
+                boolean shifted = compact && !root;
+                assertThat(edge.getShapeStart()).isEqualTo(new Point(shifted ? 108 : 60, 100));
                 assertThat(edge.getEnd()).isEqualTo(new Point(360, 115));
-                assertThat(image.getRGB(232, 104)).isNotZero();
+                assertThat(image.getRGB(232, shifted ? 101 : 104)).isNotZero();
                 assertThat(image.getRGB(360, 115)).isNotZero();
                 assertThat(image.getRGB(0, 75, image.getWidth(), 1, null, 0, image.getWidth()))
                         .as("above parent: root=%s, compact=%s", root, compact).containsOnly(0);
@@ -191,18 +343,21 @@ public class SharpEdgeViewTest extends MapViewTitleTestSupport {
         placeSource(NodeStyleShape.rectangle, 10, 50, 100, 40);
         placeForkTarget(260, 34, 40, 5);
         when(target.getEdgeWidth()).thenReturn(16);
-        for (EdgeStyle style : SHARP_STYLES) {
-            EdgeLinkView connector = connector(style);
+        for (boolean compact : new boolean[]{false, true}) {
+            when(source.isAutoCompactLayoutEnabled()).thenReturn(compact);
+            for (EdgeStyle style : SHARP_STYLES) {
+                EdgeLinkView connector = connector(style);
 
-            BufferedImage image = paint(graphics -> {
-                graphics.setColor(Color.RED);
-                graphics.fillRect(68, 62, 20, 16);
-                connector.paint(graphics);
-            });
+                BufferedImage image = paint(graphics -> {
+                    graphics.setColor(Color.RED);
+                    graphics.fillRect(68, 62, 20, 16);
+                    connector.paint(graphics);
+                });
 
-            assertThat(image.getRGB(68, 62, 20, 16, null, 0, 20)).as("%s at source content", style)
-                    .containsOnly(Color.RED.getRGB());
-            assertThat(image.getRGB(150, 70)).as("%s outside source", style).isNotZero();
+                assertThat(image.getRGB(68, 62, 20, 16, null, 0, 20)).as("%s at source content", style)
+                        .containsOnly(Color.RED.getRGB());
+                assertThat(image.getRGB(150, 70)).as("%s outside source", style).isNotZero();
+            }
         }
     }
 
@@ -288,6 +443,7 @@ public class SharpEdgeViewTest extends MapViewTitleTestSupport {
         NodeGeometryModel geometry = NodeGeometryModel.NULL_SHAPE.withShape(shape).withUniform(true);
         MainViewPainter painter;
         switch (shape) {
+            case fork: painter = new ForkPainter(view); break;
             case oval: painter = new OvalPainter(view, geometry); break;
             case bubble: painter = new BubblePainter(view, geometry); break;
             case wide_hexagon: painter = new WideHexagonPainter(view, geometry); break;
@@ -326,7 +482,7 @@ public class SharpEdgeViewTest extends MapViewTitleTestSupport {
     }
 
     private BufferedImage paint(Consumer<Graphics2D> draw, Object antialiasing) {
-        BufferedImage image = new BufferedImage(400, 300, BufferedImage.TYPE_INT_ARGB);
+        BufferedImage image = new BufferedImage(400, 400, BufferedImage.TYPE_INT_ARGB);
         Graphics2D graphics = image.createGraphics();
         try {
             graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, antialiasing);

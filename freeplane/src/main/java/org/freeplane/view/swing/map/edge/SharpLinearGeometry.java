@@ -4,6 +4,8 @@ import java.awt.Shape;
 import java.awt.geom.Path2D;
 import java.awt.geom.Point2D;
 
+import org.freeplane.view.swing.map.MainView.ConnectorLocation;
+
 class SharpLinearGeometry {
 	private static final float JOIN_LENGTH_BEFORE_CHILD = 1f;
 
@@ -15,13 +17,13 @@ class SharpLinearGeometry {
 	private final float endHalfWidth;
 
 	SharpLinearGeometry(Point2D.Float start, Point2D.Float end, int endDirectionX, int endDirectionY,
-			float startHalfWidth, float endHalfWidth, Shape sourceShape) {
+			float startHalfWidth, float endHalfWidth, Shape sourceShape, ConnectorLocation compactStartSide) {
 		this.start = start;
 		this.end = end;
 		this.endDirectionX = endDirectionX;
 		this.endDirectionY = endDirectionY;
 		this.endHalfWidth = endHalfWidth;
-		this.startOffset = SharpEdgeBase.startOffset(start, end, startHalfWidth, sourceShape, 0);
+		this.startOffset = SharpEdgeBase.startOffset(start, end, startHalfWidth, sourceShape, 0, compactStartSide);
 	}
 
 	Path2D shape() {

@@ -58,6 +58,6 @@ public class SharpLinearEdgeView extends SharpEdgeView {
 	private SharpLinearGeometry geometry() {
 		final int[] endDirection = SharpEdgeBase.direction(getEndConnectorLocation());
 		return new SharpLinearGeometry(startPoint(), endPoint(), endDirection[0], endDirection[1],
-				startHalfWidth(), targetBorderWidth() / 2, sourceShape());
+				startHalfWidth(), targetBorderWidth() / 2, sourceShape(), compactStartSide);
 	}
 }
