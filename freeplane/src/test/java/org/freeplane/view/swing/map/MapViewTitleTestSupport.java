@@ -26,6 +26,7 @@ import org.freeplane.core.resources.ResourceBundles;
 import org.freeplane.core.resources.ResourceController;
 import org.freeplane.core.ui.IMouseListener;
 import org.freeplane.core.ui.IUserInputListenerFactory;
+import org.freeplane.core.ui.svgicons.SVGIconTestSupport;
 import org.freeplane.core.util.Compat;
 import org.freeplane.features.map.MapChangeEvent;
 import org.freeplane.features.map.IMapChangeListener;
@@ -89,6 +90,7 @@ public class MapViewTitleTestSupport {
                 .thenReturn(new String[]{"50%", "100%", "200%"});
         when(resources.getColorProperty(anyString())).thenReturn(Color.BLACK);
         when(resources.getLengthProperty(anyString())).thenReturn(10);
+        SVGIconTestSupport.configureIconProperties(resources);
         when(resources.getEnumProperty(MapDisplayNameResolver.MAP_DISPLAY_NAME_SOURCE_PROPERTY,
                 MapDisplayNameSource.FILE_NAME)).thenReturn(MapDisplayNameSource.FILE_NAME);
         doAnswer(call -> { propertyListeners.add(call.getArgument(0)); return null; })

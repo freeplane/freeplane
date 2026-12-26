@@ -1,8 +1,8 @@
 # Task: Fix Windows tooltip and menu test failures
 
 - **Task Identifier:** 2026-12-26-windows-tooltips
-- **Scope:** Address the three tooltip failures and the test executor exit
-  in the December 26 Windows `:freeplane:test` report only.
+- **Scope:** Address the December 26 Windows tooltip failures and the
+  test executor exit during menu initialization after the tooltip tests.
 - **Motivation:** The run stopped during menu initialization. The tooltip
   tests also reported focus loss on hover and two missing replacements.
 - **Briefing:** The `freeplane` tests share Swing state and static fields
@@ -10,16 +10,21 @@
 - **Analysis:**
   - Separate menu initialization from tooltip focus and replacement
     because each fix can be verified independently.
+  - Defer production changes to Refactor configuration-dependent static
+    state for testability so that the fixture fix can ship independently.
 
-## Subtask: Run menu initialization after the attribute tooltip tests
+## Subtask: Keep the toolbar icon height available after tooltip tests
 
 - **Status:** review
-- **Scope:** Keep the toolbar icon height available when the attribute
-  tooltip tests run before `MenuBuilderAcceptanceTest` in the same JVM.
+- **Scope:** Supply the configured toolbar icon height whenever a test
+  using `MapViewTitleTestSupport` initializes the icon factory.
 - **Motivation:** A null icon height prevents controller creation and the
   test runner exits before the menu test can run.
-- **Scenario:** After an attribute cell displays a tooltip, menu actions
-  can still load their icons at the configured toolbar icon height.
+- **Scenario:** After node and attribute tooltips have been displayed,
+  menu actions can load icons at the configured toolbar icon height.
+- **Constraints:** Leave production code, the menu test and the test runner
+  unchanged. Do not introduce static mocks, reflection to reset static
+  fields or a required test order.
 - **Briefing:** The attribute table uses the graphical icon factory in a
   non-headless JVM. Its default height is read once per class loader.
 - **Research:**
@@ -48,8 +53,10 @@
     exception in standard error. `HeadlessFreeplaneRunner` catches the
     startup failure and calls `System.exit(1)`. The report does not trace
     the first use of `IconFactory`.
-  - `MapViewTitleTestSupport` supplies a mock without the length quantity.
-    Restoring the previous controller does not reset static fields.
+  - `NodeTooltipTest` and `AttributeTooltipTest` inherit the same setup
+    through `NodeTooltipTestSupport`. `MapViewTitleTestSupport` supplies
+    a mock without the toolbar icon height. Restoring the previous
+    controller does not reset static fields.
     `SVGIconTestSupport.configureIconProperties` already reads the value
     from `freeplane.properties` (`16 pt`).
   - `AttributeTooltipTest.wrapsAnEscapedCellValueWithoutHorizontalScrolling`
@@ -58,33 +65,35 @@
     class setup. Neither test controls which class runs first.
   - `README.md` and `ai-specs/how-to-build.md` do not specify this test
     setup. No project glossary or living document list was found.
+- **Analysis:**
+  - Configure the shared fixture because an earlier test can initialize
+    the icon factory before any attribute cell is rendered.
 - **Design:**
-  - In `AttributeTooltipTest` configure the mock with
-    `SVGIconTestSupport.configureIconProperties(resources)` during setup,
-    after the inherited setup and before any table renders. Use the same
-    setup for tests with and without a node tooltip.
-  - Leave production icon loading, the menu test and the test runner
-    unchanged. Do not rely on another test to initialize the icon factory.
+  - In `MapViewTitleTestSupport.setUpTitleServices`, call
+    `SVGIconTestSupport.configureIconProperties(resources)` after the
+    general property stubs and before installing the current controller.
+    Keep icon configuration in this fixture only, not in
+    `AttributeTooltipTest.configureAttributeRendering`.
   - **Living documents:** None affected
 - **Test specification:**
   - **Automated tests:**
     - **±** `AttributeTooltipTest`
       - **+** `loadsMenuIconAtToolbarHeightAfterRenderingAttributeCell`:
-        in a fresh non-headless test JVM, render an attribute cell, then
-        load `/images/MoveToRootAction.svg` through the icon factory with
-        its default height. The icon height must equal the configured
-        toolbar icon height in pixels. Verify that the case reproduces the
-        failure without the setup change.
+        after `NodeTooltipTest` in a fresh non-headless JVM, render an
+        attribute cell, then load `/images/MoveToRootAction.svg` through
+        the icon factory with its default height. The icon height must
+        equal the configured toolbar icon height in pixels.
       - **=** `wrapsAnEscapedCellValueWithoutHorizontalScrolling`:
         the escaped cell value still wraps without horizontal scrolling.
     - **=** `MenuBuilderAcceptanceTest`
-      - **=** `test`: after attribute cell rendering in the same JVM,
-        controller and menu setup complete and the test executes. A run
-        with the menu test first does not verify this order.
+      - **=** `test`: controller and menu setup complete and the test
+        executes without terminating the executor. Verify the observed
+        order in one JVM: `NodeTooltipTest`, `AttributeTooltipTest`,
+        then `MenuBuilderAcceptanceTest`.
 
 ## Subtask: Preserve focus when showing a tooltip and replace it after the delay
 
-- **Status:** in-progress
+- **Status:** review
 - **Scope:** Address focus loss when showing a tooltip and missing
   replacements for node details and attribute cells on Windows. Verify
   each failure independently of the others.

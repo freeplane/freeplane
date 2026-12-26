@@ -21,7 +21,6 @@ import javax.swing.SwingUtilities;
 
 import org.freeplane.api.TextWritingDirection;
 import org.freeplane.core.ui.ActionAcceleratorManager;
-import org.freeplane.core.ui.svgicons.SVGIconTestSupport;
 import org.freeplane.features.attribute.NodeAttributeTableModel;
 import org.freeplane.features.icon.factory.IconFactory;
 import org.freeplane.features.map.NodeModel;
@@ -45,7 +44,6 @@ public class AttributeTooltipTest extends NodeTooltipTestSupport {
 
     @Before
     public void configureAttributeRendering() throws Exception {
-        SVGIconTestSupport.configureIconProperties(resources);
         when(text.getTransformedObject(any(), any(), any(), any())).thenAnswer(call -> call.getArgument(2));
     }
 
