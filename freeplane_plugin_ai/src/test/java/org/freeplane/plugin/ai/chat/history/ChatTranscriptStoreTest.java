@@ -1,5 +1,7 @@
 package org.freeplane.plugin.ai.chat.history;
 
+import static org.freeplane.plugin.ai.model.ProviderTestAccounts.accountId;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.nio.file.FileVisitResult;
@@ -28,7 +30,7 @@ public class ChatTranscriptStoreTest {
                 new AssistantProfileTranscriptEntry("profile-a", "A sayer", "Profile definition", true),
                 new ChatTranscriptEntry(ChatTranscriptRole.REMOVED_FOR_SPACE_SYSTEM, "removed"));
             record.setAssistantProfileEnabled(false);
-            record.setSelectedModelOverride("openrouter|openai/gpt-4.1-mini");
+            record.setSelectedModelOverride(accountId("openrouter") + "|openai/gpt-4.1-mini");
             record.setToolAvailabilityOverride("reading");
             record.setEntries(entries);
 
@@ -54,7 +56,7 @@ public class ChatTranscriptStoreTest {
             assertThat(profileEntry.getProfileMessage()).isEqualTo("Profile definition");
             assertThat(profileEntry.containsProfileDefinition()).isTrue();
             assertThat(loaded.getAssistantProfileEnabled()).isFalse();
-            assertThat(loaded.getSelectedModelOverride()).isEqualTo("openrouter|openai/gpt-4.1-mini");
+            assertThat(loaded.getSelectedModelOverride()).isEqualTo(accountId("openrouter") + "|openai/gpt-4.1-mini");
             assertThat(loaded.getToolAvailabilityOverride()).isEqualTo("reading");
             assertThat(loaded.hasToolAvailabilityOverrideMetadata()).isTrue();
         } finally {

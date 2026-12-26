@@ -1,7 +1,8 @@
 package org.freeplane.plugin.ai.chat.request;
 
+import static org.freeplane.plugin.ai.model.ProviderTestAccounts.accountId;
+
 import dev.langchain4j.memory.ChatMemory;
-import dev.langchain4j.model.output.TokenUsage;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.concurrent.atomic.AtomicReference;
@@ -147,7 +148,7 @@ public class ChatPromptRunnerTest {
             promptChatMemory,
             seenPreparedMessage);
         AIModelConfiguration requestConfiguration = AIModelConfiguration.of(
-            AIModelSelection.fromSelectionValue("openrouter|openai/gpt-4.1-mini"),
+            AIModelSelection.fromSelectionValue(accountId("openrouter") + "|openai/gpt-4.1-mini"),
             null,
             null);
         AIModelConfiguration profileConfiguration = AIModelConfiguration.of(

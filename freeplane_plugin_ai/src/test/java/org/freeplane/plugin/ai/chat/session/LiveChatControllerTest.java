@@ -1,5 +1,7 @@
 package org.freeplane.plugin.ai.chat.session;
 
+import static org.freeplane.plugin.ai.model.ProviderTestAccounts.accountId;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.data.message.ChatMessage;
@@ -44,12 +46,12 @@ public class LiveChatControllerTest {
             uut.startNewPromptChat(
                 AssistantProfileChatMemory.withMaxTokens(500),
                 "Prompt: Rewrite",
-                "openrouter|openai/gpt-4.1-mini",
+                accountId("openrouter") + "|openai/gpt-4.1-mini",
                 ToolAvailabilityLevel.READING);
 
             assertThat(uut.currentSessionUsesAssistantProfile()).isFalse();
             assertThat(uut.currentSessionToolAvailabilityOverride()).isEqualTo(ToolAvailabilityLevel.READING);
-            assertThat(uut.currentSessionSelectedModelOverride()).isEqualTo("openrouter|openai/gpt-4.1-mini");
+            assertThat(uut.currentSessionSelectedModelOverride()).isEqualTo(accountId("openrouter") + "|openai/gpt-4.1-mini");
 
             uut.setCurrentSessionThinkingEffortOverride(AiThinkingEffort.HIGH);
             assertThat(uut.currentSessionThinkingEffortOverride()).isEqualTo(AiThinkingEffort.HIGH);
@@ -83,7 +85,7 @@ public class LiveChatControllerTest {
             uut.startNewPromptChat(
                 promptMemory,
                 "Prompt: Rewrite",
-                "openrouter|openai/gpt-4.1-mini",
+                accountId("openrouter") + "|openai/gpt-4.1-mini",
                 ToolAvailabilityLevel.READING);
             promptMemory.add(UserMessage.from("hello"));
             promptMemory.add(AiMessage.from("world"));
@@ -93,9 +95,9 @@ public class LiveChatControllerTest {
             ChatTranscriptRecord record = store.load(transcriptId);
 
             assertThat(record.getAssistantProfileEnabled()).isFalse();
-            assertThat(record.getSelectedModelOverride()).isEqualTo("openrouter|openai/gpt-4.1-mini");
+            assertThat(record.getSelectedModelOverride()).isEqualTo(accountId("openrouter") + "|openai/gpt-4.1-mini");
             assertThat(record.getModelConfigurationOverride().getModelSelection())
-                .isEqualTo(AIModelSelection.fromSelectionValue("openrouter|openai/gpt-4.1-mini"));
+                .isEqualTo(AIModelSelection.fromSelectionValue(accountId("openrouter") + "|openai/gpt-4.1-mini"));
             assertThat(record.getToolAvailabilityOverride()).isEqualTo("reading");
             assertThat(record.hasToolAvailabilityOverrideMetadata()).isTrue();
             assertThat(record.getEntries())
@@ -114,7 +116,7 @@ public class LiveChatControllerTest {
             ChatTranscriptRecord record = new ChatTranscriptRecord();
             record.setDisplayName("Prompt: Rewrite");
             record.setAssistantProfileEnabled(false);
-            record.setSelectedModelOverride("openrouter|openai/gpt-4.1-mini");
+            record.setSelectedModelOverride(accountId("openrouter") + "|openai/gpt-4.1-mini");
             record.setToolAvailabilityOverride("disabled");
             record.setEntries(java.util.Arrays.asList(
                 new ChatTranscriptEntry(ChatTranscriptRole.USER, "hello"),
@@ -127,7 +129,7 @@ public class LiveChatControllerTest {
 
             assertThat(uut.currentSessionUsesAssistantProfile()).isFalse();
             assertThat(uut.currentSessionToolAvailabilityOverride()).isEqualTo(ToolAvailabilityLevel.DISABLED);
-            assertThat(uut.currentSessionSelectedModelOverride()).isEqualTo("openrouter|openai/gpt-4.1-mini");
+            assertThat(uut.currentSessionSelectedModelOverride()).isEqualTo(accountId("openrouter") + "|openai/gpt-4.1-mini");
         } finally {
             deleteRecursively(tempDir);
         }
@@ -141,7 +143,7 @@ public class LiveChatControllerTest {
             ChatTranscriptRecord record = new ChatTranscriptRecord();
             record.setDisplayName("Prompt: Rewrite");
             record.setAssistantProfileEnabled(false);
-            record.setSelectedModelOverride("openrouter|openai/gpt-4.1-mini");
+            record.setSelectedModelOverride(accountId("openrouter") + "|openai/gpt-4.1-mini");
             record.setToolAvailabilityOverride("disabled");
             record.setEntries(java.util.Arrays.asList(
                 new ChatTranscriptEntry(ChatTranscriptRole.USER, "hello"),
@@ -154,7 +156,7 @@ public class LiveChatControllerTest {
 
             assertThat(uut.currentSessionUsesAssistantProfile()).isFalse();
             assertThat(uut.currentSessionToolAvailabilityOverride()).isEqualTo(ToolAvailabilityLevel.DISABLED);
-            assertThat(uut.currentSessionSelectedModelOverride()).isEqualTo("openrouter|openai/gpt-4.1-mini");
+            assertThat(uut.currentSessionSelectedModelOverride()).isEqualTo(accountId("openrouter") + "|openai/gpt-4.1-mini");
         } finally {
             deleteRecursively(tempDir);
         }
@@ -168,7 +170,7 @@ public class LiveChatControllerTest {
             ChatTranscriptRecord record = new ChatTranscriptRecord();
             record.setDisplayName("Prompt: Rewrite");
             record.setAssistantProfileEnabled(false);
-            record.setSelectedModelOverride("openrouter|openai/gpt-4.1-mini");
+            record.setSelectedModelOverride(accountId("openrouter") + "|openai/gpt-4.1-mini");
             record.setToolAvailabilityOverride(null);
             record.setEntries(java.util.Arrays.asList(
                 new ChatTranscriptEntry(ChatTranscriptRole.USER, "hello"),
@@ -181,7 +183,7 @@ public class LiveChatControllerTest {
 
             assertThat(uut.currentSessionUsesAssistantProfile()).isFalse();
             assertThat(uut.currentSessionToolAvailabilityOverride()).isNull();
-            assertThat(uut.currentSessionSelectedModelOverride()).isEqualTo("openrouter|openai/gpt-4.1-mini");
+            assertThat(uut.currentSessionSelectedModelOverride()).isEqualTo(accountId("openrouter") + "|openai/gpt-4.1-mini");
         } finally {
             deleteRecursively(tempDir);
         }
@@ -195,7 +197,7 @@ public class LiveChatControllerTest {
             ChatTranscriptRecord record = new ChatTranscriptRecord();
             record.setDisplayName("Prompt: Rewrite");
             record.setAssistantProfileEnabled(false);
-            record.setSelectedModelOverride("openrouter|openai/gpt-4.1-mini");
+            record.setSelectedModelOverride(accountId("openrouter") + "|openai/gpt-4.1-mini");
             record.setEntries(java.util.Arrays.asList(
                 new ChatTranscriptEntry(ChatTranscriptRole.USER, "hello"),
                 new ChatTranscriptEntry(ChatTranscriptRole.ASSISTANT, "world")));
@@ -207,7 +209,7 @@ public class LiveChatControllerTest {
 
             assertThat(uut.currentSessionUsesAssistantProfile()).isFalse();
             assertThat(uut.currentSessionToolAvailabilityOverride()).isEqualTo(ToolAvailabilityLevel.EDITING);
-            assertThat(uut.currentSessionSelectedModelOverride()).isEqualTo("openrouter|openai/gpt-4.1-mini");
+            assertThat(uut.currentSessionSelectedModelOverride()).isEqualTo(accountId("openrouter") + "|openai/gpt-4.1-mini");
         } finally {
             deleteRecursively(tempDir);
         }
@@ -264,7 +266,7 @@ public class LiveChatControllerTest {
             ChatTranscriptStore store = newTestStore(tempDir);
             ChatTranscriptRecord record = new ChatTranscriptRecord();
             record.setDisplayName("Prompt: Rewrite");
-            record.setSelectedModelOverride("openrouter|openai/gpt-4.1-mini");
+            record.setSelectedModelOverride(accountId("openrouter") + "|openai/gpt-4.1-mini");
             record.setEntries(java.util.Arrays.asList(
                 new ChatTranscriptEntry(ChatTranscriptRole.USER, "hello"),
                 new ChatTranscriptEntry(ChatTranscriptRole.ASSISTANT, "world")));

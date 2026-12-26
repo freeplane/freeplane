@@ -1,5 +1,7 @@
 package org.freeplane.plugin.ai.prompt;
 
+import static org.freeplane.plugin.ai.model.ProviderTestAccounts.accountId;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.awt.event.ActionEvent;
 import java.io.IOException;
@@ -12,7 +14,6 @@ import java.util.Arrays;
 import javax.swing.JMenuItem;
 import javax.swing.JPanel;
 import org.freeplane.plugin.ai.chat.ui.AIChatPanel;
-import org.freeplane.plugin.ai.prompt.ui.AiPromptManagerDialog;
 import org.junit.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -123,7 +124,7 @@ public class AiPromptActionRegistryTest {
                 "",
                 "Draft prompt",
                 true,
-                "openrouter|openai/gpt-4.1-mini",
+                accountId("openrouter") + "|openai/gpt-4.1-mini",
                 "reading");
 
             registry.persistStateIfChanged();
@@ -134,7 +135,7 @@ public class AiPromptActionRegistryTest {
             assertThat(loaded.getDialogState().getDraft().getPrompt()).isEqualTo("Draft prompt");
             assertThat(loaded.getDialogState().getDraft().isShowInChat()).isTrue();
             assertThat(loaded.getDialogState().getDraft().getModelSelectionValue())
-                .isEqualTo("openrouter|openai/gpt-4.1-mini");
+                .isEqualTo(accountId("openrouter") + "|openai/gpt-4.1-mini");
             assertThat(loaded.getDialogState().getDraft().getToolAvailabilitySelectionValue())
                 .isEqualTo("reading");
         }

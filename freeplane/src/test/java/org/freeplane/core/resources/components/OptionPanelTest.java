@@ -8,7 +8,22 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.awt.Component;
+import java.awt.Container;
 import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.nio.file.Files;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
+
+import javax.swing.JDialog;
+import org.freeplane.api.swing.JFileChooser;
+import javax.swing.SwingUtilities;
+
+import org.junit.Rule;
+import org.junit.rules.TemporaryFolder;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
@@ -152,6 +167,101 @@ public class OptionPanelTest {
 
         assertThat(property.getValue()).isEqualTo("loaded");
         assertThat(property.isUserPropertyRemovalPending()).isFalse();
+    }
+
+    @Rule
+    public TemporaryFolder folder = new TemporaryFolder();
+
+    @Test
+    public void okCombinesSingleAndMultiplePropertyChanges() throws Exception {
+        IMultiPropertyControl multiple = mock(IMultiPropertyControl.class);
+        Map<String, String> changes = new HashMap<>();
+        changes.put("added", "value");
+        changes.put("registered", "edited");
+        when(multiple.getChangedProperties()).thenReturn(changes);
+        when(multiple.getRemovedProperties()).thenReturn(Collections.singleton("removed"));
+        when(resources.isPropertyPersistedInSecretsFile("registered")).thenReturn(true);
+        Properties applied = new Properties();
+        Set<String> removed = new java.util.HashSet<>();
+        JDialog dialog = new JDialog();
+        OptionPanel panel = buildPanel(dialog, multiple, (properties, removals) -> {
+            applied.putAll(properties);
+            removed.addAll(removals);
+        });
+
+        loadOptions(panel, "single=changed\nadded=value\nregistered=edited\n");
+        SwingUtilities.invokeAndWait(() -> dialog.getRootPane().getDefaultButton().doClick());
+
+        Properties loaded = new Properties();
+        loaded.putAll(changes);
+        loaded.setProperty("single", "changed");
+        verify(multiple).loadProperties(loaded);
+        assertThat(applied).isEqualTo(loaded);
+        assertThat(removed).containsExactly("removed");
+    }
+
+    @Test
+    public void saveExcludesRegisteredSecretsFromAllControls() throws Exception {
+        IMultiPropertyControl multiple = mock(IMultiPropertyControl.class);
+        Map<String, String> current = new HashMap<>();
+        current.put("registered", "private-value");
+        current.put("unchanged", "kept");
+        when(multiple.getProperties()).thenReturn(current);
+        when(multiple.getChangedProperties()).thenReturn(Collections.singletonMap("registered", "private-value"));
+        when(resources.isPropertyPersistedInSecretsFile("registered")).thenReturn(true);
+        when(resources.isPropertyPersistedInSecretsFile("otherSecret")).thenReturn(true);
+        Properties applied = new Properties();
+        JDialog dialog = new JDialog();
+        OptionPanel panel = buildPanel(dialog, multiple, (properties, removals) -> applied.putAll(properties));
+        loadOptions(panel, "single=edited\notherSecret=another-value\n");
+        File file = folder.newFile("test.freeplaneoptions");
+        JFileChooser chooser = mock(JFileChooser.class);
+        when(chooser.getSelectedFile()).thenReturn(file);
+        when(chooser.showSaveDialog(dialog)).thenReturn(JFileChooser.APPROVE_OPTION);
+        Field field = OptionPanel.class.getDeclaredField("fileChooser");
+        field.setAccessible(true);
+        field.set(panel, chooser);
+
+        SwingUtilities.invokeAndWait(() -> button(dialog, "save").doClick());
+
+        assertThat(new String(Files.readAllBytes(file.toPath()), StandardCharsets.ISO_8859_1))
+            .contains("single=edited", "unchanged=kept")
+            .doesNotContain("registered", "private-value", "otherSecret", "another-value");
+        assertThat(applied).isEmpty();
+        SwingUtilities.invokeAndWait(() -> dialog.getRootPane().getDefaultButton().doClick());
+        assertThat(applied).containsEntry("registered", "private-value").containsEntry("single", "edited")
+            .containsEntry("otherSecret", "another-value").doesNotContainKey("unchanged");
+    }
+
+    private OptionPanel buildPanel(JDialog dialog, IMultiPropertyControl multiple,
+            OptionPanel.IOptionPanelFeedback feedback) throws Exception {
+        when(((ResourceBundles) resources.getResources()).getResourceString(org.mockito.ArgumentMatchers.anyString()))
+            .thenAnswer(call -> call.getArgument(0));
+        when(multiple.getName()).thenReturn("multiple");
+        DefaultMutableTreeNode tree = new DefaultMutableTreeNode();
+        tree.add(controlNode(new TabProperty("tab", "tab")));
+        tree.add(controlNode(new StringProperty("single")));
+        tree.add(controlNode(new StringProperty("otherSecret")));
+        tree.add(controlNode(multiple));
+        OptionPanel panel = new OptionPanel(dialog, feedback);
+        SwingUtilities.invokeAndWait(() -> {
+            panel.buildPanel(tree);
+            panel.setProperties();
+        });
+        return panel;
+    }
+
+    private JButton button(Container parent, String label) {
+        for (Component child : parent.getComponents()) {
+            if (child instanceof JButton && label.equals(((JButton) child).getText()))
+                return (JButton) child;
+            if (child instanceof Container) {
+                JButton found = button((Container) child, label);
+                if (found != null)
+                    return found;
+            }
+        }
+        return null;
     }
 
     private DefaultMutableTreeNode controlNode(IPropertyControl control) {

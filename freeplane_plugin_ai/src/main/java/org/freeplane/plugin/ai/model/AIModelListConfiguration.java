@@ -37,7 +37,7 @@ public final class AIModelListConfiguration {
                 }
             }
         }
-        if (!literals.isEmpty()) {
+        if (!literals.isEmpty() && wildcards.isEmpty()) {
             return new AIModelListConfiguration(
                 AIModelListMode.EXPLICIT,
                 new ArrayList<>(literals),
@@ -49,7 +49,7 @@ public final class AIModelListConfiguration {
         }
         return new AIModelListConfiguration(
             AIModelListMode.AUTOMATIC,
-            Collections.<String>emptyList(),
+            new ArrayList<>(literals),
             patterns);
     }
 
@@ -73,10 +73,7 @@ public final class AIModelListConfiguration {
         if (modelName == null || modelName.isEmpty()) {
             return false;
         }
-        if (isExplicit()) {
-            return literalModelNames.contains(modelName);
-        }
-        if (wildcardPatterns.isEmpty()) {
+        if (literalModelNames.contains(modelName) || literalModelNames.isEmpty() && wildcardPatterns.isEmpty()) {
             return true;
         }
         for (Pattern pattern : wildcardPatterns) {

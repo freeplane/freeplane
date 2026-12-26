@@ -1,5 +1,7 @@
 package org.freeplane.plugin.ai.prompt;
 
+import static org.freeplane.plugin.ai.model.ProviderTestAccounts.accountId;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -18,6 +20,10 @@ import org.junit.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 public class AiPromptStoreTest {
+    @org.junit.Rule
+    public org.freeplane.plugin.ai.model.ProviderTestAccounts accounts =
+        new org.freeplane.plugin.ai.model.ProviderTestAccounts();
+
 
     @Test
     public void saveAndLoad_preservesPromptsAndDialogState() throws IOException {
@@ -28,12 +34,12 @@ public class AiPromptStoreTest {
             AiPromptStore.PersistedState state = new AiPromptStore.PersistedState(
                 Arrays.asList(
                     new AiPrompt("Rewrite", "Rewrite node", true,
-                        "openrouter|openai/gpt-4.1-mini", "reading"),
+                        accountId("openrouter") + "|openai/gpt-4.1-mini", "reading"),
                     new AiPrompt("Summarize", "Summarize subtree", false, "", "")),
                 new AiPromptStore.PersistedDialogState(
                     "",
                     new AiPrompt("", "Draft prompt", true,
-                        "gemini|gemini-2.5-flash", "disabled")));
+                        accountId("gemini") + "|gemini-2.5-flash", "disabled")));
 
             store.saveState(state);
             String writtenJson = new String(Files.readAllBytes(path), StandardCharsets.UTF_8);
@@ -47,12 +53,12 @@ public class AiPromptStoreTest {
                     AiPrompt::getModelSelectionValue,
                     AiPrompt::getToolAvailabilitySelectionValue)
                 .containsExactly(
-                    tuple("Rewrite", "Rewrite node", true, "openrouter|openai/gpt-4.1-mini", "reading"),
+                    tuple("Rewrite", "Rewrite node", true, accountId("openrouter") + "|openai/gpt-4.1-mini", "reading"),
                     tuple("Summarize", "Summarize subtree", false, "", ""));
             assertThat(loaded.getDialogState().getSelectedPromptName()).isEmpty();
             assertThat(loaded.getDialogState().getDraft().getPrompt()).isEqualTo("Draft prompt");
             assertThat(loaded.getDialogState().getDraft().isShowInChat()).isTrue();
-            assertThat(loaded.getDialogState().getDraft().getModelSelectionValue()).isEqualTo("gemini|gemini-2.5-flash");
+            assertThat(loaded.getDialogState().getDraft().getModelSelectionValue()).isEqualTo(accountId("gemini") + "|gemini-2.5-flash");
             assertThat(loaded.getDialogState().getDraft().getToolAvailabilitySelectionValue()).isEqualTo("disabled");
             assertThat(writtenJson).doesNotContain("modelSelectionValue");
             assertThat(writtenJson).contains("modelConfiguration");
@@ -79,11 +85,11 @@ public class AiPromptStoreTest {
             AiPromptStore.PersistedState loaded = store.loadState();
 
             AiPrompt savedPrompt = loaded.getSavedPrompts().get(0);
-            assertThat(savedPrompt.getModelSelectionValue()).isEqualTo("openrouter|openai/gpt-4.1-mini");
+            assertThat(savedPrompt.getModelSelectionValue()).isEqualTo(accountId("openrouter") + "|openai/gpt-4.1-mini");
             assertThat(savedPrompt.getModelConfiguration().getModelSelection())
-                .isEqualTo(AIModelSelection.fromSelectionValue("openrouter|openai/gpt-4.1-mini"));
+                .isEqualTo(AIModelSelection.fromSelectionValue(accountId("openrouter") + "|openai/gpt-4.1-mini"));
             assertThat(loaded.getDialogState().getDraft().getModelSelectionValue())
-                .isEqualTo("gemini|gemini-2.5-flash");
+                .isEqualTo(accountId("gemini") + "|gemini-2.5-flash");
         }
         finally {
             deleteRecursively(tempDir);
@@ -97,7 +103,7 @@ public class AiPromptStoreTest {
             Path path = tempDir.resolve(AiPromptStore.PROMPTS_FILE_NAME);
             AiPrompt prompt = new AiPrompt("Rewrite", "Prompt", false);
             prompt.setModelConfiguration(AIModelConfiguration.of(
-                AIModelSelection.fromSelectionValue("openrouter|openai/gpt-4.1-mini"),
+                AIModelSelection.fromSelectionValue(accountId("openrouter") + "|openai/gpt-4.1-mini"),
                 AiThinkingEffort.LOW,
                 AiTemperature.of(0.2)));
             AiPromptStore store = new AiPromptStore(new ObjectMapper(), path);

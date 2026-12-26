@@ -33,8 +33,7 @@ public class AIModelOverrideSelector {
         modelSelector = new AIModelSelector(
             configuration,
             filterState,
-            Collections.singletonList(currentModelOption),
-            AIModelDescriptor::getDisplayName);
+            Collections.singletonList(currentModelOption));
         modelSelector.setExplicitModelSelectionListener(this::onExplicitModelSelectionChanged);
     }
 
