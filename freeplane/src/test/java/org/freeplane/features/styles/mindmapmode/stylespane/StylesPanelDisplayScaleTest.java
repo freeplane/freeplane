@@ -56,7 +56,6 @@ import javax.swing.JPanel;
 import javax.swing.JToggleButton;
 import javax.swing.JViewport;
 import javax.swing.SwingUtilities;
-import javax.swing.UIManager;
 
 import org.freeplane.api.Dash;
 import org.freeplane.api.LengthUnit;
@@ -81,8 +80,6 @@ import org.freeplane.features.text.TextController;
 import org.junit.Test;
 import org.mockito.MockedStatic;
 
-import com.formdev.flatlaf.FlatIntelliJLaf;
-
 public class StylesPanelDisplayScaleTest {
     public static void main(String[] args) throws Exception {
         final float scale = Float.parseFloat(args[0]);
@@ -90,7 +87,6 @@ public class StylesPanelDisplayScaleTest {
         UITools.Defaults.DEFAULT_FONT_SCALING_FACTOR = scale;
         LengthUnit.setScalingFactor(scale);
         assertThat(UITools.FONT_SCALE_FACTOR).isEqualTo(scale);
-        UIManager.setLookAndFeel(new FlatIntelliJLaf());
         SwingUtilities.invokeAndWait(() -> verifyRow(scale));
         SwingUtilities.invokeAndWait(() -> verifyBadges(scale));
     }

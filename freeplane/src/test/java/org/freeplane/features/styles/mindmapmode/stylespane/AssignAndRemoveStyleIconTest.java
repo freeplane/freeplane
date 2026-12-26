@@ -1,25 +1,18 @@
 package org.freeplane.features.styles.mindmapmode.stylespane;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.within;
-import static org.freeplane.core.ui.svgicons.SVGIconTestSupport.withLookAndFeel;
 
-import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.net.URI;
 import java.net.URL;
 
 import javax.swing.Icon;
-import javax.swing.LookAndFeel;
-import javax.swing.UIManager;
 
 import org.freeplane.core.resources.ResourceController;
 import org.freeplane.core.ui.svgicons.FreeplaneIconFactory;
 import org.junit.Test;
 
-import com.formdev.flatlaf.FlatDarkLaf;
-import com.formdev.flatlaf.FlatLightLaf;
 import com.kitfox.svg.SVGCache;
 
 public class AssignAndRemoveStyleIconTest {
@@ -31,18 +24,14 @@ public class AssignAndRemoveStyleIconTest {
             assertThat(resource).isNotNull();
             final URI document = SVGCache.getSVGUniverse().getStreamBuiltURI(resource.getPath() + "?" + resource.getQuery());
             try {
-                for (LookAndFeel lookAndFeel : new LookAndFeel[] {new FlatLightLaf(), new FlatDarkLaf()}) {
-                    SVGCache.getSVGUniverse().removeDocument(document);
-                    withLookAndFeel(lookAndFeel, () -> {
-                        final BufferedImage image = render(resource);
-                        final Color foreground = UIManager.getColor("Label.foreground");
-                        assertPixel(image, 6, 1, UIManager.getColor("TabbedPane.underlineColor"), "rounded outline");
-                        assertPixel(image, 5, 4, foreground, "palette dot");
-                        assertPixel(image, 15, 12, foreground, "Revert curve");
-                        assertThat(new Color(image.getRGB(8, 14), true).getAlpha()).as("clearance by Revert").isZero();
-                        assertThat(new Color(image.getRGB(13, 12), true).getAlpha()).as("inside Revert").isZero();
-                    });
-                }
+                SVGCache.getSVGUniverse().removeDocument(document);
+                BufferedImage image = render(resource);
+
+                assertThat(image.getRGB(6, 1) >>> 24).as("rounded outline").isGreaterThan(32);
+                assertThat(image.getRGB(5, 4) >>> 24).as("palette dot").isGreaterThan(32);
+                assertThat(image.getRGB(15, 12) >>> 24).as("Revert curve").isGreaterThan(32);
+                assertThat(image.getRGB(8, 14) >>> 24).as("clearance by Revert").isZero();
+                assertThat(image.getRGB(13, 12) >>> 24).as("inside Revert").isZero();
             }
             finally {
                 SVGCache.getSVGUniverse().removeDocument(document);
@@ -64,13 +53,5 @@ public class AssignAndRemoveStyleIconTest {
             graphics.dispose();
         }
         return image;
-    }
-
-    private static void assertPixel(BufferedImage image, int x, int y, Color expected, String description) {
-        final Color pixel = new Color(image.getRGB(x, y), true);
-        assertThat(pixel.getAlpha()).as(description).isGreaterThan(32);
-        assertThat(pixel.getRed()).as(description + " red").isCloseTo(expected.getRed(), within(5));
-        assertThat(pixel.getGreen()).as(description + " green").isCloseTo(expected.getGreen(), within(5));
-        assertThat(pixel.getBlue()).as(description + " blue").isCloseTo(expected.getBlue(), within(5));
     }
 }

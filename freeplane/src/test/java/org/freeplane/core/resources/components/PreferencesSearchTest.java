@@ -36,10 +36,7 @@ import javax.swing.JFrame;
 import javax.swing.JList;
 import javax.swing.JTabbedPane;
 import javax.swing.JTextField;
-import javax.swing.LookAndFeel;
 import javax.swing.SwingUtilities;
-import javax.swing.UIManager;
-import javax.swing.UnsupportedLookAndFeelException;
 import javax.swing.border.Border;
 
 import org.freeplane.core.resources.ResourceBundles;
@@ -61,8 +58,6 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
-import com.formdev.flatlaf.FlatLightLaf;
-
 public class PreferencesSearchTest {
     private static final String CLOSE_AFTER_EXECUTE = "cmdsearch_close_after_execute";
     private static final String WHOLE_WORDS = "cmdsearch_whole_words";
@@ -75,7 +70,7 @@ public class PreferencesSearchTest {
 
     private final Map<String, String> userProperties = new HashMap<>();
     private Controller previousController;
-    private LookAndFeel previousLookAndFeel;
+    private boolean controllerInstalled;
     private JFrame frame;
     private JDialog preferences;
     private BooleanProperty displaySearch;
@@ -92,13 +87,12 @@ public class PreferencesSearchTest {
         }
         labels.setProperty("OptionPanel.display_search", "Display search results");
         onEdt(() -> {
-            previousLookAndFeel = UIManager.getLookAndFeel();
             previousController = Controller.getCurrentController();
-            assertThat(FlatLightLaf.setup()).isTrue();
             ResourceController resources = createResources(labels);
             Controller controller = mock(Controller.class);
             when(controller.getResourceController()).thenReturn(resources);
             Controller.setCurrentController(controller);
+            controllerInstalled = true;
 
             OptionPanelBuilder builder = new OptionPanelBuilder();
             builder.addTab("general");
@@ -125,19 +119,17 @@ public class PreferencesSearchTest {
 
     @After
     public void closeWindows() throws Exception {
-        if (frame != null) {
-            onEdt(frame::dispose);
-        }
-        if (previousLookAndFeel != null) {
-            onEdt(() -> {
+        if (!controllerInstalled)
+            return;
+        onEdt(() -> {
+            try {
+                if (frame != null)
+                    frame.dispose();
+            }
+            finally {
                 Controller.setCurrentController(previousController);
-                try {
-                    UIManager.setLookAndFeel(previousLookAndFeel);
-                } catch (UnsupportedLookAndFeelException failure) {
-                    throw new AssertionError(failure);
-                }
-            });
-        }
+            }
+        });
     }
 
     @Test

@@ -34,8 +34,6 @@ import java.awt.Rectangle;
 import java.awt.Window;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
-import java.beans.PropertyChangeEvent;
-import java.beans.PropertyChangeListener;
 import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
 import java.net.URI;
@@ -627,7 +625,22 @@ abstract public class FrameController implements ViewController {
 			child.setVisible(true);
 	}
 
+    private static boolean lookAndFeelInitialized;
+
+    private static synchronized void initializeLookAndFeel() {
+        if (lookAndFeelInitialized)
+            return;
+        UIManager.getInstalledLookAndFeels();
+        OSKeyBindingManager.initialize();
+        UIManager.addPropertyChangeListener(event -> {
+            if ("lookAndFeel".equals(event.getPropertyName()))
+                fixLookAndFeelUI();
+        });
+        lookAndFeelInitialized = true;
+    }
+
 	public static void setLookAndFeel(final String lookAndFeel) {
+        initializeLookAndFeel();
 		if(DARCULA_LAF_CLASS_NAME.equals(lookAndFeel)) {
 			setLookAndFeel(FlatDarculaLaf.class.getName());
 			return;
@@ -678,18 +691,7 @@ abstract public class FrameController implements ViewController {
 			LogUtils.warn("Error while setting Look&Feel" + lookAndFeel);
 		}
 	}
-	static {
-		UIManager.getInstalledLookAndFeels();
-		OSKeyBindingManager.initialize();
-	    UIManager.addPropertyChangeListener(new PropertyChangeListener() {
-	        @Override
-			public void propertyChange(PropertyChangeEvent event) {
-	          if (event.getPropertyName().equals("lookAndFeel")) {
-	        	  fixLookAndFeelUI();
-	          }
-	        }
-	      });
-	}
+
     private static void fixLookAndFeelUI(){
     	OSKeyBindingManager.applyToCurrentLookAndFeel();
     	configureFlatLookAndFeel();
