@@ -22,6 +22,6 @@ public class PlainTextExportTest {
 		transformer.transform(new StreamSource(new StringReader("<map version=\"freeplane 1.12.15\"><node TEXT=\"test\"/></map>")),
 				new StreamResult(output));
 
-		assertThat(output.toString()).startsWith("#MindMapExport\n\n").contains("test").doesNotContain("1.12.15");
+		assertThat(output.toString()).startsWith("#MindMapExport"+System.lineSeparator()+System.lineSeparator()).contains("test").doesNotContain("1.12.15");
 	}
 }
