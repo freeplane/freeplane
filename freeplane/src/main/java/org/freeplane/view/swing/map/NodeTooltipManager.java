@@ -214,7 +214,7 @@ public class NodeTooltipManager implements IExtension{
         JToolTip newTip = component.createToolTip();
         newTip.setTipText(text);
         boolean textTooltip = newTip instanceof FreeplaneTooltip && newTip.getComponent(0) instanceof JScrollPane;
-        JPopupMenu popup = textTooltip ? createTextPopup() : new JPopupMenu();
+        JPopupMenu popup = textTooltip ? new TextPopup() : new JPopupMenu();
         popup.setBorder(BorderFactory.createEmptyBorder());
         popup.setLayout(new GridLayout(1, 1));
         popup.add(newTip);
@@ -267,6 +267,24 @@ public class NodeTooltipManager implements IExtension{
             public void mouseEntered(MouseEvent event) {
                 super.mouseEntered(event);
                 cancelPendingTooltip();
+                enableTextPopupFocus(event);
+            }
+
+            @Override
+            public void mouseMoved(MouseEvent event) {
+                super.mouseMoved(event);
+                enableTextPopupFocus(event);
+            }
+
+            @Override
+            public void mousePressed(MouseEvent event) {
+                if (SwingUtilities.isLeftMouseButton(event) && event.getComponent() instanceof JTextComponent)
+                    enableTextPopupFocus(event);
+            }
+
+            private void enableTextPopupFocus(MouseEvent event) {
+                if (popup instanceof TextPopup)
+                    ((TextPopup) popup).enableWindowFocus(event);
             }
         };
         popup.show(component, desiredLocation.x, desiredLocation.y);
@@ -279,37 +297,45 @@ public class NodeTooltipManager implements IExtension{
         });
     }
 
-    private JPopupMenu createTextPopup() {
-        JPopupMenu popup = new JPopupMenu() {
-            private Window popupWindow;
-            private boolean autoRequestFocus;
-            private boolean focusableWindow;
+    private static class TextPopup extends JPopupMenu {
+        private Window popupWindow;
+        private boolean autoRequestFocus;
+        private boolean focusableWindow;
 
-            @Override
-            public void addNotify() {
-                super.addNotify();
-                Window window = SwingUtilities.windowForComponent(this);
-                if (window != null && window != SwingUtilities.windowForComponent(getInvoker())) {
-                    popupWindow = window;
-                    autoRequestFocus = window.isAutoRequestFocus();
-                    focusableWindow = window.getFocusableWindowState();
-                    window.setAutoRequestFocus(false);
-                    window.setFocusableWindowState(true);
-                }
-            }
+        TextPopup() {
+            setFocusable(false);
+        }
 
-            @Override
-            public void removeNotify() {
-                if (popupWindow != null) {
-                    popupWindow.setFocusableWindowState(focusableWindow);
-                    popupWindow.setAutoRequestFocus(autoRequestFocus);
-                    popupWindow = null;
-                }
-                super.removeNotify();
+        @Override
+        public void addNotify() {
+            super.addNotify();
+            Window window = SwingUtilities.windowForComponent(this);
+            if (window != null && window != SwingUtilities.windowForComponent(getInvoker())) {
+                popupWindow = window;
+                autoRequestFocus = window.isAutoRequestFocus();
+                focusableWindow = window.getFocusableWindowState();
+                window.setAutoRequestFocus(false);
+                window.setFocusableWindowState(false);
             }
-        };
-        popup.setFocusable(false);
-        return popup;
+        }
+
+        void enableWindowFocus(MouseEvent event) {
+            if (popupWindow == null || popupWindow.getFocusableWindowState())
+                return;
+            popupWindow.setFocusableWindowState(true);
+            if (event.getID() == MouseEvent.MOUSE_PRESSED)
+                event.getComponent().requestFocus();
+        }
+
+        @Override
+        public void removeNotify() {
+            if (popupWindow != null) {
+                popupWindow.setFocusableWindowState(focusableWindow);
+                popupWindow.setAutoRequestFocus(autoRequestFocus);
+                popupWindow = null;
+            }
+            super.removeNotify();
+        }
     }
 
     private void cancelPendingTooltip() {

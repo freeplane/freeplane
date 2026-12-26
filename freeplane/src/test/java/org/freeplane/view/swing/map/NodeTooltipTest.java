@@ -11,6 +11,7 @@ import java.awt.Component;
 import java.awt.Container;
 import java.awt.Point;
 import java.awt.Rectangle;
+import java.awt.Window;
 import java.awt.datatransfer.Clipboard;
 import java.awt.datatransfer.DataFlavor;
 import java.awt.event.FocusListener;
@@ -214,17 +215,25 @@ public class NodeTooltipTest extends NodeTooltipTestSupport {
                     frame.setSize(520, 520);
                 Component original = frame.getFocusOwner();
                 boolean autoRequestFocus = frame.isAutoRequestFocus();
+                boolean focusableWindow = frame.getFocusableWindowState();
                 FocusListener focus = mock(FocusListener.class);
                 original.addFocusListener(focus);
 
                 TooltipTestSupport popup = hover(main, HOVER);
 
                 JEditorPane editor = popup.editor;
-                assertThat(SwingUtilities.windowForComponent(editor) != frame).isEqualTo(separateWindow);
+                Window window = SwingUtilities.windowForComponent(editor);
+                assertThat(window != frame).isEqualTo(separateWindow);
                 verify(focus, never()).focusLost(any());
                 assertThat(original.isFocusOwner()).isTrue();
-                int start = popup.text().indexOf(NOTE);
-                dragAcross(editor, popup.position(start), popup.position(start + "Note".length()));
+                if (separateWindow) {
+                    assertThat(window.getFocusableWindowState()).isFalse();
+                    assertThat(window.isAutoRequestFocus()).isFalse();
+                }
+                assertThat(frame.getFocusableWindowState()).isEqualTo(focusableWindow);
+                assertThat(frame.isAutoRequestFocus()).isEqualTo(autoRequestFocus);
+
+                dragAcrossNote(popup);
                 await(editor::isFocusOwner);
                 assertThat(editor.isFocusOwner()).isTrue();
                 assertThat(editor.getSelectedText()).isEqualTo("Note");
@@ -233,13 +242,45 @@ public class NodeTooltipTest extends NodeTooltipTestSupport {
                 NodeTooltipManager.getSharedInstance().hideTipWindow();
                 await(original::isFocusOwner);
                 assertThat(original.isFocusOwner()).isTrue();
+                assertThat(frame.getFocusableWindowState()).isEqualTo(focusableWindow);
                 assertThat(frame.isAutoRequestFocus()).isEqualTo(autoRequestFocus);
             });
             assertThat(clipboard.getData(DataFlavor.stringFlavor)).isEqualTo("Note");
         }
     }
 
-    private void dragAcross(JEditorPane editor, Rectangle start, Rectangle end) {
+    @Test
+    public void makesTooltipWindowFocusableOnFirstEnterOrMove() throws Exception {
+        installProviders();
+        limits(320, 420);
+        NoteModel.createNote(node).setText(NOTE);
+        for (int firstEvent : new int[] {MouseEvent.MOUSE_ENTERED, MouseEvent.MOUSE_MOVED}) {
+            withNodePopup(frame -> {
+                TooltipTestSupport popup = hover(main, HOVER);
+                JEditorPane editor = popup.editor;
+                Window window = SwingUtilities.windowForComponent(editor);
+                assertThat(window).isNotSameAs(frame);
+                assertThat(window.getFocusableWindowState()).isFalse();
+                assertThat(window.isAutoRequestFocus()).isFalse();
+
+                editor.dispatchEvent(new MouseEvent(editor, firstEvent, System.currentTimeMillis(),
+                        0, HOVER.x, HOVER.y, 0, false));
+
+                assertThat(window.getFocusableWindowState()).isTrue();
+                assertThat(window.isAutoRequestFocus()).isFalse();
+                dragAcrossNote(popup);
+                await(editor::isFocusOwner);
+                assertThat(editor.isFocusOwner()).isTrue();
+                assertThat(editor.getSelectedText()).isEqualTo("Note");
+            });
+        }
+    }
+
+    private void dragAcrossNote(TooltipTestSupport popup) {
+        JEditorPane editor = popup.editor;
+        int index = popup.text().indexOf(NOTE);
+        Rectangle start = popup.position(index);
+        Rectangle end = popup.position(index + "Note".length());
         long time = System.currentTimeMillis();
         int y = start.y + start.height / 2;
         editor.dispatchEvent(new MouseEvent(editor, MouseEvent.MOUSE_PRESSED, time,
