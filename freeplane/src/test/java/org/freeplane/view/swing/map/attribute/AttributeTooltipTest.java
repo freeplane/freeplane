@@ -12,6 +12,7 @@ import java.awt.Point;
 import java.awt.Rectangle;
 import java.util.function.Consumer;
 
+import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.JFrame;
 import javax.swing.JPopupMenu;
@@ -20,7 +21,9 @@ import javax.swing.SwingUtilities;
 
 import org.freeplane.api.TextWritingDirection;
 import org.freeplane.core.ui.ActionAcceleratorManager;
+import org.freeplane.core.ui.svgicons.SVGIconTestSupport;
 import org.freeplane.features.attribute.NodeAttributeTableModel;
+import org.freeplane.features.icon.factory.IconFactory;
 import org.freeplane.features.map.NodeModel;
 import org.freeplane.features.nodestyle.NodeStyleController;
 import org.freeplane.features.note.NoteModel;
@@ -41,7 +44,8 @@ public class AttributeTooltipTest extends NodeTooltipTestSupport {
     private static final String LONG_KEY = "Long key " + TEXT;
 
     @Before
-    public void useUntransformedAttributeValues() throws Exception {
+    public void configureAttributeRendering() throws Exception {
+        SVGIconTestSupport.configureIconProperties(resources);
         when(text.getTransformedObject(any(), any(), any(), any())).thenAnswer(call -> call.getArgument(2));
     }
 
@@ -88,6 +92,18 @@ public class AttributeTooltipTest extends NodeTooltipTestSupport {
     private Point cell(AttributeTable table, int row, int column) {
         Rectangle r = table.getCellRect(row, column, true);
         return new Point(r.x + 10, r.y + 10);
+    }
+
+    @Test
+    public void loadsMenuIconAtToolbarHeightAfterRenderingAttributeCell() throws Exception {
+        withTableBelowNodeText(table -> {
+            table.prepareRenderer(table.getCellRenderer(0, 1), 0, 1);
+
+            Icon icon = IconFactory.getInstance().getIcon(getClass().getResource("/images/MoveToRootAction.svg"));
+
+            int toolbarHeight = resources.getLengthQuantityProperty("toolbar_icon_height").toBaseUnitsRounded();
+            assertThat(icon.getIconHeight()).isEqualTo(toolbarHeight);
+        });
     }
 
     @Test
