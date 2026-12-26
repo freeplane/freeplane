@@ -23,6 +23,7 @@ import java.io.IOException;
 import java.util.HashMap;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -129,7 +130,7 @@ public class NodeWriter implements IElementWriter, IAttributeWriter {
 		}
 		Side side = node.getSide();
 		if(side != Side.DEFAULT)
-			writer.addAttribute("POSITION", side.name().toLowerCase());
+			writer.addAttribute("POSITION", side.name().toLowerCase(Locale.ENGLISH));
 		final boolean shouldCreateId = !mode.equals(Mode.STYLE);
 		final String id = shouldCreateId ? node.createID() : node.getID();
 		if (id != null) {

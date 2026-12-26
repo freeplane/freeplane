@@ -1,5 +1,7 @@
 package org.freeplane.features.text;
 
+import java.util.Locale;
+
 public enum ContentSyntax {
     XML, PLAIN;
     static public String specificType(String contentType) {
@@ -11,7 +13,7 @@ public enum ContentSyntax {
     
 
     private ContentSyntax() {
-        this.prefix = name().toLowerCase() + "/";
+        this.prefix = name().toLowerCase(Locale.ENGLISH) + "/";
     }
     
     public String with(String suffix) {
