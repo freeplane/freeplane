@@ -772,6 +772,9 @@ public class StylesPanelPreviewTest {
             list.ensureIndexIsVisible(rowFor(list, first));
             clickMark(list, first, rowImage(list, first));
             window.validate();
+            final int targetViewportHeight = 2 * cell(list, second).height;
+            window.setSize(window.getWidth(), window.getHeight() + targetViewportHeight - viewport.getHeight());
+            window.validate();
             assertThat(cell(list, first).height).isGreaterThan(viewport.getHeight());
             final Rectangle secondMinimized = cell(list, second);
             final int beforeY = secondMinimized.y + secondMinimized.height - viewport.getHeight();
