@@ -19,7 +19,6 @@
  */
 package org.freeplane.view.swing.map;
 
-import java.awt.Color;
 import java.awt.Container;
 import java.awt.event.HierarchyEvent;
 import java.awt.event.HierarchyListener;
@@ -178,11 +177,10 @@ class NodeViewFactory {
 	private static final IMouseListener NOTE_MOUSE_LISTENER = new NoteViewMouseListener();
 
 	public ZoomableLabel createNoteViewer() {
-		final ZoomableLabel label = new ZoomableLabel();
+		final ZoomableLabel label = new DetailsView();
 		label.addMouseListener(NOTE_MOUSE_LISTENER);
 		label.addMouseMotionListener(NOTE_MOUSE_LISTENER);
 		label.setIcon(NoteController.bwNoteIcon);
-		label.setHorizontalTextPosition(SwingConstants.RIGHT);
 		label.setVerticalTextPosition(SwingConstants.TOP);
 		return label;
 	}
@@ -208,8 +206,7 @@ class NodeViewFactory {
 						noteView.setViewFont(map.getNoteFont());
 						noteView.setComponentOrientation(nodeView.getMainView().getComponentOrientation());
 						noteView.setForeground(map.getNoteForeground());
-						final Color noteBackground = map.getNoteBackground();
-						noteView.setBackground(noteBackground != null ? noteBackground : map.getBackground());
+						noteView.setBackground(map.getNoteBackground());
 						noteView.setHorizontalAlignment(map.getNoteHorizontalAlignment());
 						NodeCss noteCss = map.getNoteCss();
 						noteView.setStyleSheet(noteCss.css, noteCss.getStyleSheet());
