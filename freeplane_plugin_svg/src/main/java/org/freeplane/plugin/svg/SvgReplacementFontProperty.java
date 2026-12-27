@@ -31,11 +31,11 @@ final class SvgReplacementFontProperty extends ComboProperty {
     static CompletableFuture<List<String>> discoverFamilies(Supplier<List<String>> discover) {
         return CompletableFuture.supplyAsync(() -> Collections.unmodifiableList(new ArrayList<>(discover.get())),
                 task -> {
-                    Thread worker = new Thread(task, "SVG replacement font discovery");
+                    Thread worker = new Thread(task, "Export replacement font discovery");
                     worker.setDaemon(true);
                     worker.start();
                 }).exceptionally(failure -> {
-                    LogUtils.warn("Could not discover SVG replacement fonts", failure);
+                    LogUtils.warn("Could not discover replacement fonts for SVG and PDF", failure);
                     return Collections.emptyList();
                 });
     }

@@ -26,6 +26,7 @@ import com.google.gson.JsonObject;
 final class SvgExportText {
     static final String REPLACEMENT_FONT = "org.freeplane.plugin.svg.export.svg.replacement_font";
 
+    final boolean pdf;
     private final SvgExportFonts fonts;
     private final String replacementFamily;
     private final Map<Font, Font> resolved = new HashMap<>();
@@ -46,6 +47,16 @@ final class SvgExportText {
     }
 
     SvgExportText(SvgExportFonts fonts, String replacementFamily) {
+        this(fonts, replacementFamily, false);
+    }
+
+    static SvgExportText forPdf(boolean shapes, String replacementFamily) {
+        return shapes ? new SvgExportText(null, "", true)
+                : new SvgExportText(SvgExportFonts.discover(), replacementFamily, true);
+    }
+
+    private SvgExportText(SvgExportFonts fonts, String replacementFamily, boolean pdf) {
+        this.pdf = pdf;
         this.fonts = fonts;
         this.replacementFamily = replacementFamily;
         if (!replacementFamily.isEmpty() && fonts.findReplacement(replacementFamily, Font.PLAIN) == null)
@@ -78,6 +89,10 @@ final class SvgExportText {
     Face face(Font font) {
         Face face = facesByResolvedFont.get(font);
         return face == null ? fonts.findOriginal(font) : face;
+    }
+
+    boolean canExportAsText(Font font, String text) {
+        return embedsFonts() && face(font) != null && (!pdf || font.canDisplayUpTo(text) == -1);
     }
 
     String embeddedFamily(Font font) {
@@ -144,6 +159,11 @@ final class SvgExportText {
             style.setTextContent(css.toString());
             root.insertBefore(style, root.getFirstChild());
         }
+        addGlyphPaths(root);
+    }
+
+    void addGlyphPaths(Element root) {
+        Document doc = root.getOwnerDocument();
         List<SvgGlyphPaths.Path> paths = glyphPaths.paths();
         if (!paths.isEmpty()) {
             Element defs = doc.createElementNS(SVGConstants.SVG_NAMESPACE_URI, "defs");

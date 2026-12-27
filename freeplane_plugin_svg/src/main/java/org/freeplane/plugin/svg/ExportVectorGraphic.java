@@ -105,7 +105,7 @@ abstract class ExportVectorGraphic implements IExportEngine {
 
         @Override
         public void drawString(String text, float x, float y) {
-            if (exportText == null || (exportText.embedsFonts() && forcesShapes())) {
+            if (exportText == null || (!exportText.pdf && exportText.embedsFonts() && forcesShapes())) {
                 if (!text.isEmpty()) {
                     Font font = getFont();
                     if (hasDecorations(font)) {
@@ -118,7 +118,7 @@ abstract class ExportVectorGraphic implements IExportEngine {
                 }
             } else if (!text.isEmpty()) {
                 Font font = getFont();
-                if (!exportText.embedsFonts() || exportText.face(font) == null) {
+                if ((exportText.pdf && forcesShapes()) || !exportText.canExportAsText(font, text)) {
                     new TextLayout(text, font, getFontRenderContext()).draw(this, x, y);
                 } else {
                     drawStringWithDecorations(font, text, x, y);
@@ -141,13 +141,13 @@ abstract class ExportVectorGraphic implements IExportEngine {
 
         @Override
         public void drawString(AttributedCharacterIterator text, float x, float y) {
-            if (exportText == null || (exportText.embedsFonts() && forcesShapes())) {
+            if (exportText == null || (!exportText.pdf && exportText.embedsFonts() && forcesShapes())) {
                 withTextMode(() -> super.drawString(text, x, y));
                 return;
             }
             if (text.getBeginIndex() == text.getEndIndex())
                 return;
-            if (!exportText.embedsFonts()) {
+            if (!exportText.embedsFonts() || (exportText.pdf && forcesShapes())) {
                 new TextLayout(text, getFontRenderContext()).draw(this, x, y);
                 return;
             }
@@ -160,26 +160,27 @@ abstract class ExportVectorGraphic implements IExportEngine {
             List<Font> fonts = new ArrayList<>();
             List<Integer> starts = new ArrayList<>();
             StringBuilder characters = new StringBuilder();
-            boolean outlines = false;
+            List<Boolean> selectable = new ArrayList<>();
             for (int start = runs.getBeginIndex(); start < runs.getEndIndex();) {
                 runs.setIndex(start);
                 Font font = attributedFont(getFont(), runs.getAttributes());
                 fonts.add(font);
                 starts.add(start);
-                outlines |= exportText.face(font) == null;
                 int end = runs.getRunLimit();
                 attributed.addAttribute(TextAttribute.FONT, font, start, end);
                 for (int i = start; i < end; i++)
                     characters.append(runs.setIndex(i));
+                selectable.add(exportText.canExportAsText(font, characters.substring(start, end)));
                 start = end;
             }
-            if (!outlines) {
+            char[] chars = characters.toString().toCharArray();
+            boolean bidi = Bidi.requiresBidi(chars, 0, chars.length);
+            if (!selectable.contains(false) && !(exportText.pdf && bidi)) {
                 paintAttributedText(attributed.getIterator(), fonts, x, y);
                 return;
             }
             TextLayout layout = new TextLayout(attributed.getIterator(), getFontRenderContext());
-            char[] chars = characters.toString().toCharArray();
-            if (!layout.isLeftToRight() || Bidi.requiresBidi(chars, 0, chars.length)) {
+            if (!layout.isLeftToRight() || bidi) {
                 layout.draw(this, x, y);
                 return;
             }
@@ -189,7 +190,7 @@ abstract class ExportVectorGraphic implements IExportEngine {
                 float runX = x + layout.getCaretInfo(TextHitInfo.leading(start))[0];
                 AttributedCharacterIterator run = attributed.getIterator(null, start, end);
                 Font font = fonts.get(i);
-                if (exportText.face(font) == null)
+                if (!selectable.get(i))
                     new TextLayout(run, getFontRenderContext()).draw(this, runX, y);
                 else
                     paintAttributedText(run, java.util.Collections.singletonList(font), runX, y);
@@ -246,8 +247,8 @@ abstract class ExportVectorGraphic implements IExportEngine {
             Face face = exportText.face(font);
             element.setAttribute("font-family", exportText.embeddedFamily(font));
             element.setAttribute("font-size", generatorCtx.doubleString(font.getSize2D()));
-            element.setAttribute("font-weight", Integer.toString(face.weight));
-            element.setAttribute("font-style", face.style);
+            element.setAttribute("font-weight", exportText.pdf ? "400" : Integer.toString(face.weight));
+            element.setAttribute("font-style", exportText.pdf ? "normal" : face.style);
             exportText.recordSelectableText(face, element);
         }
 
@@ -309,7 +310,8 @@ abstract class ExportVectorGraphic implements IExportEngine {
                 if (!bounds.isEmpty())
                     drawGlyphImageTiles(glyph, x, y, transform, bounds);
             } catch (NoninvertibleTransformException | RuntimeException failure) {
-                throw new IllegalStateException(TextUtils.format("svg_glyph_has_no_outline", glyphs.getFont().getFontName(),
+                throw new IllegalStateException(TextUtils.format(
+                        exportText.pdf ? "pdf_glyph_has_no_outline" : "svg_glyph_has_no_outline", glyphs.getFont().getFontName(),
                         code), failure);
             }
         }
@@ -330,6 +332,8 @@ abstract class ExportVectorGraphic implements IExportEngine {
                         BufferedImage image = paintGlyphImageTile(glyph, x, y, tileTransform, width, height);
                         if (!hasVisiblePixels(image))
                             continue;
+                        if (exportText.pdf)
+                            throw new IllegalStateException();
                         if (images == null) {
                             inverse = transform.createInverse();
                             images = (SVGGraphics2D) create();

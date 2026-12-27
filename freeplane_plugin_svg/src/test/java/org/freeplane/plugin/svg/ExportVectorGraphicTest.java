@@ -115,7 +115,7 @@ public class ExportVectorGraphicTest {
                 .getGeneratorContext().isEmbeddedFontsOn()).isFalse();
         when(resources.getBooleanProperty("org.freeplane.plugin.svg.export.pdf.convert_text_to_shapes")).thenReturn(true);
         assertThat(new ExportPdf().createSVGGraphics2D(new Dimension(1, 1), null)
-                .getGeneratorContext().isEmbeddedFontsOn()).isTrue();
+                .getGeneratorContext().isEmbeddedFontsOn()).isFalse();
     }
 
     @Test

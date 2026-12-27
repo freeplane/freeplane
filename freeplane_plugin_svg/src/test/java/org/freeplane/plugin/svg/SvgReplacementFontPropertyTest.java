@@ -206,7 +206,7 @@ public class SvgReplacementFontPropertyTest {
     }
 
     @Test
-    public void savesOneReplacementFontForBothSvgFormats() throws Exception {
+    public void usesOneSavedReplacementForSvgAndPdf() throws Exception {
         byte[] bytes = DynamicSvgTestMap.gentiumBytes();
         Font font = Font.createFont(Font.TRUETYPE_FONT, new ByteArrayInputStream(bytes));
         Path file = Files.write(temporary.newFile("gentium.ttf").toPath(), bytes);
@@ -220,6 +220,8 @@ public class SvgReplacementFontPropertyTest {
                     SvgReplacementFontProperty property = (SvgReplacementFontProperty) creator.createControl();
                     HeadlessPreferences preferences = new HeadlessPreferences(property);
                     JComboBox<?> choices = (JComboBox<?>) property.getValueComponent();
+                    assertThat(org.freeplane.core.util.TextUtils.getText("OptionPanel." + SvgExportText.REPLACEMENT_FONT))
+                            .isEqualTo("Replacement font for SVG and PDF");
                     assertThat(choices.isEditable()).isFalse();
                     assertThat(choices.getItemCount()).isEqualTo(2);
                     assertThat(choices.getItemAt(0).toString()).isEqualTo("No replacement");
@@ -235,6 +237,8 @@ public class SvgReplacementFontPropertyTest {
                     Font logical = new Font(Font.SANS_SERIF, Font.PLAIN, 12);
                     assertThat(SvgExportText.fromPreferences(saved).resolve(logical).getPSName()).isEqualTo(font.getPSName());
 
+                    assertThat(SvgExportText.forPdf(false, saved.getProperty(SvgExportText.REPLACEMENT_FONT, ""))
+                            .resolve(logical).getPSName()).isEqualTo(font.getPSName());
                     ((JComboBox<?>) reopened.getValueComponent()).setSelectedIndex(0);
                     assertThat(reopenedPreferences.save(saved)).isTrue();
 
@@ -243,6 +247,8 @@ public class SvgReplacementFontPropertyTest {
                     new HeadlessPreferences(clearedControl);
                     assertThat(clearedControl.getValue()).isEmpty();
                     assertThat(SvgExportText.fromPreferences(cleared).resolve(logical)).isSameAs(logical);
+                    assertThat(SvgExportText.forPdf(false, cleared.getProperty(SvgExportText.REPLACEMENT_FONT, ""))
+                            .resolve(logical)).isSameAs(logical);
                 }
                 return null;
             });

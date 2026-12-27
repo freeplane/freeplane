@@ -90,6 +90,55 @@ public class SvgExportFontLayoutTest {
     @Rule public TemporaryFolder temporary = new TemporaryFolder();
 
     @Test
+    public void embedsUserFontsInBothSvgFormats() throws Exception {
+        byte[] bytes = SvgExportFontsTest.withEmbeddingFlags(DynamicSvgTestMap.gentiumBytes(), 256);
+        Path data = temporary.newFolder().toPath();
+        Files.write(Files.createDirectories(data.resolve("fonts")).resolve("user.ttf"), bytes);
+        List<URI> files = new ArrayList<>();
+        DirectoryFontFileLocator.addDirectories(files, "Linux", null, null, key -> data.toString());
+        Font font = registerTestFont(bytes).deriveFont(18f);
+        try (DynamicSvgTestMap map = new DynamicSvgTestMap()) {
+            map.onEdt(() -> {
+                NodeModel root = map.model.getRootNode();
+                root.setUserObject("<html>alpha<br>beta</html>");
+                when(map.resources.getProperty(SvgExportText.REPLACEMENT_FONT, "")).thenReturn(font.getFamily());
+                map.attach();
+                map.configureLabel(root, font, 80);
+                assertThat(new SvgExportFonts(files, Collections.singleton(font)).findOriginal(font)).isNotNull();
+                List<String> errors = new ArrayList<>();
+                try (MockedStatic<SvgExportFonts> factory = fontDiscovery(files.toArray(new URI[0]));
+                        MockedStatic<UITools> dialogs = errorMessages(errors)) {
+                    for (IExportEngine exporter : exporters()) {
+                        String extension = extension(exporter);
+                        Path original = destination("original", extension);
+                        Path embedded = destination("embedded", extension);
+                        when(map.resources.getProperty(SvgTextOutput.PROPERTY)).thenReturn(SvgTextOutput.USE_INSTALLED_FONTS.name());
+                        exporter.export(Collections.singletonList(root), original.toFile());
+                        when(map.resources.getProperty(SvgTextOutput.PROPERTY)).thenReturn(SvgTextOutput.EMBED_FONTS.name());
+                        exporter.export(Collections.singletonList(root), embedded.toFile());
+
+                        assertThat(errors).isEmpty();
+                        Element result = artwork(embedded, extension);
+                        assertThatTextUsesTheSameLinesAndPositions(result, artwork(original, extension));
+                        assertThat(textElements(result)).hasSizeGreaterThan(1)
+                                .allSatisfy(run -> assertThat(inheritedFontFamily(run)).isEqualTo("export-font-0"));
+                        String encoded = java.util.Base64.getEncoder().encodeToString(bytes);
+                        if ("svg".equals(extension))
+                            assertThat(read(embedded)).contains("font-family: export-font-0", "base64," + encoded);
+                        else {
+                            JsonObject face = DynamicSvgDocumentTest.manifest(read(embedded))
+                                    .getAsJsonArray("fontFaces").get(0).getAsJsonObject();
+                            assertThat(face.get("family").getAsString()).isEqualTo("export-font-0");
+                            assertThat(face.get("data").getAsString()).isEqualTo(encoded);
+                        }
+                    }
+                }
+                return null;
+            });
+        }
+    }
+
+    @Test
     public void wrapsMixedFontHtmlUsingTheReplacementBeforeCapture() throws Exception {
         byte[] replacementBytes = DynamicSvgTestMap.gentiumBytes();
         byte[] inlineBytes = DynamicSvgTestMap.bundledFontBytes("listcontrols.ttf");
