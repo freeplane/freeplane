@@ -1,7 +1,6 @@
 # Task: Embed fonts from collections in vector exports
 
 - **Task Identifier:** 2026-12-28-font-collections
-- **Status:** in-progress
 - **Scope:** After the library upgrade and macOS discovery measurements,
   support eligible static TrueType and CFF faces in both `.ttc` and
   `.otc` collections. Offer eligible families in the shared replacement
@@ -939,5 +938,209 @@
   ```
 
   </details>
+
+## Subtask: Simplify PDF font embedding
+
+- **Status:** review
+- **Scope:** Export standalone fonts through FOP without production
+  binding or output verification. Cover binding, selectable text and
+  correct embedding in integration tests, including two distinct CFF
+  faces with the same internal name.
+- **Motivation:** The runtime checks can reject valid OpenType faces
+  and require a second pass over every PDF with embedded fonts.
+- **Scenario:** Two labels use different standalone OpenType faces
+  with the same internal CFF name. With shapes off, the PDF keeps
+  both labels selectable in their respective faces. If writing a
+  temporary font fails, the existing PDF remains untouched.
+- **Constraints:** Keep discovery and extraction unchanged. Use
+  deterministic test fonts, independent of the host's installed fonts.
+- **Briefing:** The PDF worker receives captured SVG artwork and the
+  faces used by its text runs. It configures FOP from those faces only.
+  The paired PDFs in the task research used this configuration without
+  Freeplane's two verification hooks.
+- **Research:**
+
+  ```plantuml
+  @startuml
+  set separator none
+  package org {
+    package freeplane.plugin.svg {
+      class ExportPdf {
+        ~ publish(\n  destination: Path,\n  artwork: Document,\n  faces: Map<String, Face>,\n  shapes: boolean\n)\n: void
+      }
+      class PdfExportFonts {
+        ~ PdfExportFonts(faces: Map<String, Face>, directory: Path)
+        ~ configuration(): Configuration
+        ~ verifyBindings(info: FontInfo): void
+        ~ verifyEmbeddedFaces(pdf: Path): void
+      }
+      class PdfFontTranscoder {
+        ~ PdfFontTranscoder(fonts: PdfExportFonts)
+        + createBridgeContext(version: String): BridgeContext
+      }
+    }
+    package apache.fop.svg {
+      class PDFTranscoder
+    }
+  }
+  ExportPdf ..> PdfExportFonts : configures fonts
+  ExportPdf ..> PdfFontTranscoder : transcodes artwork
+  PdfFontTranscoder --|> PDFTranscoder
+  PdfFontTranscoder --> PdfExportFonts : checks bindings
+  @enduml
+  ```
+
+  ```plantuml
+  @startuml
+  participant ExportPdf as Export
+  participant PdfExportFonts as Fonts
+  participant PdfFontTranscoder as FOP
+  participant Files
+  Export -> Files : stage PDF and create font directory
+  Export -> Fonts : configuration()
+  Fonts -> Files : write each used face
+  Export -> FOP : configure and transcode to staged PDF
+  FOP -> Fonts : verifyBindings(fontInfo)
+  FOP --> Export : finish writing
+  Export -> Fonts : verifyEmbeddedFaces(staged)
+  Export -> Files : clean up temporary fonts
+  Export -> Files : replace destination atomically
+  @enduml
+  ```
+
+  - The subclass exists only to inspect FOP's font bindings. A binding
+    fails if FOP reports a different name from Java, even for the right
+    file. The output check looks up a single face per name. Neither
+    check establishes which program painted each text run.
+  - `ExportPdfTest.Labels.assertUses` already follows a label to its
+    PDF font and compares the embedded bytes with the fixture. It also
+    assumes the PDF name equals Java's PostScript name. Two other
+    tests intercept file writes or PDFBox reads to trigger the runtime
+    checks. They do not test how FOP routes text between faces.
+  - The bundled `Inter-Regular.otf` has a CFF table and separate
+    OpenType family, full name and PostScript name records. These can
+    identify two standalone test faces without editing the CFF table.
+  - The README, build guide and project architecture decisions do not
+    specify runtime PDF verification. No document list or project
+    glossary was found.
+- **Analysis:**
+  - Keep a distinct alias for each used face because FOP assigned
+    separate resources even when both faces had the same CFF name.
+- **Design:**
+
+  ```plantuml
+  @startuml
+  set separator none
+  package org {
+    package freeplane.plugin.svg {
+      class "<plain>**±**</plain> ExportPdf" as ExportPdf {
+        ~ <plain>**±**</plain> publish(\n  destination: Path,\n  artwork: Document,\n  faces: Map<String, Face>,\n  shapes: boolean\n)\n: void
+      }
+      class "<plain>**±**</plain> PdfExportFonts" as PdfExportFonts {
+        ~ <plain>**=**</plain> PdfExportFonts(faces: Map<String, Face>, directory: Path)
+        ~ <plain>**=**</plain> configuration(): Configuration
+        ~ <plain>**-**</plain> verifyBindings(info: FontInfo): void
+        ~ <plain>**-**</plain> verifyEmbeddedFaces(pdf: Path): void
+      }
+      class "<plain>**-**</plain> PdfFontTranscoder" as PdfFontTranscoder {
+        ~ <plain>**-**</plain> PdfFontTranscoder(fonts: PdfExportFonts)
+        + <plain>**-**</plain> createBridgeContext(version: String): BridgeContext
+      }
+    }
+    package apache.fop.svg {
+      class "<plain>**=**</plain> PDFTranscoder" as PDFTranscoder
+    }
+  }
+  ExportPdf ..> PdfExportFonts : configures fonts
+  ExportPdf ..> PDFTranscoder : transcodes artwork
+  @enduml
+  ```
+
+  ```plantuml
+  @startuml
+  participant ExportPdf as Export
+  participant PdfExportFonts as Fonts
+  participant PDFTranscoder as FOP
+  participant Files
+  Export -> Files : stage PDF and create font directory
+  Export -> Fonts : configuration()
+  Fonts -> Files : write each used face
+  Export -> FOP : configure and transcode to staged PDF
+  FOP --> Export : finish writing
+  Export -> Files : clean up temporary fonts
+  Export -> Files : replace destination atomically
+  @enduml
+  ```
+
+  - Use the same path for TrueType and CFF. Keep the existing size and
+    scaling hints, disable automatic fonts and honor the shapes setting.
+    Give each alias its own temporary file and normal, weight 400 font
+    triplet with full embedding. Do not require FOP's name to match
+    Java's, rename programs, exclude faces or force outlines because
+    of an internal CFF name.
+  - Publish after the output stream closes and font cleanup succeeds.
+    Do not inspect FOP's bindings or read the PDF back in production.
+    Preserve the existing source face, style and embedding permission
+    checks when resolving fonts for capture.
+  - Keep the face-specific `pdf_font_embedding_failed` error for font
+    staging failures. On failure, clean up temporary files, report the
+    exception on the event thread and leave the destination unchanged.
+    Keep the existing dependencies and packaging.
+  - **Living documents:** None affected
+- **Test specification:**
+  - **Automated tests:**
+    - **±** `ExportPdfTest`
+      - **+** `bindsEachAliasToItsOwnFullFont`: use the real font
+        configuration with a test-only FOP transcoder that observes
+        the bindings at bridge creation. Each alias must resolve to
+        its own font key, exact file URI and full embedding mode.
+      - **+** `keepsBothFacesSelectableWhenTheirCffNamesMatch`:
+        publish alternating, distinct labels with both faces through
+        `ExportPdf.publish`. Reverse first use and registration order
+        independently. Check the extracted labels and each character's
+        actual font resource against the expected standalone bytes.
+        Require distinct resources with the same PDF name, not specific
+        resource keys. No missing, substituted or swapped runs.
+      - **+** `preservesDestinationWhenStagingAFontFails`: fail the
+        temporary font write with an I/O error. Check that the error
+        identifies the face, the previous PDF remains intact and no
+        staged file or temporary font directory remains.
+      - **-** `rejectsAnUnusableFopFontBinding`: remove simulated
+        substitution rejection. The binding and staging cases above
+        cover the intended configuration and real write failures.
+      - **-** `rejectsAnUnembeddedFaceAfterFopAcceptsItsBinding`:
+        remove rejection of a PDF altered during readback. The paired
+        label case verifies actual output without mocking PDFBox.
+      - **=** `embedsTheOriginalFaceAndKeepsTextSelectable`: retain
+        the regular, italic and no-subsetting font checks, including
+        their expected names, full programs and rendered ink.
+      - **=** `outlinesAllTextWhenShapesAreEnabled`: keep shapes
+        independent of font embedding.
+      - **=** `keepsTheViewAndDestinationWhenPdfExportFails`: preserve
+        the view and destination on capture, output or move failure.
+
+  For both alias and label cases, use the bundled Inter Regular and
+  a temporary copy with distinct, equal-length family, full name and
+  PostScript name records. Update the name table checksum and font
+  checksum adjustment. Keep the CFF table identical. Check the fixture
+  preconditions: different Java PostScript names, different standalone
+  bytes and one internal CFF name. Load from byte streams; never register
+  fonts globally. Keep fixture preparation separate from assertions.
+  Reuse `Labels` for per-run byte checks without imposing the existing
+  same-name assertion on this pair.
+
+## Subtask: Embed individual faces from font collections
+
+- **Status:** backlog
+- **Scope:** Discover and embed eligible static TrueType and CFF faces
+  from both `.ttc` and `.otc` files in SVG, Dynamic SVG and PDF. Include
+  qualifying families in the replacement list. Cover both suffixes,
+  discovery modes, replacement and the exported programs in tests.
+- **Motivation:** A map using a face such as Helvetica or Menlo should
+  retain its text without requiring the recipient to install the font
+  or embedding every other face in the collection.
+- **Constraints:** Include `.otc` in directory searches despite FOP's
+  filename filter. Extract only requested members. Share font writing
+  with SVG subsetting without making extraction depend on subsetting.
 
 [collections]: https://learn.microsoft.com/en-us/typography/opentype/spec/otff#font-collections

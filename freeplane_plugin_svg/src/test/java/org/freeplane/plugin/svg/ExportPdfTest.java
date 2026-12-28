@@ -28,8 +28,7 @@ import java.awt.Rectangle;
 import java.awt.font.GlyphVector;
 import java.awt.font.TextAttribute;
 import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
-import java.io.File;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
@@ -38,19 +37,32 @@ import java.text.AttributedString;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import javax.swing.Icon;
 
+import org.apache.batik.bridge.BridgeContext;
+import org.apache.batik.dom.GenericDOMImplementation;
 import org.apache.batik.svggen.SVGGraphics2D;
+import org.apache.batik.transcoder.TranscoderInput;
+import org.apache.batik.transcoder.TranscoderOutput;
+import org.apache.batik.util.SVGConstants;
+import org.apache.fop.fonts.CustomFont;
+import org.apache.fop.fonts.EmbeddingMode;
+import org.apache.fop.fonts.FontInfo;
+import org.apache.fop.fonts.FontTriplet;
+import org.apache.fop.fonts.LazyFont;
+import org.apache.fop.fonts.Typeface;
 import org.apache.fop.fonts.autodetect.FontFileFinder;
+import org.apache.fop.svg.AbstractFOPTranscoder;
+import org.apache.fop.svg.PDFTranscoder;
 import org.apache.pdfbox.Loader;
-import org.apache.pdfbox.cos.COSName;
 import org.apache.pdfbox.pdmodel.PDDocument;
-import org.apache.pdfbox.pdmodel.PDResources;
-import org.apache.pdfbox.pdmodel.common.PDStream;
 import org.apache.pdfbox.pdmodel.font.PDFont;
 import org.apache.pdfbox.pdmodel.font.PDFontDescriptor;
 import org.apache.pdfbox.rendering.PDFRenderer;
@@ -64,6 +76,7 @@ import org.freeplane.features.link.ConnectorModel;
 import org.freeplane.features.link.Connectors;
 import org.freeplane.features.map.NodeModel;
 import org.freeplane.features.styles.MapStyleModel;
+import org.freeplane.plugin.svg.SvgExportFonts.Face;
 import org.freeplane.view.swing.map.DynamicSvgTestMap;
 import org.freeplane.view.swing.map.MapViewExportCapture;
 import org.freeplane.view.swing.map.TagLocation;
@@ -73,6 +86,7 @@ import org.junit.rules.TemporaryFolder;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import org.w3c.dom.Document;
+import org.w3c.dom.Element;
 
 public class ExportPdfTest {
     @Rule public TemporaryFolder temporary = new TemporaryFolder();
@@ -424,57 +438,140 @@ public class ExportPdfTest {
     }
 
     @Test
-    public void rejectsAnUnusableFopFontBinding() throws Exception {
+    public void bindsEachAliasToItsOwnFullFont() throws Exception {
+        Map<String, Face> faces = facesWithSharedCffName();
+        Path directory = temporary.newFolder().toPath();
+        PdfExportFonts uut = new PdfExportFonts(faces, directory);
+        BindingObserver observer = new BindingObserver();
+        observer.addTranscodingHint(AbstractFOPTranscoder.KEY_AUTO_FONTS, Boolean.FALSE);
+        observer.addTranscodingHint(AbstractFOPTranscoder.KEY_STROKE_TEXT, Boolean.FALSE);
+        observer.configure(uut.configuration());
+
+        observer.transcode(new TranscoderInput(alternatingLabels("original", "renamed")),
+                new TranscoderOutput(new ByteArrayOutputStream()));
+
+        String original = observer.assertFullBinding("original", directory.resolve("original.otf"));
+        String renamed = observer.assertFullBinding("renamed", directory.resolve("renamed.otf"));
+        assertThat(original).isNotEqualTo(renamed);
+    }
+
+    private static class BindingObserver extends PDFTranscoder {
+        private FontInfo bindings;
+
+        @Override
+        public BridgeContext createBridgeContext(String version) {
+            bindings = graphics.getFontInfo();
+            return super.createBridgeContext(version);
+        }
+
+        String assertFullBinding(String alias, Path source) {
+            String key = bindings.getInternalFontKey(new FontTriplet(alias, "normal", 400));
+            Typeface font = bindings.getFonts().get(key);
+            if (font instanceof LazyFont)
+                font = ((LazyFont) font).getRealFont();
+            assertThat(font).isInstanceOf(CustomFont.class);
+            CustomFont physical = (CustomFont) font;
+            assertThat(physical.getEmbedFileURI()).isEqualTo(source.toUri());
+            assertThat(physical.getEmbeddingMode()).isEqualTo(EmbeddingMode.FULL);
+            return key;
+        }
+    }
+
+    @Test
+    public void keepsBothFacesSelectableWhenTheirCffNamesMatch() throws Exception {
+        Map<String, Face> faces = facesWithSharedCffName();
+        Map<String, Face> reversed = new LinkedHashMap<>();
+        reversed.put("renamed", faces.get("renamed"));
+        reversed.put("original", faces.get("original"));
+
+        for (Map<String, Face> registration : Arrays.asList(faces, reversed)) {
+            assertAlternatingFaces(registration, "original", "renamed");
+            assertAlternatingFaces(registration, "renamed", "original");
+        }
+    }
+
+    private Map<String, Face> facesWithSharedCffName() throws Exception {
+        Path original = fixture("Inter-Regular.otf");
+        Path renamed = Files.write(temporary.newFile("Other-Regular.otf").toPath(),
+                TestFonts.renamedInterRegular(Files.readAllBytes(original)));
+        Font first = loadFont(original);
+        Font second = loadFont(renamed);
+        SvgExportFonts catalog = new SvgExportFonts(Arrays.asList(original.toUri(), renamed.toUri()),
+                Arrays.asList(first, second));
+        Map<String, Face> faces = new LinkedHashMap<>();
+        faces.put("original", catalog.findOriginal(first));
+        faces.put("renamed", catalog.findOriginal(second));
+
+        assertThat(first.getPSName()).isNotEqualTo(second.getPSName());
+        assertThat(faces.values()).doesNotContainNull();
+        byte[] originalBytes = faces.get("original").bytes;
+        byte[] renamedBytes = faces.get("renamed").bytes;
+        assertThat(originalBytes).isNotEqualTo(renamedBytes);
+        assertThat(TestFonts.cffName(originalBytes)).isEqualTo(TestFonts.cffName(renamedBytes));
+        return faces;
+    }
+
+    private void assertAlternatingFaces(Map<String, Face> faces, String first, String second) throws Exception {
+        ExportPdf uut = new ExportPdf();
+        uut.publish(pdf(), alternatingLabels(first, second), faces, false);
+
+        try (PDDocument result = result()) {
+            Labels labels = new Labels(result);
+            PDFont firstFont = labels.assertProgram("A1", faces.get(first).bytes);
+            PDFont secondFont = labels.assertProgram("B2", faces.get(second).bytes);
+            assertThat(firstFont.getCOSObject()).isNotSameAs(secondFont.getCOSObject());
+            assertThat(firstFont.getName()).isEqualTo(secondFont.getName());
+            labels.assertProgram("C3", faces.get(first).bytes);
+            labels.assertProgram("D4", faces.get(second).bytes);
+        }
+    }
+
+    private Document alternatingLabels(String first, String second) {
+        Document document = GenericDOMImplementation.getDOMImplementation()
+                .createDocument(SVGConstants.SVG_NAMESPACE_URI, "svg", null);
+        Element svg = document.getDocumentElement();
+        svg.setAttribute("width", "240");
+        svg.setAttribute("height", "160");
+        addLabel(svg, first, "A1", 30);
+        addLabel(svg, second, "B2", 65);
+        addLabel(svg, first, "C3", 100);
+        addLabel(svg, second, "D4", 135);
+        return document;
+    }
+
+    private void addLabel(Element svg, String alias, String label, int baseline) {
+        Element text = svg.getOwnerDocument().createElementNS(SVGConstants.SVG_NAMESPACE_URI, "text");
+        text.setAttribute("font-family", alias);
+        text.setAttribute("x", "10");
+        text.setAttribute("y", Integer.toString(baseline));
+        text.setTextContent(label);
+        svg.appendChild(text);
+    }
+
+    @Test
+    public void preservesDestinationWhenStagingAFontFails() throws Exception {
         Path file = fixture("gentium-subset.ttf");
         Files.write(pdf(), new byte[]{1, 2, 3});
+        IOException failure = new IOException("Cannot stage font");
+        AtomicReference<Path> fontDirectory = new AtomicReference<>();
         try (DynamicSvgTestMap map = new DynamicSvgTestMap()) {
             label(map, font(file), "alpha", 120);
             capture(map, catalog(file));
-            byte[] wrongFace = DynamicSvgTestMap.bundledFontBytes("Inter-Regular.otf");
             try (MockedStatic<Files> files = mockStatic(Files.class, call -> {
                 if (call.getMethod().getName().equals("write") && call.getArgument(0).toString().endsWith(".ttf")) {
                     Path target = call.getArgument(0);
-                    Files.copy(new ByteArrayInputStream(wrongFace), target);
-                    return target;
+                    fontDirectory.set(target.getParent());
+                    throw failure;
                 }
                 return call.callRealMethod();
             })) {
                 finish(map);
             }
-            assertEmbeddingFailure(file);
-        }
-    }
-
-    private void assertEmbeddingFailure(Path file) throws Exception {
-        assertThat(errors).hasSize(1);
-        assertThat(errors.get(0)).hasMessageContaining(font(file).getPSName());
-        assertThat(Files.readAllBytes(pdf())).containsExactly(1, 2, 3);
-        assertThat(temporary.getRoot().list((dir, name) -> name.startsWith(".freeplane-"))).isEmpty();
-    }
-
-    @Test
-    public void rejectsAnUnembeddedFaceAfterFopAcceptsItsBinding() throws Exception {
-        Path file = fixture("gentium-subset.ttf");
-        Files.write(pdf(), new byte[]{1, 2, 3});
-        try (DynamicSvgTestMap map = new DynamicSvgTestMap()) {
-            label(map, font(file), "alpha", 120);
-            for (byte[] bytes : new byte[][]{null, new byte[0], DynamicSvgTestMap.bundledFontBytes("listcontrols.ttf")}) {
-                errors.clear();
-                capture(map, catalog(file));
-                try (MockedStatic<Loader> loader = mockStatic(Loader.class, call -> {
-                    PDDocument doc = (PDDocument) call.callRealMethod();
-                    if (call.getArgument(0) instanceof File) {
-                        PDResources resources = doc.getPage(0).getResources();
-                        COSName name = resources.getFontNames().iterator().next();
-                        PDFontDescriptor descriptor = resources.getFont(name).getFontDescriptor();
-                        descriptor.setFontFile2(bytes == null ? null : new PDStream(doc, new ByteArrayInputStream(bytes)));
-                    }
-                    return doc;
-                })) {
-                    finish(map);
-                }
-                assertEmbeddingFailure(file);
-            }
+            assertThat(errors).hasSize(1);
+            assertThat(errors.get(0)).hasMessageContaining(font(file).getPSName()).hasCause(failure);
+            assertThat(Files.readAllBytes(pdf())).containsExactly(1, 2, 3);
+            assertThat(temporary.getRoot().list((dir, name) -> name.startsWith(".freeplane-"))).isEmpty();
+            assertThat(fontDirectory.get()).doesNotExist();
         }
     }
 
@@ -682,6 +779,11 @@ public class ExportPdfTest {
         }
 
         void assertUses(String label, Path file) throws Exception {
+            PDFont font = assertProgram(label, Files.readAllBytes(file));
+            assertThat(font.getName()).isEqualTo(loadFont(file).getPSName());
+        }
+
+        PDFont assertProgram(String label, byte[] expected) throws IOException {
             assertThat(extracted).contains(label);
             StringBuilder characters = new StringBuilder();
             positions.forEach(p -> characters.append(p.getUnicode()));
@@ -690,10 +792,10 @@ public class ExportPdfTest {
             PDFont font = positions.get(start).getFont();
             for (int i = start; i < start + label.length(); i++)
                 assertThat(positions.get(i).getFont()).isSameAs(font);
-            assertThat(font.getName()).isEqualTo(loadFont(file).getPSName());
             PDFontDescriptor descriptor = font.getFontDescriptor();
             assertThat((descriptor.getFontFile2() == null ? descriptor.getFontFile3() : descriptor.getFontFile2())
-                    .toByteArray()).isEqualTo(Files.readAllBytes(file));
+                    .toByteArray()).isEqualTo(expected);
+            return font;
         }
     }
 }

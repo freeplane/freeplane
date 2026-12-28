@@ -132,7 +132,6 @@ class ExportPdf extends ExportVectorGraphic {
                 try (OutputStream out = new BufferedOutputStream(Files.newOutputStream(staged))) {
                     transcoder.transcode(new TranscoderInput(artwork), new TranscoderOutput(out));
                 }
-                fonts.verifyEmbeddedFaces(staged);
             } finally {
                 try (DirectoryStream<Path> files = Files.newDirectoryStream(directory)) {
                     for (Path file : files)
@@ -148,7 +147,7 @@ class ExportPdf extends ExportVectorGraphic {
 
     private PDFTranscoder createPdfTranscoder(PdfExportFonts fonts, boolean shapes)
             throws ConfigurationException, XMLStreamException {
-        PDFTranscoder transcoder = new PdfFontTranscoder(fonts);
+        PDFTranscoder transcoder = new PDFTranscoder();
         transcoder.addTranscodingHint(SVGAbstractTranscoder.KEY_MAX_HEIGHT, 19200F);
         transcoder.addTranscodingHint(SVGAbstractTranscoder.KEY_MAX_WIDTH, 19200F);
         transcoder.addTranscodingHint(ImageTranscoder.KEY_PIXEL_UNIT_TO_MILLIMETER, 25.4f / 72f / UITools.FONT_SCALE_FACTOR);
