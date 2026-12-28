@@ -326,7 +326,7 @@
 
 ## Subtask: Set maximum tooltip width and height as lengths
 
-- **Status:** backlog
+- **Status:** review
 - **Scope:** Convert **Maximal node tool tip width** and **Maximal node
   tool tip height** to length preferences. Update both preference
   descriptions to remove the restriction to pixels. Cover editing, saving,
@@ -334,6 +334,13 @@
 - **Motivation:** A fixed pixel limit does not follow changes in Freeplane's
   display scaling. Users who want the limits to scale with text cannot
   currently select points.
+- **Scenario:** The saved width is `600` and the height is `300`. Opening
+  Preferences shows 600 px and 300 px. Saving without edits does not rewrite
+  either value. Set the width to 400 pt and leave the height in pixels.
+  Reopening Preferences shows 400 pt and 300 px. When one point corresponds
+  to 1.5 Swing pixels, the next tooltip can use up to 600 by 300 pixels,
+  subject to screen and placement limits. At two pixels per point only the
+  width limit changes, to 800 pixels.
 - **Constraints:**
   - Keep `toolTipManager.max_tooltip_width` and
     `toolTipManager.max_tooltip_height`. Declare both as `<length>` with
@@ -343,6 +350,96 @@
     Interpret existing unitless values as pixels without migration.
     Use the existing length conversion once, before applying screen and
     placement limits. Do not change paragraph wrapping.
+- **Briefing:** The `freeplane` module builds Preferences from XML.
+  Settings are strings. The editor and the popup interpret those strings
+  separately. `LengthUnit` in `freeplane_api` supplies conversion factors;
+  `UITools` sets the scaling factor. The image viewer and HTML renderer
+  receive their size limits from the same tooltip.
+- **Research:**
+
+  ```plantuml
+  @startuml
+  set separator none
+  package "org.freeplane" {
+    package "core.resources" {
+      abstract class ResourceController {
+        + getIntProperty(key: String, defaultValue: int): int
+        + getLengthProperty(name: String): int
+        + getLengthQuantityProperty(\nname: String\n):\nQuantity<LengthUnit>
+      }
+      package "components" {
+        class OptionPanelBuilder {
+          + load(preferencesSource: URL): void
+        }
+        class NumberProperty {
+          + setValue(value: String): void
+          + getValue(): String
+        }
+        class QuantityProperty {
+          + setValue(value: String): void
+          + getValue(): String
+        }
+      }
+    }
+    package "view.swing.map" {
+      class NodeView {
+        + getMaxToolTipWidth(): int
+      }
+      class FreeplaneTooltip {
+        + setTipText(tipText: String): void
+      }
+    }
+  }
+  OptionPanelBuilder --> NumberProperty : tooltip dimensions
+  OptionPanelBuilder --> QuantityProperty : outline gaps
+  NodeView --> ResourceController : cached integer width
+  FreeplaneTooltip --> ResourceController : integer width and height
+  @enduml
+  ```
+
+  No Java caller of the cached width getter was found. The popup reads
+  both dimensions on each display.
+
+  ```plantuml
+  @startuml
+  start
+  :Open Size Limits with two integer fields;
+  :Load settings or the defaults of 10000;
+  :Save changed values without units;
+  :Read both integers when building a tooltip;
+  if (Accepted image URI?) then (yes)
+    :Cap width at screen width minus 80 pixels;
+  else (no)
+    :Cap width at usable screen width;
+  endif
+  :Cap height at screen height minus 80 pixels;
+  :Apply placement limits;
+  stop
+  @enduml
+  ```
+
+  The number editor defaults to 1 through 2147483647 in steps of 1.
+  The length editor defaults to 0 through 100000 in steps of 0.1 in the
+  selected unit.
+
+  Commits `ae17b7dcf3` and `51fda024f3` converted outline gaps and attribute
+  column widths without changing keys. The editor uses the XML default
+  unit for unitless values. The length reader always assumes pixels for
+  them. Explicit units override both. A unit change converts the current
+  number; the saved representation is a number, a space and a unit.
+  Freeplane scales pt, in, cm and mm, not px.
+
+  The English descriptions and localized descriptions including German
+  and French specify pixels. Thirty editor translation files contain
+  at least one of the two description keys.
+
+  `OptionPanelTest` covers loading, resetting and collecting changed values.
+  The test classpath includes the application XML and default properties.
+  `TooltipTestSupport` and `StylesPanelPreviewTest` stub integer limits.
+  The shared map fixture returns 10 for unstubbed length lookups.
+
+  `README.md` has no preference contract or living document list.
+  No project glossary or relevant architecture decision was found.
 - **Analysis:**
   - Use the existing length editor and reader for both dimensions so that
     each can use pixels or a unit that follows Freeplane's display scaling.
@@ -350,3 +447,133 @@
     and the renderer must interpret existing settings identically.
   - Remove pixel-only wording from both descriptions because the selected
     unit determines how the value is interpreted.
+  - Use the standard length range of 0 to 100000 in steps of 0.1 and
+    apply a minimum of one pixel after rounding so that fractional
+    lengths are allowed without producing a zero-sized tooltip.
+  - Use the existing ResourceController getter without adding fallback
+    handling because the length editor writes values the getter accepts.
+    The defaults belong in `freeplane.properties`, not in Java code.
+- **Design:**
+
+  ```plantuml
+  @startuml
+  set separator none
+  package "org.freeplane" {
+    package "core.resources" {
+      abstract class "<plain>**=**</plain> ResourceController" as ResourceController {
+        + <plain>**=**</plain> getLengthProperty(name: String): int
+        + <plain>**=**</plain> getLengthQuantityProperty(\nname: String\n):\nQuantity<LengthUnit>
+      }
+      package "components" {
+        class "<plain>**=**</plain> OptionPanelBuilder" as OptionPanelBuilder {
+          + <plain>**=**</plain> load(preferencesSource: URL): void
+        }
+        class "<plain>**=**</plain> QuantityProperty" as QuantityProperty {
+          + <plain>**=**</plain> setValue(value: String): void
+          + <plain>**=**</plain> getValue(): String
+        }
+      }
+    }
+    package "view.swing.map" {
+      class "<plain>**±**</plain> NodeView" as NodeView {
+        + <plain>**-**</plain> getMaxToolTipWidth(): int
+      }
+      class "<plain>**±**</plain> FreeplaneTooltip" as FreeplaneTooltip {
+        + <plain>**=**</plain> setTipText(tipText: String): void
+      }
+    }
+  }
+  OptionPanelBuilder --> QuantityProperty : both tooltip dimensions
+  FreeplaneTooltip --> ResourceController : both resolved lengths
+  @enduml
+  ```
+
+  Remove the unused integer width cache along with its getter. Keep a single
+  path for reading the two limits. The two property keys select dimensions,
+  not different conversion rules.
+
+  ```plantuml
+  @startuml
+  start
+  :Open the width and height controls in Size Limits;
+  :Show unitless values as px and retain explicit units;
+  :Edit either dimension from 0 to 100000 in steps of 0.1;
+  :Save changed lengths with units;
+  :Reopen with the saved numbers and units;
+  :Read both lengths for the next tooltip\nand round to Swing pixels;
+  :Use at least one pixel for each dimension;
+  :Apply the existing screen and placement limits;
+  :Wrap HTML in the remaining text width\nor size the separate image viewer;
+  stop
+  @enduml
+  ```
+
+  Keep both controls in **Appearance → Size Limits**. Use the existing
+  number spinner and unit selector for px, pt, in, mm and cm. Switching
+  units converts the number. Saving an edit writes the number followed
+  by a space and the selected unit. Do not rewrite an unchanged unitless
+  value. Reset each setting independently to `10000 px`.
+
+  Retain both labels. Remove the pixel restriction from
+  `OptionPanel.toolTipManager.max_tooltip_width.tooltip` and
+  `OptionPanel.toolTipManager.max_tooltip_height.tooltip` wherever present
+  in the application translations. Keep each description in its language.
+
+  Use the length editor's default range and step in the selected unit.
+  Read both limits through `ResourceController.getLengthProperty()`
+  without changing the getter or adding a fallback in the tooltip or
+  the editor. Apply the one-pixel minimum to each rounded value.
+
+  Cap HTML width at the usable screen width and image viewer width at
+  screen width minus 80 pixels. Cap height at screen height minus 80 pixels
+  and the space available at the popup location. Do not apply monitor
+  scaling, display scaling or map zoom again.
+
+  - **Living documents:** None affected
+- **Test specification:**
+  - **Automated tests:**
+    - **±** `OptionPanelTest`
+      - **+** `unitlessTooltipLimitsOpenAsPixelsWithoutAnEdit`: build
+        both controls from the application's `/xml/preferences.xml`.
+        Load 600 and 300 without units. Check the displayed numbers,
+        selected pixel units and empty set of changes. Check both
+        packaged defaults are `10000 px`. Check the spinner bounds
+        of 0 and 100000 and the 0.1 step for each dimension.
+      - **+** `tooltipLimitsKeepTheirUnitsAfterSavingAndReopening`: use
+        the displayed controls to change one unit and then its number.
+        Check unit conversion before the numeric edit, the changed key
+        and value sent on OK, and the number and unit after reloading
+        them into new controls. Cover each dimension, independent units
+        and resetting one setting without rewriting the other.
+    - **±** `FreeplaneTooltipTest`
+      - **+** `tooltipLimitsScalePointsButNotPixels`: exercise the real
+        length reader with configured strings. At a scaling factor of 1.5
+        render enough text to fill both dimensions. Width `400 pt` and
+        height `300` must produce the same size and line starts as
+        `600 px` and `300 px` on a sufficiently large screen. Repeat
+        with pixel width and point height. Check fractional rounding,
+        no horizontal scrolling for text and no second scaling step.
+        Isolate the scaling factor from other tests.
+      - **+** `tooltipLimitsNeverRoundBelowOnePixel`: render HTML with
+        width `0 px` and height `0.1 px`. Check a preferred size of one
+        by one pixel. Repeat with just one small dimension and enough
+        content to fill the other limit.
+      - **±** `usesTheSmallerOfConfiguredAndUsableScreenWidth`: use actual
+        length conversion for both dimensions, including values larger
+        than the screen. Retain all size, wrapping and scrolling checks.
+      - **±** `keepsImageUrisInTheImageViewer`: verify an explicit length
+        for each dimension and the separate screen limits for image URIs.
+    - **±** `StylesPanelPreviewTest`
+      - **±** `showsTheFullFormattedSectionWhenTheRowClipsIt`: use the
+        shared tooltip limits fixture instead of separate integer stubs.
+        Both formatted section endings must remain accessible.
+    - **=** `NodeTooltipTest`
+      - **=** `wrapsAllSectionsAtTheAvailableTooltipWidth`: adapt
+        `TooltipTestSupport.limits` to supply the same pixel limits to
+        the length reader at both font scales. All sections still wrap
+        independently of node widths and map zoom.
+      - **=** `movesThePopupOnlyEnoughToFitTheScreen`: the popup respects
+        the right and bottom edges without rewrapping.
+  - **Automated checks:**
+    - `:freeplane:check_translation`: the edited translation files meet
+      the repository's translation formatting rules.
