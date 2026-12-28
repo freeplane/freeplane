@@ -25,6 +25,7 @@ import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
+import java.awt.font.FontRenderContext;
 import java.awt.font.GlyphVector;
 import java.awt.font.TextAttribute;
 import java.awt.image.BufferedImage;
@@ -52,6 +53,7 @@ import org.apache.batik.svggen.SVGGraphics2D;
 import org.apache.batik.transcoder.TranscoderInput;
 import org.apache.batik.transcoder.TranscoderOutput;
 import org.apache.batik.util.SVGConstants;
+import org.apache.fontbox.cff.CFFParser;
 import org.apache.fop.fonts.CustomFont;
 import org.apache.fop.fonts.EmbeddingMode;
 import org.apache.fop.fonts.FontInfo;
@@ -62,6 +64,7 @@ import org.apache.fop.fonts.autodetect.FontFileFinder;
 import org.apache.fop.svg.AbstractFOPTranscoder;
 import org.apache.fop.svg.PDFTranscoder;
 import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.io.RandomAccessReadBuffer;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.font.PDFont;
 import org.apache.pdfbox.pdmodel.font.PDFontDescriptor;
@@ -89,6 +92,8 @@ import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 
 public class ExportPdfTest {
+    private static final int NO_SUBSETTING = 0x0100;
+
     @Rule public TemporaryFolder temporary = new TemporaryFolder();
 
     private final List<Exception> errors = new ArrayList<>();
@@ -152,25 +157,51 @@ public class ExportPdfTest {
 
     @Test
     public void embedsOnlyTheCollectionMembersUsedByTheMap() throws Exception {
-        FontFixture unused = FontFixture.italic();
-        FontFixture cff = FontFixture.inter();
-        FontFixture expected = FontFixture.compatibleGentium();
-        Path file = FontFixture.collection(temporary.newFile("mixed.ttc").toPath(), unused, cff, FontFixture.macGentium());
-
-        exportCollectionLabels(file, expected.font(), cff.font(), unused.font());
+        exportMixedCollection(0, 0);
 
         try (PDDocument result = result()) {
-            Labels labels = new Labels(result);
-            labels.assertProgram("alpha", expected.standalone());
-            labels.assertProgram("beta", cff.standalone());
-            assertThat(result.getPage(0).getResources().getFontNames()).hasSize(2);
+            assertCollectionLabels(result, 0, 0);
         }
+    }
+
+    @Test
+    public void subsetsOnlyPermittedFacesInOnePdf() throws Exception {
+        exportMixedCollection(NO_SUBSETTING, NO_SUBSETTING);
+        long fullSize = Files.size(pdf());
+        try (PDDocument full = result()) {
+            assertCollectionLabels(full, NO_SUBSETTING, NO_SUBSETTING);
+            for (int gentiumFlags : new int[]{0, NO_SUBSETTING}) {
+                int interFlags = gentiumFlags == 0 ? NO_SUBSETTING : 0;
+                exportMixedCollection(gentiumFlags, interFlags);
+                try (PDDocument mixed = result()) {
+                    assertCollectionLabels(mixed, gentiumFlags, interFlags);
+                    assertSameArtwork(full, mixed);
+                    if (interFlags == 0)
+                        assertThat(Files.size(pdf())).isLessThan(fullSize);
+                }
+            }
+        }
+    }
+
+    private void exportMixedCollection(int gentiumFlags, int interFlags) throws Exception {
+        FontFixture unused = FontFixture.italic();
+        FontFixture cff = FontFixture.inter().embeddingFlags(interFlags);
+        Path file = FontFixture.collection(temporary.newFolder().toPath().resolve("mixed.ttc"), unused, cff,
+                FontFixture.macGentium().embeddingFlags(gentiumFlags));
+        exportCollectionLabels(file, FontFixture.compatibleGentium().font(), cff.font(), unused.font());
+    }
+
+    private void assertCollectionLabels(PDDocument document, int gentiumFlags, int interFlags) throws Exception {
+        Labels labels = new Labels(document);
+        labels.assertProgram("alpha", FontFixture.compatibleGentium().embeddingFlags(gentiumFlags).standalone());
+        labels.assertProgram("beta", FontFixture.inter().embeddingFlags(interFlags).standalone());
+        assertThat(document.getPage(0).getResources().getFontNames()).hasSize(2);
     }
 
     @Test
     public void keepsCollectionFacesWithSharedCffNamesDistinct() throws Exception {
         FontFixture original = FontFixture.inter();
-        FontFixture renamed = FontFixture.other();
+        FontFixture renamed = FontFixture.other().embeddingFlags(NO_SUBSETTING);
         FontFixture unused = FontFixture.italic();
         Path file = FontFixture.collection(temporary.newFile("shared.otc").toPath(), renamed, unused, original);
 
@@ -180,7 +211,7 @@ public class ExportPdfTest {
             Labels labels = new Labels(result);
             PDFont first = labels.assertProgram("alpha", original.standalone());
             PDFont second = labels.assertProgram("beta", renamed.standalone());
-            assertThat(first.getName()).isEqualTo(second.getName());
+            assertThat(TestFonts.cffName(original.standalone())).isEqualTo(TestFonts.cffName(renamed.standalone()));
             assertThat(first.getCOSObject()).isNotSameAs(second.getCOSObject());
         }
     }
@@ -284,21 +315,13 @@ public class ExportPdfTest {
         Path regular = fixture("Inter-Regular.otf");
         Path italic = fixture("Inter-Italic.otf");
         Path gentium = fixture("gentium-subset.ttf");
-        Files.write(gentium, SvgExportFontsTest.withEmbeddingFlags(Files.readAllBytes(gentium), 256));
-        Path pdf = temporary.getRoot().toPath().resolve("styled.pdf");
+        requireFullEmbedding(gentium);
         try (DynamicSvgTestMap map = new DynamicSvgTestMap();
                 MockedStatic<SvgExportFonts> fonts = SvgExportFontLayoutTest.fontDiscovery(
                         regular.toUri(), italic.toUri(), gentium.toUri())) {
             when(map.resources.getProperty(SvgTextOutput.PROPERTY)).thenReturn(SvgTextOutput.USE_INSTALLED_FONTS.name());
-            SvgExportText text = SvgExportText.forPdf(false, "");
-            ExportPdf export = new ExportPdf();
-            SVGGraphics2D g = export.createSVGGraphics2D(new Dimension(240, 120), text);
-            draw(g, text, regular, Font.PLAIN, "Regular", 28);
-            draw(g, text, italic, Font.ITALIC, "Italic", 62);
-            draw(g, text, gentium, Font.PLAIN, "alpha", 96);
-            publish(export, pdf, g, text);
-
-            try (PDDocument result = Loader.loadPDF(pdf.toFile())) {
+            exportStyledLabels(regular, italic, gentium);
+            try (PDDocument result = result()) {
                 assertThat(result.getPage(0).getMediaBox().getWidth()).isCloseTo(240 / UITools.FONT_SCALE_FACTOR, within(1f));
                 Labels labels = new Labels(result);
                 labels.assertUses("Regular", regular);
@@ -307,13 +330,43 @@ public class ExportPdfTest {
                 BufferedImage image = new PDFRenderer(result).renderImage(0, UITools.FONT_SCALE_FACTOR);
                 for (int baseline : new int[]{28, 62, 96})
                     assertThat(ink(image, baseline)).isGreaterThan(50);
+
+                requireFullEmbedding(regular);
+                requireFullEmbedding(italic);
+                exportStyledLabels(regular, italic, gentium);
+                try (PDDocument full = result()) {
+                    Labels reference = new Labels(full);
+                    reference.assertUses("Regular", regular);
+                    reference.assertUses("Italic", italic);
+                    assertSameArtwork(full, result);
+                }
             }
         }
+    }
+
+    private void requireFullEmbedding(Path file) throws IOException {
+        Files.write(file, new FontFixture(Files.readAllBytes(file)).embeddingFlags(NO_SUBSETTING).standalone());
+    }
+
+    private void exportStyledLabels(Path regular, Path italic, Path gentium) throws Exception {
+        SvgExportText text = SvgExportText.forPdf(false, "");
+        ExportPdf uut = new ExportPdf();
+        SVGGraphics2D g = uut.createSVGGraphics2D(new Dimension(240, 120), text);
+        draw(g, text, regular, Font.PLAIN, "Regular", 28);
+        draw(g, text, italic, Font.ITALIC, "Italic", 62);
+        draw(g, text, gentium, Font.PLAIN, "alpha", 96);
+        publish(uut, pdf(), g, text);
     }
 
     @Test
     public void laysOutTheReplacementBeforeWritingSelectableText() throws Exception {
         Path replacement = fixture("gentium-subset.ttf");
+        assertReplacementLayout(replacement);
+        requireFullEmbedding(replacement);
+        assertReplacementLayout(replacement);
+    }
+
+    private void assertReplacementLayout(Path replacement) throws Exception {
         Font font = font(replacement);
         String html = "<html>alpha beta <span style='font-family: Monospaced'>alpha beta alpha</span></html>";
         try (DynamicSvgTestMap map = new DynamicSvgTestMap()) {
@@ -484,8 +537,78 @@ public class ExportPdfTest {
     }
 
     @Test
-    public void bindsEachAliasToItsOwnFullFont() throws Exception {
-        Map<String, Face> faces = facesWithSharedCffName();
+    public void preservesSelectableTextAndGlyphsInSubsets() throws Exception {
+        String small = "Café → ≤ ≥ é";
+        String large = "é ≥ Café ≤ →";
+        Document artwork = artwork();
+        Element svg = artwork.getDocumentElement();
+        addLabel(svg, "sample", small, 45).setAttribute("font-size", "16");
+        addLabel(svg, "sample", large, 110).setAttribute("font-size", "28");
+
+        assertSubsetMatchesFull(artwork, FontFixture.inter(), small, large);
+    }
+
+    @Test
+    public void preservesPositionedAndStyledTextWhenSubsetting() throws Exception {
+        String[] labels = {"alpha", "beta", "help", "18"};
+        for (FontFixture fixture : Arrays.asList(FontFixture.gentium(), FontFixture.inter())) {
+            Document artwork = artwork();
+            Font font = fixture.font().deriveFont(22f);
+            FontRenderContext context = new FontRenderContext(null, true, true);
+            for (int style : new int[]{Font.PLAIN, Font.BOLD, Font.ITALIC, Font.BOLD | Font.ITALIC}) {
+                int baseline = 30 + 35 * style;
+                String label = labels[style];
+                Element text = addLabel(artwork.getDocumentElement(), "sample", label, baseline);
+                text.setAttribute("font-size", "22");
+                GlyphVector glyphs = font.createGlyphVector(context, label);
+                StringBuilder positions = new StringBuilder("10");
+                for (int i = 1; i < label.length(); i++)
+                    positions.append(' ').append(10 + glyphs.getGlyphPosition(i).getX());
+                text.setAttribute("x", positions.toString());
+                if ((style & Font.BOLD) != 0) {
+                    text.setAttribute("stroke", "black");
+                    text.setAttribute("stroke-width", "0.8");
+                }
+                if ((style & Font.ITALIC) != 0)
+                    text.setAttribute("transform", "matrix(1 0 -0.2125 1 " + (baseline * 0.2125) + " 0)");
+            }
+
+            assertSubsetMatchesFull(artwork, fixture, labels);
+        }
+    }
+
+    private void assertSubsetMatchesFull(Document artwork, FontFixture fixture, String... inputs) throws Exception {
+        Face fullFace = face(fixture.embeddingFlags(NO_SUBSETTING));
+        Face subsetFace = face(fixture.embeddingFlags(0));
+        ExportPdf uut = new ExportPdf();
+        uut.publish(pdf(), (Document) artwork.cloneNode(true), Collections.singletonMap("sample", fullFace), false);
+        try (PDDocument full = result()) {
+            new Labels(full).assertOnlyProgram(fullFace.bytes);
+            uut.publish(pdf(), artwork, Collections.singletonMap("sample", subsetFace), false);
+            try (PDDocument subset = result()) {
+                Labels labels = new Labels(subset);
+                assertThat(subset.getPage(0).getResources().getFontNames()).hasSize(1);
+                labels.assertOnlyProgram(subsetFace.bytes);
+                assertThat(labels.extracted.split("\\R")).containsExactly(inputs);
+                labels.assertFits(subset);
+                assertSameArtwork(full, subset);
+            }
+        }
+    }
+
+    private void assertSameArtwork(PDDocument full, PDDocument subset) throws IOException {
+        float scale = UITools.FONT_SCALE_FACTOR * 3;
+        BufferedImage expected = new PDFRenderer(full).renderImage(0, scale);
+        BufferedImage actual = new PDFRenderer(subset).renderImage(0, scale);
+        assertThat(actual.getWidth()).isEqualTo(expected.getWidth());
+        assertThat(actual.getHeight()).isEqualTo(expected.getHeight());
+        assertInkNear(expected, actual);
+        assertInkNear(actual, expected);
+    }
+
+    @Test
+    public void bindsEachAliasToItsOwnFontAndEmbeddingMode() throws Exception {
+        Map<String, Face> faces = facesWithSharedCffName(0, NO_SUBSETTING);
         Path directory = temporary.newFolder().toPath();
         PdfExportFonts uut = new PdfExportFonts(faces, directory);
         BindingObserver observer = new BindingObserver();
@@ -496,8 +619,10 @@ public class ExportPdfTest {
         observer.transcode(new TranscoderInput(alternatingLabels("original", "renamed")),
                 new TranscoderOutput(new ByteArrayOutputStream()));
 
-        String original = observer.assertFullBinding("original", directory.resolve("original.otf"));
-        String renamed = observer.assertFullBinding("renamed", directory.resolve("renamed.otf"));
+        String original = observer.assertBinding("original", directory.resolve("original.otf"),
+                FontFixture.inter().embeddingFlags(0).standalone(), EmbeddingMode.SUBSET);
+        String renamed = observer.assertBinding("renamed", directory.resolve("renamed.otf"),
+                FontFixture.other().embeddingFlags(NO_SUBSETTING).standalone(), EmbeddingMode.FULL);
         assertThat(original).isNotEqualTo(renamed);
     }
 
@@ -510,7 +635,7 @@ public class ExportPdfTest {
             return super.createBridgeContext(version);
         }
 
-        String assertFullBinding(String alias, Path source) {
+        String assertBinding(String alias, Path source, byte[] expected, EmbeddingMode mode) throws IOException {
             String key = bindings.getInternalFontKey(new FontTriplet(alias, "normal", 400));
             Typeface font = bindings.getFonts().get(key);
             if (font instanceof LazyFont)
@@ -518,14 +643,20 @@ public class ExportPdfTest {
             assertThat(font).isInstanceOf(CustomFont.class);
             CustomFont physical = (CustomFont) font;
             assertThat(physical.getEmbedFileURI()).isEqualTo(source.toUri());
-            assertThat(physical.getEmbeddingMode()).isEqualTo(EmbeddingMode.FULL);
+            assertThat(physical.getEmbeddingMode()).isEqualTo(mode);
+            assertThat(Files.readAllBytes(source)).isEqualTo(expected);
             return key;
         }
     }
 
     @Test
     public void keepsBothFacesSelectableWhenTheirCffNamesMatch() throws Exception {
-        Map<String, Face> faces = facesWithSharedCffName();
+        assertBothOrders(facesWithSharedCffName(0, 0));
+        assertBothOrders(facesWithSharedCffName(NO_SUBSETTING, 0));
+        assertBothOrders(facesWithSharedCffName(0, NO_SUBSETTING));
+    }
+
+    private void assertBothOrders(Map<String, Face> faces) throws Exception {
         Map<String, Face> reversed = new LinkedHashMap<>();
         reversed.put("renamed", faces.get("renamed"));
         reversed.put("original", faces.get("original"));
@@ -536,10 +667,19 @@ public class ExportPdfTest {
         }
     }
 
-    private Map<String, Face> facesWithSharedCffName() throws Exception {
-        Path original = fixture("Inter-Regular.otf");
-        Path renamed = Files.write(temporary.newFile("Other-Regular.otf").toPath(),
-                TestFonts.renamedInterRegular(Files.readAllBytes(original)));
+    private Path writeFace(FontFixture fixture) throws IOException {
+        String suffix = fixture.tables.containsKey("CFF ") ? ".otf" : ".ttf";
+        return Files.write(temporary.newFolder().toPath().resolve("face" + suffix), fixture.standalone());
+    }
+
+    private Face face(FontFixture fixture) throws Exception {
+        Path file = writeFace(fixture);
+        return catalog(file).findOriginal(font(file));
+    }
+
+    private Map<String, Face> facesWithSharedCffName(int firstFlags, int secondFlags) throws Exception {
+        Path original = writeFace(FontFixture.inter().embeddingFlags(firstFlags));
+        Path renamed = writeFace(FontFixture.other().embeddingFlags(secondFlags));
         Font first = loadFont(original);
         Font second = loadFont(renamed);
         SvgExportFonts catalog = new SvgExportFonts(Arrays.asList(original.toUri(), renamed.toUri()),
@@ -566,18 +706,23 @@ public class ExportPdfTest {
             PDFont firstFont = labels.assertProgram("A1", faces.get(first).bytes);
             PDFont secondFont = labels.assertProgram("B2", faces.get(second).bytes);
             assertThat(firstFont.getCOSObject()).isNotSameAs(secondFont.getCOSObject());
-            assertThat(firstFont.getName()).isEqualTo(secondFont.getName());
-            labels.assertProgram("C3", faces.get(first).bytes);
-            labels.assertProgram("D4", faces.get(second).bytes);
+            assertThat(labels.assertProgram("C3", faces.get(first).bytes)).isSameAs(firstFont);
+            assertThat(labels.assertProgram("D4", faces.get(second).bytes)).isSameAs(secondFont);
         }
     }
 
-    private Document alternatingLabels(String first, String second) {
+    private Document artwork() {
         Document document = GenericDOMImplementation.getDOMImplementation()
                 .createDocument(SVGConstants.SVG_NAMESPACE_URI, "svg", null);
         Element svg = document.getDocumentElement();
         svg.setAttribute("width", "240");
         svg.setAttribute("height", "160");
+        return document;
+    }
+
+    private Document alternatingLabels(String first, String second) {
+        Document document = artwork();
+        Element svg = document.getDocumentElement();
         addLabel(svg, first, "A1", 30);
         addLabel(svg, second, "B2", 65);
         addLabel(svg, first, "C3", 100);
@@ -585,13 +730,14 @@ public class ExportPdfTest {
         return document;
     }
 
-    private void addLabel(Element svg, String alias, String label, int baseline) {
+    private Element addLabel(Element svg, String alias, String label, int baseline) {
         Element text = svg.getOwnerDocument().createElementNS(SVGConstants.SVG_NAMESPACE_URI, "text");
         text.setAttribute("font-family", alias);
         text.setAttribute("x", "10");
         text.setAttribute("y", Integer.toString(baseline));
         text.setTextContent(label);
         svg.appendChild(text);
+        return text;
     }
 
     @Test
@@ -824,12 +970,24 @@ public class ExportPdfTest {
             }
         }
 
-        void assertUses(String label, Path file) throws Exception {
-            PDFont font = assertProgram(label, Files.readAllBytes(file));
-            assertThat(font.getName()).isEqualTo(loadFont(file).getPSName());
+        void assertUses(String label, Path file) throws IOException {
+            assertProgram(label, Files.readAllBytes(file));
         }
 
         PDFont assertProgram(String label, byte[] expected) throws IOException {
+            PDFont font = fontFor(label);
+            assertEmbeddedProgram(font, expected);
+            return font;
+        }
+
+        void assertOnlyProgram(byte[] expected) throws IOException {
+            assertThat(positions).isNotEmpty();
+            PDFont font = positions.get(0).getFont();
+            assertThat(positions).allMatch(position -> position.getFont() == font);
+            assertEmbeddedProgram(font, expected);
+        }
+
+        private PDFont fontFor(String label) {
             assertThat(extracted).contains(label);
             StringBuilder characters = new StringBuilder();
             positions.forEach(p -> characters.append(p.getUnicode()));
@@ -838,10 +996,30 @@ public class ExportPdfTest {
             PDFont font = positions.get(start).getFont();
             for (int i = start; i < start + label.length(); i++)
                 assertThat(positions.get(i).getFont()).isSameAs(font);
-            PDFontDescriptor descriptor = font.getFontDescriptor();
-            assertThat((descriptor.getFontFile2() == null ? descriptor.getFontFile3() : descriptor.getFontFile2())
-                    .toByteArray()).isEqualTo(expected);
             return font;
+        }
+
+        private static void assertEmbeddedProgram(PDFont font, byte[] expected) throws IOException {
+            assertThat(font.isEmbedded()).isTrue();
+            PDFontDescriptor descriptor = font.getFontDescriptor();
+            byte[] program = (descriptor.getFontFile2() == null ? descriptor.getFontFile3() : descriptor.getFontFile2())
+                    .toByteArray();
+            FontFixture source = new FontFixture(expected);
+            if ((source.table("OS/2").getShort(8) & NO_SUBSETTING) != 0)
+                assertThat(program).isEqualTo(expected);
+            else {
+                assertThat(program.length).isPositive().isLessThan(expected.length);
+                assertThat(glyphCount(program, source.tables.containsKey("CFF ")))
+                        .isPositive().isLessThan(Short.toUnsignedInt(source.table("maxp").getShort(4)));
+            }
+        }
+
+        private static int glyphCount(byte[] program, boolean cff) throws IOException {
+            if (!cff)
+                return Short.toUnsignedInt(new FontFixture(program).table("maxp").getShort(4));
+            try (RandomAccessReadBuffer input = new RandomAccessReadBuffer(program)) {
+                return new CFFParser().parse(input).get(0).getNumCharStrings();
+            }
         }
     }
 }

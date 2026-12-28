@@ -45,13 +45,15 @@ final class SvgExportFonts {
         final int weight;
         final String format;
         final byte[] bytes;
+        final boolean allowsSubsetting;
 
-        private Face(Font font, boolean italic, int weight, boolean openType, byte[] bytes) {
+        private Face(Font font, OS2WindowsMetricsTable metrics, boolean openType, byte[] bytes) {
             this.javaFont = font;
-            this.style = italic ? "italic" : "normal";
-            this.weight = weight;
+            this.style = isItalic(metrics) ? "italic" : "normal";
+            this.weight = metrics.getWeightClass();
             this.format = openType ? "opentype" : "truetype";
             this.bytes = bytes;
+            this.allowsSubsetting = (metrics.getFsType() & OS2WindowsMetricsTable.FSTYPE_NO_SUBSETTING) == 0;
         }
 
         Font derive(Font requested) {
@@ -257,7 +259,7 @@ final class SvgExportFonts {
                     Font font = Font.createFont(Font.TRUETYPE_FONT, new ByteArrayInputStream(bytes));
                     if (!candidate.postScriptName.equals(font.getPSName()))
                         return null;
-                    return new Face(font, candidate.italic, candidate.weight, candidate.openType, bytes);
+                    return new Face(font, metrics, candidate.openType, bytes);
                 }
             }
         } catch (IOException | FontFormatException | RuntimeException ignored) {

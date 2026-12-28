@@ -43,7 +43,7 @@ final class PdfExportFonts {
                     Path source = Files.write(file(alias), face.bytes);
                     xml.writeStartElement("font");
                     xml.writeAttribute("embed-url", source.toUri().toASCIIString());
-                    xml.writeAttribute("embedding-mode", "full");
+                    xml.writeAttribute("embedding-mode", face.allowsSubsetting ? "subset" : "full");
                     xml.writeEmptyElement("font-triplet");
                     xml.writeAttribute("name", alias);
                     xml.writeAttribute("style", "normal");

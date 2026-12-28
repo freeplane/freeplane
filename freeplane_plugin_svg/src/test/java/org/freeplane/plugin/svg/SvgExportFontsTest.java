@@ -136,6 +136,38 @@ public class SvgExportFontsTest {
     }
 
     @Test
+    public void readsSubsettingPermissionFromTheLoadedFace() throws Exception {
+        for (int flags : new int[]{0, 0x0008, 0x0100, 0x0108, 0x0102, 0x0300}) {
+            FontFixture selected = FontFixture.gentium().embeddingFlags(flags);
+            Path standalone = Files.write(temporary.newFile(flags + ".ttf").toPath(), selected.standalone());
+            Path collection = FontFixture.collection(temporary.newFile(flags + ".ttc").toPath(),
+                    FontFixture.inter(), selected);
+            for (Path file : Arrays.asList(standalone, collection)) {
+                SvgExportFonts uut = new SvgExportFonts(Collections.singleton(file.toUri()), Collections.singleton(font));
+                SvgExportFonts.Face face = uut.findOriginal(font);
+                if (flags == 0x0102 || flags == 0x0300)
+                    assertThat(face).as(file.toString()).isNull();
+                else {
+                    assertThat(face).as(file.toString()).isNotNull();
+                    assertThat(face.allowsSubsetting).as(file.toString()).isEqualTo(flags == 0 || flags == 8);
+                }
+            }
+        }
+    }
+
+    @Test
+    public void rechecksSubsettingPermissionAfterDiscovery() throws Exception {
+        Path file = temporary.newFile("changed.ttc").toPath();
+        FontFixture.collection(file, FontFixture.gentium().embeddingFlags(8));
+        SvgExportFonts uut = new SvgExportFonts(Collections.singleton(file.toUri()), Collections.singleton(font));
+        assertThat(uut.replacementFamilies()).containsExactly(font.getFamily());
+
+        FontFixture.collection(file, FontFixture.gentium().embeddingFlags(0x0108));
+
+        assertThat(uut.findOriginal(font).allowsSubsetting).isFalse();
+    }
+
+    @Test
     public void neverBypassesCollectionEmbeddingRestrictions() throws Exception {
         FontFixture missing = FontFixture.gentium();
         missing.tables.remove("OS/2");
