@@ -312,7 +312,7 @@ abstract class ExportVectorGraphic implements IExportEngine {
             } catch (NoninvertibleTransformException | RuntimeException failure) {
                 throw new IllegalStateException(TextUtils.format(
                         exportText.pdf ? "pdf_glyph_has_no_outline" : "svg_glyph_has_no_outline", glyphs.getFont().getFontName(),
-                        code), failure);
+                        exportText.pdf ? Integer.toString(code) : code), failure);
             }
         }
 

@@ -4,6 +4,7 @@ package org.freeplane.plugin.svg;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
+import static org.freeplane.plugin.svg.TestFonts.loadFont;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyFloat;
@@ -128,7 +129,7 @@ public class ExportPdfTest {
     }
 
     private Font font(Path file) throws Exception {
-        return Font.createFont(Font.TRUETYPE_FONT, file.toFile()).deriveFont(18f);
+        return loadFont(file).deriveFont(18f);
     }
 
     private SvgExportFonts catalog(Path file) throws Exception {
@@ -633,7 +634,7 @@ public class ExportPdfTest {
     }
 
     private void draw(SVGGraphics2D g, SvgExportText text, Path file, int style, String label, int y) throws Exception {
-        Font font = Font.createFont(Font.TRUETYPE_FONT, file.toFile()).deriveFont(style, 18f);
+        Font font = loadFont(file).deriveFont(style, 18f);
         g.setFont(text.resolve(font));
         g.setColor(Color.BLACK);
         g.drawString(label, 10, y);
@@ -689,7 +690,7 @@ public class ExportPdfTest {
             PDFont font = positions.get(start).getFont();
             for (int i = start; i < start + label.length(); i++)
                 assertThat(positions.get(i).getFont()).isSameAs(font);
-            assertThat(font.getName()).isEqualTo(Font.createFont(Font.TRUETYPE_FONT, file.toFile()).getPSName());
+            assertThat(font.getName()).isEqualTo(loadFont(file).getPSName());
             PDFontDescriptor descriptor = font.getFontDescriptor();
             assertThat((descriptor.getFontFile2() == null ? descriptor.getFontFile3() : descriptor.getFontFile2())
                     .toByteArray()).isEqualTo(Files.readAllBytes(file));

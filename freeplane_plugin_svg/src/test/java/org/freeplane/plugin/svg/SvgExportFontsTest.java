@@ -1,6 +1,7 @@
 package org.freeplane.plugin.svg;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.freeplane.plugin.svg.TestFonts.loadFont;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mockConstruction;
@@ -219,8 +220,8 @@ public class SvgExportFontsTest {
         URI duplicate = fontFile("duplicate.ttf", gentium);
         URI inter = fontFile("regular.otf", DynamicSvgTestMap.bundledFontBytes("Inter-Regular.otf"));
         URI controls = fontFile("controls.ttf", DynamicSvgTestMap.bundledFontBytes("listcontrols.ttf"));
-        Font regular = Font.createFont(Font.TRUETYPE_FONT, Paths.get(inter).toFile());
-        Font symbols = Font.createFont(Font.TRUETYPE_FONT, Paths.get(controls).toFile());
+        Font regular = loadFont(Paths.get(inter));
+        Font symbols = loadFont(Paths.get(controls));
         AtomicInteger scans = new AtomicInteger();
         SvgExportFonts fonts = new SvgExportFonts(Arrays.asList(font, regular, symbols), () -> {
             scans.incrementAndGet();

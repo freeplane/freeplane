@@ -3,6 +3,7 @@ package org.freeplane.plugin.svg;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
+import static org.freeplane.plugin.svg.TestFonts.loadFont;
 import static org.junit.Assume.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -27,13 +28,13 @@ import java.awt.geom.Path2D;
 import java.awt.image.BufferedImage;
 import java.awt.image.RenderedImage;
 import java.io.ByteArrayInputStream;
-import java.io.File;
 import java.io.OutputStream;
 import java.io.StringReader;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -874,7 +875,7 @@ public class SvgExportFontLayoutTest {
     static MockedStatic<SvgExportFonts> fontDiscovery(URI... files) throws Exception {
         List<Font> availableFonts = new ArrayList<>();
         for (URI file : files)
-            availableFonts.add(Font.createFont(Font.TRUETYPE_FONT, new File(file)));
+            availableFonts.add(loadFont(Paths.get(file)));
         return mockStatic(SvgExportFonts.class, call -> {
             if (call.getMethod().getName().equals("discover"))
                 return new SvgExportFonts(Arrays.asList(files), availableFonts);
