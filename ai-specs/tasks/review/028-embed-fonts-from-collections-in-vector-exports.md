@@ -1,12 +1,16 @@
 # Task: Embed fonts from collections in vector exports
 
 - **Task Identifier:** 2026-12-28-font-collections
+- **Status:** in-progress
 - **Scope:** After the library upgrade and macOS discovery measurements,
   support eligible static TrueType and CFF faces in both `.ttc` and
   `.otc` collections. Offer eligible families in the shared replacement
   list. Embed only the faces used by SVG, Dynamic SVG (HTML) and PDF,
   never the collection file. Move FOP binding checks and verification
-  of the finished PDF from production to integration tests.
+  of the finished PDF from production to integration tests. Also
+  preserve the physical face selected by Java for standalone fonts
+  such as Bradley Hand on macOS. Support synthetic bold and italic
+  in all three exports when the selected face lacks a requested style.
 - **Motivation:** Java can display a font on macOS without exposing its
   file path. Directory discovery skips collections such as Helvetica
   and Menlo. A label can therefore lose selectable text in PDF even
@@ -22,23 +26,31 @@
   Limit collection support to static TrueType and OpenType/CFF faces
   that would qualify as standalone fonts. Defer CFF2 and variable fonts.
   Preserve discovery modes, embedding restrictions, ambiguity checks,
-  replacement and outline behavior, and the shapes override. No
+  fallback for ineligible faces and the shapes override. No
   cross-export cache or FOP font auto-detection. Keep directory lookup
   out of Java-only mode. Load only requested faces, recheck their
   identity and embedding rights and keep extraction separate from
-  optional SVG subsetting.
+  subsetting. Static SVG embeds the complete face. Dynamic SVG keeps
+  its own optional TrueType subsetting.
   - Keep catalog lookup metadata-only. Identify a collection member by
     its source file, member index and expected OpenType PostScript name.
     A shared internal CFF name is not proof of a shared source face.
-  - In production, validate the source face, format and embedding
-    rights. Keep explicit aliases, full PDF embedding, normal export
-    error handling, temporary file cleanup and atomic publication.
+  - Supply one complete, validated standalone program per used physical
+    face to the PDF worker, after any compatibility corrections. Preserve
+    its OS/2 permissions. Never pass a collection or a Dynamic SVG
+    subset to FOP. The separate task “Subset embedded fonts in PDF
+    exports” determines how much of each face goes into the PDF.
+    Do not require that change or override the embedding mode here.
+  - Keep explicit aliases, normal export error handling, temporary
+    file cleanup and atomic publication.
     Remove `PdfExportFonts.verifyBindings` and `verifyEmbeddedFaces`
     from production. Do not reopen the generated PDF to verify fonts.
-  - In integration tests, check each alias's FOP binding, source URI
-    and full embedding mode. Verify selectable text and compare each
-    run's embedded program with the expected standalone bytes. Checking
-    names or just the set of embedded programs cannot detect swaps.
+  - In integration tests, check each alias's FOP binding, staged URI,
+    complete program and expected embedding mode. Check the actual
+    resource used by each selectable run and its text against the
+    source label. Require exact decoded bytes for full embedding. For
+    subsets, compare rendered glyphs and placement with full embedding.
+    Names or a set of programs alone cannot detect swaps.
   - For both baselines and the collection trial, keep the Mac, JDK,
     installed fonts, profile, map and discovery settings fixed. Measure
     the startup replacement list separately from cold and warm export
@@ -166,6 +178,9 @@
     covered headers only, not loading hundreds of complete programs.
   - Keep full-face extraction independent of subsetting so that a face
     that permits embedding but forbids subsetting remains usable.
+  - Separate the complete input to FOP from the final PDF program
+    because a subset can change glyph numbers, names and encoding
+    without changing which physical face the reader sees.
   - Distinguish the OpenType face name from the internal CFF name
     because Java and FOP can report different names for the same bytes.
   - Verify FOP bindings and embedded programs in integration tests
@@ -1537,5 +1552,267 @@
   paths rather than registering fonts or depending on host fonts. Use
   the existing map and PDF label helpers. Keep binary edge cases out
   of map tests. No new JVM, timing threshold or system-font dependency.
+
+## Subtask: Preserve physical font faces selected by Java
+
+- **Status:** in-progress
+- **Scope:** Preserve the physical face Java selects when a plain
+  request resolves to a heavier face or reloading a standalone font
+  changes its reported PostScript name. Support synthetic bold,
+  synthetic italic and their combination in SVG, Dynamic SVG and PDF
+  for standalone fonts and collection members. Cover face selection,
+  layout and exported text with regression tests. Keep Bradley Hand
+  labels selectable even with Arial configured as the replacement.
+  Verify the embedded face for plain and bold in PDF and check the
+  reported map, `18. Enfermedades diarreicas agudas.mm`, on macOS.
+- **Motivation:** Java selects `Bradley Hand Bold.ttf` for both styles.
+  Freeplane rejects the regular request because the face has weight
+  700. For bold, FontBox and the installed Java font report
+  `BradleyHandITCTT-Bold`, but Java reports `Bradley Hand Bold` when
+  reloading the same bytes. The PDF therefore uses Arial and Arial
+  Bold even though the original face permits embedding. Conversely,
+  when Java adds a style to a regular face, embedding that face alone
+  loses the emphasis the reader sees in the map.
+- **Scenario:** A map uses plain and bold Bradley Hand. Java displays
+  both with the same bold physical face. Both labels keep that face
+  without further thickening. In another label Java uses the same
+  regular face for four words: plain, synthetic bold, synthetic
+  italic and both. The exported words stay selectable, keep their
+  emphasis and start at the positions used in the map.
+- **Glossary:**
+  - **Synthetic bold:** extra thickness drawn on a physical face.
+    - Do not add it when the face is already bold.
+  - **Synthetic italic:** a slant applied to a physical face.
+    - It can accompany synthetic bold. It is not a designed italic face.
+
+  ```mermaid
+  flowchart LR
+    bold["Synthetic bold"] ---|can combine with| italic["Synthetic italic"]
+  ```
+
+- **Constraints:** Do not special-case a font name. Preserve identity
+  and embedding-rights checks. Prefer the selected physical face.
+  Add only a missing style, never a second stroke or slant. Retain
+  replacement and outline fallback for ineligible faces, installed
+  font mode and the shapes override. Keep automated tests independent
+  of installed fonts and the user's map.
+  - Keep synthetic styles and character positions on the captured
+    text runs. Plain and synthetic runs using the same physical face
+    share one alias and one embedding permission. Keep the PDF alias
+    at normal style and weight 400. Do not request FOP style simulation
+    or select an embedding mode to implement a style.
+  - Preserve the no-subsetting bit through standalone name correction
+    and collection extraction. Derive permissions from the validated
+    bytes, not discovery metadata, the requested style or a replaced face.
+- **Briefing:** The three exporters in `freeplane_plugin_svg` share
+  font resolution before layout and SVG text capture during painting.
+  PDF uses that artwork as input to FOP. Dynamic SVG stores artwork
+  per node and supplies the embedded fonts through the HTML manifest.
+- **Research:**
+
+  ```plantuml
+  @startuml
+  participant SvgExportText as Text
+  participant SvgExportFonts as Catalog
+  participant "java.awt.Font" as Font
+  Text -> Catalog : findOriginal(requested)
+  alt Plain request, upright face with weight at least 600
+    Catalog --> Text : no face, before loading
+  else Style matches and source checks pass
+    Catalog -> Font : createFont from standalone bytes
+    Font --> Catalog : reloaded font
+    alt PostScript name differs
+      Catalog --> Text : no face, after loading
+    else Same PostScript name
+      Catalog --> Text : original face
+    end
+  end
+  @enduml
+  ```
+
+  **Family requests.** At `1ea155889d` on macOS 26.7.5, Java 21.0.13,
+  run `SvgExportFonts.discover()` in AUTO mode. For each non-logical
+  family from `GraphicsEnvironment.getAvailableFontFamilyNames()`, call
+  `findOriginal` with a 12-point plain, bold, italic and bold italic
+  font. Of 1,264 requests across 316 families, 384 matched an eligible
+  candidate. The two rejection paths affected 18 requests across 17
+  families. Bradley Hand was the only family affected by both.
+
+  - Plain requests selected heavy faces in Arial Black (900), Beirut,
+    Bradley Hand, DIN Alternate and DIN Condensed (700). Beirut came
+    from a collection; the other four were standalone.
+  - Twelve plain requests and one bold request (Bradley Hand) passed
+    style matching but failed the PostScript name check.
+  - In the opposite direction, 80 bold and three bold italic requests
+    matched posture but selected a face below weight 600. These are
+    separate from the five plain requests. The check measures style
+    mismatches, not whether Java actually thickened the glyphs.
+
+  **Independent face check.** Load each eligible PostScript name once
+  regardless of which styles selected it. Of 459 faces, 441 loaded
+  successfully. All 373 collection faces passed. Of 86 standalone
+  faces, 18 in 14 families failed only the Java PostScript name check.
+  Five of those 18 did not reach that check in the family requests:
+  four other Apple Braille faces and Hoefler Text Ornaments. These
+  counts measure font resolution, not PDF rendering.
+
+  **Italic requests on macOS.** In the same inventory, 526 italic
+  or bold italic requests returned PostScript names ending in
+  `-Derived`. None of those names appeared in the catalog's Java
+  inventory. For each request, clear only the italic bit using
+  `Font.deriveFont`, then restore it. All 526 returned to the
+  requested PostScript name within the same family. For both italic
+  styles of Bradley Hand the result was
+  `BradleyHandITCTT-BoldItalic-Derived` → `BradleyHandITCTT-Bold` →
+  `BradleyHandITCTT-BoldItalic-Derived`.
+
+  The intermediate face was upright and metadata-eligible for 270
+  requests across 140 families. The other 256 failed that check.
+  The round trip verifies Java's selection, not the underlying bytes,
+  embedding permissions or visual equivalence.
+
+  **Where the style is lost.**
+
+  ```plantuml
+  @startuml
+  participant SvgExportText as Text
+  participant SvgExportFonts as Catalog
+  participant "SvgExportFonts.Face" as Face
+  participant "ExportVectorGraphic.SVGExportGraphics2D" as Graphics
+  Text -> Catalog : findOriginal(requested)
+  opt No matching original and replacement configured
+    Text -> Catalog : findReplacement(family, style)
+  end
+  opt Face selected
+    Text -> Face : derive(requested)
+    Face --> Text : layout font without requested weight or posture
+    Text -> Text : associate layout font identity with face
+    Graphics -> Text : face(font), embeddedFamily(font)
+    Graphics -> Graphics : applyEmbeddedFace to text and spans
+  end
+  @enduml
+  ```
+
+  `SvgExportText` caches aliases per face. A regular word and a
+  synthetically styled word can share that face, so the alias alone
+  cannot identify the style of a run. `ExportVectorGraphic` already
+  uses a whole-line `TextLayout` to position separate runs when some
+  text needs outlines. Fully selectable lines normally use a single
+  text element with spans.
+
+  `SvgExportFontsTest` currently expects synthetic bold to fail in
+  `rejectsUnembeddableFaces`, `appliesEmbeddingRestrictionsInEveryMode`
+  and `neverBypassesCollectionEmbeddingRestrictions`. The same tests
+  also guard genuine embedding restrictions. In contrast,
+  `usesMatchingReplacementFaceOrRegular` checks the regular fallback
+  when the configured replacement lacks the requested style.
+  `ExportPdfTest.outlinesIneligibleFontsWhenNoReplacementIsSelected`
+  currently expects both a logical font and synthetic bold on Gentium
+  to be outlines. Only the latter expectation changes for synthesis.
+
+  **Synthetic bold and oblique: export experiment.** Both effects
+  survived static SVG, Dynamic SVG and PDF as selectable text. A stroke
+  alone did not reproduce Java's bold spacing. This was an isolated
+  experiment at `1ea155889d`, not a change to the style rejection rule.
+
+  - Use the repository fixtures `gentium-subset.ttf` (TrueType) and
+    `Inter-Regular.otf` (CFF), one regular face per document. Load
+    each from bytes. For the Java reference, derive plain, bold,
+    italic and bold italic from that face, with fractional metrics
+    and antialiasing. Draw `l alpha beta 18` at size 40, all four
+    styles side by side at sizes 40 and 16, and the mixed line
+    `alpha beta help 18` at size 32, one style per word.
+  - Capture the regular face via `ExportVectorGraphic.createSVGGraphics2D`.
+    In the temporary probe only, style separate SVG `text` elements
+    before publishing. For bold, stroke with the fill color, round
+    joins and width `fontSize / 35`. For oblique, apply
+    `matrix(1 0 -s 1 s*y 0)`, where `y` is the run's baseline.
+    Apply both for bold italic. Keep the original font alias.
+  - Write static SVG with `SvgExportText.addToSvg`, a one-node HTML
+    document with `addToManifest` and `DynamicSvgDocument.write`, and
+    PDF with `ExportPdf.publish` (FOP 2.12, shapes off). No FOP style
+    simulation or browser font synthesis was enabled. Each pass
+    produced six outputs. Check both SVG formats in Chromium 159 via
+    Playwright and render the PDFs with Poppler at 144 dpi.
+
+  **Spacing and slant.** In the first pass, position only the start
+  of each run and use `s = 0.2`. At size 40, Java's bold advance grew
+  from 236.54 to 251.54 for Gentium and 274.32 to 289.32 for Inter.
+  Neither SVG format increased the advance. In the second pass, put
+  the Java `TextLayout` leading caret positions plus the run origin
+  in the SVG `x` list for styled runs. Use `s = 0.2125` to match the
+  Java reference's slant. These values describe this sample only.
+
+  Rightmost painted edge of the size-40 bold line starting at x = 24,
+  in artwork units (over 25% black, normalized for raster scale):
+
+  | Face | Java | Both SVGs, first → second | PDF, first → second |
+  |---|---:|---:|---:|
+  | Gentium Basic | 274 | 259 → 273 | 259 → 273 |
+  | Inter Regular | 311 | 297 → 310 | 296.5 → 310.5 |
+
+  - In both SVG formats, the styled size-40 character origins matched
+    the supplied positions within 0.001 units. The initial `l` leaned
+    about 2.4 units over 12 vertical units in the first pass and
+    2.55–2.57 in the second, compared with 2.55 in Java. Bold was
+    visible but not identical across renderers: summed darkness rose
+    by 14–17% in Chromium, 38–48% in Poppler and 39–51% in Java,
+    relative to each renderer's own plain line in the second pass.
+  - Both browser formats loaded the embedded face and allowed DOM
+    selection of all 16 runs per output. Dynamic SVG reduced Gentium
+    from 19,232 to 16,308 bytes and kept all 258,992 Inter bytes.
+    Each PDF embedded exactly one font matching the original bytes.
+    FOP emitted fill-and-stroke text (`2 Tr`) and shear transforms.
+    PDFBox and Poppler extracted all labels, including the mixed line.
+  - Explicit positions preserved the visible spacing, not the
+    browser's reported total text advance. The experiment used simple
+    left-to-right Latin runs, not a full map, wrapped HTML, ligatures,
+    combining marks or bidirectional text. It does not establish that
+    per-character positioning is safe for shaped text or that a shear
+    reproduces a designed italic face.
+- **Analysis:**
+  - Keep the physical face even when Java selects a heavy face for a
+    plain request because a difference in weight does not by itself
+    mean the displayed glyphs are synthetic.
+  - Apply synthetic bold and italic to SVG text because the same
+    artwork can preserve emphasis and selectability in all three
+    formats without a second implementation in FOP.
+  - Preserve Java's layout positions because a stroke thickens the
+    visible glyphs without increasing their advances.
+- **Test specification:**
+  - **Automated tests:**
+    - **±** `org.freeplane.plugin.svg.SvgExportFontsTest`
+      - **±** `rejectsUnembeddableFaces` — Replace the synthetic bold
+        rejection with a check that a restricted face stays ineligible
+        when bold is requested. Keep the other rejection cases.
+      - **±** `appliesEmbeddingRestrictionsInEveryMode` — For a bold
+        request, distinguish an eligible regular face from a restricted
+        one in JAVA, DIRECTORY and AUTO. Do not retry a rejected face.
+      - **±** `neverBypassesCollectionEmbeddingRestrictions` — Allow
+        synthetic bold on the eligible regular member without relaxing
+        the checks on missing or invalid metrics and embedding rights.
+      - **+** `preservesEmbeddingFlagsWhenCorrectingStandaloneNames` —
+        Vary bit 8 on a Mac-only PostScript name fixture. Check the
+        corrected standalone bytes retain the original OS/2 flags.
+    - **±** `org.freeplane.plugin.svg.ExportPdfTest`
+      - **±** `outlinesIneligibleFontsWhenNoReplacementIsSelected` —
+        Keep the logical label outlined. Check that plain and synthetic
+        bold Gentium labels are selectable and use one physical font.
+      - **+** `preservesThePhysicalFaceForPlainAndBoldRequests` —
+        Use a standalone heavy fixture with only a Mac PostScript name
+        and a different eligible replacement. Check both labels use
+        the corrected original, without another stroke. Include a
+        no-subsetting case and compare the full embedded bytes with
+        the independently prepared corrected face.
+      - **+** `keepsSyntheticStylesSelectableWithOneEmbeddedFace` —
+        Capture plain, synthetic bold, synthetic italic and combined
+        runs of one face. Check text, distinct visual effects, run
+        positions and resource reuse with and without the no-subsetting
+        flag. Use the same embedding checks as other PDF labels.
+  - **Manual tests:**
+    - On macOS, export `18. Enfermedades diarreicas agudas.mm` with
+      shapes off and Arial as replacement. Check the plain and bold
+      Bradley Hand labels remain selectable in the intended face.
+      A subset prefix or rewritten name alone cannot identify the face.
 
 [collections]: https://learn.microsoft.com/en-us/typography/opentype/spec/otff#font-collections
