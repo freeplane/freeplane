@@ -53,6 +53,8 @@ class ExportSvg extends ExportVectorGraphic {
 			}
 			Controller.getCurrentController().getViewController().setWaitingCursor(true);
             SvgExportText text = SvgExportText.fromPreferences(ResourceController.getResourceController());
+            if (text != null && text.embedsFonts())
+                text.trackSelectableText();
             SVGGraphics2D graphics = text == null ? createSVGGraphics2D(view) : capture(view, text);
             try {
                 Element root = text == null ? graphics.getRoot()

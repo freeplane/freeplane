@@ -235,3 +235,9 @@
       fonts installed. Compare it with the full-font control for mixed
       styles, accents, connector labels, wrapping and clipping. Search
       for and copy a label. Record the browser and both file sizes.
+- **Implementation notes:**
+  - **Tradeoffs:**
+    - Both SVG formats use `Face.allowsSubsetting` from the PDF work
+      to skip parsing faces that prohibit subsetting. The subsetter
+      still checks the font bytes so its safety does not depend on
+      caller metadata.

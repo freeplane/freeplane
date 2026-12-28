@@ -21,6 +21,7 @@ import java.awt.GraphicsEnvironment;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.Shape;
+import java.awt.font.FontRenderContext;
 import java.awt.font.GlyphVector;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.PathIterator;
@@ -144,20 +145,23 @@ public class SvgExportFontLayoutTest {
     public void embedsSelectedCollectionFacesInBothSvgFormats() throws Exception {
         FontFixture gentium = FontFixture.gentium().embeddingFlags(256);
 
-        byte[] embedded = exportCollectionLabels(gentium);
+        List<byte[]> embedded = exportCollectionLabels(gentium);
 
-        assertThat(embedded).isEqualTo(gentium.standalone());
+        assertThat(embedded).hasSize(2).allSatisfy(face -> assertThat(face).isEqualTo(gentium.standalone()));
     }
 
     @Test
-    public void subsetsAnExtractedTrueTypeFaceOnlyInDynamicSvg() throws Exception {
+    public void subsetsAnExtractedTrueTypeFaceInBothSvgExports() throws Exception {
         FontFixture gentium = FontFixture.gentium();
         byte[] full = gentium.standalone();
 
-        byte[] subset = exportCollectionLabels(gentium);
+        List<byte[]> subsets = exportCollectionLabels(gentium);
 
-        assertThat(subset.length).isLessThan(full.length);
-        TestFonts.assertSameGlyphs(full, subset);
+        assertThat(subsets).hasSize(2);
+        for (byte[] subset : subsets) {
+            assertThat(subset.length).isLessThan(full.length);
+            TestFonts.assertSameGlyphs(full, subset);
+        }
     }
 
     static void collectionLabels(DynamicSvgTestMap map, Font first, Font second) {
@@ -173,7 +177,7 @@ public class SvgExportFontLayoutTest {
         map.placeNode(beta, 30, 150, 220, 60);
     }
 
-    private byte[] exportCollectionLabels(FontFixture gentium) throws Exception {
+    private List<byte[]> exportCollectionLabels(FontFixture gentium) throws Exception {
         FontFixture inter = FontFixture.inter();
         FontFixture unused = FontFixture.italic();
         Path file = FontFixture.collection(temporary.newFile("mixed.otc").toPath(), unused, gentium, inter);
@@ -202,22 +206,21 @@ public class SvgExportFontLayoutTest {
                 }
                 return null;
             });
-            assertCollectionSvg(gentium, inter);
-            return dynamicTrueTypeProgram(map.model.getRootNode(), inter);
+            return Arrays.asList(staticTrueTypeProgram(inter), dynamicTrueTypeProgram(map.model.getRootNode(), inter));
         }
     }
 
-    private void assertCollectionSvg(FontFixture gentium, FontFixture inter) throws Exception {
+    private byte[] staticTrueTypeProgram(FontFixture inter) throws Exception {
         Element svg = artwork(destination("embedded", "svg"), "svg");
         assertThatTextUsesTheSameLinesAndPositions(svg, artwork(destination("original", "svg"), "svg"));
         String css = elements(svg, "style").get(0).getTextContent();
         assertThat(css.split("@font-face", -1)).hasSize(3);
-        assertThat(svgProgram(svg, css, "alpha", "truetype")).isEqualTo(gentium.standalone());
-        assertThat(svgProgram(svg, css, "beta", "opentype")).isEqualTo(inter.standalone());
+        assertThat(svgProgram(css, textElement(svg, "beta"), "opentype")).isEqualTo(inter.standalone());
+        return svgProgram(css, textElement(svg, "alpha"), "truetype");
     }
 
-    private byte[] svgProgram(Element svg, String css, String label, String format) {
-        String alias = inheritedFontFamily(textElement(svg, label));
+    private byte[] svgProgram(String css, Element run, String format) {
+        String alias = inheritedFontFamily(run);
         assertThat(alias).startsWith("export-font-");
         int rule = css.indexOf("font-family: " + alias + ";");
         assertThat(rule).isNotNegative();
@@ -298,6 +301,16 @@ public class SvgExportFontLayoutTest {
                         Element actual = artwork(output, extension);
                         Element expected = artwork(reference, extension);
                         assertThatTextUsesTheSameLinesAndPositions(actual, expected);
+                        if ("svg".equals(extension)) {
+                            String css = elements(actual, "style").get(0).getTextContent();
+                            Element labelRun = textElements(actual).stream()
+                                    .filter(run -> run.getTextContent().contains("alpha")).findFirst().get();
+                            byte[] subset = svgProgram(css, labelRun, "truetype");
+                            assertThat(subset.length).isLessThan(replacementBytes.length);
+                            TestFonts.assertSameGlyphs(replacementBytes, subset, "alpha beta");
+                            TestFonts.assertSameGlyphs(inlineBytes, svgProgram(css, textElement(actual, "1"), "truetype"), "123");
+                            assertDigitsOmitted(subset);
+                        }
                         assertThat(textElements(actual)).filteredOn(element -> "export-font-1".equals(element.getAttribute("font-family")))
                                 .extracting(Element::getTextContent).containsExactlyInAnyOrder("1", "2", "3");
                         assertThat(textElements(actual)).filteredOn(element -> "export-font-0".equals(element.getAttribute("font-family")))
@@ -308,6 +321,12 @@ public class SvgExportFontLayoutTest {
                 return null;
             });
         }
+    }
+
+    private void assertDigitsOmitted(byte[] subset) throws Exception {
+        Font font = Font.createFont(Font.TRUETYPE_FONT, new ByteArrayInputStream(subset)).deriveFont(18f);
+        GlyphVector digits = font.createGlyphVector(new FontRenderContext(null, true, true), "123");
+        assertThat(digits.getOutline().getBounds2D().isEmpty()).isTrue();
     }
 
     @Test
@@ -504,9 +523,12 @@ public class SvgExportFontLayoutTest {
         try (DynamicSvgTestMap map = new DynamicSvgTestMap()) {
             map.onEdt(() -> {
                 NodeModel root = map.model.getRootNode();
-                NodeModel first = map.add(root, "first", false);
-                NodeModel second = map.add(root, "second", false);
+                root.setUserObject("");
+                NodeModel first = map.add(root, "alpha", false);
+                NodeModel second = map.add(root, "lap", false);
                 map.attach();
+                map.configureLabel(first, replacement, 180);
+                map.configureLabel(second, replacement, 180);
                 map.placeNode(root, 0, 0, 780, 240);
                 map.placeNode(first, 20, 80, 280, 60);
                 map.placeNode(second, 410, 80, 280, 60);
@@ -515,7 +537,7 @@ public class SvgExportFontLayoutTest {
                 when(map.links.hasNodeLinks(map.model, map.view)).thenCallRealMethod();
                 when(map.links.getLinksFrom(any(), any())).thenCallRealMethod();
                 when(map.links.getLinksTo(any(), any())).thenCallRealMethod();
-                when(map.links.getMiddleLabel(connector)).thenReturn("beta alpha");
+                when(map.links.getMiddleLabel(connector)).thenReturn("beta beta");
                 when(map.links.getLabelFontSize(connector)).thenReturn(18);
                 when(map.links.getLabelFontFamily(connector)).thenReturn(Font.MONOSPACED);
 
@@ -550,7 +572,7 @@ public class SvgExportFontLayoutTest {
                     new ExportDynamicSvg().export(Collections.singletonList(root), dynamicSvg.toFile());
                 }
                 assertThat(errors).isEmpty();
-                assertThat(read(dynamicSvg)).doesNotContain("beta alpha");
+                assertThat(read(dynamicSvg)).doesNotContain("beta beta");
                 assertThat(DynamicSvgDocumentTest.manifest(read(dynamicSvg)).getAsJsonArray("links")).hasSize(1);
 
                 when(map.links.getLabelFontFamily(connector)).thenReturn(replacement.getFamily());
@@ -560,8 +582,16 @@ public class SvgExportFontLayoutTest {
                     new ExportSvg().export(Collections.singletonList(root), reference.toFile());
                 }
                 assertThat(errors).isEmpty();
-                Element actualLabel = textElement(artwork(staticSvg, "svg"), "beta alpha");
-                Element referenceLabel = textElement(artwork(reference, "svg"), "beta alpha");
+                Element svg = artwork(staticSvg, "svg");
+                String css = elements(svg, "style").get(0).getTextContent();
+                assertThat(css.split("@font-face", -1)).hasSize(2);
+                Element actualLabel = textElement(svg, "beta beta");
+                assertTextUsesFontFamily(textElements(svg), "alpha", inheritedFontFamily(actualLabel));
+                assertTextUsesFontFamily(textElements(svg), "lap", inheritedFontFamily(actualLabel));
+                byte[] subset = svgProgram(css, actualLabel, "truetype");
+                assertThat(subset.length).isLessThan(bytes.length);
+                TestFonts.assertSameGlyphs(bytes, subset, "alpha lap beta");
+                Element referenceLabel = textElement(artwork(reference, "svg"), "beta beta");
                 assertThat(actualLabel.getAttribute("font-family")).startsWith("export-font-");
                 assertThat(Double.parseDouble(actualLabel.getAttribute("x")))
                         .isCloseTo(Double.parseDouble(referenceLabel.getAttribute("x")), within(1.0));

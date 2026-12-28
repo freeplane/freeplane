@@ -1663,6 +1663,62 @@ public class DynamicSvgBrowserTest {
     }
 
     @Test
+    public void keepsStaticSvgTextAlignedWithTheFullFontExport() throws Exception {
+        byte[] fullFont = DynamicSvgTestMap.gentiumBytes();
+        Font font = Font.createFont(Font.TRUETYPE_FONT, new ByteArrayInputStream(fullFont)).deriveFont(20f);
+        Path file = Files.write(temporary.newFile("layout-gentium.ttf").toPath(), fullFont);
+        Path smaller = directory.resolve("subset-font.svg");
+        try (DynamicSvgTestMap exportMap = new DynamicSvgTestMap()) {
+            NodeModel root = exportMap.model.getRootNode();
+            root.setUserObject("<html>alpha beta<br>beta alpha</html>");
+            when(exportMap.resources.getProperty(SvgTextOutput.PROPERTY)).thenReturn(SvgTextOutput.EMBED_FONTS.name());
+            when(exportMap.resources.getProperty(SvgExportText.REPLACEMENT_FONT, "")).thenReturn(font.getFamily());
+            List<String> errors = new ArrayList<>();
+            exportMap.onEdt(() -> {
+                exportMap.attach();
+                exportMap.configureLabel(root, font, 180);
+                try (MockedStatic<SvgExportFonts> fonts = SvgExportFontLayoutTest.fontDiscovery(file.toUri());
+                        MockedStatic<UITools> dialogs = SvgExportFontLayoutTest.errorMessages(errors)) {
+                    new ExportSvg().export(Collections.singletonList(root), smaller.toFile());
+                }
+                return null;
+            });
+            assertThat(errors).isEmpty();
+        }
+
+        String svg = new String(Files.readAllBytes(smaller), StandardCharsets.UTF_8);
+        Matcher data = Pattern.compile("data:font/ttf;base64,([^)]+)").matcher(svg);
+        assertThat(data.find()).as("Embedded TrueType font in %s", smaller).isTrue();
+        assertThat(Base64.getDecoder().decode(data.group(1)).length).isLessThan(fullFont.length);
+        String control = svg.substring(0, data.start(1)) + Base64.getEncoder().encodeToString(fullFont)
+                + svg.substring(data.end(1));
+        Path full = Files.write(directory.resolve("full-font.svg"), control.getBytes(StandardCharsets.UTF_8));
+        assertThat(Files.size(smaller)).isLessThan(Files.size(full));
+
+        List<?> fullGeometry = staticTextGeometry(full);
+        assertThat(staticTextGeometry(smaller)).isEqualTo(fullGeometry);
+    }
+
+    private List<?> staticTextGeometry(Path svg) {
+        driver.get(svg.toUri().toString());
+        waitFor().until(browser -> Boolean.TRUE.equals(js("return [...document.fonts].some(f => f.family.includes('export-font-0') && f.status === 'loaded')")));
+        assertThat(driver.findElements(By.cssSelector("text")))
+                .extracting(element -> element.getDomProperty("textContent"))
+                .containsExactly("alpha beta", " ", "beta alpha");
+        assertThat(js("const line = document.querySelector('text'); line.selectSubString(0, line.getNumberOfChars());"
+                + "return getSelection().toString()")).isEqualTo("alpha beta");
+        return (List<?>) js("const node = document.documentElement.getBoundingClientRect();"
+                + "const point = p => [p.x,p.y]; const box = b => [b.x,b.y,b.width,b.height];"
+                + "return [...document.querySelectorAll('text')].map(t=>{"
+                + " const b = t.getBoundingClientRect();"
+                + " if (b.left < node.left || b.top < node.top || b.right > node.right || b.bottom > node.bottom)"
+                + "   throw Error('Text exceeds node bounds');"
+                + " const glyphs = Array.from({length:t.getNumberOfChars()}, (_,i)=>["
+                + " point(t.getStartPositionOfChar(i)),point(t.getEndPositionOfChar(i)),box(t.getExtentOfChar(i))]);"
+                + " return [t.textContent,t.getComputedTextLength(),box(b),glyphs]; });");
+    }
+
+    @Test
     public void keepsTextAlignedWithNodesInTheSmallerExport() throws Exception {
         byte[] fullFont = DynamicSvgTestMap.gentiumBytes();
         Font font = Font.createFont(Font.TRUETYPE_FONT, new ByteArrayInputStream(fullFont)).deriveFont(20f);

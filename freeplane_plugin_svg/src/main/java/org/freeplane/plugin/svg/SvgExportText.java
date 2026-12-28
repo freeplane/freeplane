@@ -129,10 +129,7 @@ final class SvgExportText {
             record.addProperty("style", face.style);
             record.addProperty("weight", face.weight);
             record.addProperty("format", face.format);
-            BitSet characters = selectableText == null ? null : selectableText.get(face);
-            byte[] bytes = characters != null && "truetype".equals(face.format)
-                    ? SvgTrueTypeSubset.smallerFont(face.bytes, characters) : face.bytes;
-            record.addProperty("data", Base64.getEncoder().encodeToString(bytes));
+            record.addProperty("data", base64(face));
             faces.add(record);
         });
         manifest.add("fontFaces", faces);
@@ -180,6 +177,9 @@ final class SvgExportText {
     }
 
     private String base64(Face face) {
-        return Base64.getEncoder().encodeToString(face.bytes);
+        BitSet characters = selectableText == null ? null : selectableText.get(face);
+        byte[] bytes = characters != null && face.allowsSubsetting && "truetype".equals(face.format)
+                ? SvgTrueTypeSubset.smallerFont(face.bytes, characters) : face.bytes;
+        return Base64.getEncoder().encodeToString(bytes);
     }
 }

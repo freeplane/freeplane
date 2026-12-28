@@ -7,6 +7,7 @@ import java.awt.FontFormatException;
 import java.awt.font.FontRenderContext;
 import java.awt.font.GlyphVector;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.Area;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -28,16 +29,22 @@ class TestFonts {
     }
 
     static void assertSameGlyphs(byte[] expected, byte[] actual) throws Exception {
+        assertSameGlyphs(expected, actual, "alpha");
+    }
+
+    static void assertSameGlyphs(byte[] expected, byte[] actual, String text) throws Exception {
         Font reference = Font.createFont(Font.TRUETYPE_FONT, new ByteArrayInputStream(expected)).deriveFont(18f);
         Font extracted = Font.createFont(Font.TRUETYPE_FONT, new ByteArrayInputStream(actual)).deriveFont(18f);
         assertThat(extracted.getPSName()).isEqualTo(reference.getPSName());
         FontRenderContext context = new FontRenderContext(new AffineTransform(), true, true);
-        GlyphVector before = reference.createGlyphVector(context, "alpha");
-        GlyphVector after = extracted.createGlyphVector(context, "alpha");
+        GlyphVector before = reference.createGlyphVector(context, text);
+        GlyphVector after = extracted.createGlyphVector(context, text);
         for (int i = 0; i < before.getNumGlyphs(); i++) {
             assertThat(after.getGlyphCode(i)).isEqualTo(before.getGlyphCode(i));
             assertThat(after.getGlyphMetrics(i).getAdvance()).isEqualTo(before.getGlyphMetrics(i).getAdvance());
-            assertThat(after.getGlyphOutline(i).getBounds2D()).isEqualTo(before.getGlyphOutline(i).getBounds2D());
+            Area expectedOutline = new Area(before.getGlyphOutline(i));
+            Area actualOutline = new Area(after.getGlyphOutline(i));
+            assertThat(actualOutline.equals(expectedOutline)).as("outline of glyph %s in %s", i, text).isTrue();
         }
     }
 
