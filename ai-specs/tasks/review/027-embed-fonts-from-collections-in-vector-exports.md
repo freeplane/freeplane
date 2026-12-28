@@ -120,7 +120,7 @@
 
 ## Subtask: Measure discovery cost and coverage on macOS
 
-- **Status:** backlog
+- **Status:** review
 - **Scope:** After the upgrade, compare its standalone-only baseline
   with a metadata-only trial using the same version of FontBox. Report
   absolute and relative changes and run-to-run variation for each
@@ -468,5 +468,348 @@
   - Compare absolute and relative differences without a fixed pass
     threshold because cost must be weighed against added coverage
     and run-to-run variation.
+- **Design:**
+  - Run the external baseline harness on the same Mac, JDK and plugin
+    classpath. Alternate five fresh control processes and five trial
+    processes. Keep the eight requests, AUTO, heap sizes, JFR settings
+    and startup, cold and warm phases unchanged. Compare the trial with
+    both the recorded upgraded baseline and the new control.
+  - Use temporary copies of the discovery classes outside the repository.
+    Inspect each distinct collection path once per catalog. Read the
+    table directories to distinguish static TrueType and CFF outlines
+    from variable, CFF2 and other faces. Use FontBox 3.0.8 to read the
+    headers and keep the existing Java name, ambiguity, embedding and
+    style checks. Count files separately from file opens.
+  - Check the font roots independently for OTC files because FOP 2.12
+    lists TTC but does not include OTC in its filename filter. Separate
+    file suffix from outline format. Report absent inputs as unmeasured.
+  - Keep standalone loading as in the control. Stop at matching metadata
+    for collection faces. Compare candidate and family names outside
+    the timed windows. No collection extraction or font registration.
+- **Test specification:**
+  - **Manual tests:**
+    - Verify the control reproduces the reference face and family counts
+      and requested PostScript names. Check each phase's files and faces
+      against the inventory and report unsupported or unreadable data.
+    - Report time, allocation and peak heap ranges and median differences.
+      Distinguish metadata matches from tested embedding.
+- **Findings:**
+  **Coverage.** With the upgraded libraries at `420b88f8df`, counting
+  collection headers raised the number of eligible Java faces from
+  86 to 459 (+373, +434%) and replacement families from 50 to 151
+  (+101, +202%). No standalone candidate or family was lost. All five
+  runs per variant agreed. Both export phases matched 8/8 requests
+  instead of 4/8: the additional metadata matches were `Helvetica`,
+  `Helvetica-Bold`, `Menlo-Regular` and `Menlo-Bold`.
+
+  **Cost.** The same Mac ran the five control/trial pairs in that order.
+  The control reran the original upgraded probe. The trial used the
+  same settings and workload from Research. Figures are medians, with
+  differences calculated before rounding. Δ control compares the trial
+  to the new control. Δ prior compares it to the earlier upgraded
+  standalone baseline, not to the old libraries.
+
+  | Phase | Metric | Control | Trial | Δ control | Δ prior |
+  |---|---|---:|---:|---:|---:|
+  | startup | ms | 831.85 | 876.55 | +44.71 (+5.4%) | +89.76 (+11.4%) |
+  | startup | alloc. MiB | 15.86 | 29.49 | +13.63 (+85.9%) | +13.61 (+85.7%) |
+  | startup | heap MiB | 22.56 | 27.99 | +5.43 (+24.1%) | +5.44 (+24.1%) |
+  | cold | ms | 87.50 | 106.06 | +18.56 (+21.2%) | +24.16 (+29.5%) |
+  | cold | alloc. MiB | 24.58 | 37.76 | +13.19 (+53.7%) | +13.19 (+53.7%) |
+  | cold | heap MiB | 37.04 | 53.50 | +16.46 (+44.4%) | +16.46 (+44.5%) |
+  | warm | ms | 54.17 | 75.66 | +21.49 (+39.7%) | +22.37 (+42.0%) |
+  | warm | alloc. MiB | 22.82 | 35.78 | +12.96 (+56.8%) | +12.71 (+55.1%) |
+  | warm | heap MiB | 38.09 | 49.69 | +11.59 (+30.4%) | +14.07 (+39.5%) |
+
+  The trial added about 13 MiB of sampled allocation per catalog, not
+  13 MiB of retained memory. Peak heap includes the entire JVM. The
+  first export had the largest median heap increase. Warm means a
+  second independent catalog, not a cache hit. The startup control
+  itself moved from 786.8 to 831.8 ms between series. Prefer the
+  contemporaneous comparison, but do not assume these five pairs
+  predict other installations.
+
+  **Run-to-run variation (minimum–maximum)**
+
+  | Version | Phase | ms | Allocated MiB | Heap peak MiB |
+  |---|---|---:|---:|---:|
+  | control | startup | 814.42–855.47 | 15.86–15.88 | 22.56–22.56 |
+  | control | cold | 84.47–90.97 | 24.57–24.59 | 37.04–37.04 |
+  | control | warm | 47.42–57.96 | 22.74–23.06 | 35.61–38.15 |
+  | trial | startup | 856.10–906.62 | 29.27–29.49 | 27.99–28.12 |
+  | trial | cold | 93.63–109.82 | 37.76–37.77 | 50.50–53.50 |
+  | trial | warm | 63.80–97.21 | 35.77–35.85 | 49.19–52.69 |
+
+  **Files and eligibility.** Each timed trial phase scanned the same
+  128 unique `.ttc` files and all 545 member headers. The control
+  opened no collections. An independent inventory of the Mac system,
+  local, user, network and JDK font roots found no `.otc` files.
+  FOP 2.12's finder lists `.ttc` but not `.otc`. Neither the incremental
+  cost of looking for that suffix nor its file coverage was measured.
+  The file extension alone does not identify the outlines:
+
+  | Inside the 128 TTCs | Inspected | Eligible | New families |
+  |---|---:|---:|---:|
+  | Static TrueType | 422 | 313 | 89 |
+  | Static CFF | 90 | 60 | 12 |
+  | Variable TrueType | 24 | excluded | — |
+  | Variable CFF2 | 9 | excluded | — |
+
+  Of 512 static faces, 127 had no matching Java PostScript name.
+  Another 12 Java-visible faces failed the embedding or metrics
+  filter. Across all static faces, 13 had the restricted bit set and
+  four lacked OS/2 metrics; five of those 17 were also absent from
+  Java. No collection read failed. The 373 additions came from 114
+  files and 112 families. Only 101 added a qualifying regular face
+  to the replacement list.
+
+  **Method and limits.** The external copy of the directory index
+  associated each member name with its collection, preserving duplicate
+  rejection. It cached metadata by normalized path and PostScript name
+  only within each catalog. Each file was opened twice (256 opens per
+  phase), never once per face:
+
+  1. Read the member offsets and table tags with buffered random access.
+     Distinguish `glyf` and `CFF ` and exclude `fvar` and `CFF2`.
+  2. Run `TrueTypeCollection.processAllFontHeaders` once for all members.
+     Join by index and apply the existing eligibility, regular-face and
+     requested-style checks.
+
+  Across the three phases per trial JVM, the median JFR sample weight
+  under the FontBox collection header call was 39.0 MiB, versus
+  2.5 MiB under the table-tag pass. These are stack-based estimates,
+  not separate timings. Inventory comparisons took place outside the
+  timed runs. The trial still loaded standalone hits but stopped at
+  metadata for collection matches. It did not extract, validate the
+  resulting standalone programs, render or embed collection faces.
+  These results do not establish end-to-end export cost or fidelity.
+
+  <details>
+  <summary>Control and trial readings (bytes, not MiB)</summary>
+
+  ```text
+  version run phase ms allocated_bytes samples peak_heap_bytes
+  control 1 startup 831.847 16649904 45 23652464
+  control 1 cold 84.473 25769576 59 38836312
+  control 1 warm 47.417 24066632 54 39944720
+  control 2 startup 855.471 16649872 45 23652856
+  control 2 cold 89.678 25770280 59 38836352
+  control 2 warm 57.959 23840608 53 39943528
+  control 3 startup 826.301 16632360 45 23656200
+  control 3 cold 87.499 25768168 59 38834808
+  control 3 warm 54.173 23927200 53 40003680
+  control 4 startup 852.330 16632312 46 23656848
+  control 4 cold 90.972 25779728 58 38835832
+  control 4 warm 57.776 23870864 52 39902976
+  control 5 startup 814.417 16632120 45 23656752
+  control 5 cold 85.184 25781008 59 38835200
+  control 5 warm 52.814 24180928 55 37344608
+  trial 1 startup 865.180 30694744 85 29490016
+  trial 1 cold 109.824 39600320 70 56097992
+  trial 1 warm 71.678 37513352 67 51576256
+  trial 2 startup 883.863 30921016 87 29354888
+  trial 2 cold 109.156 39599816 70 56098424
+  trial 2 warm 88.091 37508624 65 52100528
+  trial 3 startup 876.553 30921512 87 29354608
+  trial 3 cold 93.627 39599104 70 56098544
+  trial 3 warm 63.798 37513352 67 51575816
+  trial 4 startup 906.623 30879656 88 29354480
+  trial 4 cold 106.056 39598712 70 56098232
+  trial 4 warm 75.663 37514840 67 52113288
+  trial 5 startup 856.100 30921416 86 29354400
+  trial 5 cold 102.082 39598360 71 52952480
+  trial 5 warm 97.206 37590920 67 55245072
+  ```
+
+  </details>
+
+  <details>
+  <summary>All additional faces by Java family and outline type</summary>
+
+  `+` means the replacement list gained the family. `-` means a face
+  qualified but the family did not join the list. Values after the
+  colon are the exact PostScript names.
+
+  **TrueType (313 faces)**
+
+  ```text
+  + Al Bayan: AlBayan AlBayan-Bold
+  + Al Nile: AlNile AlNile-Bold
+  + Al Tarikh: AlTarikh
+  + American Typewriter: AmericanTypewriter AmericanTypewriter-Bold
+      AmericanTypewriter-Condensed AmericanTypewriter-CondensedBold
+      AmericanTypewriter-CondensedLight AmericanTypewriter-Light
+      AmericanTypewriter-Semibold
+  + Apple Color Emoji: AppleColorEmoji
+  + Arial Hebrew: ArialHebrew ArialHebrew-Bold ArialHebrew-Light
+  + Arial Hebrew Scholar: ArialHebrewScholar ArialHebrewScholar-Bold
+      ArialHebrewScholar-Light
+  + Avenir: Avenir-Black Avenir-BlackOblique Avenir-Book Avenir-BookOblique
+      Avenir-Heavy Avenir-HeavyOblique Avenir-Light Avenir-LightOblique
+      Avenir-Medium Avenir-MediumOblique Avenir-Oblique Avenir-Roman
+  + Avenir Next: AvenirNext-Bold AvenirNext-BoldItalic AvenirNext-DemiBold
+      AvenirNext-DemiBoldItalic AvenirNext-Heavy AvenirNext-HeavyItalic
+      AvenirNext-Italic AvenirNext-Medium AvenirNext-MediumItalic
+      AvenirNext-Regular AvenirNext-UltraLight AvenirNext-UltraLightItalic
+  + Avenir Next Condensed: AvenirNextCondensed-Bold
+      AvenirNextCondensed-BoldItalic AvenirNextCondensed-DemiBold
+      AvenirNextCondensed-DemiBoldItalic AvenirNextCondensed-Heavy
+      AvenirNextCondensed-HeavyItalic AvenirNextCondensed-Italic
+      AvenirNextCondensed-Medium AvenirNextCondensed-MediumItalic
+      AvenirNextCondensed-Regular AvenirNextCondensed-UltraLight
+      AvenirNextCondensed-UltraLightItalic
+  + Baghdad: Baghdad
+  + Bangla MN: BanglaMN BanglaMN-Bold
+  + Bangla Sangam MN: BanglaSangamMN BanglaSangamMN-Bold
+  + Baskerville: Baskerville Baskerville-Bold Baskerville-BoldItalic
+      Baskerville-Italic Baskerville-SemiBold Baskerville-SemiBoldItalic
+  - Beirut: Beirut
+  + Bodoni 72: BodoniSvtyTwoITCTT-Bold BodoniSvtyTwoITCTT-Book
+      BodoniSvtyTwoITCTT-BookIta
+  + Bodoni 72 Oldstyle: BodoniSvtyTwoOSITCTT-Bold BodoniSvtyTwoOSITCTT-Book
+      BodoniSvtyTwoOSITCTT-BookIt
+  + Chalkboard: Chalkboard Chalkboard-Bold
+  + Chalkboard SE: ChalkboardSE-Bold ChalkboardSE-Light ChalkboardSE-Regular
+  + Charter: Charter-Black Charter-BlackItalic Charter-Bold
+      Charter-BoldItalic Charter-Italic Charter-Roman
+  - Cochin: Cochin Cochin-Bold Cochin-BoldItalic Cochin-Italic
+  + Copperplate: Copperplate Copperplate-Bold Copperplate-Light
+  + Corsiva Hebrew: CorsivaHebrew CorsivaHebrew-Bold
+  + Damascus: Damascus DamascusBold DamascusLight DamascusMedium
+      DamascusSemiBold
+  + DecoType Naskh: DecoTypeNaskh
+  + Devanagari MT: DevanagariMT DevanagariMT-Bold
+  + Devanagari Sangam MN: DevanagariSangamMN DevanagariSangamMN-Bold
+  + Didot: Didot Didot-Bold Didot-Italic
+  + Diwan Kufi: DiwanKufi
+  + Euphemia UCAS: EuphemiaUCAS EuphemiaUCAS-Bold EuphemiaUCAS-Italic
+  + Farah: Farah
+  - Futura: Futura-Bold
+  + Galvji: Galvji Galvji-Bold Galvji-BoldOblique Galvji-Oblique
+  + Geeza Pro: GeezaPro GeezaPro-Bold
+  - Gill Sans: GillSans-SemiBold GillSans-SemiBoldItalic GillSans-UltraBold
+  + Gujarati MT: GujaratiMT GujaratiMT-Bold
+  + Gujarati Sangam MN: GujaratiSangamMN GujaratiSangamMN-Bold
+  + Gurmukhi MN: GurmukhiMN GurmukhiMN-Bold
+  + Gurmukhi Sangam MN: GurmukhiSangamMN GurmukhiSangamMN-Bold
+  + Heiti SC: STHeitiSC-Light STHeitiSC-Medium
+  + Heiti TC: STHeitiTC-Light STHeitiTC-Medium
+  + Helvetica: Helvetica Helvetica-Bold Helvetica-BoldOblique Helvetica-Light
+      Helvetica-LightOblique Helvetica-Oblique
+  + Helvetica Neue: HelveticaNeue HelveticaNeue-Bold HelveticaNeue-BoldItalic
+      HelveticaNeue-CondensedBlack HelveticaNeue-CondensedBold
+      HelveticaNeue-Italic HelveticaNeue-Light HelveticaNeue-LightItalic
+      HelveticaNeue-Medium HelveticaNeue-MediumItalic HelveticaNeue-Thin
+      HelveticaNeue-ThinItalic HelveticaNeue-UltraLight
+      HelveticaNeue-UltraLightItalic
+  - Hoefler Text: HoeflerText-Black HoeflerText-BlackItalic
+      HoeflerText-Italic HoeflerText-Regular
+  + InaiMathi: InaiMathi InaiMathi-Bold
+  + Kailasa: Kailasa Kailasa-Bold
+  + Kannada MN: KannadaMN KannadaMN-Bold
+  + Kannada Sangam MN: KannadaSangamMN KannadaSangamMN-Bold
+  + Khmer MN: KhmerMN KhmerMN-Bold
+  + KufiStandardGK: KufiStandardGK
+  + Lao MN: LaoMN LaoMN-Bold
+  - Lucida Grande: LucidaGrande-Bold
+  + Malayalam MN: MalayalamMN MalayalamMN-Bold
+  + Malayalam Sangam MN: MalayalamSangamMN MalayalamSangamMN-Bold
+  + Marker Felt: MarkerFelt-Thin MarkerFelt-Wide
+  + Menlo: Menlo-Bold Menlo-BoldItalic Menlo-Italic Menlo-Regular
+  + Mshtakan: Mshtakan MshtakanBold MshtakanBoldOblique MshtakanOblique
+  + Mukta Mahee: MuktaMahee-Bold MuktaMahee-ExtraBold MuktaMahee-ExtraLight
+      MuktaMahee-Light MuktaMahee-Medium MuktaMahee-Regular
+      MuktaMahee-SemiBold
+  + Muna: Muna MunaBlack MunaBold
+  + Myanmar MN: MyanmarMN MyanmarMN-Bold
+  + Myanmar Sangam MN: MyanmarSangamMN MyanmarSangamMN-Bold
+  + Nadeem: Nadeem
+  + New Peninim MT: NewPeninimMT NewPeninimMT-Bold NewPeninimMT-BoldInclined
+      NewPeninimMT-Inclined
+  - Noteworthy: Noteworthy-Bold Noteworthy-Light
+  + Noto Nastaliq Urdu: NotoNastaliqUrdu NotoNastaliqUrdu-Bold
+  + Noto Sans Kannada: NotoSansKannada-Black NotoSansKannada-Bold
+      NotoSansKannada-ExtraBold NotoSansKannada-ExtraLight
+      NotoSansKannada-Light NotoSansKannada-Medium NotoSansKannada-Regular
+      NotoSansKannada-SemiBold NotoSansKannada-Thin
+  + Noto Sans Myanmar: NotoSansMyanmar-Black NotoSansMyanmar-Bold
+      NotoSansMyanmar-ExtraBold NotoSansMyanmar-ExtraLight
+      NotoSansMyanmar-Light NotoSansMyanmar-Medium NotoSansMyanmar-Regular
+      NotoSansMyanmar-SemiBold NotoSansMyanmar-Thin
+  + Noto Sans Oriya: NotoSansOriya NotoSansOriya-Bold
+  + Noto Serif Myanmar: NotoSerifMyanmar-Black NotoSerifMyanmar-Bold
+      NotoSerifMyanmar-ExtraBold NotoSerifMyanmar-ExtraLight
+      NotoSerifMyanmar-Light NotoSerifMyanmar-Medium NotoSerifMyanmar-Regular
+      NotoSerifMyanmar-SemiBold NotoSerifMyanmar-Thin
+  + Optima: Optima-Bold Optima-BoldItalic Optima-ExtraBlack Optima-Italic
+      Optima-Regular
+  + Oriya MN: OriyaMN OriyaMN-Bold
+  + Oriya Sangam MN: OriyaSangamMN OriyaSangamMN-Bold
+  + PT Mono: PTMono-Bold PTMono-Regular
+  + PT Sans: PTSans-Bold PTSans-BoldItalic PTSans-Italic PTSans-Regular
+  + PT Sans Caption: PTSans-Caption PTSans-CaptionBold
+  + PT Sans Narrow: PTSans-Narrow PTSans-NarrowBold
+  + PT Serif: PTSerif-Bold PTSerif-BoldItalic PTSerif-Italic PTSerif-Regular
+  + PT Serif Caption: PTSerif-Caption PTSerif-CaptionItalic
+  + Palatino: Palatino-Bold Palatino-BoldItalic Palatino-Italic
+      Palatino-Roman
+  + Papyrus: Papyrus Papyrus-Condensed
+  + Phosphate: Phosphate-Inline Phosphate-Solid
+  + Raanana: Raanana RaananaBold
+  + Rockwell: Rockwell-Bold Rockwell-BoldItalic Rockwell-Italic
+      Rockwell-Regular
+  - STSong: STSong
+  + Sana: Sana
+  + Savoye LET: SavoyeLetPlain
+  + Shree Devanagari 714: ShreeDev0714 ShreeDev0714-Bold
+      ShreeDev0714-BoldItalic ShreeDev0714-Italic
+  + Sinhala MN: SinhalaMN SinhalaMN-Bold
+  + Sinhala Sangam MN: SinhalaSangamMN SinhalaSangamMN-Bold
+  - Snell Roundhand: SnellRoundhand SnellRoundhand-Black SnellRoundhand-Bold
+  + Songti SC: STSongti-SC-Bold STSongti-SC-Light STSongti-SC-Regular
+  + Songti TC: STSongti-TC-Bold STSongti-TC-Light STSongti-TC-Regular
+  + Sukhumvit Set: SukhumvitSet-Bold SukhumvitSet-Light SukhumvitSet-Medium
+      SukhumvitSet-SemiBold SukhumvitSet-Text SukhumvitSet-Thin
+  + Tamil MN: TamilMN TamilMN-Bold
+  + Telugu MN: TeluguMN TeluguMN-Bold
+  + Telugu Sangam MN: TeluguSangamMN TeluguSangamMN-Bold
+  + Thonburi: Thonburi Thonburi-Bold Thonburi-Light
+  + Waseem: Waseem WaseemLight
+  ```
+
+  **CFF (60 faces)**
+
+  ```text
+  + Apple SD Gothic Neo: AppleSDGothicNeo-Bold AppleSDGothicNeo-ExtraBold
+      AppleSDGothicNeo-Heavy AppleSDGothicNeo-Light AppleSDGothicNeo-Medium
+      AppleSDGothicNeo-Regular AppleSDGothicNeo-SemiBold
+      AppleSDGothicNeo-Thin AppleSDGothicNeo-UltraLight
+  + Grantha Sangam MN: GranthaSangamMN-Bold GranthaSangamMN-Regular
+  + Hiragino Maru Gothic ProN: HiraMaruProN-W4
+  - Hiragino Mincho ProN: HiraMinProN-W3 HiraMinProN-W6
+  + Hiragino Sans: HiraginoSans-W0 HiraginoSans-W1 HiraginoSans-W2
+      HiraginoSans-W3 HiraginoSans-W4 HiraginoSans-W5 HiraginoSans-W6
+      HiraginoSans-W7 HiraginoSans-W8 HiraginoSans-W9
+  - Hiragino Sans GB: HiraginoSansGB-W3 HiraginoSansGB-W6
+  + ITF Devanagari: ITFDevanagari-Bold ITFDevanagari-Book ITFDevanagari-Demi
+      ITFDevanagari-Light ITFDevanagari-Medium
+  + ITF Devanagari Marathi: ITFDevanagariMarathi-Bold
+      ITFDevanagariMarathi-Book ITFDevanagariMarathi-Demi
+      ITFDevanagariMarathi-Light ITFDevanagariMarathi-Medium
+  + Kohinoor Bangla: KohinoorBangla-Bold KohinoorBangla-Light
+      KohinoorBangla-Medium KohinoorBangla-Regular KohinoorBangla-Semibold
+  + Kohinoor Devanagari: KohinoorDevanagari-Bold KohinoorDevanagari-Light
+      KohinoorDevanagari-Medium KohinoorDevanagari-Regular
+      KohinoorDevanagari-Semibold
+  + Kohinoor Gujarati: KohinoorGujarati-Bold KohinoorGujarati-Light
+      KohinoorGujarati-Medium KohinoorGujarati-Regular
+      KohinoorGujarati-Semibold
+  + Kohinoor Telugu: KohinoorTelugu-Bold KohinoorTelugu-Light
+      KohinoorTelugu-Medium KohinoorTelugu-Regular KohinoorTelugu-Semibold
+  + SignPainter: SignPainter-HouseScript SignPainter-HouseScriptSemibold
+  + Tamil Sangam MN: TamilSangamMN TamilSangamMN-Bold
+  ```
+
+  </details>
 
 [collections]: https://learn.microsoft.com/en-us/typography/opentype/spec/otff#font-collections
