@@ -16,18 +16,31 @@ import javax.swing.JLayer;
 import javax.swing.SwingUtilities;
 import javax.swing.plaf.LayerUI;
 
+import org.freeplane.core.ui.components.UIScaler;
 import org.freeplane.core.ui.components.UITools;
 import org.freeplane.features.map.NodeModel;
 import org.freeplane.features.styles.mindmapmode.stylespane.StyleModificationMarker;
 
 class StyleBoxModificationLayer extends LayerUI<JComponent> {
 	private static final long serialVersionUID = 1L;
-	private static final int MINIMUM_ARROW_ROOM = Math.round(22 * UITools.FONT_SCALE_FACTOR);
-	private static final int ARROW_GAP = Math.round(2 * UITools.FONT_SCALE_FACTOR);
+	private final int minimumArrowRoom;
+	private final int arrowGap;
+	private final StyleModificationMarker badge;
+	private final Supplier<NodeModel> nodeSupplier;
+
+	StyleBoxModificationLayer(Supplier<NodeModel> nodeSupplier, UIScaler scaler) {
+		this.nodeSupplier = nodeSupplier;
+		minimumArrowRoom = scaler.scale(22);
+		arrowGap = scaler.scale(2);
+		badge = new StyleModificationMarker(scaler);
+	}
 
 	static JLayer<JComponent> wrap(JComponent box, Supplier<NodeModel> nodeSupplier) {
-		final StyleBoxModificationLayer ui = new StyleBoxModificationLayer(nodeSupplier);
-		final JLayer<JComponent> layer = new JLayer<>(box, ui);
+		return new StyleBoxModificationLayer(nodeSupplier, UITools.DEFAULT_SCALER).wrap(box);
+	}
+
+	JLayer<JComponent> wrap(JComponent box) {
+		final JLayer<JComponent> layer = new JLayer<>(box, this);
 		layer.setLayerEventMask(AWTEvent.MOUSE_EVENT_MASK | AWTEvent.MOUSE_MOTION_EVENT_MASK);
 		final String previousTooltip = box.getToolTipText();
 		final String zeroTooltip = LocalModificationMenu.tooltipFor(0);
@@ -42,25 +55,19 @@ class StyleBoxModificationLayer extends LayerUI<JComponent> {
 		return layer;
 	}
 
-	private final Supplier<NodeModel> nodeSupplier;
-
-	private StyleBoxModificationLayer(Supplier<NodeModel> nodeSupplier) {
-		this.nodeSupplier = nodeSupplier;
-	}
-
-	static Rectangle markerBounds(JLayer<?> layer) {
+	Rectangle markerBounds(JLayer<?> layer) {
 		final Component view = layer.getView();
-		int right = layer.getWidth() - MINIMUM_ARROW_ROOM;
+		int right = layer.getWidth() - minimumArrowRoom;
 		if (view instanceof JComboBox<?> && view.getComponentOrientation().isLeftToRight()) {
 			final JComboBox<?> box = (JComboBox<?>) view;
 			for (Component component : box.getComponents()) {
 				// A button that also covers the selector text does not locate the arrow.
 				if (component instanceof AbstractButton && component.isVisible() && component.getWidth() > 0
 				        && component.getX() >= box.getWidth() / 2)
-					right = Math.min(right, box.getX() + component.getX() - ARROW_GAP);
+					right = Math.min(right, box.getX() + component.getX() - arrowGap);
 			}
 		}
-		final int size = StyleModificationMarker.SIZE;
+		final int size = badge.size();
 		return new Rectangle(right - size, (layer.getHeight() - size) / 2, size, size);
 	}
 
@@ -74,7 +81,7 @@ class StyleBoxModificationLayer extends LayerUI<JComponent> {
 		final int count = count();
 		if (count > 0) {
 			final JLayer<?> layer = (JLayer<?>) c;
-			StyleModificationMarker.paint((Graphics2D) g, markerBounds(layer), count, c.getFont(), layer.getView());
+			badge.paint((Graphics2D) g, markerBounds(layer), count, c.getFont(), layer.getView());
 		}
 	}
 

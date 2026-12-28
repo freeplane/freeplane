@@ -9,6 +9,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import java.awt.BasicStroke;
+import java.awt.Font;
 import java.awt.GraphicsConfiguration;
 import java.awt.GraphicsDevice;
 import java.awt.GraphicsEnvironment;
@@ -42,6 +44,24 @@ public class UIToolsDisplayScaleTest {
         } else {
             System.setProperty(NATIVE_DPI_SCALING, previousNativeDpiScaling);
         }
+    }
+
+    @Test
+    public void scalesFontsWithTheApplicationFactor() {
+        Font original = new Font(Font.SANS_SERIF, Font.PLAIN, 12).deriveFont(12.5f);
+        UIScaler other = new UIScaler(UITools.FONT_SCALE_FACTOR + 1f);
+        Font scaled = other.scale(original);
+
+        assertThat(UITools.scale(original).getSize2D()).isEqualTo(12.5f * UITools.FONT_SCALE_FACTOR)
+                .isNotEqualTo(scaled.getSize2D());
+    }
+
+    @Test
+    public void scalesOnlyDashesWithTheApplicationFactor() {
+        BasicStroke stroke = UITools.createStroke(2.5f, new int[] {7, 3}, BasicStroke.JOIN_MITER);
+
+        assertThat(stroke.getLineWidth()).isEqualTo(2.5f);
+        assertThat(stroke.getDashArray()).containsExactly(7 * UITools.FONT_SCALE_FACTOR, 3 * UITools.FONT_SCALE_FACTOR);
     }
 
     @Test

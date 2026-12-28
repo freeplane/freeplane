@@ -8,63 +8,65 @@ import org.freeplane.features.styles.mindmapmode.stylespane.StyleRowLayout.Targe
 import org.junit.Test;
 
 public class StyleRowLayoutTest {
+	private final StyleRowMetrics metrics = new StyleRowMetrics();
+
 	@Test
 	public void placesMenuArrowAtRightEnd() {
-		final StyleRowLayout layout = new StyleRowLayout(200, 24, 0);
+		final StyleRowLayout uut = new StyleRowLayout(200, 24, 0, metrics);
 
-		assertThat(layout.menu.x + layout.menu.width).isEqualTo(200 - StyleRowLayout.ROW_INSET);
+		assertThat(uut.menu.x + uut.menu.width).isEqualTo(200 - metrics.rowInset);
 	}
 
 	@Test
 	public void identifiesMenuArrowAndStyleByPosition() {
-		final StyleRowLayout layout = new StyleRowLayout(200, 24, 0);
+		final StyleRowLayout uut = new StyleRowLayout(200, 24, 0, metrics);
 
-		assertThat(layout.targetAt(new Point(layout.menu.x + 2, 12))).isEqualTo(Target.MENU);
-		assertThat(layout.targetAt(new Point(layout.style.x + 1, 12))).isEqualTo(Target.STYLE);
+		assertThat(uut.targetAt(new Point(uut.menu.x + 2, 12))).isEqualTo(Target.MENU);
+		assertThat(uut.targetAt(new Point(uut.style.x + 1, 12))).isEqualTo(Target.STYLE);
 	}
 
 	@Test
 	public void identifiesAssignAndRemoveByPosition() {
-		final int height = StyleRowLayout.MENU_SIZE + StyleRowLayout.ROW_VERTICAL_PADDING;
-		final StyleRowLayout layout = new StyleRowLayout(200, height, 0);
-		final int buttonLeft = layout.menu.x - StyleRowLayout.MENU_SIZE;
+		final int height = metrics.menuSize + metrics.rowVerticalPadding;
+		final StyleRowLayout uut = new StyleRowLayout(200, height, 0, metrics);
+		final int buttonLeft = uut.menu.x - metrics.menuSize;
 
-		assertThat(layout.targetAt(new Point(buttonLeft, height / 2))).isEqualTo(Target.ASSIGN_AND_REMOVE);
-		assertThat(layout.targetAt(new Point(buttonLeft - 1, height / 2))).isNull();
-		assertThat(layout.targetAt(new Point(layout.menu.x, height / 2))).isEqualTo(Target.MENU);
-		assertThat(layout.targetAt(new Point(buttonLeft, 0))).isNull();
+		assertThat(uut.targetAt(new Point(buttonLeft, height / 2))).isEqualTo(Target.ASSIGN_AND_REMOVE);
+		assertThat(uut.targetAt(new Point(buttonLeft - 1, height / 2))).isNull();
+		assertThat(uut.targetAt(new Point(uut.menu.x, height / 2))).isEqualTo(Target.MENU);
+		assertThat(uut.targetAt(new Point(buttonLeft, 0))).isNull();
 	}
 
 	@Test
 	public void reservesRoomForAcceleratorBetweenStyleAndMenuArrow() {
-		final StyleRowLayout layout = new StyleRowLayout(200, 24, 30);
+		final StyleRowLayout uut = new StyleRowLayout(200, 24, 30, metrics);
 
-		assertThat(layout.accelerator.width).isEqualTo(30);
-		assertThat(layout.style.x + layout.style.width).isLessThan(layout.accelerator.x);
-		assertThat(layout.accelerator.x + layout.accelerator.width + StyleRowLayout.GAP).isEqualTo(layout.assignAndRemove.x);
-		assertThat(layout.assignAndRemove.x + layout.assignAndRemove.width).isEqualTo(layout.menu.x);
-		assertThat(layout.targetAt(new Point(layout.accelerator.x + 2, 12))).isNull();
+		assertThat(uut.accelerator.width).isEqualTo(30);
+		assertThat(uut.style.x + uut.style.width).isLessThan(uut.accelerator.x);
+		assertThat(uut.accelerator.x + uut.accelerator.width + metrics.gap).isEqualTo(uut.assignAndRemove.x);
+		assertThat(uut.assignAndRemove.x + uut.assignAndRemove.width).isEqualTo(uut.menu.x);
+		assertThat(uut.targetAt(new Point(uut.accelerator.x + 2, 12))).isNull();
 	}
 
 	@Test
 	public void styleFillsAllRoomWhenThereIsNoAccelerator() {
-		final StyleRowLayout layout = new StyleRowLayout(200, 24, 0);
+		final StyleRowLayout uut = new StyleRowLayout(200, 24, 0, metrics);
 
-		assertThat(layout.style.x + layout.style.width).isEqualTo(layout.assignAndRemove.x - StyleRowLayout.GAP);
+		assertThat(uut.style.x + uut.style.width).isEqualTo(uut.assignAndRemove.x - metrics.gap);
 	}
 
 	@Test
 	public void clampsStyleWidthOnVeryNarrowRows() {
-		final StyleRowLayout layout = new StyleRowLayout(20, 24, 40);
+		final StyleRowLayout uut = new StyleRowLayout(20, 24, 40, metrics);
 
-		assertThat(layout.style.width).isZero();
+		assertThat(uut.style.width).isZero();
 	}
 
 	@Test
 	public void reservesRoomForIncomingEdgeLeftOfStyle() {
-		final StyleRowLayout layout = new StyleRowLayout(200, 24, 0);
+		final StyleRowLayout uut = new StyleRowLayout(200, 24, 0, metrics);
 
-		assertThat(layout.edge.x + layout.edge.width).isEqualTo(layout.style.x);
-		assertThat(layout.edge.width).isEqualTo(StyleRowLayout.EDGE_WIDTH);
+		assertThat(uut.edge.x + uut.edge.width).isEqualTo(uut.style.x);
+		assertThat(uut.edge.width).isEqualTo(metrics.edgeWidth);
 	}
 }

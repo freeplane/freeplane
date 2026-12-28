@@ -12,15 +12,21 @@ import java.awt.geom.Path2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.geom.RoundRectangle2D;
 
-import org.freeplane.core.ui.components.UITools;
+import org.freeplane.core.ui.components.UIScaler;
 import org.freeplane.features.cloud.CloudShape;
 import org.freeplane.features.nodestyle.NodeStyleShape;
 
 public class StyleLookPainter {
+	private final UIScaler scaler;
+
+	public StyleLookPainter(UIScaler scaler) {
+		this.scaler = scaler;
+	}
+
 	private static final float MAX_BORDER_WIDTH = 8f;
 
-	static float paintedBorderWidth(StyleLook look, float scale) {
-		return Math.max(scale, Math.min(look.borderWidth, MAX_BORDER_WIDTH * scale));
+	float paintedBorderWidth(StyleLook look) {
+		return Math.max(scaler.scale(1f), Math.min(look.borderWidth, scaler.scale(MAX_BORDER_WIDTH)));
 	}
 
 	public static Shape shapeIn(NodeStyleShape shape, double x, double y, double width, double height) {
@@ -39,7 +45,7 @@ public class StyleLookPainter {
 		}
 	}
 
-	static void paintCloud(Graphics2D g, StyleLook look, Rectangle bounds) {
+	void paintCloud(Graphics2D g, StyleLook look, Rectangle bounds) {
 		if (look.cloudShape == null || bounds.isEmpty())
 			return;
 		final Graphics2D graphics = (Graphics2D) g.create();
@@ -53,13 +59,13 @@ public class StyleLookPainter {
 		}
 	}
 
-	private static Shape cloudShape(StyleLook look, Rectangle bounds) {
+	private Shape cloudShape(StyleLook look, Rectangle bounds) {
 		final double x = bounds.getX();
 		final double right = bounds.getMaxX();
 		final double top = bounds.getY();
 		final double bottom = bounds.getMaxY();
 		final double height = bounds.getHeight();
-		final double radius = Math.min(StyleRowLayout.scaled(7), Math.min(bounds.width / 2., height / 2.));
+		final double radius = Math.min(scaler.scale(7), Math.min(bounds.width / 2., height / 2.));
 		switch (look.cloudShape) {
 		case RECT:
 			return bounds;
@@ -89,24 +95,24 @@ public class StyleLookPainter {
 		}
 	}
 
-	public static int textInset(NodeStyleShape shape, int height, float scale) {
+	public int textInset(NodeStyleShape shape, int height) {
 		switch (shape) {
 		case oval:
-			return height / 2 + Math.round(2 * scale);
+			return height / 2 + scaler.scale(2);
 		case wide_hexagon:
 			return height / 2;
 		case narrow_hexagon:
-			return height / 4 + Math.round(4 * scale);
+			return height / 4 + scaler.scale(4);
 		default:
-			return Math.round(8 * scale);
+			return scaler.scale(8);
 		}
 	}
 
-	public static void paintBackground(Graphics2D g, StyleLook look, int x, int y, int width, int height, float scale) {
+	public void paintBackground(Graphics2D g, StyleLook look, int x, int y, int width, int height) {
 		final Graphics2D graphics = (Graphics2D) g.create();
 		try {
 			graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-			final float borderWidth = paintedBorderWidth(look, scale);
+			final float borderWidth = paintedBorderWidth(look);
 			final double inset = borderWidth / 2;
 			final Shape shape = shapeIn(look.shape, x + inset, y + inset, width - 2 * inset - 1, height - 2 * inset - 1);
 			if (look.background != null) {
@@ -115,7 +121,7 @@ public class StyleLookPainter {
 			}
 			final int[] dash = look.borderDash.pattern;
 			graphics.setStroke(dash.length == 0 ? new BasicStroke(borderWidth)
-			        : UITools.createStroke(borderWidth, dash, BasicStroke.JOIN_MITER));
+			        : scaler.createStroke(borderWidth, dash, BasicStroke.JOIN_MITER));
 			if (look.shape == NodeStyleShape.fork) {
 				graphics.setColor(underlineColor(look));
 				final double lineY = StyleEdgePainter.attachmentY(NodeStyleShape.fork, y, height, borderWidth);

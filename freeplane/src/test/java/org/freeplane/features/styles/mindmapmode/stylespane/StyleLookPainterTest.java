@@ -8,6 +8,7 @@ import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 
 import org.freeplane.api.Dash;
+import org.freeplane.core.ui.components.UIScaler;
 import org.freeplane.features.nodestyle.NodeStyleShape;
 import org.junit.Test;
 
@@ -17,10 +18,12 @@ public class StyleLookPainterTest {
 		    1.5f, Dash.SOLID, null, null);
 	}
 
-	private static BufferedImage paint(StyleLook look) {
+	private final StyleLookPainter uut = new StyleLookPainter(new UIScaler(1f));
+
+	private BufferedImage paint(StyleLook look) {
 		final BufferedImage image = new BufferedImage(100, 30, BufferedImage.TYPE_INT_ARGB);
 		final Graphics2D g = image.createGraphics();
-		StyleLookPainter.paintBackground(g, look, 0, 0, 100, 30, 1f);
+		uut.paintBackground(g, look, 0, 0, 100, 30);
 		g.dispose();
 		return image;
 	}
@@ -82,10 +85,10 @@ public class StyleLookPainterTest {
 
 	@Test
 	public void insetsTextMoreForShapesThatCutCorners() {
-		assertThat(StyleLookPainter.textInset(NodeStyleShape.oval, 24, 1f))
-		    .isGreaterThan(StyleLookPainter.textInset(NodeStyleShape.bubble, 24, 1f));
-		assertThat(StyleLookPainter.textInset(NodeStyleShape.rectangle, 24, 1f))
-		    .isEqualTo(StyleLookPainter.textInset(NodeStyleShape.fork, 24, 1f));
+		assertThat(uut.textInset(NodeStyleShape.oval, 24))
+		    .isGreaterThan(uut.textInset(NodeStyleShape.bubble, 24));
+		assertThat(uut.textInset(NodeStyleShape.rectangle, 24))
+		    .isEqualTo(uut.textInset(NodeStyleShape.fork, 24));
 	}
 
 	@Test
@@ -106,7 +109,7 @@ public class StyleLookPainterTest {
 		final StyleLook thin = new StyleLook(null, Color.BLACK, Color.BLUE, new Font(Font.SERIF, Font.PLAIN, 12), NodeStyleShape.fork,
 		    null, 0f, Dash.SOLID, null, null);
 
-		assertThat(StyleLookPainter.paintedBorderWidth(huge, 1f)).isEqualTo(8f);
-		assertThat(StyleLookPainter.paintedBorderWidth(thin, 1f)).isEqualTo(1f);
+		assertThat(uut.paintedBorderWidth(huge)).isEqualTo(8f);
+		assertThat(uut.paintedBorderWidth(thin)).isEqualTo(1f);
 	}
 }

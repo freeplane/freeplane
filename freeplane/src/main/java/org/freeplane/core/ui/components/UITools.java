@@ -592,24 +592,7 @@ public class UITools {
     }
 
 	public static BasicStroke createStroke(float width, final int[] dash, int join) {
-		final float[] fdash = dashToFloats(dash);
-		final BasicStroke stroke = new BasicStroke(width, BasicStroke.CAP_BUTT, join, 1f, fdash, 0f);
-        return stroke;
-	}
-
-	private static float[] dashToFloats(final int[] dash) {
-		final float[] fdash;
-    	if(dash  != null && dash.length > 0){
-    		fdash = new float[dash.length];
-    		int i = 0;
-    		for(float d : dash){
-    			fdash[i++] = d * FONT_SCALE_FACTOR;
-    		}
-    	}
-    	else{
-    		fdash = null;
-    	}
-		return fdash;
+		return DEFAULT_SCALER.createStroke(width, dash, join);
 	}
 
 	public static void repaintAll(Container root) {
@@ -697,6 +680,7 @@ public class UITools {
 	}
 
 	public static final float FONT_SCALE_FACTOR;
+	public static final UIScaler DEFAULT_SCALER;
 
 	static {
 		float factor = Defaults.DEFAULT_FONT_SCALING_FACTOR;
@@ -707,6 +691,7 @@ public class UITools {
         catch (Exception e) {
         }
 		FONT_SCALE_FACTOR = factor > 0 ? factor :Defaults.DEFAULT_FONT_SCALING_FACTOR;
+		DEFAULT_SCALER = new UIScaler(FONT_SCALE_FACTOR);
 	}
 	private static JTabbedPane FREEPLANE_TABBED_PANEL;
 
@@ -761,7 +746,7 @@ public class UITools {
 	}
 
 	public static Font scale(Font font) {
-		return font.deriveFont(font.getSize2D()*FONT_SCALE_FACTOR);
+		return DEFAULT_SCALER.scale(font);
 	}
 
 	public static Font scaleUI(Font font) {

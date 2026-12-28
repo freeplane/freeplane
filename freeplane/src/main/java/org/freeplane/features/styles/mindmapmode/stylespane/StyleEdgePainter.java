@@ -8,11 +8,17 @@ import java.awt.geom.CubicCurve2D;
 import java.awt.geom.Line2D;
 import java.awt.geom.Path2D;
 
-import org.freeplane.core.ui.components.UITools;
+import org.freeplane.core.ui.components.UIScaler;
 import org.freeplane.features.edge.EdgeStyle;
 import org.freeplane.features.nodestyle.NodeStyleShape;
 
 public class StyleEdgePainter {
+	private final UIScaler scaler;
+
+	public StyleEdgePainter(UIScaler scaler) {
+		this.scaler = scaler;
+	}
+
 	public enum Attachment {
 		MIDDLE, BOTTOM
 	}
@@ -64,7 +70,7 @@ public class StyleEdgePainter {
 		}
 	}
 
-	public static void paint(Graphics2D g, StyleEdge edge, NodeStyleShape shape, int zoneX, int zoneWidth, int rowY,
+	public void paint(Graphics2D g, StyleEdge edge, NodeStyleShape shape, int zoneX, int zoneWidth, int rowY,
 	                         int rowHeight, int styleY, int styleHeight, float borderWidth) {
 		if (!isVisible(edge))
 			return;
@@ -72,7 +78,7 @@ public class StyleEdgePainter {
 		try {
 			graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 			graphics.setColor(edge.color);
-			final float width = Math.max(1, Math.min(edge.width, MAX_WIDTH)) * UITools.FONT_SCALE_FACTOR;
+			final float width = scaler.scale(Math.max(1f, Math.min(edge.width, MAX_WIDTH)));
 			final double x0 = zoneX;
 			final double x1 = zoneX + zoneWidth;
 			final double y0 = rowY + rowHeight / 2.0;
@@ -90,13 +96,13 @@ public class StyleEdgePainter {
 		}
 	}
 
-	private static BasicStroke stroke(StyleEdge edge, float width) {
+	private BasicStroke stroke(StyleEdge edge, float width) {
 		final int[] pattern = edge.dash == null ? new int[0] : edge.dash.pattern;
 		if (pattern.length == 0)
 			return new BasicStroke(width);
 		final float[] dash = new float[pattern.length];
 		for (int i = 0; i < dash.length; i++)
-			dash[i] = pattern[i] * UITools.FONT_SCALE_FACTOR;
+			dash[i] = scaler.scale((float) pattern[i]);
 		return new BasicStroke(width, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10f, dash, 0f);
 	}
 }

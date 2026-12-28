@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.awt.Rectangle;
 
+import org.freeplane.core.ui.components.UITools;
 import org.junit.Test;
 
 public class StyleModificationMarkerTest {
@@ -23,9 +24,10 @@ public class StyleModificationMarkerTest {
 	public void placesMarkerOnTopRightCornerOfStyle() {
 		final Rectangle style = new Rectangle(30, 6, 100, 24);
 
-		final Rectangle marker = StyleModificationMarker.boundsIn(style);
+		final StyleModificationMarker uut = new StyleModificationMarker(UITools.DEFAULT_SCALER);
+		final Rectangle marker = uut.boundsIn(style);
 
-		assertThat(marker.width).isEqualTo(StyleModificationMarker.SIZE);
+		assertThat(marker.width).isEqualTo(Math.round(14 * UITools.FONT_SCALE_FACTOR));
 		assertThat(marker.y).isLessThan(style.y + style.height / 2);
 		assertThat(marker.x + marker.width / 2).isBetween(style.x + style.width - 10, style.x + style.width + 10);
 	}

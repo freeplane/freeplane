@@ -34,13 +34,15 @@ final class StylesPanelTestSupport {
     private StylesPanelTestSupport() {}
 
     static void clickPreview(JList<StyleListItem> list, IStyle style) {
+        final StyleRowMetrics rowMetrics = new StyleRowMetrics();
         final Rectangle cell = cellFor(list, style);
-        click(list, cell.x + StyleRowLayout.ROW_INSET + StyleRowLayout.EDGE_WIDTH + StyleRowLayout.PADDING, cell.y + cell.height / 2);
+        click(list, cell.x + rowMetrics.rowInset + rowMetrics.edgeWidth + rowMetrics.padding, cell.y + cell.height / 2);
     }
 
     static void clickAssignAndRemove(JList<StyleListItem> list, IStyle style) {
+        final StyleRowMetrics rowMetrics = new StyleRowMetrics();
         final Rectangle cell = cellFor(list, style);
-        click(list, cell.x + cell.width - StyleRowLayout.ROW_INSET - 3 * StyleRowLayout.MENU_SIZE / 2,
+        click(list, cell.x + cell.width - rowMetrics.rowInset - 3 * rowMetrics.menuSize / 2,
             cell.y + cell.height / 2);
     }
 
@@ -144,42 +146,58 @@ final class StylesPanelTestSupport {
         return image;
     }
 
-    static void assertCenteredRectangle(BufferedImage before, BufferedImage after, int frameInset) {
-        final int width = before.getWidth();
-        final int height = before.getHeight();
-        final StyleRowLayout layout = new StyleRowLayout(width, height, 0);
-        final int buttons = layout.assignAndRemove.x;
-        final int right = buttons - StyleRowLayout.GAP;
-        final int bottom = layout.style.y + layout.style.height;
-        final Rectangle leftLine = new Rectangle(0, 0, -1, -1);
-        final Rectangle rightLine = new Rectangle(0, 0, -1, -1);
-        final Rectangle topLine = new Rectangle(0, 0, -1, -1);
-        final Rectangle bottomLine = new Rectangle(0, 0, -1, -1);
-        for (int y = 0; y < height; y++) {
-            for (int x = 0; x < width; x++) {
-                if (before.getRGB(x, y) == after.getRGB(x, y))
-                    continue;
-                if (x >= buttons)
-                    throw new AssertionError("Rectangle overlaps buttons at " + x + ", " + y);
-                if (x < frameInset || y < frameInset || y >= height - frameInset)
-                    throw new AssertionError("Rectangle overlaps selection at " + x + ", " + y);
-                if (y >= layout.style.y && y < bottom)
-                    (x < width / 2 ? leftLine : rightLine).add(new Rectangle(x, y, 1, 1));
-                if (x >= layout.edge.x && x < right)
-                    (y < height / 2 ? topLine : bottomLine).add(new Rectangle(x, y, 1, 1));
-            }
-        }
-        assertCenteredStroke("left", frameInset, layout.edge.x, leftLine.x, leftLine.width);
-        assertCenteredStroke("right", right, buttons, rightLine.x, rightLine.width);
-        assertCenteredStroke("top", frameInset, layout.style.y, topLine.y, topLine.height);
-        assertCenteredStroke("bottom", bottom, height - frameInset, bottomLine.y, bottomLine.height);
-    }
+    static class FrameChecks {
+        private final int rowInset;
+        private final int buttonSize;
+        private final int gap;
+        private final int verticalPadding;
+        private final int strokeWidth;
 
-    private static void assertCenteredStroke(String side, int start, int end, int position, int thickness) {
-        assertThat(thickness).as("%s stroke width", side).isEqualTo(StyleRowLayout.scaled(2));
-        final int before = position - start;
-        final int after = end - position - thickness;
-        assertThat(Math.abs(before - after)).as("%s gaps: %s and %s", side, before, after).isLessThanOrEqualTo(1);
+        FrameChecks(float scale) {
+            rowInset = Math.round(8 * scale);
+            buttonSize = Math.round(18 * scale);
+            gap = Math.round(6 * scale);
+            verticalPadding = Math.round(12 * scale);
+            strokeWidth = Math.round(2 * scale);
+        }
+
+        void assertCenteredRectangle(BufferedImage before, BufferedImage after, int frameInset) {
+            final int width = before.getWidth();
+            final int height = before.getHeight();
+            final int buttons = width - rowInset - 2 * buttonSize;
+            final int right = buttons - gap;
+            final int top = verticalPadding / 2;
+            final int bottom = top + height - verticalPadding;
+            final Rectangle leftLine = new Rectangle(0, 0, -1, -1);
+            final Rectangle rightLine = new Rectangle(0, 0, -1, -1);
+            final Rectangle topLine = new Rectangle(0, 0, -1, -1);
+            final Rectangle bottomLine = new Rectangle(0, 0, -1, -1);
+            for (int y = 0; y < height; y++) {
+                for (int x = 0; x < width; x++) {
+                    if (before.getRGB(x, y) == after.getRGB(x, y))
+                        continue;
+                    if (x >= buttons)
+                        throw new AssertionError("Rectangle overlaps buttons at " + x + ", " + y);
+                    if (x < frameInset || y < frameInset || y >= height - frameInset)
+                        throw new AssertionError("Rectangle overlaps selection at " + x + ", " + y);
+                    if (y >= top && y < bottom)
+                        (x < width / 2 ? leftLine : rightLine).add(new Rectangle(x, y, 1, 1));
+                    if (x >= rowInset && x < right)
+                        (y < height / 2 ? topLine : bottomLine).add(new Rectangle(x, y, 1, 1));
+                }
+            }
+            assertCenteredStroke("left", frameInset, rowInset, leftLine.x, leftLine.width);
+            assertCenteredStroke("right", right, buttons, rightLine.x, rightLine.width);
+            assertCenteredStroke("top", frameInset, top, topLine.y, topLine.height);
+            assertCenteredStroke("bottom", bottom, height - frameInset, bottomLine.y, bottomLine.height);
+        }
+
+        private void assertCenteredStroke(String side, int start, int end, int position, int thickness) {
+            assertThat(thickness).as("%s stroke width", side).isEqualTo(strokeWidth);
+            final int before = position - start;
+            final int after = end - position - thickness;
+            assertThat(Math.abs(before - after)).as("%s gaps: %s and %s", side, before, after).isLessThanOrEqualTo(1);
+        }
     }
 
     static BufferedImage assignmentIconOnWhite(String iconName, int size) {

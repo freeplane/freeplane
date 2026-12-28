@@ -8,7 +8,6 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 
 import org.freeplane.api.Dash;
-import org.freeplane.core.ui.components.UITools;
 import org.freeplane.core.util.ColorUtils;
 import org.freeplane.features.cloud.CloudController;
 import org.freeplane.features.cloud.CloudModel;
@@ -22,6 +21,12 @@ import org.freeplane.features.nodestyle.NodeStyleShape;
 import org.freeplane.features.styles.MapStyle;
 
 public class StyleLookReader {
+	private final StyleRowMetrics metrics;
+
+	StyleLookReader(StyleRowMetrics metrics) {
+		this.metrics = metrics;
+	}
+
 	public StyleLook readPreview(NodeModel styleNode) {
 		if (styleNode == null)
 			return null;
@@ -40,8 +45,8 @@ public class StyleLookReader {
 		final Dash borderDash = nodeStyles.getBorderDashMatchesEdgeDash(styleNode, FOR_UNSELECTED_NODE)
 		        ? edge.dash : nodeStyles.getBorderDash(styleNode, FOR_UNSELECTED_NODE);
 		final float borderWidth = nodeStyles.getBorderWidthMatchesEdgeWidth(styleNode, FOR_UNSELECTED_NODE)
-		        ? edge.width * UITools.FONT_SCALE_FACTOR
-		        : (float) nodeStyles.getBorderWidth(styleNode, FOR_UNSELECTED_NODE).toBaseUnits();
+		        ? metrics.scaler.scale((float) edge.width)
+		        : metrics.pixels(nodeStyles.getBorderWidth(styleNode, FOR_UNSELECTED_NODE));
 		final NodeStyleShape shape = shapeConfiguration(nodeStyles, styleNode).getShape();
 		return new StyleLook(background, nodeStyles.getColor(styleNode, FOR_UNSELECTED_NODE), border, font, shape,
 		        edge, borderWidth, borderDash, cloud == null ? null : cloudBackground, cloud == null ? null : cloud.getShape());

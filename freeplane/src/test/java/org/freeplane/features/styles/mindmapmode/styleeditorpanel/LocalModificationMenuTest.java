@@ -99,7 +99,8 @@ public class LocalModificationMenuTest {
     public void revertsOneListedPropertyOnAllSelectedNodes() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             final ControlGroup[] controls = publishFormatProperties();
-            final JLayer<JComponent> formatBadge = StyleBoxModificationLayer.wrap(new JComboBox<>(), () -> primary);
+            final StyleBoxModificationLayer layer = new StyleBoxModificationLayer(() -> primary, UITools.DEFAULT_SCALER);
+            final JLayer<JComponent> formatBadge = layer.wrap(new JComboBox<>());
             formatBadge.setSize(240, 32);
             final StylesPanel styles = fixture.openStylesPanel();
             final JList<?> rows = styleRows(styles);
@@ -110,7 +111,7 @@ public class LocalModificationMenuTest {
                         displayed.set(LocalModificationMenu.createMenu(call.getArgument(3)));
                         return null;
                     });
-                final Rectangle formatMarker = StyleBoxModificationLayer.markerBounds(formatBadge);
+                final Rectangle formatMarker = layer.markerBounds(formatBadge);
                 formatBadge.getUI().eventDispatched(press(formatBadge, formatMarker.x + 1, formatMarker.y + 1), formatBadge);
                 revert(displayed.get(), FONT_SIZE).doClick(0);
                 assertOnlySelectedLocalSizesWereCleared();
