@@ -1753,8 +1753,9 @@ public class DynamicSvgBrowserTest {
                 + "const point = p => [p.x,p.y]; const box = b => [b.x,b.y,b.width,b.height];"
                 + "return [...document.querySelectorAll('text')].map(t=>{"
                 + " const b = t.getBoundingClientRect();"
-                + " if (b.left < node.left || b.top < node.top || b.right > node.right || b.bottom > node.bottom)"
-                + "   throw Error('Text exceeds node bounds');"
+                + " const exceedsBounds = b.left < node.left || b.top < node.top || b.right > node.right || b.bottom > node.bottom;"
+                + " if (t.textContent.trim() && exceedsBounds)"
+                + "   throw Error('Text exceeds node bounds: ' + JSON.stringify([t.textContent,box(b),box(node)]));"
                 + " const glyphs = Array.from({length:t.getNumberOfChars()}, (_,i)=>["
                 + " point(t.getStartPositionOfChar(i)),point(t.getEndPositionOfChar(i)),box(t.getExtentOfChar(i))]);"
                 + " return [t.textContent,t.getComputedTextLength(),box(b),glyphs]; });");

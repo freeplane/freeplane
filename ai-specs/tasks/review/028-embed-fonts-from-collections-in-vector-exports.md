@@ -1,7 +1,6 @@
 # Task: Embed fonts from collections in vector exports
 
 - **Task Identifier:** 2026-12-28-font-collections
-- **Status:** in-progress
 - **Scope:** After the library upgrade and macOS discovery measurements,
   support eligible static TrueType and CFF faces in both `.ttc` and
   `.otc` collections. Offer eligible families in the shared replacement
@@ -1560,7 +1559,7 @@
 
 ## Subtask: Preserve physical font faces selected by Java
 
-- **Status:** in-progress
+- **Status:** review
 - **Scope:** Preserve the physical face Java selects when a plain
   request resolves to a heavier face or reloading a standalone font
   changes its reported PostScript name. Support synthetic bold,
