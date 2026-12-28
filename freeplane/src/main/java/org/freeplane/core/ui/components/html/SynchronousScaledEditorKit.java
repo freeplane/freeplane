@@ -1,7 +1,5 @@
 package org.freeplane.core.ui.components.html;
 
-import java.util.function.ToIntFunction;
-
 import javax.swing.SizeRequirements;
 import javax.swing.text.Element;
 import javax.swing.text.View;
@@ -22,7 +20,7 @@ public class SynchronousScaledEditorKit extends ScaledEditorKit {
     }
 
     public static ScaledEditorKit createForTooltip(int availableWidth) {
-        return new SynchronousScaledEditorKit(paragraphFactory(element -> TooltipHtml.wrappingWidth(element, availableWidth)));
+        return new SynchronousScaledEditorKit(createViewFactory(availableWidth));
     }
 
     public static ScaledEditorKit create() {
@@ -35,20 +33,14 @@ public class SynchronousScaledEditorKit extends ScaledEditorKit {
     }
 
     static ViewFactory createViewFactory(int wrappingWidth) {
-        return paragraphFactory(element -> wrappingWidth);
-    }
-
-    private static ViewFactory paragraphFactory(ToIntFunction<Element> widthForParagraph) {
         return new SHTMLEditorKit.SHTMLFactory() {
             @Override
             public View create(Element elem) {
                 View view = super.create(elem);
                 if (view instanceof InlineView && !"br".equals(elem.getName()))
                     return breakableText(elem);
-                if (view instanceof ParagraphView && !isInTableCell(elem)) {
-                    int width = widthForParagraph.applyAsInt(elem);
-                    return width > 0 ? new WrappingParagraphView(elem, width) : defaultParagraph(elem);
-                }
+                if (view instanceof ParagraphView && !isInTableCell(elem))
+                    return wrappingWidth > 0 ? new WrappingParagraphView(elem, wrappingWidth) : defaultParagraph(elem);
                 if (view instanceof ImageView)
                     ((ImageView) view).setLoadsSynchronously(true);
                 return view;

@@ -12,7 +12,9 @@ import java.awt.Component;
 import java.awt.Container;
 import java.io.ByteArrayInputStream;
 import java.io.File;
+import java.io.InputStream;
 import java.nio.file.Files;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
@@ -30,8 +32,12 @@ import java.nio.charset.StandardCharsets;
 import java.util.Properties;
 
 import javax.swing.JButton;
+import javax.swing.JComboBox;
+import javax.swing.JSpinner;
+import javax.swing.SpinnerNumberModel;
 import javax.swing.tree.DefaultMutableTreeNode;
 
+import org.freeplane.api.LengthUnit;
 import org.freeplane.core.resources.ResourceBundles;
 import org.freeplane.core.resources.ResourceController;
 import org.freeplane.features.mode.Controller;
@@ -125,6 +131,105 @@ public class OptionPanelTest {
         assertThat(propertyWithoutDefault.getValue()).isEmpty();
         assertThat(propertyWithoutDefault.isUserPropertyRemovalPending()).isTrue();
         verify(feedback, never()).writeProperties(any(Properties.class), anySet());
+    }
+
+    private static final String WIDTH = "toolTipManager.max_tooltip_width";
+    private static final String HEIGHT = "toolTipManager.max_tooltip_height";
+
+    @Test
+    public void unitlessTooltipLimitsOpenAsPixelsWithoutAnEdit() throws Exception {
+        Properties defaults = new Properties();
+        try (InputStream input = getClass().getResourceAsStream("/freeplane.properties")) {
+            defaults.load(input);
+        }
+        assertThat(defaults).containsEntry(WIDTH, "10000 px").containsEntry(HEIGHT, "10000 px");
+
+        SwingUtilities.invokeAndWait(() -> {
+            TooltipPreferences preferences = new TooltipPreferences("600", "300");
+            assertThat(preferences.width.getValue()).isEqualTo("600 px");
+            assertThat(preferences.height.getValue()).isEqualTo("300 px");
+            for (QuantityProperty<?> limit : Arrays.asList(preferences.width, preferences.height)) {
+                SpinnerNumberModel model = (SpinnerNumberModel) ((JSpinner) limit.getValueComponent()).getModel();
+                assertThat(model.getMinimum()).isEqualTo(0.0);
+                assertThat(model.getMaximum()).isEqualTo(100000.0);
+                assertThat(model.getStepSize()).isEqualTo(0.1);
+            }
+            preferences.save();
+            assertThat(preferences.changes).isEmpty();
+            assertThat(preferences.removals).isEmpty();
+        });
+    }
+
+    @Test
+    public void tooltipLimitsKeepTheirUnitsAfterSavingAndReopening() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            TooltipPreferences preferences = new TooltipPreferences("600", "300");
+            changeUnitAndValue(preferences.width, LengthUnit.pt, 600, 400);
+            preferences.save();
+            assertThat(preferences.changes).containsOnlyKeys(WIDTH).containsEntry(WIDTH, "400 pt");
+
+            TooltipPreferences reopened = new TooltipPreferences(preferences.changes.getProperty(WIDTH), "300");
+            assertThat(reopened.width.getValue()).isEqualTo("400 pt");
+            changeUnitAndValue(reopened.height, LengthUnit.cm, 300, 7.5);
+            reopened.save();
+            assertThat(reopened.changes).containsOnlyKeys(HEIGHT).containsEntry(HEIGHT, "7.5 cm");
+
+            TooltipPreferences resized = new TooltipPreferences("400 pt", reopened.changes.getProperty(HEIGHT));
+            assertThat(resized.height.getValue()).isEqualTo("7.5 cm");
+            resized.width.resetToDefault();
+            assertThat(resized.width.getValue()).isEqualTo("10000 px");
+            resized.save();
+            assertThat(resized.removals).containsExactly(WIDTH);
+            assertThat(resized.changes).isEmpty();
+        });
+    }
+
+    private void changeUnitAndValue(QuantityProperty<?> limit, LengthUnit unit, int pixels, double value) {
+        JSpinner spinner = (JSpinner) limit.getValueComponent();
+        JComboBox<?> units = (JComboBox<?>) spinner.getParent().getComponent(1);
+        units.setSelectedIndex(unit.ordinal());
+        assertThat(limit.getCurrentUnit()).isEqualTo(unit);
+        assertThat(limit.getQuantifiedValue().toBaseUnitsRounded()).isEqualTo(pixels);
+        spinner.setValue(value);
+    }
+
+    private class TooltipPreferences {
+        final JDialog dialog = new JDialog();
+        final Properties changes = new Properties();
+        final Set<String> removals = new java.util.HashSet<>();
+        final QuantityProperty<?> width;
+        final QuantityProperty<?> height;
+
+        TooltipPreferences(String widthValue, String heightValue) {
+            when(((ResourceBundles) resources.getResources()).getResourceString(org.mockito.ArgumentMatchers.anyString()))
+                    .thenAnswer(call -> call.getArgument(0));
+            OptionPanelBuilder builder = new OptionPanelBuilder();
+            builder.load(getClass().getResource("/xml/preferences.xml"));
+            width = tooltipLimit(builder, WIDTH, widthValue);
+            height = tooltipLimit(builder, HEIGHT, heightValue);
+            DefaultMutableTreeNode tree = new DefaultMutableTreeNode();
+            tree.add(controlNode(new TabProperty("Appearance", "Appearance")));
+            tree.add(controlNode(width));
+            tree.add(controlNode(height));
+            OptionPanel panel = new OptionPanel(dialog, (properties, removed) -> {
+                changes.putAll(properties);
+                removals.addAll(removed);
+            });
+            panel.buildPanel(tree);
+            panel.setProperties();
+        }
+
+        private QuantityProperty<?> tooltipLimit(OptionPanelBuilder builder, String key, String value) {
+            when(resources.getDefaultProperty(key)).thenReturn("10000 px");
+            when(resources.getProperty(key)).thenReturn(value);
+            when(resources.isPropertySetByUser(key)).thenReturn(true);
+            Object creator = builder.getTree().get("Appearance/size_limits/" + key).getUserObject();
+            return (QuantityProperty<?>) ((IPropertyControlCreator) creator).createControl();
+        }
+
+        void save() {
+            dialog.getRootPane().getDefaultButton().doClick();
+        }
     }
 
     @Test

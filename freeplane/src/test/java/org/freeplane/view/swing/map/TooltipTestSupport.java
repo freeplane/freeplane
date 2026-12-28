@@ -1,6 +1,7 @@
 package org.freeplane.view.swing.map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.when;
 
 import java.awt.Component;
@@ -37,9 +38,19 @@ public final class TooltipTestSupport {
     }
 
     public static void limits(int width, int height) {
+        lengthLimits(width + " px", height + " px");
+    }
+
+    static void lengthLimits(String width, String height) {
+        lengthLimit("toolTipManager.max_tooltip_width", width);
+        lengthLimit("toolTipManager.max_tooltip_height", height);
+    }
+
+    private static void lengthLimit(String key, String value) {
         ResourceController resources = ResourceController.getResourceController();
-        when(resources.getIntProperty("toolTipManager.max_tooltip_width", Integer.MAX_VALUE)).thenReturn(width);
-        when(resources.getIntProperty("toolTipManager.max_tooltip_height", Integer.MAX_VALUE)).thenReturn(height);
+        when(resources.getProperty(key)).thenReturn(value);
+        doCallRealMethod().when(resources).getLengthQuantityProperty(key);
+        doCallRealMethod().when(resources).getLengthProperty(key);
     }
 
     public static TooltipTestSupport render(String html) {

@@ -53,7 +53,6 @@ import org.freeplane.features.map.NodeChangeEvent;
 import org.freeplane.features.map.NodeModel;
 import org.freeplane.features.mode.Controller;
 import org.freeplane.features.mode.ModeController;
-import org.freeplane.features.nodestyle.NodeSizeModel;
 import org.freeplane.features.nodestyle.NodeStyleController;
 import org.freeplane.features.styles.IStyle;
 import org.freeplane.features.styles.LogicalStyleController;
@@ -403,7 +402,7 @@ public class TextController implements IExtension {
 					return null;
 				}
 				final String divStart = (view instanceof MainView)
-						? getTooltipDivStart(modeController, node, (MainView) view) : "";
+						? getTooltipDivStart(modeController, node) : "";
 				String data = details.getText();
 				String text;
 				try {
@@ -429,7 +428,7 @@ public class TextController implements IExtension {
 							isMinimized(node, view));
 			}
 
-			private String getTooltipDivStart(final ModeController modeController, NodeModel node, MainView view) {
+			private String getTooltipDivStart(final ModeController modeController, NodeModel node) {
 				final NodeStyleController style = modeController.getExtension(NodeStyleController.class);
 				final MapStyleModel model = MapStyleModel.getExtension(node.getMap());
 				final NodeModel detailStyleNode = model.getStyleNodeSafe(MapStyleModel.DETAILS_STYLE);
@@ -437,14 +436,12 @@ public class TextController implements IExtension {
 				Color detailBackground = style.getBackgroundColor(detailStyleNode, StyleOption.FOR_UNSELECTED_NODE);
 				Color detailForeground = style.getColor(detailStyleNode, StyleOption.FOR_UNSELECTED_NODE);
 				final int alignment = style.getHorizontalTextAlignment(detailStyleNode, StyleOption.FOR_UNSELECTED_NODE).swingConstant;
-				float zoom = view.getNodeView().getMap().getZoom();
 				final String rule = new CssRuleBuilder()
 				        .withHTMLFont(detailFont)
 				        .withColor(detailForeground)
 				        .withBackground(detailBackground)
 				        .withAlignment(alignment).buildRule();
-                return TooltipHtml.openDiv(rule, zoom, NodeSizeModel.getMaxNodeWidth(detailStyleNode),
-                        style.getMaxWidth(node, StyleOption.FOR_UNSELECTED_NODE));
+                return TooltipHtml.openDiv(rule);
 			}
 		});
 	}
@@ -479,12 +476,11 @@ public class TextController implements IExtension {
 			        MainView view) {
 				final NodeStyleController style = modeController.getExtension(NodeStyleController.class);
 				final Font font = style.getFont(node, StyleOption.FOR_UNSELECTED_NODE);
-				float zoom = view.getNodeView().getMap().getZoom();
 				final String rule = new CssRuleBuilder().withHTMLFont(font)
 				        .withColor(view.getUnselectedForeground())
 				        .withBackground(view.getNodeView().getTextBackground())
 				        .withAlignment(view.getHorizontalAlignment()).buildRule();
-                return TooltipHtml.openDiv(rule, zoom, style.getMaxWidth(node, StyleOption.FOR_UNSELECTED_NODE));
+                return TooltipHtml.openDiv(rule);
 			}
 		});
 	}

@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import java.awt.Color;
 import java.awt.ComponentOrientation;
 import java.awt.Point;
+import java.util.Comparator;
 
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
@@ -43,8 +44,14 @@ public class BookmarkTooltipTest extends NodeTooltipTestSupport {
                 TooltipTestSupport tip = hover(button, new Point(20, 10));
                 assertThat(tip.tooltip.getLocationOnScreen().y + tip.tooltip.getHeight()).isEqualTo(button.getLocationOnScreen().y);
                 assertThat(tip.editor.getComponentOrientation()).isEqualTo(ComponentOrientation.RIGHT_TO_LEFT);
-                assertThat(button.getToolTipText()).containsOnlyOnce("data-wrap-width=\"160\"");
-                assertThat(tip.lineStarts("Title " + TEXT).size()).isBetween(2, tip.lineStarts("Note " + TEXT).size() - 1);
+                assertThat(button.getToolTipText()).doesNotContain("data-wrap-width");
+                assertThat(tip.lineStarts("Title " + TEXT).size()).isGreaterThan(1);
+                String note = "Note " + TEXT;
+                TooltipTestSupport reference = render("<html><p style='font-family:SansSerif;font-size:14pt;'>"
+                        + note + "</p></html>");
+                assertThat(tip.lineStarts(note))
+                        .usingElementComparator(Comparator.comparingInt(start -> start.x))
+                        .containsExactlyElementsOf(reference.lineStarts(note));
                 tip.scrollRight();
                 tip.scrollDown();
                 assertThat(bounds(paint(tip.scroll.getViewport()), Color.MAGENTA).width).isEqualTo(1);

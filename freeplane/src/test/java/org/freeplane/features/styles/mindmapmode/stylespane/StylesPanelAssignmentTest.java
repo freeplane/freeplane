@@ -36,6 +36,7 @@ import java.awt.image.BufferedImage;
 import java.util.Arrays;
 import java.util.Collections;
 
+import javax.accessibility.AccessibleContext;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JList;
@@ -148,6 +149,20 @@ public class StylesPanelAssignmentTest {
             fixture.select();
             editStyles.doClick(0);
             verify(edit).edit(null);
+        });
+    }
+
+    @Test
+    public void stylesListExposesTheAccessibleRoleAndNameOfAStyleRow() throws Exception {
+        final IStyle style = fixture.addStyle("Example");
+
+        SwingUtilities.invokeAndWait(() -> {
+            final JList<StyleListItem> list = styleList(fixture.openStylesPanel());
+            final int row = rowFor(list, style);
+            final AccessibleContext child = list.getAccessibleContext().getAccessibleChild(row).getAccessibleContext();
+
+            assertThat(child.getAccessibleRole()).isNotNull();
+            assertThat(child.getAccessibleName()).isEqualTo(style.toString());
         });
     }
 

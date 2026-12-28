@@ -38,6 +38,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Predicate;
 
+import javax.accessibility.Accessible;
 import javax.accessibility.AccessibleContext;
 import javax.swing.Box;
 import javax.swing.DefaultListModel;
@@ -1036,7 +1037,7 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 		}
 	}
 
-	private class StyleRow extends JComponent implements ListCellRenderer<StyleListItem> {
+	private class StyleRow extends JComponent implements ListCellRenderer<StyleListItem>, Accessible {
 		private static final long serialVersionUID = 1L;
 		private final Map<NodeModel, List<PreviewSection>> expandedSections = new HashMap<>();
 		private int sectionWidth;

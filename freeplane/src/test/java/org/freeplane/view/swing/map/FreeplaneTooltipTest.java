@@ -19,6 +19,7 @@ import javax.swing.JLabel;
 import javax.swing.JViewport;
 import javax.swing.SwingUtilities;
 
+import org.freeplane.api.LengthUnit;
 import org.freeplane.core.ui.components.UITools;
 import org.freeplane.core.ui.components.html.ScaledHTML;
 import org.freeplane.core.ui.components.html.SynchronousScaledEditorKit;
@@ -36,12 +37,14 @@ public class FreeplaneTooltipTest extends MapViewTitleTestSupport {
         String image = image(folder, 670, 40);
         SwingUtilities.invokeAndWait(() -> {
             for (String alignment : new String[] {"left", "center", "right"}) {
-                String paragraphs = "<div data-wrap-width='172' style='text-align:" + alignment
+                String paragraphs = "<div style='text-align:" + alignment
                         + "'><p style='margin-left:8pt'>" + TEXT + "<br>break</p></div>"
-                        + "<div data-wrap-width='252'>second " + TEXT + "</div><p>third " + TEXT + "</p>";
+                        + "<div>second " + TEXT + "</div><p>third " + TEXT + "</p>";
                 limits(360, 500);
                 TooltipTestSupport reference = render("<html>" + paragraphs + "</html>");
-                assertThat(reference.lineStarts(TEXT).size()).isGreaterThan(reference.lineStarts("second " + TEXT).size());
+                String markedParagraphs = paragraphs.replace("<div>", "<div data-wrap-width='40'>");
+                TooltipTestSupport withAttribute = render("<html>" + markedParagraphs + "</html>");
+                assertThat(withAttribute.lineStarts("second " + TEXT)).isEqualTo(reference.lineStarts("second " + TEXT));
                 assertThat(reference.position(reference.text().indexOf("break")).y)
                         .isGreaterThan(reference.position(reference.text().indexOf(TEXT) + TEXT.length() - 1).y);
                 for (String wide : new String[] {image, TABLE}) {
@@ -74,7 +77,7 @@ public class FreeplaneTooltipTest extends MapViewTitleTestSupport {
         SwingUtilities.invokeAndWait(() -> {
             limits(200, 180);
             for (String words : new String[] {TEXT, TEXT.replace(" ", "")}) {
-                TooltipTestSupport tip = render("<html><div data-wrap-width='900'>" + words + "</div></html>");
+                TooltipTestSupport tip = render("<html>" + words + "</html>");
                 assertThat(tip.lineStarts(words).size()).isGreaterThan(1);
                 assertThat(tip.scroll.getHorizontalScrollBar().isVisible()).isFalse();
                 assertThat(tip.editor.getWidth()).isEqualTo(tip.scroll.getViewport().getWidth());
@@ -114,6 +117,49 @@ public class FreeplaneTooltipTest extends MapViewTitleTestSupport {
     }
 
     @Test
+    public void tooltipLimitsScalePointsButNotPixels() throws Exception {
+        String words = String.join(" ", Collections.nCopies(6, TEXT));
+        String html = "<html>" + String.join("", Collections.nCopies(8, "<p>" + words + "</p>")) + "</html>";
+        SwingUtilities.invokeAndWait(() -> {
+            lengthLimits("600 px", "300 px");
+            TooltipTestSupport reference = render(html);
+            assertThat(reference.tooltip.getSize()).isEqualTo(new Dimension(600, 300));
+            double previousScale = LengthUnit.pt.factor();
+            try {
+                LengthUnit.setScalingFactor(1.5);
+                lengthLimits("400 pt", "300");
+                assertSameTextLayout(reference, render(html), words);
+                lengthLimits("600 px", "200 pt");
+                assertSameTextLayout(reference, render(html), words);
+                lengthLimits("400.4 pt", "200.3 pt");
+                assertThat(render(html).tooltip.getSize()).isEqualTo(new Dimension(601, 300));
+            }
+            finally {
+                LengthUnit.setScalingFactor(previousScale);
+            }
+        });
+    }
+
+    private void assertSameTextLayout(TooltipTestSupport reference, TooltipTestSupport actual, String words) {
+        assertThat(actual.tooltip.getSize()).isEqualTo(reference.tooltip.getSize());
+        assertThat(actual.lineStarts(words)).isEqualTo(reference.lineStarts(words));
+        assertThat(actual.scroll.getHorizontalScrollBar().isVisible()).isFalse();
+    }
+
+    @Test
+    public void tooltipLimitsNeverRoundBelowOnePixel() throws Exception {
+        String html = "<html>" + String.join("", Collections.nCopies(10, "<p>" + TEXT + "</p>")) + "</html>";
+        SwingUtilities.invokeAndWait(() -> {
+            lengthLimits("0 px", "0.1 px");
+            assertThat(render(html).tooltip.getPreferredSize()).isEqualTo(new Dimension(1, 1));
+            lengthLimits("0.1 px", "100 px");
+            assertThat(render(html).tooltip.getPreferredSize()).isEqualTo(new Dimension(1, 100));
+            lengthLimits("200 px", "0 px");
+            assertThat(render(html).tooltip.getPreferredSize()).isEqualTo(new Dimension(200, 1));
+        });
+    }
+
+    @Test
     public void usesTheSmallerOfConfiguredAndUsableScreenWidth() throws Exception {
         GraphicsConfiguration config = GraphicsEnvironment.getLocalGraphicsEnvironment()
                 .getDefaultScreenDevice().getDefaultConfiguration();
@@ -121,14 +167,26 @@ public class FreeplaneTooltipTest extends MapViewTitleTestSupport {
         int height = config.getBounds().height - 80;
         String html = "<html>" + image(folder, width + 50, 20)
                 + String.join("", Collections.nCopies(100, "<p>" + TEXT + "</p>")) + "</html>";
+        String words = String.join(" ", Collections.nCopies(10, TEXT));
+        String textOnly = "<html><p>" + words + "</p></html>";
         SwingUtilities.invokeAndWait(() -> {
+            limits(width, height);
+            TooltipTestSupport screenWide = render(textOnly);
             for (int limit : new int[] {300, width + height}) {
-                limits(limit, limit);
+                lengthLimits(String.valueOf(limit), limit + " px");
                 TooltipTestSupport tip = render(html);
                 assertThat(tip.tooltip.getSize()).isEqualTo(new Dimension(Math.min(limit, width), Math.min(limit, height)));
                 assertThat(tip.scroll.getViewport().getViewPosition().y).isZero();
                 assertThat(tip.scroll.getHorizontalScrollBar().isVisible()).isTrue();
                 assertThat(tip.scroll.getVerticalScrollBar().isVisible()).isTrue();
+
+                TooltipTestSupport text = render(textOnly);
+                assertThat(text.tooltip.getWidth()).isEqualTo(Math.min(limit, width));
+                assertThat(text.scroll.getHorizontalScrollBar().isVisible()).isFalse();
+                if (limit < width)
+                    assertThat(text.lineStarts(words).size()).isGreaterThan(screenWide.lineStarts(words).size());
+                else
+                    assertThat(text.lineStarts(words)).isEqualTo(screenWide.lineStarts(words));
             }
         });
     }
@@ -142,13 +200,17 @@ public class FreeplaneTooltipTest extends MapViewTitleTestSupport {
         when(controller.getViewerFactory()).thenReturn(factory);
         when(factory.accept(uri)).thenReturn(true);
         SwingUtilities.invokeAndWait(() -> {
-            limits(Integer.MAX_VALUE, 160);
+            lengthLimits("100000 px", "160 px");
             GraphicsConfiguration config = GraphicsEnvironment.getLocalGraphicsEnvironment()
                     .getDefaultScreenDevice().getDefaultConfiguration();
             FreeplaneTooltip tip = new FreeplaneTooltip(config, FreeplaneTooltip.TEXT_HTML, true);
             tip.setTipText(uri.toString());
             assertThat(tip.getPreferredSize()).isEqualTo(new Dimension(config.getBounds().width - 80, 160));
+            lengthLimits("240 px", "100000 px");
+            FreeplaneTooltip tall = new FreeplaneTooltip(config, FreeplaneTooltip.TEXT_HTML, true);
+            tall.setTipText(uri.toString());
+            assertThat(tall.getPreferredSize()).isEqualTo(new Dimension(240, config.getBounds().height - 80));
         });
-        verify(factory).createViewer(eq(uri), any(Dimension.class));
+        verify(factory, times(2)).createViewer(eq(uri), any(Dimension.class));
     }
 }

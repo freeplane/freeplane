@@ -64,13 +64,13 @@ public class FreeplaneTooltip extends JToolTip {
 
     private Dimension tooltipSize(int screenWidth) {
         int screenHeight = graphicsConfiguration.getBounds().height - 80;
-        return new Dimension(Math.min(screenWidth, getIntProperty("toolTipManager.max_tooltip_width")),
-                Math.min(screenHeight, getIntProperty("toolTipManager.max_tooltip_height")));
+        return new Dimension(Math.min(screenWidth, tooltipLimit("toolTipManager.max_tooltip_width")),
+                Math.min(screenHeight, tooltipLimit("toolTipManager.max_tooltip_height")));
     }
 
-	private int getIntProperty(String propertyName) {
-		return ResourceController.getResourceController().getIntProperty(propertyName, Integer.MAX_VALUE);
-	}
+    private int tooltipLimit(String propertyName) {
+        return Math.max(1, ResourceController.getResourceController().getLengthProperty(propertyName));
+    }
 
 	@Override
     public Dimension getPreferredSize() {

@@ -1019,8 +1019,7 @@ public class StylesPanelPreviewTest {
         final IStyle style = longSections("Inspect", 12);
         final ResourceController resources = ResourceController.getResourceController();
         when(resources.getBooleanProperty("show_node_tooltips")).thenReturn(false);
-        when(resources.getIntProperty("toolTipManager.max_tooltip_height", Integer.MAX_VALUE)).thenReturn(300);
-        when(resources.getIntProperty("toolTipManager.max_tooltip_width", Integer.MAX_VALUE)).thenReturn(600);
+        TooltipTestSupport.limits(600, 300);
 
         SwingUtilities.invokeAndWait(() -> {
             final JFrame frame = new JFrame();
