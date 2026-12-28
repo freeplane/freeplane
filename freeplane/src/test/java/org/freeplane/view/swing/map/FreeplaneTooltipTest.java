@@ -11,6 +11,7 @@ import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.GraphicsConfiguration;
 import java.awt.GraphicsEnvironment;
+import java.awt.Rectangle;
 import java.net.URI;
 import java.util.Collections;
 
@@ -18,6 +19,7 @@ import javax.swing.JEditorPane;
 import javax.swing.JLabel;
 import javax.swing.JViewport;
 import javax.swing.SwingUtilities;
+import javax.swing.text.StyledDocument;
 
 import org.freeplane.api.LengthUnit;
 import org.freeplane.core.ui.components.UITools;
@@ -156,6 +158,45 @@ public class FreeplaneTooltipTest extends MapViewTitleTestSupport {
             assertThat(render(html).tooltip.getPreferredSize()).isEqualTo(new Dimension(1, 100));
             lengthLimits("200 px", "0 px");
             assertThat(render(html).tooltip.getPreferredSize()).isEqualTo(new Dimension(200, 1));
+        });
+    }
+
+    @Test
+    public void keepsFontScaleLocalToEachTooltip() throws Exception {
+        String html = "<html><span style='font-size:14pt'>Sample</span></html>";
+        Rectangle screen = new Rectangle(1200, 900);
+        SwingUtilities.invokeAndWait(() -> {
+            limits(700, 500);
+            float globalScale = UITools.FONT_SCALE_FACTOR;
+            double pointFactor = LengthUnit.pt.factor();
+
+            TooltipTestSupport uut = render(html, screen, 1100, 1f);
+            assertThat(sampleFontSize(uut)).isEqualTo(14);
+            assertThat(sampleFontSize(render(html, screen, 1100, 1.5f))).isEqualTo(21);
+            assertThat(sampleFontSize(render(html, screen, 1100, 1f))).isEqualTo(14);
+            assertThat(sampleFontSize(uut)).isEqualTo(14);
+            assertThat(UITools.FONT_SCALE_FACTOR).isEqualTo(globalScale);
+            assertThat(LengthUnit.pt.factor()).isEqualTo(pointFactor);
+        });
+    }
+
+    private int sampleFontSize(TooltipTestSupport uut) {
+        StyledDocument document = (StyledDocument) uut.editor.getDocument();
+        int offset = uut.text().indexOf("Sample");
+        assertThat(offset).isNotNegative();
+        return document.getFont(document.getCharacterElement(offset).getAttributes()).getSize();
+    }
+
+    @Test
+    public void limitsTextToTheSuppliedScreen() throws Exception {
+        String html = "<html>" + String.join("", Collections.nCopies(20, "<p>" + TEXT + "</p>")) + "</html>";
+        Rectangle screen = new Rectangle(800, 400);
+        SwingUtilities.invokeAndWait(() -> {
+            limits(1000, 1000);
+            for (float fontScale : new float[] {1f, 1.5f}) {
+                TooltipTestSupport uut = render(html, screen, 390, fontScale);
+                assertThat(uut.tooltip.getSize()).isEqualTo(new Dimension(390, 320));
+            }
         });
     }
 

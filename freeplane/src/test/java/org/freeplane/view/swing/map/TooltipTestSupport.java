@@ -56,6 +56,16 @@ public final class TooltipTestSupport {
     public static TooltipTestSupport render(String html) {
         FreeplaneTooltip tip = new FreeplaneTooltip(GraphicsEnvironment.getLocalGraphicsEnvironment()
                 .getDefaultScreenDevice().getDefaultConfiguration(), FreeplaneTooltip.TEXT_HTML, false);
+        return render(tip, html);
+    }
+
+    static TooltipTestSupport render(String html, Rectangle screenBounds, int usableWidth, float fontScale) {
+        FreeplaneTooltip tip = new FreeplaneTooltip(FreeplaneTooltip.TEXT_HTML, false,
+                () -> screenBounds, () -> usableWidth, fontScale);
+        return render(tip, html);
+    }
+
+    private static TooltipTestSupport render(FreeplaneTooltip tip, String html) {
         tip.setTipText(html);
         tip.setSize(tip.getPreferredSize());
         tip.doLayout();

@@ -26,7 +26,7 @@ class TextualTooltipRendererFactory {
             JScrollPane.HORIZONTAL_SCROLLBAR_AS_NEEDED);
 
     TextualTooltipRendererFactory(String contentType, URL baseUrl, String tipText, JComponent component,
-            ComponentOrientation orientation, Dimension limit, boolean honorDisplayProperties) {
+            ComponentOrientation orientation, Dimension limit, boolean honorDisplayProperties, float fontScale) {
         tip.setContentType(contentType);
         tip.putClientProperty(JEditorPane.HONOR_DISPLAY_PROPERTIES, honorDisplayProperties);
         tip.setComponentOrientation(orientation);
@@ -44,7 +44,7 @@ class TextualTooltipRendererFactory {
         if (FreeplaneTooltip.TEXT_HTML.equals(contentType)) {
             View root = tip.getUI().getRootView(tip);
             int editorInsetsAndCaret = emptyEditorWidth - (int) root.getPreferredSpan(View.X_AXIS);
-            configureHtml(baseUrl, Math.max(1, viewportWidth - editorInsetsAndCaret));
+            configureHtml(baseUrl, Math.max(1, viewportWidth - editorInsetsAndCaret), fontScale);
         }
         try {
             layoutText(tipText, limit, viewportWidth);
@@ -58,8 +58,8 @@ class TextualTooltipRendererFactory {
         }
     }
 
-    private void configureHtml(URL baseUrl, int availableWidth) {
-        tip.setEditorKit(SynchronousScaledEditorKit.createForTooltip(availableWidth));
+    private void configureHtml(URL baseUrl, int availableWidth, float fontScale) {
+        tip.setEditorKit(SynchronousScaledEditorKit.createForTooltip(availableWidth, fontScale));
         HTMLDocument document = (HTMLDocument) tip.getDocument();
         document.setBase(baseUrl);
         document.setPreservesUnknownTags(false);

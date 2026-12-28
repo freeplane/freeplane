@@ -40,6 +40,7 @@ public class HtmlLayoutTestSupport {
         BufferedImage image = new BufferedImage(component.getWidth(), component.getHeight(), BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = image.createGraphics();
         try {
+            g.setClip(0, 0, image.getWidth(), image.getHeight());
             component.paint(g);
         }
         finally {

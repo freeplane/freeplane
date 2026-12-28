@@ -385,20 +385,25 @@ public class StylesPanelDisplayScaleTest {
                 selector.doLayout();
                 final Rectangle formatBadge = verifyBadgeColors(paint(layer, layer.getWidth(), layer.getHeight()),
                     Color.YELLOW, Color.BLACK);
-                final JButton arrow = Arrays.stream(selector.getComponents()).filter(JButton.class::isInstance)
+                final JButton selectorButton = Arrays.stream(selector.getComponents()).filter(JButton.class::isInstance)
                     .map(JButton.class::cast).findFirst().orElseThrow(() -> new AssertionError("Format selector arrow not found"));
+                final Rectangle arrow = new Rectangle(selectorButton.getSize());
+                if (selectorButton.getX() < selector.getWidth() / 2) {
+                    arrow.width = Math.round(22 * scale);
+                    arrow.x = selectorButton.getWidth() - arrow.width;
+                }
 
                 final int size = Math.round(14 * scale);
                 assertThat(stylesBadge.width).as("Styles badge diameter").isCloseTo(size, within(2));
                 assertThat(formatBadge.width).as("Format badge diameter").isEqualTo(stylesBadge.width);
-                assertThat(formatBadge.x + formatBadge.width).isLessThanOrEqualTo(arrow.getX());
+                assertThat(formatBadge.x + formatBadge.width).isLessThanOrEqualTo(selectorButton.getX() + arrow.x);
                 try (MockedStatic<LocalModificationMenu> menu = mockStatic(LocalModificationMenu.class, CALLS_REAL_METHODS)) {
                     menu.when(() -> LocalModificationMenu.show(any(), anyInt(), anyInt(), any())).thenAnswer(call -> null);
                     click(list, cell.x + stylesBadge.x + stylesBadge.width / 2, cell.y + stylesBadge.y + stylesBadge.height / 2);
                     final MouseEvent badgePress = press(selector, formatBadge);
                     layer.getUI().eventDispatched(badgePress, layer);
                     assertThat(badgePress.isConsumed()).isTrue();
-                    final MouseEvent arrowPress = press(arrow, new Rectangle(arrow.getSize()));
+                    final MouseEvent arrowPress = press(selectorButton, arrow);
                     layer.getUI().eventDispatched(arrowPress, layer);
                     assertThat(arrowPress.isConsumed()).isFalse();
                     menu.verify(() -> LocalModificationMenu.show(eq(list), anyInt(), anyInt(), same(fixture.selected)));

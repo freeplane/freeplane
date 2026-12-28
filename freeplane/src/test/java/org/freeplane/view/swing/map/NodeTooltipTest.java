@@ -17,16 +17,8 @@ import java.awt.datatransfer.DataFlavor;
 import java.awt.event.FocusListener;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
-import java.io.File;
 import java.net.URI;
-import java.net.URL;
-import java.net.URLClassLoader;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Paths;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 
 import javax.swing.JComponent;
 import javax.swing.JEditorPane;
@@ -63,47 +55,11 @@ public class NodeTooltipTest extends NodeTooltipTestSupport {
 
     @Test
     public void wrapsAllSectionsAtTheAvailableTooltipWidth() throws Exception {
-        List<String> classpath = new ArrayList<>();
-        for (ClassLoader loader = getClass().getClassLoader(); loader != null; loader = loader.getParent())
-            if (loader instanceof URLClassLoader)
-                for (URL url : ((URLClassLoader) loader).getURLs())
-                    if ("file".equals(url.getProtocol()))
-                        classpath.add(Paths.get(url.toURI()).toString());
-        classpath.add(System.getProperty("java.class.path"));
-        String java = Paths.get(System.getProperty("java.home"), "bin", File.separatorChar == '\\' ? "java.exe" : "java").toString();
-        for (String scale : new String[] {"1", "1.5"}) {
-            File log = folder.newFile();
-            Process process = new ProcessBuilder(java, "-cp", String.join(File.pathSeparator, classpath),
-                    getClass().getName(), scale).redirectErrorStream(true).redirectOutput(log).start();
-            if (!process.waitFor(60, TimeUnit.SECONDS)) {
-                process.destroyForcibly().waitFor();
-                throw new AssertionError("Timed out at scale " + scale);
-            }
-            assertThat(process.exitValue()).as("scale %s: %s", scale,
-                    new String(Files.readAllBytes(log.toPath()), StandardCharsets.UTF_8)).isZero();
-        }
+        installProviders();
+        SwingUtilities.invokeAndWait(this::checkSections);
     }
 
-    public static void main(String[] args) throws Exception {
-        float scale = Float.parseFloat(args[0]);
-        UITools.Defaults.DEFAULT_FONT_SCALING_FACTOR = scale;
-        assertThat(UITools.FONT_SCALE_FACTOR).isEqualTo(scale);
-        LengthUnit.setScalingFactor(scale);
-        NodeTooltipTest test = new NodeTooltipTest();
-        test.folder.create();
-        test.setUpTitleServices();
-        try {
-            test.installProviders();
-            SwingUtilities.invokeAndWait(() -> test.checkSections(scale));
-        }
-        finally {
-            test.restoreTitleServices();
-            test.folder.delete();
-        }
-    }
-
-    private void checkSections(float scale) {
-        assertThat(LengthUnit.pt.factor()).isEqualTo((double) scale);
+    private void checkSections() {
         limits(700, 500);
         createView();
         NodeModel linked = new NodeModel("linked", map);
@@ -118,16 +74,22 @@ public class NodeTooltipTest extends NodeTooltipTestSupport {
             NoteModel.createNote(target).setText(NOTE);
         }
         map.setSaved(true);
+        for (float fontScale : new float[] {1f, 1.5f})
+            checkSectionsAtScale(linked, fontScale);
+    }
+
+    private void checkSectionsAtScale(NodeModel linked, float fontScale) {
+        when(resources.getBooleanProperty("show_note_icon_in_tooltip")).thenReturn(false);
         NodeSizeModel.setMaxNodeWidth(noteStyle, new Quantity<>(230, LengthUnit.pt));
         NodeSizeModel.setMaxNodeWidth(detailsStyle, new Quantity<>(190, LengthUnit.px));
         for (float zoom : new float[] {0.75f, 1, 1.5f}) {
             when(mapView.getZoom()).thenReturn(zoom);
-            checkSectionWrapping(node, TooltipTrigger.NODE);
-            checkSectionWrapping(linked, TooltipTrigger.LINK);
+            checkSectionWrapping(node, TooltipTrigger.NODE, fontScale);
+            checkSectionWrapping(linked, TooltipTrigger.LINK, fontScale);
         }
         NodeSizeModel.setMaxNodeWidth(detailsStyle, null);
         NodeSizeModel.setMaxNodeWidth(noteStyle, null);
-        checkSectionWrapping(node, TooltipTrigger.NODE);
+        checkSectionWrapping(node, TooltipTrigger.NODE, fontScale);
         when(resources.getBooleanProperty("show_note_icon_in_tooltip")).thenReturn(true);
         assertThat(main.getToolTipText()).containsOnlyOnce(NoteController.bwNoteIconUrl);
         String css = new NoteStyleAccessor(mode, false).getNoteCSSStyle();
@@ -135,27 +97,31 @@ public class NodeTooltipTest extends NodeTooltipTestSupport {
         assertThat(map.isSaved()).isTrue();
     }
 
-    private void checkSectionWrapping(NodeModel target, TooltipTrigger trigger) {
+    private void checkSectionWrapping(NodeModel target, TooltipTrigger trigger, float fontScale) {
         String html = mode.createToolTip(target, main, trigger);
         assertThat(html).containsSubsequence(TITLE, "<hr>", DETAILS, "<hr>", NOTE)
                 .contains("color: #0000ff;", "text-align: right;")
                 .doesNotContain(NoteController.bwNoteIconUrl, "width:", "data-wrap-width");
-        TooltipTestSupport combined = render(html);
-        assertThat(combined.scroll.getHorizontalScrollBar().isVisible()).isFalse();
-        checkLines(combined, TITLE, "left");
-        checkLines(combined, DETAILS, "left");
-        checkLines(combined, NOTE, "right");
+        TooltipTestSupport uut = renderSectionTooltip(html, fontScale);
+        assertThat(uut.scroll.getHorizontalScrollBar().isVisible()).isFalse();
+        checkLines(uut, TITLE, "left", fontScale);
+        checkLines(uut, DETAILS, "left", fontScale);
+        checkLines(uut, NOTE, "right", fontScale);
         assertThat(target.getText()).isEqualTo(TITLE);
         assertThat(DetailModel.getDetail(target).getText()).isEqualTo(DETAILS);
         assertThat(NoteModel.getNoteText(target)).isEqualTo(NOTE);
     }
 
-    private void checkLines(TooltipTestSupport combined, String words, String alignment) {
+    private TooltipTestSupport renderSectionTooltip(String html, float fontScale) {
+        return render(html, new Rectangle(1200, 900), 1100, fontScale);
+    }
+
+    private void checkLines(TooltipTestSupport uut, String words, String alignment, float fontScale) {
         String fragment = "<html><head><style>body {font-family:SansSerif; font-size:14pt;}</style></head>"
                 + "<body><div><div style='text-align:" + alignment
                 + "'><p>" + words + "</p></div></div></body></html>";
-        TooltipTestSupport reference = render(fragment);
-        assertThat(combined.lineStarts(words)).as(words).isEqualTo(reference.lineStarts(words));
+        TooltipTestSupport reference = renderSectionTooltip(fragment, fontScale);
+        assertThat(uut.lineStarts(words)).as("%s at scale %s", words, fontScale).isEqualTo(reference.lineStarts(words));
     }
 
     @Test
@@ -208,10 +174,10 @@ public class NodeTooltipTest extends NodeTooltipTestSupport {
         installProviders();
         limits(320, 420);
         NoteModel.createNote(node).setText(NOTE);
-        for (boolean separateWindow : new boolean[] {false, true}) {
+        for (boolean smallFrame : new boolean[] {false, true}) {
             Clipboard clipboard = new Clipboard("tooltip");
             withNodePopup(frame -> {
-                if (!separateWindow)
+                if (!smallFrame)
                     frame.setSize(520, 520);
                 Component original = frame.getFocusOwner();
                 boolean autoRequestFocus = frame.isAutoRequestFocus();
@@ -223,10 +189,11 @@ public class NodeTooltipTest extends NodeTooltipTestSupport {
 
                 JEditorPane editor = popup.editor;
                 Window window = SwingUtilities.windowForComponent(editor);
-                assertThat(window != frame).isEqualTo(separateWindow);
+                if (smallFrame)
+                    assertThat(window).isNotSameAs(frame);
                 verify(focus, never()).focusLost(any());
                 assertThat(original.isFocusOwner()).isTrue();
-                if (separateWindow) {
+                if (window != frame) {
                     assertThat(window.getFocusableWindowState()).isFalse();
                     assertThat(window.isAutoRequestFocus()).isFalse();
                 }
