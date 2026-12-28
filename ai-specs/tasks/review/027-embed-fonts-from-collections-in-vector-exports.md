@@ -1,12 +1,13 @@
 # Task: Embed fonts from collections in vector exports
 
 - **Task Identifier:** 2026-12-28-font-collections
-- **Scope:** Upgrade the vector export libraries, then assess the cost and
-  coverage of discovering faces in TrueType and OpenType collections
-  (`.ttc` and `.otc`) on macOS. The goal is to embed eligible faces in
-  SVG, Dynamic SVG (HTML) and PDF and include eligible families in the
-  shared replacement font list. Collection support itself is not part
-  of the upgrade or investigation.
+- **Status:** in-progress
+- **Scope:** After the library upgrade and macOS discovery measurements,
+  support eligible static TrueType and CFF faces in both `.ttc` and
+  `.otc` collections. Offer eligible families in the shared replacement
+  list. Embed only the faces used by SVG, Dynamic SVG (HTML) and PDF,
+  never the collection file. Move FOP binding checks and verification
+  of the finished PDF from production to integration tests.
 - **Motivation:** Java can display a font on macOS without exposing its
   file path. Directory discovery skips collections such as Helvetica
   and Menlo. A label can therefore lose selectable text in PDF even
@@ -27,6 +28,18 @@
   out of Java-only mode. Load only requested faces, recheck their
   identity and embedding rights and keep extraction separate from
   optional SVG subsetting.
+  - Keep catalog lookup metadata-only. Identify a collection member by
+    its source file, member index and expected OpenType PostScript name.
+    A shared internal CFF name is not proof of a shared source face.
+  - In production, validate the source face, format and embedding
+    rights. Keep explicit aliases, full PDF embedding, normal export
+    error handling, temporary file cleanup and atomic publication.
+    Remove `PdfExportFonts.verifyBindings` and `verifyEmbeddedFaces`
+    from production. Do not reopen the generated PDF to verify fonts.
+  - In integration tests, check each alias's FOP binding, source URI
+    and full embedding mode. Verify selectable text and compare each
+    run's embedded program with the expected standalone bytes. Checking
+    names or just the set of embedded programs cannot detect swaps.
   - For both baselines and the collection trial, keep the Mac, JDK,
     installed fonts, profile, map and discovery settings fixed. Measure
     the startup replacement list separately from cold and warm export
@@ -36,15 +49,130 @@
   between the replacement list and all three exporters. They expect a
   standalone font program for each selected face. Finding a face does
   not establish that it can be extracted and embedded correctly.
+- **Research:**
+
+  **Extracting one member.** A separate macOS experiment used the
+  upgraded libraries and the 373 additional candidates from the
+  discovery trial. Extraction was not part of the discovery timings.
+
+  - FontBox's `TrueTypeCollection.processAllFontHeaders` supplied the
+    member order and PostScript names. `TrueTypeCollection(File)` buffers
+    the collection, and a member's `getOriginalData()` still starts with
+    `ttcf`. It is not a standalone font stream.
+  - The experiment used PDFBox IO's `RandomAccessReadBufferedFile` to
+    read the selected member's table directory. Offsets refer to the
+    start of the collection, including for shared tables. It copied
+    only referenced tables, omitting the invalidated `DSIG` signature.
+    For Helvetica-Bold and KohinoorDevanagari-Regular, repacking tables
+    read with FontBox's `getTableBytes` produced identical bytes.
+  - A version of `SvgTrueTypeSubset.writeFont` that also accepts `OTTO`
+    instead of always writing the TrueType signature rebuilt the sorted
+    directory, padding, offsets, checksums and `head.checkSumAdjustment`.
+    No glyphs were removed or renumbered.
+  - For 122 faces, Java returned a different PostScript name after a
+    plain table copy, e.g. `Menlo Bold` instead of `Menlo-Bold`. Adding
+    the missing Windows English `name` ID 6 record (3, 1, 0x0409) in
+    UTF-16BE from the existing Mac Roman ID 6 (1, 0, 0) preserved the
+    original identity without guessing from a display name.
+  - 100 TrueType faces lacked a Microsoft `cmap` record needed by FOP.
+    The experiment pointed a missing (3, 1) or (3, 10) record at the
+    existing Unicode format 4 or 12 subtable respectively. It preserved
+    the mappings. The two compatibility groups overlap.
+  - After these adjustments, all 313 TrueType and 60 CFF faces passed
+    the structural and checksum checks. FontBox confirmed the expected
+    PostScript name, weight, italic flag and embedding rights. Java's
+    `Font.createFont` returned the expected PostScript name for all 373.
+
+  **Single-face export results.** Each row used a separate export.
+  Sizes are bytes before optional SVG subsetting or PDF compression.
+
+  | OpenType PostScript name | Collection | Standalone |
+  |---|---:|---:|
+  | Helvetica | 2,369,592 | 421,732 |
+  | Helvetica-Bold | 2,369,592 | 443,248 |
+  | Menlo-Regular | 2,156,036 | 630,468 |
+  | Menlo-Bold | 2,156,036 | 605,364 |
+  | KohinoorDevanagari-Regular | 1,400,200 | 279,308 |
+  | KohinoorDevanagari-Bold | 1,400,200 | 288,260 |
+  | AppleSDGothicNeo-Bold | 55,373,848 | 3,155,712 |
+  | HiraMinProN-W3 | 19,409,608 | 9,578,592 |
+
+  - SVG CSS and the Dynamic SVG manifest contained the exact standalone
+    bytes in all eight cases. Seven passed the existing PDF verifier.
+    For `AppleSDGothicNeo-Bold`, FOP reported `AppleSDGothicNeoB`, the
+    internal name in the CFF Name INDEX.
+  - An experimental verifier checked the OpenType name against Java and
+    read the expected CFF name with FontBox for FOP and PDF. It retained
+    the alias, URI, full embedding and byte checks. All eight passed;
+    PDFBox extracted `Map42` from each PDF.
+  - These checks did not cover two faces in one PDF, full map export,
+    visual rendering, Windows or actual `.otc` files. Both outline
+    formats occurred in `.ttc` files on this Mac.
+
+  **CFF names in PDF.** Of the 60 additional CFF faces, 31 had an
+  internal name different from their OpenType PostScript name. Eight
+  internal names each identified two distinct OpenType faces:
+
+  | CFF Name INDEX | OpenType PostScript names |
+  |---|---|
+  | TamilGranthaBrahmiSangamMN-Bold | GranthaSangamMN-Bold, TamilSangamMN-Bold |
+  | TamilGranthaBrahmiSangamMN-Regular | GranthaSangamMN-Regular, TamilSangamMN |
+  | ITFDevanagari-Bold | ITFDevanagari-Bold, ITFDevanagariMarathi-Bold |
+  | ITFDevanagari-Regular | ITFDevanagari-Book, ITFDevanagariMarathi-Book |
+  | ITFDevanagari-Semibold | ITFDevanagari-Demi, ITFDevanagariMarathi-Demi |
+  | ITFDevanagari-Light | ITFDevanagari-Light, ITFDevanagariMarathi-Light |
+  | ITFDevanagari-Medium | ITFDevanagari-Medium, ITFDevanagariMarathi-Medium |
+  | SignPainter-HouseScript | SignPainter-HouseScript, SignPainter-HouseScriptSemibold |
+
+  The [OpenType naming specification](https://learn.microsoft.com/en-us/typography/opentype/spec/name)
+  permits multiple faces to share a CFF table. Both Sangam pairs and
+  all five Devanagari pairs reference the same CFF offset and length
+  within each pair. The Devanagari faces have separate `cmap` tables.
+  The SignPainter faces instead have distinct CFF programs (94,924
+  and 116,448 bytes) with the same internal name.
+
+  `SvgExportText` assigns a distinct alias to each used face. FOP 2.12's
+  `PDFResources.addFonts` passes the used-font key and the embedding
+  name separately to `PDFFactory.makeFont`. The factory looks up the
+  resource by key. In contrast, `PdfExportFonts.verifyEmbeddedFaces`
+  looks up one expected face per name. Simply switching that map to
+  CFF names would overwrite one face of a pair.
+
+  **Two faces with the same CFF name in one PDF.** A separate probe
+  used Freeplane's `PdfExportFonts.configuration()` with the unmodified
+  FOP 2.12 `PDFTranscoder`, without either Freeplane verification hook.
+  Automatic font lookup and text stroking were off. Each extracted
+  face had its own alias and full embedding enabled.
+
+  - For each pair above, vary registration order and first use
+    independently. Alternate the two aliases across four SVG text runs
+    on one page. Use `A1`, `B2`, `C3`, `D4` for SignPainter and Sangam,
+    and `०१`, `२३`, `४५`, `६७` for Devanagari.
+  - In all 32 PDFs, FOP assigned two distinct resources (`F15`, `F16`)
+    with the same base font name. PDFBox 3.0.8 extracted all labels.
+    For every character in all 128 runs, its PDF font resource contained
+    the exact standalone bytes for the requested face. Reversing either
+    order produced no swaps. This included SignPainter's two different
+    outline programs as well as the seven pairs sharing outlines.
+  - The probe checked resource selection and text extraction, not
+    visual rendering, complex script shaping or a full Freeplane map.
+    No renaming, exclusion or conversion to outlines was needed.
 - **Analysis:**
   - Measure discovery before and after upgrading the libraries so that
     the later trial can distinguish the cost of collection discovery
     from the effect of the upgrade.
-  - Review the macOS measurements before deciding whether to implement
-    collection support because the cost of scanning these files is unknown.
-  - Defer the collection implementation breakdown until the findings
-    are accepted so that each later change can deliver usable export
-    behavior.
+  - Include both collection suffixes because the member's tables, not
+    the filename, distinguish TrueType from CFF outlines.
+  - Keep extraction on demand because the measured discovery cost
+    covered headers only, not loading hundreds of complete programs.
+  - Keep full-face extraction independent of subsetting so that a face
+    that permits embedding but forbids subsetting remains usable.
+  - Distinguish the OpenType face name from the internal CFF name
+    because Java and FOP can report different names for the same bytes.
+  - Verify FOP bindings and embedded programs in integration tests
+    because the production name check can reject valid faces and
+    rereading every PDF duplicates work. A silent substitution on an
+    untested system font will no longer be detected at runtime.
 
 ## Subtask: Upgrade the vector export libraries
 
