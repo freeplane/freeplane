@@ -30,14 +30,16 @@
   cross-export cache or FOP font auto-detection. Keep directory lookup
   out of Java-only mode. Load only requested faces, recheck their
   identity and embedding rights and keep extraction separate from
-  subsetting. Static SVG embeds the complete face. Dynamic SVG keeps
-  its own optional TrueType subsetting.
+  subsetting. Keep complete faces for layout. Leave the choice of
+  embedded bytes to each exporter. Dynamic SVG keeps its optional
+  TrueType subsetting. “Subset embedded fonts in static SVG exports”
+  can enable the same policy for static SVG before or after this task.
   - Keep catalog lookup metadata-only. Identify a collection member by
     its source file, member index and expected OpenType PostScript name.
     A shared internal CFF name is not proof of a shared source face.
   - Supply one complete, validated standalone program per used physical
     face to the PDF worker, after any compatibility corrections. Preserve
-    its OS/2 permissions. Never pass a collection or a Dynamic SVG
+    its OS/2 permissions. Never pass a collection or an SVG
     subset to FOP. The separate task “Subset embedded fonts in PDF
     exports” determines how much of each face goes into the PDF.
     Do not require that change or override the embedding mode here.
@@ -178,6 +180,9 @@
     covered headers only, not loading hundreds of complete programs.
   - Keep full-face extraction independent of subsetting so that a face
     that permits embedding but forbids subsetting remains usable.
+  - Keep synthesis independent of static SVG subsetting because
+    capture determines which characters use each face, not how the
+    exporter packages its bytes.
   - Separate the complete input to FOP from the final PDF program
     because a subset can change glyph numbers, names and encoding
     without changing which physical face the reader sees.
@@ -1560,7 +1565,9 @@
   request resolves to a heavier face or reloading a standalone font
   changes its reported PostScript name. Support synthetic bold,
   synthetic italic and their combination in SVG, Dynamic SVG and PDF
-  for standalone fonts and collection members. Cover face selection,
+  for original and replacement faces, standalone or from a collection.
+  Keep Java's shaped outlines when positioning synthetic styles as
+  selectable text would break shaping. Cover face selection,
   layout and exported text with regression tests. Keep Bradley Hand
   labels selectable even with Arial configured as the replacement.
   Verify the embedded face for plain and bold in PDF and check the
@@ -1578,7 +1585,10 @@
   without further thickening. In another label Java uses the same
   regular face for four words: plain, synthetic bold, synthetic
   italic and both. The exported words stay selectable, keep their
-  emphasis and start at the positions used in the map.
+  emphasis and start at the positions used in the map. A replacement
+  with only a regular face keeps the same distinctions. Where a
+  letter and its accent must stay together, the reader sees the
+  shaped word even if it cannot be selected.
 - **Glossary:**
   - **Synthetic bold:** extra thickness drawn on a physical face.
     - Do not add it when the face is already bold.
@@ -1604,11 +1614,56 @@
   - Preserve the no-subsetting bit through standalone name correction
     and collection extraction. Derive permissions from the validated
     bytes, not discovery metadata, the requested style or a replaced face.
+  - Do not enable or disable character tracking, change either SVG
+    encoder or replace the static SVG task's payload tests. Synthesis
+    must work with complete faces and with permitted subsets.
 - **Briefing:** The three exporters in `freeplane_plugin_svg` share
-  font resolution before layout and SVG text capture during painting.
-  PDF uses that artwork as input to FOP. Dynamic SVG stores artwork
-  per node and supplies the embedded fonts through the HTML manifest.
+  `SvgExportText` during layout and Batik capture. The font measured
+  by Swing determines wrapping. The captured SVG determines what
+  the reader sees. Dynamic SVG stores artwork per node and fonts in
+  the HTML manifest. PDF passes the artwork and complete faces to FOP.
 - **Research:**
+
+  ```plantuml
+  @startuml
+  set separator none
+  package org.freeplane.plugin.svg {
+    class SvgExportFonts {
+      ~ findOriginal(Font): Face
+      ~ findReplacement(String, int): Face
+    }
+    class "SvgExportFonts.Face" as Face {
+      ~ javaFont: Font
+      ~ weight: int
+      ~ style: String
+      ~ bytes: byte[]
+      ~ allowsSubsetting: boolean
+      ~ derive(Font): Font
+    }
+    class FontCollection {
+      {static} ~ extract(Path, int): byte[]
+    }
+    class CollectionFontCompatibility {
+      {static} ~ completeRecords(Map<String, ByteBuffer>): void
+    }
+    class OpenTypeFontWriter {
+      {static} ~ write(int, Map<String, ByteBuffer>): byte[]
+    }
+    SvgExportFonts --> Face : loads and caches
+    SvgExportFonts --> FontCollection : reads selected member
+    FontCollection --> CollectionFontCompatibility : completes name and cmap
+    FontCollection --> OpenTypeFontWriter : rebuilds tables
+  }
+  @enduml
+  ```
+
+  At `471cd75fbc`, only collections use the compatibility code.
+  It adds a Windows English PostScript name from a valid Mac Roman
+  name and can supply missing Windows character mappings. Standalone
+  files go directly to FontBox and Java. FontBox exposes the parsed
+  tables and their bytes. FOP now subsets each permitted physical
+  face independently. The earlier measurements below predate that
+  change.
 
   ```plantuml
   @startuml
@@ -1675,6 +1730,30 @@
 
   ```plantuml
   @startuml
+  set separator none
+  package org.freeplane.plugin.svg {
+    class SvgExportText {
+      ~ resolve(Font): Font
+      ~ face(Font): Face
+      ~ canExportAsText(Font, String): boolean
+      ~ embeddedFamily(Font): String
+      ~ recordSelectableText(Face, Element): void
+    }
+    class "SvgExportFonts.Face" as Face {
+      ~ derive(Font): Font
+    }
+    class "ExportVectorGraphic.SVGExportGraphics2D" as Graphics {
+      + drawString(String, float, float): void
+      + drawString(AttributedCharacterIterator, float, float): void
+    }
+    Graphics --> SvgExportText : checks runs and assigns aliases
+    SvgExportText --> Face : associates layout font by identity
+  }
+  @enduml
+  ```
+
+  ```plantuml
+  @startuml
   participant SvgExportText as Text
   participant SvgExportFonts as Catalog
   participant "SvgExportFonts.Face" as Face
@@ -1709,6 +1788,20 @@
   `ExportPdfTest.outlinesIneligibleFontsWhenNoReplacementIsSelected`
   currently expects both a logical font and synthetic bold on Gentium
   to be outlines. Only the latter expectation changes for synthesis.
+
+  `ExportVectorGraphicTest` compares captured outlines with Java's
+  layout. `SvgExportFontLayoutTest` exercises both SVG exporters,
+  including wrapped HTML. `DynamicSvgBrowserTest` opens local exports
+  and checks font loading, selection and geometry. `ExportPdfTest`
+  now checks full and subset programs by label. Its positioned text
+  test supplies finished SVG without exercising selection or capture.
+
+  `SvgExportText.recordSelectableText` reads only direct text nodes
+  when tracking is enabled. Batik may put text inside a `tspan`.
+  The existing per-face character sets accumulate across runs.
+  At `471cd75fbc`, Dynamic SVG enables tracking and static SVG does
+  not. Neither recorder nor encoder needs to know how a run acquired
+  its emphasis.
 
   **Synthetic bold and oblique: export experiment.** Both effects
   survived static SVG, Dynamic SVG and PDF as selectable text. A stroke
@@ -1770,6 +1863,10 @@
     combining marks or bidirectional text. It does not establish that
     per-character positioning is safe for shaped text or that a shear
     reproduces a designed italic face.
+
+  `README.md` points to external user documentation. No project
+  glossary, living document list or architecture decision covering
+  font synthesis was found.
 - **Analysis:**
   - Keep the physical face even when Java selects a heavy face for a
     plain request because a difference in weight does not by itself
@@ -1779,6 +1876,246 @@
     formats without a second implementation in FOP.
   - Preserve Java's layout positions because a stroke thickens the
     visible glyphs without increasing their advances.
+  - Recognize synthetic italic by reversing and restoring Java's
+    requested style because a name suffix does not prove which
+    physical face Java used.
+  - Prefer a matching replacement face and synthesize missing styles
+    so that replacing a font does not discard emphasis.
+  - Position simple text explicitly. Keep Java's shaped outlines
+    when that positioning is unsafe because preserving the visible
+    text takes precedence over selection in those cases.
+- **Design:**
+
+  ```plantuml
+  @startuml
+  set separator none
+  package org.freeplane.plugin.svg {
+    class "<plain>**±**</plain> SvgExportFonts" as Fonts {
+      ~ <plain>**±**</plain> findOriginal(Font): Face
+      ~ <plain>**±**</plain> findReplacement(String, int): Face
+    }
+    class "<plain>**±**</plain> SvgExportFonts.Face" as Face {
+      ~ <plain>**=**</plain> javaFont: Font
+      ~ <plain>**=**</plain> weight: int
+      ~ <plain>**=**</plain> style: String
+      ~ <plain>**=**</plain> bytes: byte[]
+      ~ <plain>**=**</plain> allowsSubsetting: boolean
+      ~ <plain>**+**</plain> syntheticStyle(Font): int
+      ~ <plain>**±**</plain> derive(Font): Font
+    }
+    class "<plain>**±**</plain> FontCollection" as Collection {
+      {static} ~ <plain>**±**</plain> extract(Path, int): byte[]
+    }
+    class "<plain>**-**</plain> CollectionFontCompatibility" as Old {
+      {static} ~ <plain>**-**</plain> completeRecords(Map<String, ByteBuffer>): void
+    }
+    class "<plain>**+**</plain> OpenTypeFontCompatibility" as Compatibility {
+      {static} ~ <plain>**+**</plain> completeRecords(Map<String, ByteBuffer>): void
+      {static} ~ <plain>**+**</plain> correctStandaloneName(TrueTypeFont, int): byte[]
+    }
+    class "<plain>**=**</plain> OpenTypeFontWriter" as Writer {
+      {static} ~ <plain>**=**</plain> write(int, Map<String, ByteBuffer>): byte[]
+    }
+    Fonts --> Face : validates final bytes
+    Fonts --> Collection : extracts one member
+    Fonts --> Compatibility : standalone name mismatch
+    Collection --> Compatibility : completes member records
+    Collection --> Writer : extracted face
+    Compatibility --> Writer : corrected standalone face
+  }
+  @enduml
+  ```
+
+  - **Standalone names.** Reuse the collection compatibility code under
+    its new name. Only attempt correction when the selected standalone
+    bytes pass the signature, FontBox identity, style and rights checks
+    but Java reports a different PostScript name. Keep matching files
+    byte-for-byte unchanged. Never modify an installed file.
+  - From the already parsed static face, add only a missing Windows
+    English name ID 6 (3, 1, 0x0409) in UTF-16BE. Require an unambiguous,
+    valid Mac Roman ID 6 (1, 0, 0) equal to the expected PostScript
+    name. Do not infer identity from a family or display name, overwrite
+    a conflicting name, or repair unrelated tables. Use the same name
+    validation as for collections. Leave collection mapping corrections
+    unchanged.
+  - Rebuild the standalone program once with its original signature,
+    dropping the invalidated `DSIG`. Preserve the other tables including
+    OS/2 and character mappings. Recheck the final bytes with FontBox
+    and Java against the original candidate before caching. Require the
+    same permissions as the bytes just read. Invalid data, no applicable
+    correction or a remaining mismatch rejects that face without retry.
+
+  ```plantuml
+  @startuml
+  participant SvgExportText as Text
+  participant SvgExportFonts as Fonts
+  participant "java.awt.Font" as Java
+  participant "SvgExportFonts.Face" as Face
+  Text -> Fonts : findOriginal(requested)
+  alt Physical PostScript name in Java inventory
+    Fonts -> Fonts : validate the exact candidate
+  else Italic request absent from inventory
+    Fonts -> Java : clear italic, then restore it
+    Java --> Fonts : base and restored fonts
+    opt Same family and reversible selection
+      Fonts -> Fonts : validate upright base
+    end
+  end
+  Fonts --> Text : original or none
+  opt No eligible original and replacement configured
+    Text -> Fonts : findReplacement(family, style)
+    Fonts --> Text : matching face, partial match, regular or none
+  end
+  alt Physical face selected
+    Text -> Face : derive(requested)
+    Face -> Face : determine synthetic bold and synthetic italic
+    Face --> Text : layout font
+  else No face
+    Text -> Text : leave font for outlines
+  end
+  @enduml
+  ```
+
+  - **Original.** Logical fonts remain ineligible. Keep the physical
+    face Java selected, including an upright heavy face for a plain
+    request. Do not search for a different weight in its family. An
+    exact italic face takes precedence. An upright face returned under
+    its own name for an italic request needs synthetic italic. Keep
+    rejecting an italic face for an upright request.
+  - Try the italic round trip only for a missing inventory name, never
+    for a known but ambiguous, restricted, unreadable or rejected face.
+    Clear only `Font.ITALIC`, retaining bold and size. Require the base
+    and restored fonts to stay in the requested family, the restored
+    style and PostScript name to match the request, and the base name
+    to identify an eligible upright inventory face in that family.
+    Use the configured lookup mode without recursion or suffix parsing.
+  - **Replacement.** Keep the existing requirement for an eligible
+    upright weight-400 face. Prefer an eligible exact style, then a
+    face providing one requested style for bold italic, then regular.
+    Never introduce an unrequested style. Use existing weight rules
+    (bold at least 600, otherwise 400), distance from 700 and PostScript
+    name for deterministic ordering within a rank. Do not add a family
+    to the replacement list just because an original is usable.
+  - **Layout.** Represent the missing styles as AWT style bits. Bold
+    is missing only for a bold request below weight 600; italic only
+    for an italic request on an upright face. Derive the layout font
+    from the loaded face with only those bits, preserving the requested
+    size, transform and other non-family, non-style attributes. Keep
+    the existing identity association through layout. A second resolution
+    of the layout font must not select or style it again.
+
+  ```plantuml
+  @startuml
+  set separator none
+  package org.freeplane.plugin.svg {
+    class "<plain>**±**</plain> ExportVectorGraphic" as Export
+    class "<plain>**±**</plain> ExportVectorGraphic.SVGExportGraphics2D" as Graphics {
+      + <plain>**=**</plain> drawString(String, float, float): void
+      + <plain>**±**</plain> drawString(AttributedCharacterIterator, float, float): void
+    }
+    class "<plain>**=**</plain> SvgExportText" as Text {
+      ~ <plain>**=**</plain> resolve(Font): Font
+      ~ <plain>**=**</plain> face(Font): Face
+      ~ <plain>**=**</plain> canExportAsText(Font, String): boolean
+      ~ <plain>**=**</plain> embeddedFamily(Font): String
+      ~ <plain>**=**</plain> recordSelectableText(Face, Element): void
+    }
+    class "<plain>**±**</plain> SvgExportFonts.Face" as Face {
+      ~ <plain>**+**</plain> syntheticStyle(Font): int
+    }
+    class "<plain>**+**</plain> SvgSyntheticText" as Synthetic {
+      ~ <plain>**+**</plain> SvgSyntheticText(Font, int, Paint)
+      ~ <plain>**+**</plain> canPosition(String, FontRenderContext): boolean
+      ~ <plain>**+**</plain> apply(Element, float[], float): void
+    }
+    Export +-- Graphics : creates
+    Graphics --> Text : resolves face and alias
+    Text --> Face : remembers layout font
+    Graphics --> Face : checks missing styles
+    Graphics --> Synthetic : styles one text element
+  }
+  @enduml
+  ```
+
+  ```plantuml
+  @startuml
+  participant "ExportVectorGraphic.SVGExportGraphics2D" as Graphics
+  participant "java.awt.font.TextLayout" as Layout
+  participant SvgSyntheticText as Synthetic
+  participant SvgExportText as Text
+  Graphics -> Layout : measure the attributed line with resolved fonts
+  alt Unsafe to separate runs
+    Graphics -> Layout : draw whole line as shaped outlines
+  else Independent left-to-right runs
+    loop Each run in source order
+      Graphics -> Layout : leading caret positions
+      opt Synthetic bold or synthetic italic
+        Graphics -> Synthetic : canPosition(characters, context)
+      end
+      alt Unsafe synthetic run or ineligible text
+        Graphics -> Layout : draw shaped run at its line origin
+      else Selectable run
+        Graphics -> Graphics : capture single run with Batik
+        Graphics -> Text : embeddedFamily(font)
+        opt Missing styles
+          Graphics -> Synthetic : apply(text, positions, baseline)
+        end
+        loop Each text or tspan with its own face
+          Graphics -> Text : recordSelectableText(face, element)
+        end
+      end
+    end
+  end
+  @enduml
+  ```
+
+  - **Capture.** Use this flow only for lines with synthetic styles
+    in embedded SVG, embedded Dynamic SVG or selectable PDF. Keep
+    installed-font mode, shapes, unsupported attributes, missing
+    glyph handling and lines without synthesis on their existing paths.
+    A plain string and an attributed string share the run logic.
+    Read the physical face associated with the layout font, or the
+    direct original for a font painted without prior resolution.
+    Never substitute a different family during painting.
+  - Use the same render context, attributes and baseline as Java.
+    For each independently drawable run take its start from the whole
+    line, not the preceding SVG advance. For a synthetic run set the
+    SVG `x` list to the line origin plus each leading caret offset,
+    including spaces. Keep one selectable `text` element per run,
+    not one per character. Preserve whitespace, foreground, opacity,
+    decorations, clipping and existing transforms. Do not apply a
+    second position list or effect on child spans.
+  - **Safe placement.** Require left-to-right, independently positioned
+    characters. Compare Java's shaped glyphs with the simple mapping
+    in the same font and context: one glyph per character in order,
+    the same glyph codes and no vertical offsets or glyph transforms.
+    Reject combining sequences, surrogate pairs, joining controls,
+    variation selectors, enabled ligatures and non-increasing caret
+    positions. Do not split a cluster or a bidirectional line. When
+    a boundary is unsafe, draw the whole affected line using Java's
+    layout. Otherwise outline only the unsafe run and keep neighboring
+    selectable text. Reuse existing glyph paths and image fallback.
+  - **Synthetic bold.** Stroke in the actual run's fill color with
+    matching opacity, round joins and width `fontSize / 35` in local
+    artwork units. Resolve inherited foreground as well as an explicit
+    run color. If the paint cannot be reproduced, use Java's outlines.
+  - **Synthetic italic.** Compose a local horizontal shear
+    `matrix(1 0 -s 1 s*y 0)`, with `s = 0.2125` and baseline `y`.
+    Do not move the baseline or shear neighboring runs. Combine with
+    the stroke on the same element when both styles are missing.
+  - **SVG output.** Keep the physical style and weight in SVG and the
+    Dynamic SVG manifest. Use the existing recording hook for every
+    selectable `text` and `tspan` with its actual face. Accumulate all
+    plain and styled characters under that face, even across child
+    graphics. Never register faces or characters for outlines or
+    images. Leave tracking and byte selection to `ExportSvg`,
+    `ExportDynamicSvg` and `SvgExportText`. Neither merge order changes
+    the alias, text, positions or set of glyphs needed for display.
+  - **PDF output.** Pass positioned artwork with normal/400 aliases
+    and complete faces. Keep the per-face embedding policy from
+    “Subset embedded fonts in PDF exports”. Do not change preferences,
+    browser synthesis, FOP configuration or publication.
+  - **Living documents:** None affected
 - **Test specification:**
   - **Automated tests:**
     - **±** `org.freeplane.plugin.svg.SvgExportFontsTest`
@@ -1792,8 +2129,88 @@
         synthetic bold on the eligible regular member without relaxing
         the checks on missing or invalid metrics and embedding rights.
       - **+** `preservesEmbeddingFlagsWhenCorrectingStandaloneNames` —
-        Vary bit 8 on a Mac-only PostScript name fixture. Check the
-        corrected standalone bytes retain the original OS/2 flags.
+        Use `FontFixture` to omit only Windows name ID 6, keeping
+        Windows character mappings. Vary bit 8 and compare the result
+        with an independently prepared face. Check Java identity,
+        checksums, glyphs, OS/2 flags and unchanged source bytes.
+      - **+** `rejectsUnprovenStandaloneNames` — Refuse conflicting
+        Mac names, a different FontBox identity, a malformed record
+        or a mismatch that survives correction. A valid matching
+        original must not be rewritten.
+      - **+** `keepsHeavyFacesWithoutAddingBold` — For a standalone
+        face and a collection member at weights 600 and 700, plain
+        and bold use the same face without extra thickness. Below
+        600 only a bold request adds synthetic bold.
+      - **+** `recoversUprightFacesForReversibleItalicRequests` —
+        Control Java's derivation with test fonts whose reported
+        names do not follow a suffix convention. Preserve the bold
+        bit, family and size. Check the upright candidate, actual
+        italic precedence and same-name synthetic italic.
+      - **+** `rejectsUnverifiedItalicDerivations` — Reject family
+        changes, failed round trips and ineligible bases. A rejected
+        known name must not trigger a retry via another physical face.
+      - **±** `usesMatchingReplacementFaceOrRegular` — Replace the
+        plain-layout expectation. A regular-only replacement for
+        bold italic keeps the requested size and both synthetic
+        styles. Resolving the layout font again is idempotent.
+      - **±** `selectsTheMatchingCollectionStyleOrRegular` — Prefer
+        an exact style, then a matching partial style, then regular.
+        For bold italic with only regular and italic available use
+        the italic face and synthesize only bold. Keep the existing
+        plain, italic and bold checks.
+      - **=** `rechecksTheSelectedMemberBeforeEmbedding` — Reject
+        changes to the chosen member's identity, style or eligibility.
+    - **=** `org.freeplane.plugin.svg.FontCollectionTest`
+      - **=** `preservesTheMacPostScriptNameInJava` — The shared name
+        correction still yields the expected standalone member.
+      - **=** `sharesUnicodeMappingsWithFop` — Preserve collection
+        character mappings.
+      - **=** `rejectsInvalidCompatibilityRecords` — Invalid records
+        still prevent extraction.
+    - **±** `org.freeplane.plugin.svg.ExportVectorGraphicTest`
+      - **+** `positionsSyntheticStylesFromTheWholeLine` — Draw a
+        single string and a mixed attributed line using fixture fonts.
+        Compare character origins including spaces and the following
+        plain run with Java's styled layout. Check one alias, emphasis
+        only on the intended runs, inherited and explicit stroke color,
+        width, opacity, baseline shear and existing clip and transform.
+        Include a real italic face with no added slant.
+      - **+** `outlinesUnsafeSyntheticRunsWithoutSplittingClusters` —
+        Compare the captured paths with Java for a combining sequence
+        and ligature-enabled text. A separable plain neighbor stays
+        selectable. An inseparable or bidirectional line uses the
+        whole shaped layout. No outline-only face is embedded.
+      - **+** `keepsSyntheticBoldOutOfUnsupportedPaints` — A paint
+        that cannot supply a matching stroke uses Java's styled
+        outlines instead of a different text color.
+      - **=** `capturesEmbeddedFontsAcrossChildGraphics` — Keep face
+        sharing with ordinary attributed text.
+    - **±** `org.freeplane.plugin.svg.SvgExportFontLayoutTest`
+      - **+** `keepsStyledCharactersInBothSvgExports` — Use distinct
+        letters in plain, bold, italic and combined runs of one face
+        across child graphics. Use a sparse Gentium sample that yields
+        a smaller Dynamic SVG font. Decode CSS and manifest bytes by
+        alias. Verify glyphs, advances and outlines for characters
+        unique to each style, including a character only in a span.
+        Accept full or subset bytes in static SVG when permitted;
+        require the complete face in both formats when prohibited.
+        Check that an unused digit outline is absent from the subset.
+        Check selectable text and no duplicate or outline-only faces.
+      - **+** `wrapsSyntheticReplacementTextBeforeCapture` — Export
+        narrow mixed-style HTML with a regular-only replacement.
+        Choose a width where Java's synthetic bold advance changes
+        wrapping. Compare breaks, placement and fit in both formats
+        with styled Java layout and check the original view is restored.
+      - **=** `exportsOriginalTextAsShapesWithoutDiscoveringFonts` —
+        No lookup, synthesis or embedding for shapes.
+      - **=** `keepsExistingExportsWhenFontEmbeddingIsDisabled` —
+        Installed-font mode retains its original references.
+    - **±** `org.freeplane.plugin.svg.DynamicSvgBrowserTest`
+      - **+** `keepsSyntheticEmphasisSelectableInBothSvgExports` —
+        Open both local exports and wait for the embedded face to
+        load. Check selection, character origins, baseline and
+        visible thickening and slant against a plain control.
+        Compare within each browser, not across rasterizers.
     - **±** `org.freeplane.plugin.svg.ExportPdfTest`
       - **±** `outlinesIneligibleFontsWhenNoReplacementIsSelected` —
         Keep the logical label outlined. Check that plain and synthetic
@@ -1806,9 +2223,15 @@
         the independently prepared corrected face.
       - **+** `keepsSyntheticStylesSelectableWithOneEmbeddedFace` —
         Capture plain, synthetic bold, synthetic italic and combined
-        runs of one face. Check text, distinct visual effects, run
-        positions and resource reuse with and without the no-subsetting
-        flag. Use the same embedding checks as other PDF labels.
+        runs through the exporter, not hand-authored SVG. Use Gentium
+        and Inter separately. Check extracted text, distinct visual
+        effects, run positions and resource reuse with and without
+        the no-subsetting flag. Compare the rendered subset with
+        its full control and use the existing PDF label checks.
+      - **=** `preservesPositionedAndStyledTextWhenSubsetting` —
+        Publication preserves pre-positioned strokes and shears.
+      - **=** `outlinesAllTextWhenShapesAreEnabled` — No selectable
+        labels or embedded map fonts when shapes override embedding.
   - **Manual tests:**
     - On macOS, export `18. Enfermedades diarreicas agudas.mm` with
       shapes off and Arial as replacement. Check the plain and bold

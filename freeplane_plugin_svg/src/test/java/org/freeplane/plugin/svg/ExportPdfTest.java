@@ -409,13 +409,103 @@ public class ExportPdfTest {
             publish(exporter, pdf(), g, text);
             try (PDDocument result = result()) {
                 Labels labels = new Labels(result);
-                assertThat(labels.extracted.trim()).isEqualTo("alpha");
-                labels.assertUses("alpha", file);
+                assertThat(labels.extracted.split("\\R")).containsExactly("beta", "alpha");
+                labels.assertOnlyProgram(Files.readAllBytes(file));
                 BufferedImage image = new PDFRenderer(result).renderImage(0, UITools.FONT_SCALE_FACTOR);
                 assertThat(ink(image, 28)).isGreaterThan(50);
                 assertThat(ink(image, 62)).isGreaterThan(50);
             }
         }
+    }
+
+    @Test
+    public void preservesThePhysicalFaceForPlainAndBoldRequests() throws Exception {
+        Path replacement = fixture("Inter-Regular.otf");
+        for (int flags : new int[]{0, NO_SUBSETTING}) {
+            FontFixture original = FontFixture.macNameGentium().weight(700).embeddingFlags(flags);
+            FontFixture expected = FontFixture.compatibleGentium().weight(700).embeddingFlags(flags);
+            Path file = writeFace(original);
+            Font plain = expected.font().deriveFont(18f);
+            SvgExportFonts catalog = new SvgExportFonts(Arrays.asList(file.toUri(), replacement.toUri()),
+                    Arrays.asList(plain, font(replacement)));
+            SvgExportText text;
+            try (MockedStatic<SvgExportFonts> fonts = mockStatic(SvgExportFonts.class,
+                    call -> "discover".equals(call.getMethod().getName()) ? catalog : call.callRealMethod())) {
+                text = SvgExportText.forPdf(false, font(replacement).getFamily());
+            }
+            ExportPdf uut = new ExportPdf();
+            SVGGraphics2D g = uut.createSVGGraphics2D(new Dimension(240, 100), text);
+            g.setColor(Color.BLACK);
+            g.setFont(text.resolve(plain));
+            g.drawString("alpha", 10, 28);
+            g.setFont(text.resolve(plain.deriveFont(Font.BOLD)));
+            g.drawString("alpha", 10, 62);
+
+            publish(uut, pdf(), g, text);
+
+            try (PDDocument result = result()) {
+                Labels labels = new Labels(result);
+                assertThat(labels.extracted.split("\\R")).containsExactly("alpha", "alpha");
+                labels.assertOnlyProgram(expected.standalone());
+                assertThat(text.fontFaces()).hasSize(1);
+                assertThat(text.fontFaces().values().iterator().next().bytes).isEqualTo(expected.standalone());
+                BufferedImage image = new PDFRenderer(result).renderImage(0, UITools.FONT_SCALE_FACTOR);
+                assertThat(ink(image, 28)).isEqualTo(ink(image, 62));
+            }
+        }
+    }
+
+    @Test
+    public void keepsSyntheticStylesSelectableWithOneEmbeddedFace() throws Exception {
+        for (FontFixture fixture : Arrays.asList(FontFixture.gentium(), FontFixture.inter())) {
+            try (PDDocument full = syntheticLabels(fixture.embeddingFlags(NO_SUBSETTING));
+                    PDDocument subset = syntheticLabels(fixture.embeddingFlags(0))) {
+                assertSameArtwork(full, subset);
+                BufferedImage image = new PDFRenderer(subset).renderImage(0, UITools.FONT_SCALE_FACTOR * 4);
+                assertThat(darkPixels(image, 90)).isGreaterThan(darkPixels(image, 40));
+                assertThat(darkPixels(image, 190)).isGreaterThan(darkPixels(image, 140));
+                assertThat(leftEdge(image, 140)).isGreaterThan(leftEdge(image, 40));
+                assertThat(leftEdge(image, 190)).isGreaterThan(leftEdge(image, 90));
+            }
+        }
+    }
+
+    private PDDocument syntheticLabels(FontFixture fixture) throws Exception {
+        Path file = writeFace(fixture);
+        try (MockedStatic<SvgExportFonts> fonts = SvgExportFontLayoutTest.fontDiscovery(file.toUri())) {
+            ExportPdf uut = new ExportPdf();
+            SvgExportText text = SvgExportText.forPdf(false, "");
+            SVGGraphics2D g = uut.createSVGGraphics2D(new Dimension(240, 220), text);
+            g.setColor(Color.BLACK);
+            for (int style : new int[]{Font.PLAIN, Font.BOLD, Font.ITALIC, Font.BOLD | Font.ITALIC}) {
+                g.setFont(text.resolve(font(file).deriveFont(style, 32f)));
+                g.drawString("l alpha", 10, 40 + 50 * style);
+            }
+            publish(uut, pdf(), g, text);
+        }
+        PDDocument document = result();
+        Labels labels = new Labels(document);
+        assertThat(labels.extracted.split("\\R")).containsExactly("l alpha", "l alpha", "l alpha", "l alpha");
+        labels.assertOnlyProgram(fixture.standalone());
+        assertThat(document.getPage(0).getResources().getFontNames()).hasSize(1);
+        labels.assertFits(document);
+        return document;
+    }
+
+    private int darkPixels(BufferedImage image, int baseline) {
+        int count = 0;
+        for (int y = (baseline - 35) * 4; y < (baseline + 10) * 4; y++)
+            for (int x = 0; x < image.getWidth(); x++)
+                if ((image.getRGB(x, y) & 255) < 128)
+                    count++;
+        return count;
+    }
+
+    private int leftEdge(BufferedImage image, int baseline) {
+        for (int x = 0; x < image.getWidth(); x++)
+            if ((image.getRGB(x, (baseline - 14) * 4) & 255) < 128)
+                return x;
+        throw new AssertionError("Missing vertical stem at baseline " + baseline);
     }
 
     @Test

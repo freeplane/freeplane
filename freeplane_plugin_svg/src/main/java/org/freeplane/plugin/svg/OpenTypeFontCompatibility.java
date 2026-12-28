@@ -3,18 +3,39 @@ package org.freeplane.plugin.svg;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.Map;
 
 import org.apache.fontbox.ttf.NameRecord;
+import org.apache.fontbox.ttf.TTFTable;
+import org.apache.fontbox.ttf.TrueTypeFont;
 
-class CollectionFontCompatibility {
+class OpenTypeFontCompatibility {
     private static final int NAME_RECORD_SIZE = 12;
     private static final int ENCODING_RECORD_SIZE = 8;
     private static final int WINDOWS_BMP = 0x00030001;
     private static final int WINDOWS_FULL = 0x0003000a;
     private static final long WINDOWS_POSTSCRIPT_NAME = 0x0003000104090006L;
 
-    private CollectionFontCompatibility() {
+    private OpenTypeFontCompatibility() {
+    }
+
+    static byte[] correctStandaloneName(TrueTypeFont font, int signature) throws IOException {
+        Map<String, TTFTable> source = font.getTableMap();
+        if (source.containsKey("fvar") || source.containsKey("CFF2"))
+            throw new IOException("Unsupported font for name correction");
+        ByteBuffer names = ByteBuffer.wrap(font.getTableBytes(source.get("name")));
+        ByteBuffer corrected = completeNames(names);
+        if (corrected == names)
+            throw new IOException("No missing Windows PostScript name");
+        Map<String, ByteBuffer> tables = new HashMap<>();
+        tables.put("name", corrected);
+        for (Map.Entry<String, TTFTable> table : source.entrySet()) {
+            String tag = table.getKey();
+            if (!"DSIG".equals(tag) && !"name".equals(tag))
+                tables.put(tag, ByteBuffer.wrap(font.getTableBytes(table.getValue())));
+        }
+        return OpenTypeFontWriter.write(signature, tables);
     }
 
     static void completeRecords(Map<String, ByteBuffer> tables) throws IOException {

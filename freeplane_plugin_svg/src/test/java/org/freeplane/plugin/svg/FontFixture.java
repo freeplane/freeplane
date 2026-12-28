@@ -118,9 +118,19 @@ class FontFixture {
         return Arrays.copyOf(file.array(), nextTable);
     }
 
-    static FontFixture macGentium() throws IOException {
+    static FontFixture macNameGentium() throws IOException {
         FontFixture face = gentium();
         face.tables.put("name", gentiumNames(false));
+        return face;
+    }
+
+    FontFixture weight(int weight) {
+        table("OS/2").putShort(4, (short) weight);
+        return this;
+    }
+
+    static FontFixture macGentium() throws IOException {
+        FontFixture face = macNameGentium();
         face.removeWindowsMappings();
         return face;
     }

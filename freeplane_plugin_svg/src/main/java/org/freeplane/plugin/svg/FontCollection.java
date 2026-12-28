@@ -70,7 +70,7 @@ class FontCollection {
             if (signature == 0)
                 throw new IOException("Unsupported collection member");
             Map<String, ByteBuffer> tables = directory.readTables(input);
-            CollectionFontCompatibility.completeRecords(tables);
+            OpenTypeFontCompatibility.completeRecords(tables);
             return OpenTypeFontWriter.write(signature, tables);
         }
     }

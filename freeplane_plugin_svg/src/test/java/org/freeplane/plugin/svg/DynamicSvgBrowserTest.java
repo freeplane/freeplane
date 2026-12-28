@@ -1542,6 +1542,48 @@ public class DynamicSvgBrowserTest {
     }
 
     @Test
+    public void keepsSyntheticEmphasisSelectableInBothSvgExports() throws Exception {
+        Path file = Files.write(directory.resolve("regular.ttf"), DynamicSvgTestMap.gentiumBytes());
+        SvgExportFontLayoutTest.exportSyntheticSamples(directory, file);
+        for (String extension : Arrays.asList("svg", "html")) {
+            Path exported = directory.resolve("styles." + extension);
+            if ("html".equals(extension))
+                open(exported);
+            else
+                driver.get(exported.toUri().toString());
+            waitFor().until(browser -> Boolean.TRUE.equals(js(
+                    "return [...document.fonts].some(f=>f.status==='loaded' && f.family.includes('export-font-0'))")));
+            WebElement plain = styledLine(0);
+            double origin = ((Number) js("return arguments[0].getStartPositionOfChar(0).x", plain)).doubleValue();
+            double baseline = ((Number) js("return arguments[0].getStartPositionOfChar(0).y", plain)).doubleValue();
+            for (int style : new int[]{Font.PLAIN, Font.BOLD, Font.ITALIC, Font.BOLD | Font.ITALIC}) {
+                WebElement line = styledLine(style);
+                assertThat(js("const selection=getSelection(), range=document.createRange();"
+                        + "range.selectNodeContents(arguments[0]);selection.removeAllRanges();selection.addRange(range);"
+                        + "return selection.toString()", line)).isEqualTo("l alpha" + style);
+                assertThat(js("const s=getComputedStyle(arguments[0]);"
+                        + "return s.stroke!=='none' && s.stroke===s.fill && parseFloat(s.strokeWidth)>0", line))
+                        .isEqualTo((style & Font.BOLD) != 0);
+                double shear = ((Number) js("const m=arguments[0].getCTM();return m.c/m.a", line)).doubleValue();
+                assertThat(shear).isCloseTo((style & Font.ITALIC) != 0 ? -0.2125 : 0, within(0.001));
+                assertThat(((Number) js("return arguments[0].getStartPositionOfChar(0).x", line)).doubleValue())
+                        .isCloseTo(origin, within(0.01));
+                assertThat(((Number) js("return arguments[0].getStartPositionOfChar(0).y", line)).doubleValue())
+                        .isCloseTo(baseline + 48 * style, within(0.01));
+                if (style != Font.PLAIN)
+                    assertThat(js("const t=arguments[0],x=t.getAttribute('x').split(' ').map(Number);"
+                            + "return x.length===t.getNumberOfChars() && "
+                            + "x.every((p,i)=>Math.abs(t.getStartPositionOfChar(i).x-p)<0.01)", line)).isEqualTo(true);
+            }
+        }
+    }
+
+    private WebElement styledLine(int style) {
+        return (WebElement) js("return [...document.querySelectorAll('text')].find(t=>t.textContent===arguments[0])",
+                "l alpha" + style);
+    }
+
+    @Test
     public void loadsEmbeddedFontsAndKeepsFallbackTextUsable() throws Exception {
         byte[] bytes = DynamicSvgTestMap.gentiumBytes();
         Font font = Font.createFont(Font.TRUETYPE_FONT, new java.io.ByteArrayInputStream(bytes)).deriveFont(12f);

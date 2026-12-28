@@ -23,6 +23,7 @@ import java.awt.Rectangle;
 import java.awt.Shape;
 import java.awt.font.FontRenderContext;
 import java.awt.font.GlyphVector;
+import java.awt.font.TextAttribute;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.PathIterator;
 import java.awt.geom.Path2D;
@@ -36,6 +37,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.text.AttributedString;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
@@ -91,6 +93,142 @@ import com.google.gson.JsonObject;
 
 public class SvgExportFontLayoutTest {
     @Rule public TemporaryFolder temporary = new TemporaryFolder();
+
+    @Test
+    public void keepsStyledCharactersInBothSvgExports() throws Exception {
+        for (int flags : new int[]{0, 0x0100}) {
+            FontFixture fixture = FontFixture.gentium().embeddingFlags(flags);
+            Path folder = temporary.newFolder().toPath();
+            Path file = Files.write(folder.resolve("sample.ttf"), fixture.standalone());
+
+            exportSyntheticSamples(folder, file);
+
+            for (String extension : Arrays.asList("svg", "html")) {
+                Path output = folder.resolve("styles." + extension);
+                Element svg = artwork(output, extension);
+                for (int style = 0; style < 4; style++) {
+                    Element line = textElement(svg, "l alpha" + style);
+                    assertThat(inheritedFontFamily(line)).isEqualTo("export-font-0");
+                    assertThat(line.getAttribute("stroke-width").isEmpty()).isEqualTo((style & Font.BOLD) == 0);
+                    assertThat(line.getAttribute("transform").contains("matrix")).isEqualTo((style & Font.ITALIC) != 0);
+                }
+                assertThat(textElement(svg, "45").getElementsByTagName("tspan").getLength()).isEqualTo(2);
+                byte[] embedded;
+                if ("svg".equals(extension)) {
+                    String css = elements(svg, "style").get(0).getTextContent();
+                    assertThat(css.split("@font-face", -1)).hasSize(2);
+                    embedded = svgProgram(css, textElement(svg, "l alpha0"), "truetype");
+                } else {
+                    JsonObject manifest = DynamicSvgDocumentTest.manifest(read(output));
+                    assertThat(manifest.getAsJsonArray("fontFaces")).hasSize(1);
+                    JsonObject face = manifest.getAsJsonArray("fontFaces").get(0).getAsJsonObject();
+                    assertThat(face.get("family").getAsString()).isEqualTo("export-font-0");
+                    embedded = Base64.getDecoder().decode(face.get("data").getAsString());
+                }
+                byte[] original = fixture.standalone();
+                TestFonts.assertSameGlyphs(original, embedded, "l alpha012345");
+                if (flags == 0) {
+                    assertThat(embedded.length).isLessThan(original.length);
+                    assertDigitsOmitted(embedded, "9");
+                } else
+                    assertThat(embedded).isEqualTo(original);
+            }
+        }
+    }
+
+    static void exportSyntheticSamples(Path folder, Path file) throws Exception {
+        Font font = loadFont(file).deriveFont(32f);
+        List<String> errors = new ArrayList<>();
+        try (DynamicSvgTestMap map = new DynamicSvgTestMap()) {
+            map.onEdt(() -> {
+                NodeModel root = map.model.getRootNode();
+                root.setUserObject("");
+                map.attach();
+                map.placeNode(root, 0, 0, 320, 280);
+                map.node(root).getContent().setSize(320, 280);
+                map.node(root).getMainView().setSize(320, 280);
+                map.icon(root, new Icon() {
+                    @Override public int getIconWidth() { return 240; }
+                    @Override public int getIconHeight() { return 250; }
+                    @Override public void paintIcon(Component component, Graphics graphics, int x, int y) {
+                        Graphics2D child = (Graphics2D) graphics.create();
+                        try {
+                            child.setColor(Color.BLACK);
+                            for (int style : new int[]{Font.PLAIN, Font.BOLD, Font.ITALIC, Font.BOLD | Font.ITALIC}) {
+                                child.setFont(font.deriveFont(style));
+                                child.drawString("l alpha" + style, x + 10, y + 36 + style * 48);
+                            }
+                            AttributedString spans = new AttributedString("45");
+                            spans.addAttribute(TextAttribute.FONT, font);
+                            spans.addAttribute(TextAttribute.FOREGROUND, Color.RED, 1, 2);
+                            child.drawString(spans.getIterator(), x + 10, y + 228);
+                        } finally {
+                            child.dispose();
+                        }
+                    }
+                });
+                when(map.resources.getProperty(SvgTextOutput.PROPERTY)).thenReturn(SvgTextOutput.EMBED_FONTS.name());
+                try (MockedStatic<SvgExportFonts> fonts = fontDiscovery(file.toUri());
+                        MockedStatic<UITools> dialogs = errorMessages(errors)) {
+                    new ExportSvg().export(Collections.singletonList(root), folder.resolve("styles.svg").toFile());
+                    new ExportDynamicSvg().export(Collections.singletonList(root), folder.resolve("styles.html").toFile());
+                }
+                return null;
+            });
+            assertThat(errors).isEmpty();
+        }
+    }
+
+    @Test
+    public void wrapsSyntheticReplacementTextBeforeCapture() throws Exception {
+        FontFixture fixture = FontFixture.gentium();
+        Font replacement = fixture.font();
+        URI file = fontFile("regular.ttf", fixture.standalone());
+        Font original = new Font(Font.SANS_SERIF, Font.PLAIN, 32);
+        String html = "<html><b>alpha beta alpha beta</b> 18</html>";
+        try (DynamicSvgTestMap map = new DynamicSvgTestMap()) {
+            map.onEdt(() -> {
+                NodeModel root = map.model.getRootNode();
+                root.setUserObject(html);
+                map.attach();
+                map.configureLabel(root, original, 1000);
+                MainView label = map.node(root).getMainView();
+                MapViewExportCapture capture = new MapViewExportCapture(map.view);
+                int plainWidth = capture.capture(f -> replacement.deriveFont(f.getSize2D()), context -> label.getWidth());
+                map.configureLabel(root, original, plainWidth);
+                int originalHeight = label.getHeight();
+                String originalText = root.getText();
+                int plainHeight = capture.capture(f -> replacement.deriveFont(f.getSize2D()), context -> label.getHeight());
+                int styledHeight = capture.capture(f -> replacement.deriveFont(f.getStyle(), f.getSize2D()),
+                        context -> label.getHeight());
+                assertThat(styledHeight).isGreaterThan(plainHeight);
+                when(map.resources.getProperty(SvgTextOutput.PROPERTY)).thenReturn(SvgTextOutput.EMBED_FONTS.name());
+                when(map.resources.getProperty(SvgExportText.REPLACEMENT_FONT, "")).thenReturn(replacement.getFamily());
+                List<String> errors = new ArrayList<>();
+                try (MockedStatic<SvgExportFonts> fonts = fontDiscovery(file);
+                        MockedStatic<UITools> dialogs = errorMessages(errors)) {
+                    for (IExportEngine uut : exporters()) {
+                        String extension = extension(uut);
+                        Path output = destination("synthetic", extension);
+                        uut.export(Collections.singletonList(root), output.toFile());
+                        assertThat(errors).isEmpty();
+                        List<Element> lines = textElements(artwork(output, extension));
+                        Map<String, String> byBaseline = lines.stream().collect(Collectors.groupingBy(
+                                line -> line.getAttribute("y"), LinkedHashMap::new,
+                                Collectors.mapping(Element::getTextContent, Collectors.joining())));
+                        assertThat(byBaseline).hasSize(2);
+                        assertThat(byBaseline.values().stream().map(line -> line.replace('\u00a0', ' ').trim())
+                                .collect(Collectors.joining(" "))).isEqualTo("alpha beta alpha beta 18");
+                        assertThat(lines.get(0).getAttribute("stroke-width")).isNotEmpty();
+                        assertThat(label.getFont()).isSameAs(original);
+                        assertThat(label.getHeight()).isEqualTo(originalHeight);
+                        assertThat(root.getText()).isEqualTo(originalText);
+                    }
+                }
+                return null;
+            });
+        }
+    }
 
     @Test
     public void embedsUserFontsInBothSvgFormats() throws Exception {
@@ -309,7 +447,7 @@ public class SvgExportFontLayoutTest {
                             assertThat(subset.length).isLessThan(replacementBytes.length);
                             TestFonts.assertSameGlyphs(replacementBytes, subset, "alpha beta");
                             TestFonts.assertSameGlyphs(inlineBytes, svgProgram(css, textElement(actual, "1"), "truetype"), "123");
-                            assertDigitsOmitted(subset);
+                            assertDigitsOmitted(subset, "123");
                         }
                         assertThat(textElements(actual)).filteredOn(element -> "export-font-1".equals(element.getAttribute("font-family")))
                                 .extracting(Element::getTextContent).containsExactlyInAnyOrder("1", "2", "3");
@@ -323,9 +461,9 @@ public class SvgExportFontLayoutTest {
         }
     }
 
-    private void assertDigitsOmitted(byte[] subset) throws Exception {
+    private void assertDigitsOmitted(byte[] subset, String unusedDigits) throws Exception {
         Font font = Font.createFont(Font.TRUETYPE_FONT, new ByteArrayInputStream(subset)).deriveFont(18f);
-        GlyphVector digits = font.createGlyphVector(new FontRenderContext(null, true, true), "123");
+        GlyphVector digits = font.createGlyphVector(new FontRenderContext(null, true, true), unusedDigits);
         assertThat(digits.getOutline().getBounds2D().isEmpty()).isTrue();
     }
 

@@ -2,9 +2,12 @@ package org.freeplane.plugin.svg;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.freeplane.plugin.svg.TestFonts.loadFont;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 
@@ -183,11 +186,108 @@ public class SvgExportFontsTest {
                         requested -> Optional.of(file), () -> mode);
                 assertThat(uut.replacementFamilies()).isEmpty();
                 assertThat(uut.findOriginal(font)).isNull();
+                assertThat(uut.findOriginal(font.deriveFont(Font.BOLD))).isNull();
             }
         }
         Path regular = FontFixture.collection(temporary.newFile("regular.ttc").toPath(), FontFixture.gentium());
         SvgExportFonts uut = new SvgExportFonts(Collections.singleton(regular.toUri()), Collections.singleton(font));
-        assertThat(uut.findOriginal(font.deriveFont(Font.BOLD))).isNull();
+        Font bold = font.deriveFont(Font.BOLD);
+        assertThat(uut.findOriginal(bold)).isSameAs(uut.findOriginal(font));
+        assertThat(uut.findOriginal(bold).derive(bold).isBold()).isTrue();
+    }
+
+    @Test
+    public void preservesEmbeddingFlagsWhenCorrectingStandaloneNames() throws Exception {
+        for (int flags : new int[]{8, 0x0108}) {
+            byte[] original = FontFixture.macNameGentium().embeddingFlags(flags).standalone();
+            byte[] expected = FontFixture.compatibleGentium().embeddingFlags(flags).standalone();
+            Path file = Paths.get(fontFile("mac" + flags + ".ttf", original));
+            SvgExportFonts uut = new SvgExportFonts(Collections.singleton(file.toUri()), Collections.singleton(font));
+
+            SvgExportFonts.Face face = uut.findOriginal(font);
+
+            assertThat(face.bytes).isEqualTo(expected);
+            assertThat(face.allowsSubsetting).isEqualTo(flags == 8);
+            assertThat(face.javaFont.getPSName()).isEqualTo(font.getPSName());
+            assertThat(TestFonts.checksum(ByteBuffer.wrap(face.bytes), 0, face.bytes.length)).isEqualTo(0xb1b0afba);
+            TestFonts.assertSameGlyphs(gentium, face.bytes);
+            assertThat(Files.readAllBytes(file)).isEqualTo(original);
+        }
+    }
+
+    @Test
+    public void rejectsUnprovenStandaloneNames() throws Exception {
+        FontFixture conflicting = FontFixture.macNameGentium();
+        ByteBuffer names = conflicting.table("name");
+        names.putLong(18, names.getLong(6));
+        FontFixture invalid = FontFixture.macNameGentium();
+        invalid.table("name").putShort(16, (short) 65535);
+        assertThat(catalog("conflict.ttf", conflicting.standalone()).findOriginal(font)).isNull();
+        assertThat(catalog("invalid.ttf", invalid.standalone()).findOriginal(font)).isNull();
+        assertThat(catalog("different.otf", FontFixture.inter().standalone()).findOriginal(font)).isNull();
+        assertThat(catalog("original.ttf", gentium).findOriginal(font).bytes).isEqualTo(gentium);
+    }
+
+    @Test
+    public void keepsHeavyFacesWithoutAddingBold() throws Exception {
+        for (int weight : new int[]{599, 600, 700}) {
+            FontFixture face = FontFixture.gentium().weight(weight);
+            URI standalone = fontFile(weight + ".ttf", face.standalone());
+            URI member = FontFixture.collection(temporary.newFile(weight + ".ttc").toPath(), face).toUri();
+            for (URI file : Arrays.asList(standalone, member)) {
+                SvgExportFonts uut = new SvgExportFonts(Collections.singleton(file), Collections.singleton(font));
+                Font bold = font.deriveFont(Font.BOLD);
+                SvgExportFonts.Face plain = uut.findOriginal(font);
+                assertThat(uut.findOriginal(bold)).isSameAs(plain);
+                assertThat(plain.syntheticStyle(font)).isZero();
+                assertThat(plain.derive(bold).isBold()).isEqualTo(weight < 600);
+                assertThat(uut.replacementFamilies()).isEmpty();
+            }
+        }
+    }
+
+    @Test
+    public void recoversUprightFacesForReversibleItalicRequests() throws Exception {
+        SvgExportFonts uut = catalog("regular.ttf", gentium);
+        for (int style : new int[]{Font.ITALIC, Font.BOLD | Font.ITALIC}) {
+            Font upright = font.deriveFont(style & ~Font.ITALIC, 25f);
+            Font requested = derivedItalic(upright, "TemporarySlant", "TemporarySlant");
+            SvgExportFonts.Face face = uut.findOriginal(requested);
+            assertThat(face).isSameAs(uut.findOriginal(font));
+            assertThat(face.derive(requested).getStyle()).isEqualTo(style);
+            assertThat(face.derive(requested).getSize()).isEqualTo(25);
+            assertThat(uut.findOriginal(font.deriveFont(style))).isSameAs(face);
+        }
+    }
+
+    private Font derivedItalic(Font upright, String requestedName, String restoredName) {
+        int style = upright.getStyle() | Font.ITALIC;
+        Font italic = upright.deriveFont(style);
+        Font base = mock(Font.class, delegatesTo(upright));
+        Font requested = mock(Font.class, delegatesTo(italic));
+        Font restored = mock(Font.class, delegatesTo(italic));
+        doReturn(requestedName).when(requested).getPSName();
+        doReturn(restoredName).when(restored).getPSName();
+        doReturn(base).when(requested).deriveFont(upright.getStyle());
+        doReturn(restored).when(base).deriveFont(style);
+        return requested;
+    }
+
+    @Test
+    public void rejectsUnverifiedItalicDerivations() throws Exception {
+        SvgExportFonts uut = catalog("regular.ttf", gentium);
+        assertThat(uut.findOriginal(derivedItalic(font, "Temporary", "Different"))).isNull();
+        Font otherFamily = derivedItalic(font, "Temporary", "Temporary");
+        doReturn("Different family").when(otherFamily).getFamily();
+        assertThat(uut.findOriginal(otherFamily)).isNull();
+        SvgExportFonts restricted = catalog("restricted.ttf", withEmbeddingFlags(2));
+        assertThat(restricted.findOriginal(derivedItalic(font, "Temporary", "Temporary"))).isNull();
+
+        Font italic = FontFixture.italic().font();
+        Font known = derivedItalic(font, italic.getPSName(), italic.getPSName());
+        SvgExportFonts unavailable = new SvgExportFonts(Collections.singleton(fontFile("eligible.ttf", gentium)),
+                Arrays.asList(font, italic));
+        assertThat(unavailable.findOriginal(known)).isNull();
     }
 
     @Test
@@ -225,6 +325,10 @@ public class SvgExportFontsTest {
                 .isEqualTo(italic.getPSName());
         assertThat(uut.findReplacement(regular.getFamily(), Font.BOLD).javaFont.getPSName())
                 .isEqualTo(regular.getPSName());
+        Font both = regular.deriveFont(Font.BOLD | Font.ITALIC);
+        SvgExportFonts.Face partial = uut.findReplacement(regular.getFamily(), both.getStyle());
+        assertThat(partial).isSameAs(uut.findOriginal(italic.deriveFont(Font.ITALIC)));
+        assertThat(partial.syntheticStyle(both)).isEqualTo(Font.BOLD);
     }
 
     @Test
@@ -319,9 +423,10 @@ public class SvgExportFontsTest {
         SvgExportFonts valid = new SvgExportFonts(Arrays.asList(allowed, allowed), Collections.singleton(font));
         assertThat(valid.findOriginal(font)).isNotNull();
         assertThat(valid.findOriginal(new Font(Font.SANS_SERIF, Font.PLAIN, 12))).isNull();
-        assertThat(valid.findOriginal(font.deriveFont(Font.BOLD))).isNull();
+        SvgExportFonts restricted = catalog("restricted.ttf", withEmbeddingFlags(2));
+        assertThat(restricted.findOriginal(font.deriveFont(Font.BOLD))).isNull();
         assertThat(new SvgExportFonts(Arrays.asList(allowed, another), Collections.singleton(font)).findOriginal(font)).isNull();
-        assertThat(catalog("restricted.ttf", withEmbeddingFlags(2)).findOriginal(font)).isNull();
+        assertThat(restricted.findOriginal(font)).isNull();
         assertThat(catalog("bitmap.ttf", withEmbeddingFlags(512)).findOriginal(font)).isNull();
         assertThat(catalog("unsupported.ttf", "ttcfunsupported".getBytes(StandardCharsets.US_ASCII)).findOriginal(font)).isNull();
         URI missing = temporary.getRoot().toPath().resolve("missing.ttf").toUri();
@@ -338,7 +443,8 @@ public class SvgExportFontsTest {
 
         assertThat(faces.replacementFamilies()).containsExactly(font.getFamily());
         assertThat(resolved.getPSName()).isEqualTo(font.getPSName());
-        assertThat(resolved.isPlain()).isTrue();
+        assertThat(resolved.getStyle()).isEqualTo(Font.BOLD | Font.ITALIC);
+        assertThat(export.resolve(resolved)).isSameAs(resolved);
         assertThat(resolved.getSize()).isEqualTo(25);
     }
 
@@ -434,12 +540,13 @@ public class SvgExportFontsTest {
                         () -> Collections.singleton("DIRECTORY".equals(mode) ? rejected : valid),
                         f -> Optional.of(Paths.get(rejected)), () -> mode);
                 assertThat(fonts.findOriginal(font)).isNull();
+                assertThat(fonts.findOriginal(font.deriveFont(Font.BOLD))).isNull();
                 assertThat(fonts.replacementFamilies()).isEmpty();
                 assertThat(fonts.findReplacement(font.getFamily(), Font.PLAIN)).isNull();
             }
             SvgExportFonts fonts = new SvgExportFonts(Collections.singleton(font), () -> Collections.singleton(valid),
                     f -> Optional.of(Paths.get(valid)), () -> mode);
-            assertThat(fonts.findOriginal(font.deriveFont(Font.BOLD))).isNull();
+            assertThat(fonts.findOriginal(font.deriveFont(Font.BOLD))).isNotNull();
         }
     }
 

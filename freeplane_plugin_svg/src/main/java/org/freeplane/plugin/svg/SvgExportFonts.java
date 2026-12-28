@@ -56,12 +56,18 @@ final class SvgExportFonts {
             this.allowsSubsetting = (metrics.getFsType() & OS2WindowsMetricsTable.FSTYPE_NO_SUBSETTING) == 0;
         }
 
+        int syntheticStyle(Font requested) {
+            int bold = requested.isBold() && weight < 600 ? Font.BOLD : 0;
+            int italic = requested.isItalic() && "normal".equals(style) ? Font.ITALIC : 0;
+            return bold | italic;
+        }
+
         Font derive(Font requested) {
             Map<TextAttribute, Object> attributes = new HashMap<>(requested.getAttributes());
             attributes.remove(TextAttribute.FAMILY);
             attributes.remove(TextAttribute.WEIGHT);
             attributes.remove(TextAttribute.POSTURE);
-            return javaFont.deriveFont(attributes);
+            return javaFont.deriveFont(syntheticStyle(requested)).deriveFont(attributes);
         }
     }
 
@@ -88,8 +94,13 @@ final class SvgExportFonts {
             this.openType = openType;
         }
 
-        private boolean matchesPosture(int awtStyle) {
-            return italic == ((awtStyle & Font.ITALIC) != 0);
+        private int physicalStyle() {
+            return (italic ? Font.ITALIC : 0) | (weight >= 600 ? Font.BOLD : 0);
+        }
+
+        private boolean suppliesRequestedStyle(int requested) {
+            int style = physicalStyle();
+            return (weight == 400 || weight >= 600) && style != Font.PLAIN && (style & requested) == style;
         }
     }
 
@@ -245,25 +256,35 @@ final class SvgExportFonts {
             byte[] bytes = candidate.memberIndex.isPresent()
                     ? FontCollection.extract(candidate.path, candidate.memberIndex.getAsInt())
                     : Files.readAllBytes(candidate.path);
-            try (RandomAccessReadBuffer input = new RandomAccessReadBuffer(bytes)) {
-                if (readSignature(input) != (candidate.openType ? OPEN_TYPE_SIGNATURE : TRUE_TYPE_SIGNATURE))
-                    return null;
-                try (TrueTypeFont physical = parser(candidate.openType).parse(input)) {
-                    if (physical.getNaming() == null
-                            || !candidate.postScriptName.equals(physical.getNaming().getPostScriptName()))
-                        return null;
-                    OS2WindowsMetricsTable metrics = physical.getOS2Windows();
-                    if (!allowsEmbedding(metrics) || metrics.getWeightClass() != candidate.weight
-                            || isItalic(metrics) != candidate.italic)
-                        return null;
-                    Font font = Font.createFont(Font.TRUETYPE_FONT, new ByteArrayInputStream(bytes));
-                    if (!candidate.postScriptName.equals(font.getPSName()))
-                        return null;
-                    return new Face(font, metrics, candidate.openType, bytes);
-                }
-            }
+            return validatedFace(candidate, bytes, OptionalInt.empty());
         } catch (IOException | FontFormatException | RuntimeException ignored) {
             return null;
+        }
+    }
+
+    private static Face validatedFace(FontMetadata candidate, byte[] bytes, OptionalInt originalPermissions)
+            throws IOException, FontFormatException {
+        try (RandomAccessReadBuffer input = new RandomAccessReadBuffer(bytes)) {
+            int signature = readSignature(input);
+            if (signature != (candidate.openType ? OPEN_TYPE_SIGNATURE : TRUE_TYPE_SIGNATURE))
+                return null;
+            try (TrueTypeFont physical = parser(candidate.openType).parse(input)) {
+                if (physical.getNaming() == null
+                        || !candidate.postScriptName.equals(physical.getNaming().getPostScriptName()))
+                    return null;
+                OS2WindowsMetricsTable metrics = physical.getOS2Windows();
+                if (!allowsEmbedding(metrics) || metrics.getWeightClass() != candidate.weight
+                        || isItalic(metrics) != candidate.italic
+                        || originalPermissions.isPresent() && originalPermissions.getAsInt() != metrics.getFsType())
+                    return null;
+                Font font = Font.createFont(Font.TRUETYPE_FONT, new ByteArrayInputStream(bytes));
+                if (candidate.postScriptName.equals(font.getPSName()))
+                    return new Face(font, metrics, candidate.openType, bytes);
+                if (candidate.memberIndex.isPresent() || originalPermissions.isPresent())
+                    return null;
+                byte[] corrected = OpenTypeFontCompatibility.correctStandaloneName(physical, signature);
+                return validatedFace(candidate, corrected, OptionalInt.of(metrics.getFsType()));
+            }
         }
     }
 
@@ -271,9 +292,24 @@ final class SvgExportFonts {
         if (isLogicalFamily(requested))
             return null;
         Font physical = available.get(requested.getPSName());
-        FontMetadata candidate = physical == null ? null : candidate(physical).orElse(null);
-        return candidate != null && candidate.matchesPosture(requested.getStyle())
-                && (candidate.weight >= 600) == requested.isBold() ? load(candidate) : null;
+        if (physical == null)
+            return requested.isItalic() ? findUprightBase(requested) : null;
+        return candidate(physical).filter(face -> !face.italic || requested.isItalic())
+                .map(this::load).orElse(null);
+    }
+
+    private Face findUprightBase(Font requested) {
+        Font base = requested.deriveFont(requested.getStyle() & ~Font.ITALIC);
+        Font restored = base.deriveFont(requested.getStyle());
+        String family = requested.getFamily();
+        if (!family.equals(base.getFamily()) || !family.equals(restored.getFamily())
+                || restored.getStyle() != requested.getStyle()
+                || !requested.getPSName().equals(restored.getPSName()))
+            return null;
+        Font physical = available.get(base.getPSName());
+        if (physical == null || !family.equals(physical.getFamily()))
+            return null;
+        return candidate(physical).filter(face -> !face.italic).map(this::load).orElse(null);
     }
 
     List<String> replacementFamilies() {
@@ -290,15 +326,14 @@ final class SvgExportFonts {
                 .sorted(regularOrder).map(this::load).filter(Objects::nonNull).findFirst().orElse(null);
         if (regular == null || style == Font.PLAIN)
             return regular;
-        boolean bold = (style & Font.BOLD) != 0;
-        return familyFaces.stream().filter(face -> face.matchesPosture(style))
-                .filter(face -> bold ? face.weight >= 600 : face.weight == 400)
-                .sorted(Comparator.comparingInt((FontMetadata face) -> Math.abs(face.weight - 700))
+        return familyFaces.stream().filter(face -> face.suppliesRequestedStyle(style))
+                .sorted(Comparator.comparingInt((FontMetadata face) -> face.physicalStyle() == style ? 0 : 1)
+                        .thenComparingInt(face -> Math.abs(face.weight - 700))
                         .thenComparing(regularOrder))
                 .map(this::load).filter(Objects::nonNull).findFirst().orElse(regular);
     }
 
     private boolean isRegular(FontMetadata face) {
-        return face.weight == 400 && face.matchesPosture(Font.PLAIN);
+        return face.weight == 400 && !face.italic;
     }
 }
