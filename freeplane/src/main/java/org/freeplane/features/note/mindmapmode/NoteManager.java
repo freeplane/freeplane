@@ -146,7 +146,7 @@ class NoteManager implements INodeSelectionListener, IMapSelectionListener, IMap
 		}
         // set default font for notes:
         final ModeController modeController = Controller.getCurrentModeController();
-        final NoteStyleAccessor noteStyleAccessor = new NoteStyleAccessor(modeController, node, 1f, false);
+        final NoteStyleAccessor noteStyleAccessor = new NoteStyleAccessor(modeController, false);
         String noteCssRule = noteStyleAccessor.getNoteCSSStyle();
         Color noteForeground = noteStyleAccessor.getNoteForeground();
         Color noteBackground = noteStyleAccessor.getNoteBackground();

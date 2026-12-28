@@ -62,7 +62,7 @@ public class NodeTooltipTest extends NodeTooltipTestSupport {
     private static final String NOTE = "Note " + TEXT;
 
     @Test
-    public void wrapsEachSectionAtItsOwnWidth() throws Exception {
+    public void wrapsAllSectionsAtTheAvailableTooltipWidth() throws Exception {
         List<String> classpath = new ArrayList<>();
         for (ClassLoader loader = getClass().getClassLoader(); loader != null; loader = loader.getParent())
             if (loader instanceof URLClassLoader)
@@ -107,7 +107,7 @@ public class NodeTooltipTest extends NodeTooltipTestSupport {
         limits(700, 500);
         createView();
         NodeModel linked = new NodeModel("linked", map);
-        when(styles.getMaxWidth(eq(linked), any())).thenReturn(new Quantity<>(210, LengthUnit.px));
+        when(styles.getMaxWidth(eq(linked), any())).thenReturn(new Quantity<>(900, LengthUnit.px));
         when(styles.getHorizontalTextAlignment(eq(noteStyle), any())).thenReturn(HorizontalTextAlignment.RIGHT);
         ShortenedTextModel.createShortenedTextModel(node);
         for (NodeModel target : new NodeModel[] {node, linked}) {
@@ -118,44 +118,44 @@ public class NodeTooltipTest extends NodeTooltipTestSupport {
             NoteModel.createNote(target).setText(NOTE);
         }
         map.setSaved(true);
-        Quantity<LengthUnit> noteWidth = new Quantity<>(230, LengthUnit.pt);
-        NodeSizeModel.setMaxNodeWidth(noteStyle, noteWidth);
+        NodeSizeModel.setMaxNodeWidth(noteStyle, new Quantity<>(230, LengthUnit.pt));
         NodeSizeModel.setMaxNodeWidth(detailsStyle, new Quantity<>(190, LengthUnit.px));
         for (float zoom : new float[] {0.75f, 1, 1.5f}) {
             when(mapView.getZoom()).thenReturn(zoom);
-            checkSectionsAtZoom(node, TooltipTrigger.NODE, zoom, 160, 190, noteWidth.toBaseUnits());
-            checkSectionsAtZoom(linked, TooltipTrigger.LINK, zoom, 210, 210, noteWidth.toBaseUnits());
+            checkSectionWrapping(node, TooltipTrigger.NODE);
+            checkSectionWrapping(linked, TooltipTrigger.LINK);
         }
         NodeSizeModel.setMaxNodeWidth(detailsStyle, null);
-        checkSectionsAtZoom(node, TooltipTrigger.NODE, 1.5f, 160, 160, noteWidth.toBaseUnits());
+        NodeSizeModel.setMaxNodeWidth(noteStyle, null);
+        checkSectionWrapping(node, TooltipTrigger.NODE);
         when(resources.getBooleanProperty("show_note_icon_in_tooltip")).thenReturn(true);
         assertThat(main.getToolTipText()).containsOnlyOnce(NoteController.bwNoteIconUrl);
-        String css = new NoteStyleAccessor(mode, node, 1, false).getNoteCSSStyle();
+        String css = new NoteStyleAccessor(mode, false).getNoteCSSStyle();
         assertThat(css).contains("font-family:", "color: #0000ff;", "text-align: right;").doesNotContain("width", "<div");
         assertThat(map.isSaved()).isTrue();
     }
 
-    private void checkSectionsAtZoom(NodeModel target, TooltipTrigger trigger, float zoom,
-            int titleWidth, int detailsWidth, double noteWidth) {
+    private void checkSectionWrapping(NodeModel target, TooltipTrigger trigger) {
         String html = mode.createToolTip(target, main, trigger);
         assertThat(html).containsSubsequence(TITLE, "<hr>", DETAILS, "<hr>", NOTE)
-                .contains("color: #0000ff;", "text-align: right;").doesNotContain(NoteController.bwNoteIconUrl, "width:");
-        assertThat(html).contains("data-wrap-width=\"" + Math.round(zoom * titleWidth) + "\"");
+                .contains("color: #0000ff;", "text-align: right;")
+                .doesNotContain(NoteController.bwNoteIconUrl, "width:", "data-wrap-width");
         TooltipTestSupport combined = render(html);
-        checkLines(combined, TITLE, "left", Math.round(zoom * titleWidth));
-        checkLines(combined, DETAILS, "left", Math.round(zoom * detailsWidth));
-        checkLines(combined, NOTE, "right", (int) Math.round(zoom * noteWidth));
+        assertThat(combined.scroll.getHorizontalScrollBar().isVisible()).isFalse();
+        checkLines(combined, TITLE, "left");
+        checkLines(combined, DETAILS, "left");
+        checkLines(combined, NOTE, "right");
         assertThat(target.getText()).isEqualTo(TITLE);
         assertThat(DetailModel.getDetail(target).getText()).isEqualTo(DETAILS);
         assertThat(NoteModel.getNoteText(target)).isEqualTo(NOTE);
     }
 
-    private void checkLines(TooltipTestSupport combined, String words, String alignment, int width) {
+    private void checkLines(TooltipTestSupport combined, String words, String alignment) {
         String fragment = "<html><head><style>body {font-family:SansSerif; font-size:14pt;}</style></head>"
                 + "<body><div><div style='text-align:" + alignment
-                + "' data-wrap-width='" + width + "'><p>" + words + "</p></div></div></body></html>";
+                + "'><p>" + words + "</p></div></div></body></html>";
         TooltipTestSupport reference = render(fragment);
-        assertThat(combined.lineStarts(words)).as("%s at %s", words, width).isEqualTo(reference.lineStarts(words));
+        assertThat(combined.lineStarts(words)).as(words).isEqualTo(reference.lineStarts(words));
     }
 
     @Test
