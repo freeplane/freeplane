@@ -10,8 +10,10 @@ import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -20,6 +22,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.logging.Level;
@@ -63,17 +66,20 @@ final class SvgExportFonts {
     static final class FontMetadata {
         final boolean eligible;
         final Path path;
+        final OptionalInt memberIndex;
         final String postScriptName;
         final String family;
         final boolean italic;
         final int weight;
         final boolean openType;
 
-        private FontMetadata(Path path, String postScriptName, Font font, FontHeaders headers, boolean openType) {
+        private FontMetadata(Path path, OptionalInt memberIndex, Font font, FontHeaders headers,
+                boolean openType, boolean supported) {
             OS2WindowsMetricsTable metrics = headers.getOS2Windows();
-            eligible = font != null && headers.getError() == null && allowsEmbedding(metrics);
+            eligible = supported && font != null && headers.getError() == null && allowsEmbedding(metrics);
             this.path = path;
-            this.postScriptName = postScriptName;
+            this.memberIndex = memberIndex;
+            postScriptName = headers.getName();
             family = font == null ? null : font.getFamily();
             italic = eligible && isItalic(metrics);
             weight = eligible ? metrics.getWeightClass() : 0;
@@ -95,7 +101,7 @@ final class SvgExportFonts {
             Logger.getLogger("org.apache.fontbox.ttf.GlyphSubstitutionTable"),
             Logger.getLogger("org.apache.fontbox.ttf.CmapSubtable"));
     private final Map<String, Font> available = new HashMap<>();
-    private final Map<Path, Optional<FontMetadata>> headers = new HashMap<>();
+    private final Map<Path, List<FontMetadata>> headers = new HashMap<>();
     private final Map<String, Optional<FontMetadata>> candidates = new HashMap<>();
     private final FontFileLocator javaFontLocator;
     private final FontFileLocator directoryFontLocator;
@@ -127,8 +133,11 @@ final class SvgExportFonts {
             mode = null;
         }
         javaFontLocator = "DIRECTORY".equals(mode) ? null : javaLocator;
-        directoryFontLocator = "JAVA".equals(mode) ? null : new DirectoryFontFileLocator(files,
-                path -> metadata(path).map(face -> face.postScriptName).orElse(null));
+        directoryFontLocator = "JAVA".equals(mode) ? null : new DirectoryFontFileLocator(files, this::postScriptNames);
+    }
+
+    private List<String> postScriptNames(Path path) {
+        return metadata(path).stream().map(face -> face.postScriptName).collect(Collectors.toList());
     }
 
     private Optional<FontMetadata> candidate(Font font) {
@@ -136,36 +145,65 @@ final class SvgExportFonts {
             if (javaFontLocator != null) {
                 Optional<Path> file = javaFontLocator.locate(font);
                 if (file.isPresent()) {
-                    Optional<FontMetadata> face = metadata(file.get());
-                    if (!face.isPresent() || name.equals(face.get().postScriptName))
-                        return face.filter(f -> f.eligible);
+                    List<FontMetadata> direct = metadata(file.get());
+                    if (direct.isEmpty() || direct.stream().anyMatch(face -> name.equals(face.postScriptName)))
+                        return uniqueMatch(direct, name);
                 }
             }
             return directoryFontLocator == null ? Optional.empty()
-                    : directoryFontLocator.locate(font).flatMap(this::metadata).filter(f -> f.eligible);
+                    : directoryFontLocator.locate(font).flatMap(path -> uniqueMatch(metadata(path), name));
         });
     }
 
-    private Optional<FontMetadata> metadata(Path file) {
+    private static Optional<FontMetadata> uniqueMatch(List<FontMetadata> entries, String name) {
+        FontMetadata match = null;
+        for (FontMetadata entry : entries) {
+            if (!name.equals(entry.postScriptName))
+                continue;
+            if (match != null || !entry.eligible)
+                return Optional.empty();
+            match = entry;
+        }
+        return Optional.ofNullable(match);
+    }
+
+    private List<FontMetadata> metadata(Path file) {
         return headers.computeIfAbsent(file.normalize(), this::inspect);
     }
 
-    private Optional<FontMetadata> inspect(Path path) {
+    private List<FontMetadata> inspect(Path path) {
         String pathName = path.toString().toLowerCase(Locale.ROOT);
-        if (pathName.endsWith(".ttc") || pathName.endsWith(".otc") || pathName.endsWith(".pfb"))
-            return Optional.empty();
+        if (pathName.endsWith(".pfb"))
+            return Collections.emptyList();
+        try {
+            if (pathName.endsWith(".ttc") || pathName.endsWith(".otc")) {
+                List<FontMetadata> entries = new ArrayList<>();
+                for (FontCollection.Member member : FontCollection.inspect(path)) {
+                    String name = member.headers.getName();
+                    if (name != null && !name.isEmpty())
+                        entries.add(new FontMetadata(path, OptionalInt.of(member.index), available.get(name),
+                                member.headers, member.hasCffOutlines, member.isSupported));
+                }
+                return entries;
+            }
+            return inspectStandalone(path);
+        } catch (IOException | RuntimeException ignored) {
+            return Collections.emptyList();
+        }
+    }
+
+    private List<FontMetadata> inspectStandalone(Path path) throws IOException {
         try (RandomAccessReadBufferedFile input = new RandomAccessReadBufferedFile(path)) {
             int signature = readSignature(input);
             if (signature != TRUE_TYPE_SIGNATURE && signature != OPEN_TYPE_SIGNATURE)
-                return Optional.empty();
+                return Collections.emptyList();
             boolean openType = signature == OPEN_TYPE_SIGNATURE;
             FontHeaders headers = parser(openType).parseTableHeaders(input);
             String name = headers.getName();
             if (name == null || name.isEmpty())
-                return Optional.empty();
-            return Optional.of(new FontMetadata(path, name, available.get(name), headers, openType));
-        } catch (IOException | RuntimeException ignored) {
-            return Optional.empty();
+                return Collections.emptyList();
+            return Collections.singletonList(new FontMetadata(path, OptionalInt.empty(), available.get(name),
+                    headers, openType, true));
         }
     }
 
@@ -202,7 +240,9 @@ final class SvgExportFonts {
 
     private static Face loadUncached(FontMetadata candidate) {
         try {
-            byte[] bytes = Files.readAllBytes(candidate.path);
+            byte[] bytes = candidate.memberIndex.isPresent()
+                    ? FontCollection.extract(candidate.path, candidate.memberIndex.getAsInt())
+                    : Files.readAllBytes(candidate.path);
             try (RandomAccessReadBuffer input = new RandomAccessReadBuffer(bytes)) {
                 if (readSignature(input) != (candidate.openType ? OPEN_TYPE_SIGNATURE : TRUE_TYPE_SIGNATURE))
                     return null;
@@ -220,7 +260,7 @@ final class SvgExportFonts {
                     return new Face(font, candidate.italic, candidate.weight, candidate.openType, bytes);
                 }
             }
-        } catch (IOException | FontFormatException | IllegalArgumentException | SecurityException ignored) {
+        } catch (IOException | FontFormatException | RuntimeException ignored) {
             return null;
         }
     }

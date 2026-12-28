@@ -3,8 +3,8 @@ package org.freeplane.plugin.svg;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.freeplane.plugin.svg.TestFonts.loadFont;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
-import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 
@@ -25,13 +25,11 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 
-import org.apache.pdfbox.io.RandomAccessReadBufferedFile;
 import org.freeplane.view.swing.map.DynamicSvgTestMap;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
-import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 
 public class SvgExportFontsTest {
@@ -46,16 +44,172 @@ public class SvgExportFontsTest {
     }
 
     @Test
-    public void doesNotOpenCollectionFilesDuringDiscovery() throws Exception {
-        URI collection = fontFile("collection.TTC", "ttcfunsupported".getBytes(StandardCharsets.US_ASCII));
-        try (MockedConstruction<RandomAccessReadBufferedFile> opened = mockConstruction(RandomAccessReadBufferedFile.class);
-                MockedStatic<Files> files = mockStatic(Files.class, CALLS_REAL_METHODS)) {
-            SvgExportFonts catalog = new SvgExportFonts(Collections.singleton(collection), Collections.singleton(font));
+    public void listsCollectionFamiliesWithoutExtractingFaces() throws Exception {
+        FontFixture regular = FontFixture.inter();
+        Font inter = regular.font();
+        Path file = FontFixture.collection(temporary.newFile("fonts.TTC").toPath(),
+                regular, FontFixture.italic(), FontFixture.other(), FontFixture.gentium());
+        List<URI> paths = Arrays.asList(file.toUri(), file.getParent().resolve("./fonts.TTC").toUri());
+        SvgExportFonts uut = new SvgExportFonts(paths, Arrays.asList(inter, font, FontFixture.italic().font()));
+        List<String> expected = Arrays.asList(inter.getFamily(), font.getFamily());
+        Collections.sort(expected);
 
-            assertThat(catalog.replacementFamilies()).isEmpty();
-            assertThat(opened.constructed()).isEmpty();
+        try (MockedStatic<FontCollection> collections = mockStatic(FontCollection.class, CALLS_REAL_METHODS);
+                MockedStatic<Files> files = mockStatic(Files.class, CALLS_REAL_METHODS)) {
+            assertThat(uut.replacementFamilies()).isEqualTo(expected);
+            assertThat(uut.replacementFamilies()).isEqualTo(expected);
+            collections.verify(() -> FontCollection.inspect(file));
+            collections.verify(() -> FontCollection.extract(any(Path.class), anyInt()), never());
             files.verify(() -> Files.readAllBytes(any(Path.class)), never());
         }
+    }
+
+    @Test
+    public void loadsOnlyTheRequestedMemberOnce() throws Exception {
+        Path file = FontFixture.collection(temporary.newFile("fonts.otc").toPath(),
+                FontFixture.inter(), FontFixture.gentium());
+        SvgExportFonts uut = new SvgExportFonts(Collections.singleton(file.toUri()), Collections.singleton(font));
+        try (MockedStatic<FontCollection> collections = mockStatic(FontCollection.class, CALLS_REAL_METHODS);
+                MockedStatic<Files> files = mockStatic(Files.class, CALLS_REAL_METHODS)) {
+            SvgExportFonts.Face face = uut.findOriginal(font);
+            assertThat(face).isNotNull();
+            assertThat(uut.findOriginal(font.deriveFont(24f))).isSameAs(face);
+            assertThat(uut.findReplacement(font.getFamily(), Font.PLAIN)).isSameAs(face);
+            collections.verify(() -> FontCollection.extract(file, 1));
+            collections.verify(() -> FontCollection.extract(file, 0), never());
+            files.verify(() -> Files.readAllBytes(any(Path.class)), never());
+        }
+    }
+
+    @Test
+    public void resolvesCollectionMembersInEachDiscoveryMode() throws Exception {
+        Font inter = FontFixture.inter().font();
+        for (String suffix : Arrays.asList(".ttc", ".otc")) {
+            Path file = FontFixture.collection(temporary.newFile("both" + suffix).toPath(),
+                    FontFixture.gentium(), FontFixture.inter());
+            Path direct = FontFixture.collection(temporary.newFile("direct" + suffix).toPath(), FontFixture.gentium());
+            List<Font> available = Arrays.asList(font, inter);
+            SvgExportFonts javaOnly = new SvgExportFonts(available, () -> {
+                throw new AssertionError("Unexpected directory search");
+            }, requested -> Optional.of(file), () -> "JAVA");
+            assertThat(javaOnly.findOriginal(inter).javaFont.getPSName()).isEqualTo(inter.getPSName());
+
+            SvgExportFonts directories = new SvgExportFonts(available, () -> Collections.singleton(file.toUri()),
+                    requested -> { throw new AssertionError("Unexpected Java lookup"); }, () -> "DIRECTORY");
+            assertThat(directories.findOriginal(font)).isNotNull();
+
+            for (Optional<Path> other : Arrays.asList(Optional.of(direct), Optional.<Path>empty())) {
+                AtomicInteger scans = new AtomicInteger();
+                SvgExportFonts uut = new SvgExportFonts(available, () -> {
+                    scans.incrementAndGet();
+                    return Arrays.asList(direct.toUri(), file.toUri());
+                }, requested -> requested == font ? Optional.of(direct) : other, () -> "AUTO");
+                SvgExportFonts.Face exact = uut.findOriginal(font);
+                assertThat(exact).isNotNull();
+                assertThat(scans.get()).isZero();
+                assertThat(uut.findOriginal(inter)).isNotNull();
+                assertThat(uut.findOriginal(font)).isSameAs(exact);
+                assertThat(scans.get()).isEqualTo(1);
+            }
+        }
+    }
+
+    @Test
+    public void rejectsAmbiguousMemberNames() throws Exception {
+        Font inter = FontFixture.inter().font();
+        List<Font> available = Arrays.asList(font, inter);
+        FontFixture restricted = FontFixture.gentium().embeddingFlags(2);
+        URI within = FontFixture.collection(temporary.newFile("within.ttc").toPath(),
+                restricted, FontFixture.gentium(), FontFixture.inter()).toUri();
+        URI collection = FontFixture.collection(temporary.newFile("both.ttc").toPath(),
+                FontFixture.gentium(), FontFixture.inter()).toUri();
+        URI standalone = fontFile("restricted.ttf", restricted.standalone());
+        for (List<URI> files : Arrays.asList(Collections.singletonList(within),
+                Arrays.asList(collection, standalone), Arrays.asList(standalone, collection))) {
+            SvgExportFonts uut = new SvgExportFonts(files, available);
+            assertThat(uut.findOriginal(font)).isNull();
+            assertThat(uut.findOriginal(inter)).isNotNull();
+        }
+        SvgExportFonts direct = new SvgExportFonts(available, () -> Collections.singleton(collection),
+                requested -> Optional.of(Paths.get(within)), () -> "AUTO");
+        assertThat(direct.findOriginal(font)).isNull();
+    }
+
+    @Test
+    public void neverBypassesCollectionEmbeddingRestrictions() throws Exception {
+        FontFixture missing = FontFixture.gentium();
+        missing.tables.remove("OS/2");
+        FontFixture invalidWeight = FontFixture.gentium();
+        invalidWeight.table("OS/2").putShort(4, (short) 1001);
+        URI valid = fontFile("valid.ttf", gentium);
+        for (FontFixture rejected : Arrays.asList(FontFixture.gentium().embeddingFlags(2),
+                FontFixture.gentium().embeddingFlags(512), missing, invalidWeight)) {
+            Path file = FontFixture.collection(temporary.newFolder().toPath().resolve("restricted.ttc"), rejected);
+            for (String mode : Arrays.asList("DIRECTORY", "JAVA", "AUTO")) {
+                SvgExportFonts uut = new SvgExportFonts(Collections.singleton(font),
+                        () -> Collections.singleton("DIRECTORY".equals(mode) ? file.toUri() : valid),
+                        requested -> Optional.of(file), () -> mode);
+                assertThat(uut.replacementFamilies()).isEmpty();
+                assertThat(uut.findOriginal(font)).isNull();
+            }
+        }
+        Path regular = FontFixture.collection(temporary.newFile("regular.ttc").toPath(), FontFixture.gentium());
+        SvgExportFonts uut = new SvgExportFonts(Collections.singleton(regular.toUri()), Collections.singleton(font));
+        assertThat(uut.findOriginal(font.deriveFont(Font.BOLD))).isNull();
+    }
+
+    @Test
+    public void rechecksTheSelectedMemberBeforeEmbedding() throws Exception {
+        FontFixture changedFormat = FontFixture.gentium();
+        changedFormat.signature = 0x4f54544f;
+        FontFixture changedStyle = FontFixture.gentium();
+        changedStyle.table("OS/2").putShort(4, (short) 700);
+        Path file = temporary.newFile("mutable.otc").toPath();
+        for (FontFixture changed : Arrays.asList(changedFormat, changedStyle, FontFixture.other(),
+                FontFixture.gentium().embeddingFlags(2))) {
+            FontFixture.collection(file, FontFixture.inter(), FontFixture.gentium());
+            SvgExportFonts uut = new SvgExportFonts(Collections.singleton(file.toUri()), Collections.singleton(font));
+            assertThat(uut.replacementFamilies()).containsExactly(font.getFamily());
+
+            FontFixture.collection(file, FontFixture.gentium(), changed);
+            assertThat(uut.findOriginal(font)).isNull();
+            FontFixture.collection(file, FontFixture.inter(), FontFixture.gentium());
+            assertThat(uut.findReplacement(font.getFamily(), Font.PLAIN)).isNull();
+            assertThat(new SvgExportFonts(Collections.singleton(file.toUri()), Collections.singleton(font))
+                    .findOriginal(font)).isNotNull();
+        }
+    }
+
+    @Test
+    public void selectsTheMatchingCollectionStyleOrRegular() throws Exception {
+        Font regular = FontFixture.inter().font();
+        Font italic = FontFixture.italic().font();
+        Path file = FontFixture.collection(temporary.newFile("styles.otc").toPath(),
+                FontFixture.italic(), FontFixture.inter());
+        SvgExportFonts uut = new SvgExportFonts(Collections.singleton(file.toUri()), Arrays.asList(regular, italic));
+        assertThat(uut.findReplacement(regular.getFamily(), Font.PLAIN).javaFont.getPSName())
+                .isEqualTo(regular.getPSName());
+        assertThat(uut.findReplacement(regular.getFamily(), Font.ITALIC).javaFont.getPSName())
+                .isEqualTo(italic.getPSName());
+        assertThat(uut.findReplacement(regular.getFamily(), Font.BOLD).javaFont.getPSName())
+                .isEqualTo(regular.getPSName());
+    }
+
+    @Test
+    public void findsBothCollectionSuffixesInFontDirectories() throws Exception {
+        Path runtime = temporary.newFolder().toPath();
+        Path user = temporary.newFolder().toPath();
+        Path nested = Files.createDirectories(runtime.resolve("lib/fonts/subdir"));
+        Path fonts = Files.createDirectories(user.resolve("fonts"));
+        Path ttc = FontFixture.collection(nested.resolve("faces.TtC"), FontFixture.gentium());
+        Path otc = FontFixture.collection(fonts.resolve("faces.OTC"), FontFixture.inter());
+        Files.createFile(Files.createDirectories(fonts.resolve(".hidden")).resolve("ignored.otc"));
+        Files.createFile(fonts.resolve("ignored.txt"));
+        List<URI> files = new ArrayList<>();
+
+        DirectoryFontFileLocator.addDirectories(files, "Linux", runtime.toString(), null, key -> user.toString());
+
+        assertThat(files).containsExactlyInAnyOrder(ttc.toUri(), otc.toUri());
     }
 
     @Test

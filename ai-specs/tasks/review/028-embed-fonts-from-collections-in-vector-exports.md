@@ -1131,7 +1131,7 @@
 
 ## Subtask: Embed individual faces from font collections
 
-- **Status:** backlog
+- **Status:** review
 - **Scope:** Discover and embed eligible static TrueType and CFF faces
   from both `.ttc` and `.otc` files in SVG, Dynamic SVG and PDF. Include
   qualifying families in the replacement list. Cover both suffixes,
@@ -1139,8 +1139,403 @@
 - **Motivation:** A map using a face such as Helvetica or Menlo should
   retain its text without requiring the recipient to install the font
   or embedding every other face in the collection.
+- **Scenario:** The regular and italic faces in a collection are
+  available to Java. The replacement list offers the family once.
+  An export using italic alone embeds only italic. If another label
+  uses regular, both labels retain their own faces. A restricted face
+  still uses the configured replacement or outlines.
 - **Constraints:** Include `.otc` in directory searches despite FOP's
   filename filter. Extract only requested members. Share font writing
   with SVG subsetting without making extraction depend on subsetting.
+- **Briefing:** The preference worker lists replacement families without
+  loading fonts. For export, the catalog resolves an original or
+  replacement face before layout. The exporters consume its standalone
+  bytes and use one alias per face. The task research records the macOS
+  extraction and paired PDF experiments.
+- **Research:**
+
+  ```plantuml
+  @startuml
+  set separator none
+  package org.freeplane.plugin.svg {
+    class SvgExportFonts {
+      ~ findOriginal(requested: Font): Face
+      ~ findReplacement(family: String, style: int): Face
+      ~ replacementFamilies(): List<String>
+    }
+    class "SvgExportFonts.FontMetadata" as Metadata {
+      ~ path: Path
+      ~ postScriptName: String
+      ~ family: String
+      ~ weight: int
+      ~ italic: boolean
+      ~ openType: boolean
+      ~ eligible: boolean
+    }
+    class DirectoryFontFileLocator {
+      ~ DirectoryFontFileLocator(\n  files: Supplier<Collection<URI>>,\n  postScriptName: Function<Path, String>\n)
+      {static} ~ installedFiles(): Collection<URI>
+      {static} ~ addDirectories(\n  files: List<URI>,\n  os: String,\n  runtime: String,\n  home: String,\n  env: Function<String, String>\n)\n: void
+      + locate(font: Font): Optional<Path>
+    }
+    class SvgTrueTypeSubset {
+      {static} ~ smallerFont(original: byte[], characters: BitSet): byte[]
+    }
+    class JavaFontFileLocator {
+      + locate(font: Font): Optional<Path>
+    }
+  }
+  SvgExportFonts --> Metadata : at most one per path
+  SvgExportFonts --> DirectoryFontFileLocator : lazy name index
+  SvgExportFonts --> JavaFontFileLocator : direct path
+  @enduml
+  ```
+
+  - The directory index treats repeated names as ambiguous. Two
+    different members of one collection need separate identities even
+    when the Java locator gives them the same path.
+  - FOP 2.12's file walker calls a static filter that excludes `.otc`.
+    Its platform directory finders are available separately. Freeplane
+    adds JDK, Windows and Linux user directories and classpath resources.
+
+  ```plantuml
+  @startuml
+  participant SvgExportText as Text
+  participant SvgExportFonts as Catalog
+  participant DirectoryFontFileLocator as Directory
+  participant FontFileFinder as Finder
+  participant Files
+  participant SvgTrueTypeSubset as Subset
+  Text -> Catalog : findOriginal(requested)
+  opt Directory lookup needed for the first time
+    Catalog -> Directory : locate(font)
+    Directory -> Finder : find system and additional font files
+    loop Each distinct file
+      Directory -> Catalog : request one PostScript name
+      alt Collection suffix
+        Catalog --> Directory : no name
+      else Standalone
+        Catalog --> Directory : name from header if available
+      end
+    end
+  end
+  opt Eligible standalone face
+    Catalog -> Files : readAllBytes(path)
+    Catalog --> Text : validated face
+    opt Dynamic SVG with tracked TrueType text
+      Text -> Subset : smallerFont(bytes, characters)
+    end
+  end
+  @enduml
+  ```
+
+  - The discovery trial used two file opens per collection, not per
+    member. FontBox 3.0.8 allows 1–1,024 members. Its header callback
+    has no member index, and the headers alone do not rule out variable
+    outlines. A failed traversal can leave an incomplete callback list.
+  - Dynamic SVG can subset a TrueType face after capture. Its writer
+    assumes TrueType and its subsetter limits the tables it accepts.
+    Neither limitation applies to full standalone CFF extraction.
+  - `SvgExportFontsTest` requires collections to stay unopened.
+    Its other cases cover standalone byte loading, mode selection,
+    ambiguity and file changes. The SVG and PDF test catalogs normally
+    create Java fonts from single files, not selected members.
+  - The README, build guide and project architecture decisions contain
+    no further collection rules. No project glossary or document list
+    was found. The task Discover user fonts and embed map text in PDF
+    distinguishes a lookup miss from a rejected face and requires at
+    most one directory pass.
+- **Analysis:**
+  - Keep FOP's platform directory finders and enumerate font files once
+    because a second scan just for `.otc` would repeat directory work.
+  - Match the header callback order to the table directories so that
+    unsupported members do not shift the index of a later valid face.
+  - Share only the standalone writer because extraction must preserve
+    every glyph even when subsetting is forbidden.
+- **Design:**
+
+  ```plantuml
+  @startuml
+  set separator none
+  package org.freeplane.plugin.svg {
+    class "<plain>**±**</plain> SvgExportFonts" as SvgExportFonts {
+      ~ <plain>**=**</plain> findOriginal(requested: Font): Face
+      ~ <plain>**=**</plain> findReplacement(family: String, style: int): Face
+      ~ <plain>**=**</plain> replacementFamilies(): List<String>
+    }
+    class "<plain>**±**</plain> SvgExportFonts.FontMetadata" as Metadata {
+      ~ <plain>**=**</plain> path: Path
+      ~ <plain>**+**</plain> memberIndex: OptionalInt
+      ~ <plain>**=**</plain> postScriptName: String
+      ~ <plain>**=**</plain> family: String
+      ~ <plain>**=**</plain> weight: int
+      ~ <plain>**=**</plain> italic: boolean
+      ~ <plain>**=**</plain> openType: boolean
+      ~ <plain>**±**</plain> eligible: boolean
+    }
+    class "<plain>**±**</plain> DirectoryFontFileLocator" as DirectoryFontFileLocator {
+      ~ <plain>**±**</plain> DirectoryFontFileLocator(\n  files: Supplier<Collection<URI>>,\n  postScriptNames: Function<Path, List<String>>\n)
+      {static} ~ <plain>**±**</plain> installedFiles(): Collection<URI>
+      {static} ~ <plain>**=**</plain> addDirectories(\n  files: List<URI>,\n  os: String,\n  runtime: String,\n  home: String,\n  env: Function<String, String>\n)\n: void
+      + <plain>**=**</plain> locate(font: Font): Optional<Path>
+    }
+    class "<plain>**=**</plain> JavaFontFileLocator" as JavaFontFileLocator {
+      + <plain>**=**</plain> locate(font: Font): Optional<Path>
+    }
+  }
+  SvgExportFonts --> Metadata : per member or standalone face
+  SvgExportFonts --> DirectoryFontFileLocator : lazy name index
+  SvgExportFonts --> JavaFontFileLocator : direct path
+  @enduml
+  ```
+
+  **Lookup.** Keep one lazy index per catalog. Use FOP's
+  `WindowsFontDirFinder`, `MacFontDirFinder` or `UnixFontDirFinder`
+  for the same platform roots. Replace the `FontFileFinder` traversal
+  in Freeplane's locator with one recursive walk for system and added
+  roots. Retain classpath resources, the existing JDK and user paths,
+  and their access checks. Match `.ttf`, `.otf`, `.ttc` and `.otc`
+  case-insensitively. Skip dot-prefixed subdirectories, break link
+  cycles, isolate unreadable entries and deduplicate normalized paths.
+  Do not enable FOP font auto-detection.
+
+  - Cache compact metadata, including negative results, by normalized
+    path. A standalone face has no member index; a collection index is
+    zero-based. Retain the expected OpenType PostScript name, not the
+    internal CFF name. Discard parser state after inspection.
+  - Index every identified name, including repeats. Two occurrences
+    within a file or across distinct directory candidates make that
+    name ambiguous, not the other names. Never pick the first match
+    or resolve ambiguity by filtering out a restricted copy.
+  - `DIRECTORY` skips Java path lookup. `JAVA` never scans directories.
+    `AUTO` tries Java first. No path or a readable font with other
+    names only is a miss. An exact Java path needs a unique match
+    within that file, not across the directory. Keep that result even
+    if another request later builds the index. Do not retry an invalid
+    file, ambiguous match, rejected face or failed load via another path.
+  - Retain Java visibility, logical-font exclusions, style matching,
+    valid weight (1–1,000) and embedding rights. A regular replacement
+    must be upright at weight 400. List families once in sorted order
+    from metadata only. Retain the existing replacement style choice,
+    regular fallback and outline rules.
+
+  ```plantuml
+  @startuml
+  set separator none
+  package org.freeplane.plugin.svg {
+    class "<plain>**±**</plain> SvgExportFonts" as SvgExportFonts
+    class "<plain>**+**</plain> FontCollection" as FontCollection {
+      {static} ~ <plain>**+**</plain> inspect(path: Path): List<Member>
+      {static} ~ <plain>**+**</plain> extract(path: Path, memberIndex: int): byte[]
+    }
+    class "<plain>**+**</plain> FontCollection.Member" as Member {
+      ~ <plain>**+**</plain> index: int
+      ~ <plain>**+**</plain> headers: FontHeaders
+      ~ <plain>**+**</plain> hasCffOutlines: boolean
+      ~ <plain>**+**</plain> isSupported: boolean
+    }
+    class "<plain>**+**</plain> CollectionFontCompatibility" as Compatibility {
+      {static} ~ <plain>**+**</plain> completeRecords(tables: Map<String, ByteBuffer>): void
+    }
+    class "<plain>**±**</plain> SvgTrueTypeSubset" as Subset {
+      {static} ~ <plain>**±**</plain> smallerFont(original: byte[], characters: BitSet): byte[]
+    }
+    class "<plain>**+**</plain> OpenTypeFontWriter" as Writer {
+      {static} ~ <plain>**+**</plain> write(\n  signature: int,\n  tables: Map<String, ByteBuffer>\n)\n: byte[]
+    }
+  }
+  SvgExportFonts ..> FontCollection : inspects and loads
+  FontCollection ..> Member : reports headers in file order
+  FontCollection ..> Compatibility : completes missing records
+  FontCollection ..> Writer : all glyphs
+  Subset ..> Writer : reduced TrueType tables
+  @enduml
+  ```
+
+  ```plantuml
+  @startuml
+  participant SvgExportFonts as Catalog
+  participant FontCollection as Collection
+  participant TrueTypeCollection as FontBox
+  participant CollectionFontCompatibility as Records
+  participant OpenTypeFontWriter as Writer
+  opt First inspection of this collection in the catalog
+    Catalog -> Collection : inspect(path)
+    Collection -> Collection : classify member table directories
+    Collection -> FontBox : processAllFontHeaders(file, processor)
+    FontBox --> Collection : headers in member order
+    Collection --> Catalog : members for metadata and name lookup
+  end
+  opt First load of a selected collection face
+    Catalog -> Collection : extract(path, memberIndex)
+    Collection -> Collection : reread selected directory and referenced tables
+    Collection -> Records : completeRecords(tables)
+    Collection -> Writer : write(signature, tables)
+    Writer --> Collection : standalone bytes
+    Collection --> Catalog : standalone bytes
+    Catalog -> Catalog : validate as standalone and cache result
+  end
+  @enduml
+  ```
+
+  **Collection reads.** Use PDFBox IO buffered random access for the
+  directory pass and FontBox once for all headers. Never read a whole
+  collection into a byte array or retain an open file in the catalog.
+  Treat both suffixes identically. Require `ttcf` version 1 or 2,
+  a count within FontBox's limit and a complete offset array. Check
+  unsigned offsets, sizes, counts and sums against file and output
+  bounds before seeking or allocating. Reject duplicate table tags,
+  truncated directories and out-of-range references.
+
+  - Pair every callback with its original index. An ineligible member
+    does not disqualify other unambiguous faces.
+    Require `0x00010000` with `glyf` and `loca`, or `OTTO` with `CFF `.
+    Reject conflicting outlines, `fvar`, CFF2 and unsupported signatures.
+    Keep standalone format handling unchanged.
+  - Derive metadata only from matching headers. Do not select by
+    family or index alone. Treat an absent header name, a header error
+    or absent OS/2 metrics as ineligible. Only a complete header pass
+    with one result per member can populate the cache.
+  - On demand, check the collection and selected member again. Copy
+    only that directory's tables using file-relative offsets, including
+    shared tables. Omit the invalidated `DSIG`. Preserve the glyph IDs,
+    layout tables, metrics and embedding flags. Do not apply the SVG
+    subsetter's table allowlist or remove unused glyphs here.
+
+  **Compatibility records.** Modify only extracted copies. Preserve
+  existing records and mappings; never guess names or glyphs.
+
+  - For a format 0 `name` table lacking Windows English PostScript
+    name ID 6, copy the unambiguous Mac Roman ID 6 (1, 0, 0) as a
+    Windows (3, 1, 0x0409) UTF-16BE record. Require a valid PostScript
+    name. Do not replace a conflicting name or use a display name.
+  - If neither Microsoft Unicode `cmap` record exists, reference an
+    existing compatible Unicode subtable. Prefer format 12 (0, 4)
+    as (3, 10), otherwise format 4 (0, 1 or 3) as (3, 1). Do not
+    duplicate mapping data. Keep records sorted and update offsets
+    and counts. Reject invalid bounds or overflow.
+
+  **Writing and export.** Move the existing table writer and checksum
+  calculation out of the subsetter. Write the selected signature,
+  sorted directory, search fields, aligned offsets and zero padding.
+  Compute table checksums with `head.checkSumAdjustment` zero, then
+  set the whole-font adjustment. Leave the input buffers unchanged.
+
+  - Feed the result through the existing standalone validation path.
+    Recheck signature, FontBox and Java PostScript names, weight,
+    posture and OS/2 rights. Reject restricted and bitmap-only faces.
+    Cache success or failure for this catalog only. On failure, return
+    no face, not another member or the original collection bytes.
+  - Keep the existing exporter contracts. Static SVG and PDF embed
+    full selected faces. Dynamic SVG may subset TrueType only where
+    already permitted and otherwise uses the full face. Keep CFF
+    intact and honor the no-subsetting bit. Use distinct aliases even
+    for shared CFF names. Do not embed unused faces. Preserve shapes
+    and installed-font modes, saved preferences and PDF publication.
+  - **Living documents:** None affected
+- **Test specification:**
+  - **Automated tests:**
+    - **±** `SvgExportFontsTest`
+      - **-** `doesNotOpenCollectionFilesDuringDiscovery`: replace the
+        prohibition on opening collections with the metadata-only and
+        malformed input cases below.
+      - **+** `listsCollectionFamiliesWithoutExtractingFaces`: request
+        the list twice with duplicate paths, multiple members and a
+        Java-invisible face. Require one metadata inspection per path,
+        no extraction or whole-file read, and only sorted, distinct
+        families with eligible regular faces.
+      - **+** `loadsOnlyTheRequestedMemberOnce`: request a non-first
+        member at two sizes and as a replacement. Reuse the same face;
+        do not extract its unused siblings or read the entire file.
+      - **+** `resolvesCollectionMembersInEachDiscoveryMode`: for both
+        suffixes, check direct Java hits, no path, other names only and
+        the directory-only route. Verify one lazy fallback index in
+        AUTO, no scan in JAVA and no Java probe in DIRECTORY. A later
+        directory conflict must not invalidate an exact Java hit.
+      - **+** `rejectsAmbiguousMemberNames`: duplicate PostScript names
+        within a collection and across a collection and another file
+        cannot win by order or eligibility. Unique siblings still work.
+      - **+** `neverBypassesCollectionEmbeddingRestrictions`: restricted,
+        bitmap-only, missing metrics, invalid weight and synthetic style
+        remain ineligible. An AUTO direct rejection cannot select an
+        unrestricted duplicate through the directory.
+      - **+** `rechecksTheSelectedMemberBeforeEmbedding`: change the
+        index contents, format, identity, style or rights after listing.
+        Reject the changed face, cache failure locally and allow a fresh
+        catalog to load the restored file.
+      - **+** `selectsTheMatchingCollectionStyleOrRegular`: use regular
+        and italic members for their respective styles. An unavailable
+        style falls back to regular, not another member by file order.
+      - **+** `findsBothCollectionSuffixesInFontDirectories`: exercise
+        mixed-case suffixes, nested and dot-prefixed directories and
+        unrelated files in temporary JDK and user roots.
+      - **=** `discoversFacesInTheCurrentUsersFontDirectory`: retain
+        the Windows and Linux paths and limits on where to search.
+      - **=** `keepsSystemFontsWhenUserFontsAreInaccessible`: retain
+        system results and normalized path deduplication.
+      - **=** `readsFullBytesOnlyForTheRequestedFace`: keep standalone
+        loading lazy even after listing families.
+    - **+** `FontCollectionTest`
+      - **+** `preservesMemberIndicesAcrossUnsupportedFaces`: include
+        static TrueType and CFF with variable and CFF2 siblings. Reject
+        unsupported outlines without shifting the later valid members.
+      - **+** `extractsOnlyTheSelectedMembersTables`: check versions
+        1 and 2, both signatures, a nonzero index, shared offsets and
+        an unused sibling-only table. Check table contents, no `DSIG`,
+        padding, search fields, offsets and checksums independently.
+        Compare names, rights, glyph IDs, outlines and advances with
+        the source fixture. The input file stays unchanged.
+      - **+** `rejectsMalformedCollectionsWithoutPartialResults`:
+        cover bad magic or version, zero or excessive counts, truncated
+        offsets, duplicate tags and invalid table ranges. No partial
+        catalog or program escapes; unrelated files remain available.
+      - **+** `preservesTheMacPostScriptNameInJava`: with only Mac
+        ID 6, require the original exact name after Java and FontBox
+        reload. Never invent a missing name or override a conflict.
+      - **+** `sharesUnicodeMappingsWithFop`: exercise Unicode formats
+        4 and 12, preference for 12 and existing Microsoft records.
+        Verify the shared subtable range and unchanged glyph mappings.
+      - **+** `rejectsInvalidCompatibilityRecords`: truncated strings,
+        invalid mapping offsets or overflowing record fields must not
+        yield an embeddable program.
+    - **=** `SvgTrueTypeSubsetTest`
+      - **=** `removesUnusedOutlinesWithoutChangingGlyphIdsOrMetrics`:
+        check the shared writer on both location formats.
+      - **=** `keepsTheFullFontWhenSubsettingIsForbidden`: preserve
+        the entire program when subsetting is not permitted.
+    - **±** `SvgExportFontLayoutTest`
+      - **+** `embedsSelectedCollectionFacesInBothSvgFormats`: export
+        a map using collection TrueType and CFF text. Decode the CSS
+        and HTML manifest; check used aliases, format, full programs
+        when subsetting is forbidden, unchanged layout and no unused
+        member or collection. Verify a replacement from the collection.
+      - **+** `subsetsAnExtractedTrueTypeFaceOnlyInDynamicSvg`: compare
+        the full SVG program with the smaller HTML program, retained
+        glyph IDs and rendered text metrics for a supported label.
+      - **=** `exportsOriginalTextAsShapesWithoutDiscoveringFonts`:
+        bypass lookup for shapes.
+      - **=** `keepsExistingExportsWhenFontEmbeddingIsDisabled`:
+        keep the installed-font behavior.
+    - **±** `ExportPdfTest`
+      - **+** `embedsOnlyTheCollectionMembersUsedByTheMap`: use
+        TrueType with missing Windows records and CFF in one PDF.
+        Assert selectable labels and each run's exact full standalone
+        program, with no sibling or collection embedded.
+      - **+** `keepsCollectionFacesWithSharedCffNamesDistinct`: use
+        two different OpenType faces sharing the same CFF table.
+        Check per-label resource selection and exact bytes.
+      - **=** `loadsOnlyTheFacesNeededByTheMap`: retain the one
+        directory pass and no FOP search during publication.
+      - **=** `outlinesAllTextWhenShapesAreEnabled`: keep the override.
+
+  Build temporary collections from the repository's Gentium and Inter
+  fixtures, including a renamed Inter face for shared tables. Construct
+  the test directories independently of the production writer. Keep
+  expected standalone programs independent of the extraction under test;
+  compare table contents where valid directory layouts can differ.
+  Supply the corresponding Java faces from byte streams and inject
+  paths rather than registering fonts or depending on host fonts. Use
+  the existing map and PDF label helpers. Keep binary edge cases out
+  of map tests. No new JVM, timing threshold or system-font dependency.
 
 [collections]: https://learn.microsoft.com/en-us/typography/opentype/spec/otff#font-collections

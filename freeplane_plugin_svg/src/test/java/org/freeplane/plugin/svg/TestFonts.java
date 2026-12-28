@@ -1,7 +1,13 @@
 package org.freeplane.plugin.svg;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import java.awt.Font;
 import java.awt.FontFormatException;
+import java.awt.font.FontRenderContext;
+import java.awt.font.GlyphVector;
+import java.awt.geom.AffineTransform;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
@@ -18,6 +24,20 @@ class TestFonts {
     static Font loadFont(Path file) throws IOException, FontFormatException {
         try (InputStream input = Files.newInputStream(file)) {
             return Font.createFont(Font.TRUETYPE_FONT, input);
+        }
+    }
+
+    static void assertSameGlyphs(byte[] expected, byte[] actual) throws Exception {
+        Font reference = Font.createFont(Font.TRUETYPE_FONT, new ByteArrayInputStream(expected)).deriveFont(18f);
+        Font extracted = Font.createFont(Font.TRUETYPE_FONT, new ByteArrayInputStream(actual)).deriveFont(18f);
+        assertThat(extracted.getPSName()).isEqualTo(reference.getPSName());
+        FontRenderContext context = new FontRenderContext(new AffineTransform(), true, true);
+        GlyphVector before = reference.createGlyphVector(context, "alpha");
+        GlyphVector after = extracted.createGlyphVector(context, "alpha");
+        for (int i = 0; i < before.getNumGlyphs(); i++) {
+            assertThat(after.getGlyphCode(i)).isEqualTo(before.getGlyphCode(i));
+            assertThat(after.getGlyphMetrics(i).getAdvance()).isEqualTo(before.getGlyphMetrics(i).getAdvance());
+            assertThat(after.getGlyphOutline(i).getBounds2D()).isEqualTo(before.getGlyphOutline(i).getBounds2D());
         }
     }
 
@@ -46,7 +66,7 @@ class TestFonts {
         return font.array();
     }
 
-    private static int tableRecord(ByteBuffer font, String tag) {
+    static int tableRecord(ByteBuffer font, String tag) {
         int count = Short.toUnsignedInt(font.getShort(4));
         for (int i = 0; i < count; i++) {
             int record = 12 + 16 * i;
@@ -56,7 +76,7 @@ class TestFonts {
         throw new AssertionError("Inter Regular has no " + tag + " table");
     }
 
-    private static int checksum(ByteBuffer font, int start, int length) {
+    static int checksum(ByteBuffer font, int start, int length) {
         int sum = 0;
         for (int offset = start; offset < start + length; offset += 4)
             sum += font.getInt(offset);

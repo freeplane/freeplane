@@ -151,6 +151,52 @@ public class ExportPdfTest {
     }
 
     @Test
+    public void embedsOnlyTheCollectionMembersUsedByTheMap() throws Exception {
+        FontFixture unused = FontFixture.italic();
+        FontFixture cff = FontFixture.inter();
+        FontFixture expected = FontFixture.compatibleGentium();
+        Path file = FontFixture.collection(temporary.newFile("mixed.ttc").toPath(), unused, cff, FontFixture.macGentium());
+
+        exportCollectionLabels(file, expected.font(), cff.font(), unused.font());
+
+        try (PDDocument result = result()) {
+            Labels labels = new Labels(result);
+            labels.assertProgram("alpha", expected.standalone());
+            labels.assertProgram("beta", cff.standalone());
+            assertThat(result.getPage(0).getResources().getFontNames()).hasSize(2);
+        }
+    }
+
+    @Test
+    public void keepsCollectionFacesWithSharedCffNamesDistinct() throws Exception {
+        FontFixture original = FontFixture.inter();
+        FontFixture renamed = FontFixture.other();
+        FontFixture unused = FontFixture.italic();
+        Path file = FontFixture.collection(temporary.newFile("shared.otc").toPath(), renamed, unused, original);
+
+        exportCollectionLabels(file, original.font(), renamed.font(), unused.font());
+
+        try (PDDocument result = result()) {
+            Labels labels = new Labels(result);
+            PDFont first = labels.assertProgram("alpha", original.standalone());
+            PDFont second = labels.assertProgram("beta", renamed.standalone());
+            assertThat(first.getName()).isEqualTo(second.getName());
+            assertThat(first.getCOSObject()).isNotSameAs(second.getCOSObject());
+        }
+    }
+
+    private void exportCollectionLabels(Path file, Font first, Font second, Font unused) throws Exception {
+        try (DynamicSvgTestMap map = new DynamicSvgTestMap()) {
+            map.onEdt(() -> {
+                SvgExportFontLayoutTest.collectionLabels(map, first, second);
+                return null;
+            });
+            capture(map, new SvgExportFonts(Collections.singleton(file.toUri()), Arrays.asList(first, second, unused)));
+            finish(map);
+        }
+    }
+
+    @Test
     public void embedsTheUserInstalledFaceThatPaintsTheLabel() throws Exception {
         Path data = temporary.newFolder().toPath();
         Path directory = Files.createDirectories(data.resolve("Microsoft/Windows/Fonts"));

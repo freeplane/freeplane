@@ -37,6 +37,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -123,7 +124,7 @@ public class SvgExportFontLayoutTest {
                         assertThatTextUsesTheSameLinesAndPositions(result, artwork(original, extension));
                         assertThat(textElements(result)).hasSizeGreaterThan(1)
                                 .allSatisfy(run -> assertThat(inheritedFontFamily(run)).isEqualTo("export-font-0"));
-                        String encoded = java.util.Base64.getEncoder().encodeToString(bytes);
+                        String encoded = Base64.getEncoder().encodeToString(bytes);
                         if ("svg".equals(extension))
                             assertThat(read(embedded)).contains("font-family: export-font-0", "base64," + encoded);
                         else {
@@ -137,6 +138,112 @@ public class SvgExportFontLayoutTest {
                 return null;
             });
         }
+    }
+
+    @Test
+    public void embedsSelectedCollectionFacesInBothSvgFormats() throws Exception {
+        FontFixture gentium = FontFixture.gentium().embeddingFlags(256);
+
+        byte[] embedded = exportCollectionLabels(gentium);
+
+        assertThat(embedded).isEqualTo(gentium.standalone());
+    }
+
+    @Test
+    public void subsetsAnExtractedTrueTypeFaceOnlyInDynamicSvg() throws Exception {
+        FontFixture gentium = FontFixture.gentium();
+        byte[] full = gentium.standalone();
+
+        byte[] subset = exportCollectionLabels(gentium);
+
+        assertThat(subset.length).isLessThan(full.length);
+        TestFonts.assertSameGlyphs(full, subset);
+    }
+
+    static void collectionLabels(DynamicSvgTestMap map, Font first, Font second) {
+        NodeModel root = map.model.getRootNode();
+        root.setUserObject("");
+        NodeModel alpha = map.add(root, "alpha", false);
+        NodeModel beta = map.add(root, "beta", false);
+        map.attach();
+        map.configureLabel(alpha, first.deriveFont(18f), 180);
+        map.configureLabel(beta, second.deriveFont(18f), 180);
+        map.placeNode(root, 0, 0, 480, 250);
+        map.placeNode(alpha, 30, 70, 220, 60);
+        map.placeNode(beta, 30, 150, 220, 60);
+    }
+
+    private byte[] exportCollectionLabels(FontFixture gentium) throws Exception {
+        FontFixture inter = FontFixture.inter();
+        FontFixture unused = FontFixture.italic();
+        Path file = FontFixture.collection(temporary.newFile("mixed.otc").toPath(), unused, gentium, inter);
+        Font original = gentium.font();
+        Font replacement = inter.font();
+        List<Font> available = Arrays.asList(original, replacement, unused.font());
+        try (DynamicSvgTestMap map = new DynamicSvgTestMap()) {
+            map.onEdt(() -> {
+                collectionLabels(map, original, replacement);
+                NodeModel root = map.model.getRootNode();
+                NodeModel beta = root.getChildAt(1);
+                List<String> errors = new ArrayList<>();
+                try (MockedStatic<SvgExportFonts> fonts = fontDiscovery(Collections.singletonList(file.toUri()), available);
+                        MockedStatic<UITools> dialogs = errorMessages(errors)) {
+                    when(map.resources.getProperty(SvgExportText.REPLACEMENT_FONT, "")).thenReturn(replacement.getFamily());
+                    for (IExportEngine uut : exporters()) {
+                        String extension = extension(uut);
+                        map.configureLabel(beta, replacement.deriveFont(18f), 180);
+                        when(map.resources.getProperty(SvgTextOutput.PROPERTY)).thenReturn(SvgTextOutput.USE_INSTALLED_FONTS.name());
+                        uut.export(Collections.singletonList(root), destination("original", extension).toFile());
+                        map.configureLabel(beta, new Font(Font.SANS_SERIF, Font.PLAIN, 18), 180);
+                        when(map.resources.getProperty(SvgTextOutput.PROPERTY)).thenReturn(SvgTextOutput.EMBED_FONTS.name());
+                        uut.export(Collections.singletonList(root), destination("embedded", extension).toFile());
+                        assertThat(errors).isEmpty();
+                    }
+                }
+                return null;
+            });
+            assertCollectionSvg(gentium, inter);
+            return dynamicTrueTypeProgram(map.model.getRootNode(), inter);
+        }
+    }
+
+    private void assertCollectionSvg(FontFixture gentium, FontFixture inter) throws Exception {
+        Element svg = artwork(destination("embedded", "svg"), "svg");
+        assertThatTextUsesTheSameLinesAndPositions(svg, artwork(destination("original", "svg"), "svg"));
+        String css = elements(svg, "style").get(0).getTextContent();
+        assertThat(css.split("@font-face", -1)).hasSize(3);
+        assertThat(svgProgram(svg, css, "alpha", "truetype")).isEqualTo(gentium.standalone());
+        assertThat(svgProgram(svg, css, "beta", "opentype")).isEqualTo(inter.standalone());
+    }
+
+    private byte[] svgProgram(Element svg, String css, String label, String format) {
+        String alias = inheritedFontFamily(textElement(svg, label));
+        assertThat(alias).startsWith("export-font-");
+        int rule = css.indexOf("font-family: " + alias + ";");
+        assertThat(rule).isNotNegative();
+        String face = css.substring(rule, css.indexOf('}', rule));
+        assertThat(face).contains("format('" + format + "')", ";base64,");
+        int start = face.indexOf(";base64,") + ";base64,".length();
+        return Base64.getDecoder().decode(face.substring(start, face.indexOf(')', start)));
+    }
+
+    private byte[] dynamicTrueTypeProgram(NodeModel root, FontFixture inter) throws Exception {
+        JsonObject original = DynamicSvgDocumentTest.manifest(read(destination("original", "html")));
+        JsonObject embedded = DynamicSvgDocumentTest.manifest(read(destination("embedded", "html")));
+        assertThat(embedded.getAsJsonArray("fontFaces")).hasSize(2);
+        assertThat(dynamicProgram(original, embedded, root.getChildAt(1), "opentype")).isEqualTo(inter.standalone());
+        return dynamicProgram(original, embedded, root.getChildAt(0), "truetype");
+    }
+
+    private byte[] dynamicProgram(JsonObject original, JsonObject embedded, NodeModel label, String format) throws Exception {
+        Element artwork = svgElement(exportedNode(embedded, label).get("artwork").getAsString());
+        assertThatTextUsesTheSameLinesAndPositions(artwork, svgElement(exportedNode(original, label).get("artwork").getAsString()));
+        String alias = inheritedFontFamily(textElement(artwork, label.getText()));
+        assertThat(alias).startsWith("export-font-");
+        JsonObject face = embedded.getAsJsonArray("fontFaces").asList().stream().map(element -> element.getAsJsonObject())
+                .filter(record -> record.get("family").getAsString().equals(alias)).findFirst().get();
+        assertThat(face.get("format").getAsString()).isEqualTo(format);
+        return Base64.getDecoder().decode(face.get("data").getAsString());
     }
 
     @Test
@@ -876,9 +983,13 @@ public class SvgExportFontLayoutTest {
         List<Font> availableFonts = new ArrayList<>();
         for (URI file : files)
             availableFonts.add(loadFont(Paths.get(file)));
+        return fontDiscovery(Arrays.asList(files), availableFonts);
+    }
+
+    private static MockedStatic<SvgExportFonts> fontDiscovery(List<URI> files, List<Font> availableFonts) {
         return mockStatic(SvgExportFonts.class, call -> {
             if (call.getMethod().getName().equals("discover"))
-                return new SvgExportFonts(Arrays.asList(files), availableFonts);
+                return new SvgExportFonts(files, availableFonts);
             return call.callRealMethod();
         });
     }

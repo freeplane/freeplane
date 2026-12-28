@@ -5,7 +5,6 @@ import java.io.IOException;
 import java.nio.Buffer;
 import java.nio.ByteBuffer;
 import java.nio.charset.Charset;
-import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -24,7 +23,6 @@ import org.apache.pdfbox.io.RandomAccessReadBuffer;
 
 final class SvgTrueTypeSubset {
     private static final int TRUE_TYPE_VERSION = 0x00010000;
-    private static final int CHECKSUM_MAGIC = 0xb1b0afba;
     private static final int FORBIDDEN_EMBEDDING_OR_SUBSETTING = 0x0302;
     private static final String MIRRORED = "()[]{}<>\u00ab\u00bb\u2039\u203a";
     private static final Set<String> SUPPORTED_TABLES = new HashSet<>(Arrays.asList("DSIG", "FFTM", "GDEF", "GPOS",
@@ -51,7 +49,7 @@ final class SvgTrueTypeSubset {
                 keepSubstitutions(tables.get("GSUB"), keep, glyphCount);
                 if (!removeUnusedOutlines(tables, keep, glyphCount))
                     return original;
-                byte[] subset = writeFont(tables);
+                byte[] subset = OpenTypeFontWriter.write(TRUE_TYPE_VERSION, tables);
                 return subset.length < original.length ? subset : original;
             }
         } catch (IOException | RuntimeException unsupported) {
@@ -311,52 +309,6 @@ final class SvgTrueTypeSubset {
                 require(pos <= end);
             } while ((flags & 32) != 0);
         }
-    }
-
-    private static byte[] writeFont(Map<String, ByteBuffer> tables) {
-        ByteBuffer head = table(tables, "head");
-        ByteBuffer adjustedHead = ByteBuffer.allocate(head.remaining());
-        adjustedHead.put(head.duplicate()).putInt(8, 0);
-        tables.put("head", ByteBuffer.wrap(adjustedHead.array()));
-        int count = tables.size();
-        int size = 12 + 16 * count;
-        for (ByteBuffer table : tables.values())
-            size = Math.addExact(size, alignedSize(table.remaining()));
-        ByteBuffer font = ByteBuffer.allocate(size);
-        int searchRange = Integer.highestOneBit(count) * 16;
-        font.putInt(TRUE_TYPE_VERSION).putShort((short) count).putShort((short) searchRange)
-                .putShort((short) Integer.numberOfTrailingZeros(searchRange / 16))
-                .putShort((short) (count * 16 - searchRange));
-        int position = 12 + 16 * count;
-        int adjustment = 0;
-        for (Map.Entry<String, ByteBuffer> entry : tables.entrySet()) {
-            ByteBuffer table = entry.getValue();
-            if ("head".equals(entry.getKey()))
-                adjustment = position + 8;
-            font.put(entry.getKey().getBytes(StandardCharsets.US_ASCII)).putInt(checksum(table))
-                    .putInt(position).putInt(table.remaining());
-            ByteBuffer body = font.duplicate();
-            Buffer range = body;
-            range.position(position);
-            body.put(table.duplicate());
-            position += alignedSize(table.remaining());
-        }
-        font.putInt(adjustment, CHECKSUM_MAGIC - checksum(font));
-        return font.array();
-    }
-
-    private static int checksum(ByteBuffer data) {
-        int sum = 0;
-        int pos = 0;
-        for (; pos + 4 <= data.limit(); pos += 4)
-            sum += data.getInt(pos);
-        for (int shift = 24; pos < data.limit(); pos++, shift -= 8)
-            sum += (data.get(pos) & 0xff) << shift;
-        return sum;
-    }
-
-    private static int alignedSize(int size) {
-        return Math.addExact(size, 3) & ~3;
     }
 
     private static ByteBuffer table(Map<String, ByteBuffer> tables, String name) {

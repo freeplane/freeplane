@@ -2,37 +2,47 @@
 package org.freeplane.plugin.svg;
 
 import java.awt.Font;
+import java.io.File;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
+import java.nio.file.FileVisitOption;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
-import org.apache.fop.fonts.autodetect.FontFileFinder;
+import org.apache.fop.fonts.autodetect.FontDirFinder;
+import org.apache.fop.fonts.autodetect.MacFontDirFinder;
+import org.apache.fop.fonts.autodetect.UnixFontDirFinder;
+import org.apache.fop.fonts.autodetect.WindowsFontDirFinder;
 import org.apache.xmlgraphics.util.ClasspathResource;
 import org.freeplane.core.util.LogUtils;
 
 final class DirectoryFontFileLocator implements FontFileLocator {
     private final Supplier<Collection<URI>> files;
-    private final Function<Path, String> postScriptName;
+    private final Function<Path, List<String>> postScriptNames;
     private Map<String, Path> index;
 
-    DirectoryFontFileLocator(Supplier<Collection<URI>> files, Function<Path, String> postScriptName) {
+    DirectoryFontFileLocator(Supplier<Collection<URI>> files, Function<Path, List<String>> postScriptNames) {
         this.files = files;
-        this.postScriptName = postScriptName;
+        this.postScriptNames = postScriptNames;
     }
 
     @Override
@@ -52,8 +62,7 @@ final class DirectoryFontFileLocator implements FontFileLocator {
                 Path file = Paths.get(uri).normalize();
                 if (!inspected.add(file))
                     continue;
-                String name = postScriptName.apply(file);
-                if (name != null)
+                for (String name : postScriptNames.apply(file))
                     paths.put(name, paths.containsKey(name) ? null : file);
             } catch (IllegalArgumentException | SecurityException ignored) {
                 continue;
@@ -65,8 +74,8 @@ final class DirectoryFontFileLocator implements FontFileLocator {
     static Collection<URI> installedFiles() {
         List<URI> files = new ArrayList<>();
         try {
-            for (URL url : new FontFileFinder(null).find())
-                addFile(files, url);
+            for (File root : systemDirectories(property("os.name")).find())
+                collectFonts(files, root.toPath());
         } catch (IOException | RuntimeException failure) {
             LogUtils.warn(failure);
         }
@@ -82,6 +91,14 @@ final class DirectoryFontFileLocator implements FontFileLocator {
         }
         addDirectories(files, property("os.name"), property("java.home"), property("user.home"), System::getenv);
         return files;
+    }
+
+    private static FontDirFinder systemDirectories(String os) {
+        if (os.startsWith("Windows"))
+            return new WindowsFontDirFinder();
+        if (os.startsWith("Mac"))
+            return new MacFontDirFinder();
+        return new UnixFontDirFinder();
     }
 
     private static String property(String name) {
@@ -113,11 +130,44 @@ final class DirectoryFontFileLocator implements FontFileLocator {
         if (base == null || base.isEmpty())
             return;
         try {
-            Path directory = Paths.get(base).resolve(relative);
-            if (directory.isAbsolute() && Files.isDirectory(directory) && Files.isReadable(directory)) {
-                for (URL url : new FontFileFinder(null).find(directory.toFile()))
-                    addFile(files, url);
-            }
+            collectFonts(files, Paths.get(base).resolve(relative));
+        } catch (IllegalArgumentException | SecurityException ignored) {
+            return;
+        }
+    }
+
+    private static void collectFonts(List<URI> files, Path root) {
+        try {
+            if (!root.isAbsolute() || !Files.isDirectory(root) || !Files.isReadable(root))
+                return;
+            Files.walkFileTree(root, EnumSet.of(FileVisitOption.FOLLOW_LINKS), Integer.MAX_VALUE,
+                    new SimpleFileVisitor<Path>() {
+                        @Override
+                        public FileVisitResult preVisitDirectory(Path directory, BasicFileAttributes attributes) {
+                            if (!directory.equals(root) && directory.getFileName().toString().startsWith("."))
+                                return FileVisitResult.SKIP_SUBTREE;
+                            return FileVisitResult.CONTINUE;
+                        }
+
+                        @Override
+                        public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
+                            String name = file.getFileName().toString().toLowerCase(Locale.ROOT);
+                            if (attributes.isRegularFile() && (name.endsWith(".ttf") || name.endsWith(".otf")
+                                    || name.endsWith(".ttc") || name.endsWith(".otc")))
+                                files.add(file.toUri());
+                            return FileVisitResult.CONTINUE;
+                        }
+
+                        @Override
+                        public FileVisitResult visitFileFailed(Path file, IOException error) {
+                            return FileVisitResult.CONTINUE;
+                        }
+
+                        @Override
+                        public FileVisitResult postVisitDirectory(Path directory, IOException error) {
+                            return FileVisitResult.CONTINUE;
+                        }
+                    });
         } catch (IOException | RuntimeException failure) {
             LogUtils.warn(failure);
         }
