@@ -6,15 +6,15 @@ dependencies {
     testImplementation project(':freeplane_plugin_latex')
     testImplementation project(':freeplane_plugin_markdown')
 
-	lib 'org.apache.xmlgraphics:batik-transcoder:1.19'
-	lib 'org.apache.xmlgraphics:batik-swing:1.19'
-	lib 'org.apache.xmlgraphics:batik-codec:1.19'
-	lib ('org.apache.xmlgraphics:fop-core:2.11') {transitive = false}
-	lib ('org.apache.xmlgraphics:fop-util:2.11') {transitive = false}
-	lib ('org.apache.xmlgraphics:fop-events:2.11') {transitive = false}
-	lib ('org.apache.pdfbox:fontbox:3.0.3') {transitive = false}
-	lib ('org.apache.pdfbox:pdfbox-io:3.0.3') {transitive = false}
-	lib ('org.apache.pdfbox:pdfbox:3.0.3') {transitive = false}
+	lib 'org.apache.xmlgraphics:batik-transcoder:1.20'
+	lib 'org.apache.xmlgraphics:batik-swing:1.20'
+	lib 'org.apache.xmlgraphics:batik-codec:1.20'
+	lib ('org.apache.xmlgraphics:fop-core:2.12') {transitive = false}
+	lib ('org.apache.xmlgraphics:fop-util:2.12') {transitive = false}
+	lib ('org.apache.xmlgraphics:fop-events:2.12') {transitive = false}
+	lib ('org.apache.pdfbox:fontbox:3.0.8') {transitive = false}
+	lib ('org.apache.pdfbox:pdfbox-io:3.0.8') {transitive = false}
+	lib ('org.apache.pdfbox:pdfbox:3.0.8') {transitive = false}
     lib 'org.slf4j:slf4j-nop:2.1.0-alpha1'
 }
 
