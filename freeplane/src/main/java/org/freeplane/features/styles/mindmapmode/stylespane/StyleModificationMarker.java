@@ -8,21 +8,33 @@ import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
 
+import org.freeplane.core.ui.components.UIScaler;
 import org.freeplane.core.ui.components.UITools;
 
 public class StyleModificationMarker {
-	public static final int SIZE = Math.round(14 * UITools.FONT_SCALE_FACTOR);
 	private static final int MAX_DISPLAYED = 9;
+
+	private final int size;
+	private final float countFontSize;
+
+	public StyleModificationMarker(UIScaler scaler) {
+		size = scaler.scale(14);
+		countFontSize = scaler.scale(9f);
+	}
+
+	public int size() {
+		return size;
+	}
 
 	public static String label(int count) {
 		return count > MAX_DISPLAYED ? MAX_DISPLAYED + "+" : String.valueOf(count);
 	}
 
-	public static Rectangle boundsIn(Rectangle style) {
-		return new Rectangle(style.x + style.width - SIZE + SIZE / 3, style.y - SIZE / 3, SIZE, SIZE);
+	public Rectangle boundsIn(Rectangle style) {
+		return new Rectangle(style.x + style.width - size + size / 3, style.y - size / 3, size, size);
 	}
 
-	public static void paint(Graphics2D graphics, Rectangle marker, int count, Font baseFont, Component component) {
+	public void paint(Graphics2D graphics, Rectangle marker, int count, Font baseFont, Component component) {
 		final Graphics2D g = (Graphics2D) graphics.create();
 		try {
 			g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
@@ -30,7 +42,7 @@ public class StyleModificationMarker {
 			g.setColor(background);
 			g.fillOval(marker.x, marker.y, marker.width, marker.height);
 			g.setColor(UITools.getTextColorForBackground(background));
-			g.setFont(baseFont.deriveFont(Font.BOLD, 9f * UITools.FONT_SCALE_FACTOR));
+			g.setFont(baseFont.deriveFont(Font.BOLD, countFontSize));
 			final FontMetrics metrics = g.getFontMetrics();
 			final String label = label(count);
 			g.drawString(label, marker.x + (marker.width - metrics.stringWidth(label)) / 2,

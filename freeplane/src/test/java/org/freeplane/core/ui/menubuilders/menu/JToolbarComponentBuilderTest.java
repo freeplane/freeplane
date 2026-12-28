@@ -15,7 +15,6 @@ import javax.swing.SwingConstants;
 import org.freeplane.core.ui.AFreeplaneAction;
 import org.freeplane.core.ui.components.FreeplaneToolBar;
 import org.freeplane.core.ui.components.JAutoToggleButton;
-import org.freeplane.core.ui.menubuilders.HeadlessFreeplaneRunner;
 import org.freeplane.core.ui.menubuilders.generic.Entry;
 import org.freeplane.core.ui.menubuilders.generic.EntryAccessor;
 import org.freeplane.core.ui.menubuilders.generic.ResourceAccessor;
@@ -24,10 +23,6 @@ import org.junit.Test;
 import org.mockito.Mockito;
 
 public class JToolbarComponentBuilderTest {
-	static{
-		new HeadlessFreeplaneRunner();
-	}
-	
 	ResourceAccessor resourceAccessorMock = mock(ResourceAccessor.class);
 	@Test
 	public void createsToolbarButtonWithAction() {

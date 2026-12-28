@@ -19,8 +19,13 @@ public class SynchronousScaledEditorKit extends ScaledEditorKit {
         this.factory = factory;
     }
 
-    public static ScaledEditorKit createForTooltip(int availableWidth) {
-        return new SynchronousScaledEditorKit(createViewFactory(availableWidth));
+    private SynchronousScaledEditorKit(ViewFactory factory, float fontScale) {
+        super(fontScale);
+        this.factory = factory;
+    }
+
+    public static ScaledEditorKit createForTooltip(int availableWidth, float fontScale) {
+        return new SynchronousScaledEditorKit(createViewFactory(availableWidth), fontScale);
     }
 
     public static ScaledEditorKit create() {

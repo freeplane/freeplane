@@ -1,7 +1,7 @@
 package org.freeplane.features.styles.mindmapmode.stylespane;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.freeplane.features.styles.mindmapmode.stylespane.StyleRowLayout.scaled;
+import static org.freeplane.core.ui.components.UITools.DEFAULT_SCALER;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.paintRow;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.renderer;
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.rowFor;
@@ -49,7 +49,7 @@ public class StylesPanelCurrentStyleMarkerTest {
     private static void assertRectangle(BufferedImage row, BufferedImage unmarked) {
         final int middleX = row.getWidth() / 2;
         final int middleY = row.getHeight() / 2;
-        final int inset = scaled(2);
+        final int inset = DEFAULT_SCALER.scale(2);
         final int right = row.getWidth() - inset - 1;
         final int bottom = row.getHeight() - inset - 1;
 
@@ -58,6 +58,6 @@ public class StylesPanelCurrentStyleMarkerTest {
         assertThat(row.getRGB(middleX, inset)).as("top border").isNotEqualTo(unmarked.getRGB(middleX, inset));
         assertThat(row.getRGB(middleX, bottom)).as("bottom border").isNotEqualTo(unmarked.getRGB(middleX, bottom));
         assertThat(row.getRGB(0, middleY)).as("outside the rectangle").isEqualTo(unmarked.getRGB(0, middleY));
-        assertThat(row.getRGB(inset + scaled(3), middleY)).as("inside the rectangle").isEqualTo(unmarked.getRGB(inset + scaled(3), middleY));
+        assertThat(row.getRGB(inset + DEFAULT_SCALER.scale(3), middleY)).as("inside the rectangle").isEqualTo(unmarked.getRGB(inset + DEFAULT_SCALER.scale(3), middleY));
     }
 }

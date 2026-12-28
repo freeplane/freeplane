@@ -174,10 +174,11 @@ public class StylesPanelLocalModificationTest {
     }
 
     private static Rectangle badgeBounds(JList<StyleListItem> list, IStyle style) {
+        final StyleRowMetrics rowMetrics = new StyleRowMetrics();
         final int row = StylesPanelTestSupport.rowFor(list, style);
         final Rectangle cell = list.getCellBounds(row, row);
-        final StyleRowLayout layout = new StyleRowLayout(cell.width, cell.height, 0);
-        final Rectangle marker = StyleModificationMarker.boundsIn(layout.style);
+        final StyleRowLayout layout = new StyleRowLayout(cell.width, cell.height, 0, rowMetrics);
+        final Rectangle marker = new StyleModificationMarker(rowMetrics.scaler).boundsIn(layout.style);
         marker.translate(cell.x, cell.y);
         return marker;
     }

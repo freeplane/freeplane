@@ -22,11 +22,11 @@ import javax.swing.JPopupMenu;
 import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 
+import org.freeplane.core.resources.ResourceController;
 import org.freeplane.core.ui.AFreeplaneAction;
 import org.freeplane.core.ui.AccelerateableAction;
 import org.freeplane.core.ui.components.FreeplaneMenuBar;
 import org.freeplane.core.ui.components.JAutoCheckBoxMenuItem;
-import org.freeplane.core.ui.menubuilders.HeadlessFreeplaneRunner;
 import org.freeplane.core.ui.menubuilders.action.AcceleratebleActionProvider;
 import org.freeplane.core.ui.menubuilders.action.IAcceleratorMap;
 import org.freeplane.core.ui.menubuilders.generic.Entry;
@@ -34,16 +34,17 @@ import org.freeplane.core.ui.menubuilders.generic.EntryAccessor;
 import org.freeplane.core.ui.menubuilders.generic.EntryPopupListener;
 import org.freeplane.core.ui.menubuilders.generic.ResourceAccessor;
 import org.freeplane.core.ui.svgicons.DisabledButtonIconTest.RecordingIcon;
+import org.freeplane.core.ui.svgicons.SVGIconTestSupport;
 import org.freeplane.core.util.Compat;
+import org.freeplane.features.mode.Controller;
 import org.hamcrest.CoreMatchers;
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.mockito.Mockito;
 
 public class JMenuItemBuilderTest {
-	static{
-		new HeadlessFreeplaneRunner();
-	}
+	private Controller previousController;
 
 	private Entry actionEntry;
 	private AFreeplaneAction action;
@@ -64,6 +65,12 @@ public class JMenuItemBuilderTest {
 
 	@Before
 	public void setup() {
+		previousController = Controller.getCurrentController();
+		Controller controller = mock(Controller.class);
+		ResourceController resources = mock(ResourceController.class);
+		SVGIconTestSupport.configureIconProperties(resources);
+		when(controller.getResourceController()).thenReturn(resources);
+		Controller.setCurrentController(controller);
 		actionEntry = new Entry();
 		action = Mockito.mock(AFreeplaneAction.class);
 		actionEntry.setName("action");
@@ -80,10 +87,14 @@ public class JMenuItemBuilderTest {
 		when(resourceAccessorMock.getRawText(anyString())).thenReturn("");
 		when(resourceAccessorMock.getRawText("menu")).thenReturn("menu");
 		accelerators = mock(IAcceleratorMap.class);
-		Compat.setIsApplet(false);
 		acceleratebleActionProvider = new AcceleratebleActionProvider();
 		menuActionGroupBuilder = new JMenuItemBuilder(popupListener, accelerators, acceleratebleActionProvider,
 		    resourceAccessorMock);
+	}
+
+	@After
+	public void restoreController() {
+		Controller.setCurrentController(previousController);
 	}
 
 	@Test

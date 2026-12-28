@@ -44,8 +44,8 @@ import org.freeplane.features.ui.IMapViewManager;
  * 24.12.2012
  */
 public class HeadlessUIController extends FrameController {
-	final private static AtomicLong workingThreadId = new AtomicLong();
-	final private static ExecutorService executorService = Executors.newSingleThreadExecutor(new ThreadFactory() {
+	private final AtomicLong workingThreadId = new AtomicLong();
+	private final ExecutorService executorService = Executors.newSingleThreadExecutor(new ThreadFactory() {
 		@Override
 		public Thread newThread(Runnable r) {
 			final Thread thread = Executors.defaultThreadFactory().newThread(r);

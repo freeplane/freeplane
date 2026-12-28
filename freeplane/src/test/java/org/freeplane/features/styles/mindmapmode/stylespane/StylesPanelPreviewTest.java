@@ -96,11 +96,15 @@ public class StylesPanelPreviewTest {
 
     private StylePreviewTestFixture fixture;
     private TextController textController;
-    private final StyleLookReader reader = new StyleLookReader();
+    private StyleLookReader reader;
+
+    private StyleRowMetrics rowMetrics;
 
     @Before
     public void setUp() throws Exception {
         fixture = new StylePreviewTestFixture();
+        rowMetrics = new StyleRowMetrics();
+        reader = new StyleLookReader(rowMetrics);
         textController = mock(TextController.class);
         when(fixture.mode.getExtension(TextController.class)).thenReturn(textController);
         when(textController.getTransformedObjectNoFormattingNoThrow(any(), any(), any()))
@@ -190,7 +194,7 @@ public class StylesPanelPreviewTest {
             final JList<StyleListItem> list = styleList(panel);
             final BufferedImage original = rowImage(list, style);
             final Rectangle preview = previewBox(list, original.getHeight());
-            preview.add(new Rectangle(StyleRowLayout.ROW_INSET, 0, StyleRowLayout.EDGE_WIDTH, original.getHeight()));
+            preview.add(new Rectangle(rowMetrics.rowInset, 0, rowMetrics.edgeWidth, original.getHeight()));
 
             format(fixture.selected).setFontSize(42);
             panel.nodeChanged(null);
@@ -268,7 +272,7 @@ public class StylesPanelPreviewTest {
             final int height = list.getCellBounds(row, row).height;
             final int width = list.getWidth();
             final int[] pixels = paintRow(list, row, height);
-            final int borderY = StyleRowLayout.ROW_VERTICAL_PADDING / 2 + StyleRowLayout.scaled(2);
+            final int borderY = rowMetrics.rowVerticalPadding / 2 + rowMetrics.scaler.scale(2);
             final int middle = borderY * width + width / 2;
 
             assertThat(Arrays.copyOfRange(pixels, middle - 40, middle + 40))
@@ -388,7 +392,7 @@ public class StylesPanelPreviewTest {
         SwingUtilities.invokeAndWait(() -> {
             final JList<StyleListItem> list = styleList(new StylesPanel(fixture.mode));
             final BufferedImage row = rowImage(list, style);
-            final StyleRowLayout layout = new StyleRowLayout(row.getWidth(), row.getHeight(), 0);
+            final StyleRowLayout layout = new StyleRowLayout(row.getWidth(), row.getHeight(), 0, rowMetrics);
             assertThat(pixels(row, layout.edge)).contains(Color.GREEN.getRGB());
             assertThat(pixels(row, layout.style)).contains(Color.GREEN.getRGB());
         });
@@ -459,8 +463,8 @@ public class StylesPanelPreviewTest {
                     final BufferedImage minimized = rowImage(list, style);
                     assertThat(minimized.getHeight()).isEqualTo(height);
                     final Rectangle border = previewBox(list, height);
-                    border.x += StyleRowLayout.scaled(16);
-                    border.width -= StyleRowLayout.scaled(16);
+                    border.x += rowMetrics.scaler.scale(16);
+                    border.width -= rowMetrics.scaler.scale(16);
                     assertThat(colorBounds(minimized, CLOUD, new Rectangle(border.x - 2, 0, border.width + 2, border.y)).isEmpty())
                         .as("cloud above %s", shape).isFalse();
                     assertThat(colorBounds(minimized, CLOUD, new Rectangle(border.x - 2, border.y, 2, border.height)).isEmpty())
@@ -473,7 +477,7 @@ public class StylesPanelPreviewTest {
                     clickMark(list, style, minimized);
                     final BufferedImage expanded = rowImage(list, style);
                     assertThat(pixels(expanded, right)).containsExactly(pixels(minimized, right));
-                    final Rectangle edgeArea = new Rectangle(StyleRowLayout.ROW_INSET, 0, StyleRowLayout.EDGE_WIDTH, height);
+                    final Rectangle edgeArea = new Rectangle(rowMetrics.rowInset, 0, rowMetrics.edgeWidth, height);
                     assertThat(colorBounds(expanded, Color.GREEN, edgeArea).isEmpty()).isFalse();
                     assertThat(pixels(expanded, edgeArea)).containsExactly(pixels(minimized, edgeArea));
                     clickMark(list, style, expanded, height);
@@ -511,15 +515,15 @@ public class StylesPanelPreviewTest {
             final int height = wide.getHeight();
             final FontMetrics metrics = list.getFontMetrics(UITools.scale(preview(style).font));
             final Rectangle preview = previewBox(list, height);
-            final int insets = list.getWidth() - preview.width + StyleRowLayout.scaled(8 + 12) + StyleRowLayout.PADDING;
-            final int firstIconSpace = widths[0] + StyleRowLayout.PADDING;
+            final int insets = list.getWidth() - preview.width + rowMetrics.scaler.scale(8 + 12) + rowMetrics.padding;
+            final int firstIconSpace = widths[0] + rowMetrics.padding;
             final String shortened = "WWWW…";
             final int nameSpace = metrics.stringWidth(shortened);
             list.setSize(insets + firstIconSpace + nameSpace, 400);
             final BufferedImage narrow = rowImage(list, style);
             assertThat(narrow.getHeight()).isEqualTo(height);
             // The second icon physically fits, but not in the icons' proportional share.
-            assertThat(nameSpace).isGreaterThan(widths[1] + StyleRowLayout.PADDING + metrics.charWidth('W'));
+            assertThat(nameSpace).isGreaterThan(widths[1] + rowMetrics.padding + metrics.charWidth('W'));
             assertThat(visibleColors(narrow, ICON_COLORS)).containsExactly(Color.RED);
             final Rectangle icon = colorBounds(narrow, Color.RED);
             assertThat(icon.width).isEqualTo(widths[0]);
@@ -537,7 +541,7 @@ public class StylesPanelPreviewTest {
             final BufferedImage assigned = rowImage(list, style);
             assertThat(visibleColors(assigned, ICON_COLORS)).containsExactly(Color.RED, Color.BLUE, Color.ORANGE);
             assertThat(colorBounds(assigned, Color.YELLOW).isEmpty()).isTrue();
-            final int size = StyleRowLayout.scaled(14);
+            final int size = rowMetrics.scaler.scale(14);
             final int sourceX = preview.x + preview.width - 2 - size;
             final Rectangle star = new Rectangle(sourceX, (height - size) / 2, size, size);
             assertThat(pixels(assigned, star)).containsExactly(pixels(
@@ -557,14 +561,14 @@ public class StylesPanelPreviewTest {
             final JList<StyleListItem> list = styleList(new StylesPanel(fixture.mode));
             final int height = cell(list, style).height;
             final FontMetrics metrics = list.getFontMetrics(UITools.scale(preview(style).font));
-            final int justFits = list.getWidth() - previewBox(list, height).width + StyleRowLayout.scaled(8)
-                + 3 * (14 + StyleRowLayout.PADDING) + metrics.stringWidth("M");
+            final int justFits = list.getWidth() - previewBox(list, height).width + rowMetrics.scaler.scale(8)
+                + 3 * (14 + rowMetrics.padding) + metrics.stringWidth("M");
             list.setSize(justFits, 400);
             final BufferedImage fits = rowImage(list, style);
             assertThat(visibleColors(fits, ICON_COLORS)).containsExactly(Color.RED, Color.BLUE, Color.ORANGE);
-            final int nameX = colorBounds(fits, Color.ORANGE).x + 14 + StyleRowLayout.PADDING;
+            final int nameX = colorBounds(fits, Color.ORANGE).x + 14 + rowMetrics.padding;
             assertThat(colorBounds(fits, PREVIEW_TEXT).x).isGreaterThanOrEqualTo(nameX);
-            assertThat(colorBounds(fits, Color.RED).x).isEqualTo(previewBox(list, height).x + StyleRowLayout.scaled(8));
+            assertThat(colorBounds(fits, Color.RED).x).isEqualTo(previewBox(list, height).x + rowMetrics.scaler.scale(8));
             assertThat(markBounds(fits, height, list.getForeground()).isEmpty()).isTrue();
             click(list, previewBox(list, height).x + 6, cell(list, style).y + height / 2);
             assertThat(cell(list, style).height).isEqualTo(height);
@@ -601,8 +605,8 @@ public class StylesPanelPreviewTest {
             clickMark(list, style, minimized);
             final BufferedImage expanded = rowImage(list, style);
             final Rectangle border = previewBox(list, height);
-            final int borderX = border.x + StyleRowLayout.scaled(16);
-            final Rectangle preview = new Rectangle(borderX, 0, border.width - StyleRowLayout.scaled(16), height);
+            final int borderX = border.x + rowMetrics.scaler.scale(16);
+            final Rectangle preview = new Rectangle(borderX, 0, border.width - rowMetrics.scaler.scale(16), height);
             assertThat(pixels(expanded, preview)).containsExactly(pixels(minimized, preview));
             int x = -1;
             for (Color color : Arrays.asList(Color.ORANGE, Color.MAGENTA, Color.CYAN)) {
@@ -646,7 +650,7 @@ public class StylesPanelPreviewTest {
                 assertThat(lastIcon.height).isEqualTo(12);
                 final Rectangle details = colorBounds(expanded, DETAILS_TEXT);
                 assertThat(details.y).isGreaterThanOrEqualTo(lastIcon.y + lastIcon.height);
-                assertThat(expanded.getHeight() - details.y - details.height).isGreaterThan(StyleRowLayout.PADDING);
+                assertThat(expanded.getHeight() - details.y - details.height).isGreaterThan(rowMetrics.padding);
             }
             finally {
                 LocalModificationTracker.publish(null, 0, Collections.emptyList());
@@ -928,7 +932,7 @@ public class StylesPanelPreviewTest {
                         .filter(x -> expanded.getRGB(x, y) != list.getBackground().getRGB()).count()).max().getAsLong();
                 assertThat(longestRule).as("last complete attribute row").isGreaterThan(50);
                 for (Rectangle section : sections) {
-                    final Rectangle presenceIcon = new Rectangle(StyleRowLayout.ROW_INSET, section.y, CONTENT_TEST_WIDTH, 14);
+                    final Rectangle presenceIcon = new Rectangle(rowMetrics.rowInset, section.y, CONTENT_TEST_WIDTH, 14);
                     assertThat(Arrays.stream(pixels(expanded, presenceIcon))
                         .anyMatch(pixel -> pixel != list.getBackground().getRGB())).isTrue();
                 }
@@ -960,9 +964,9 @@ public class StylesPanelPreviewTest {
             clickMark(list, style, minimized);
             final BufferedImage expanded = rowImage(list, style);
             assertThat(expanded.getHeight()).isGreaterThan(height);
-            final int markX = StyleRowLayout.ROW_INSET + StyleRowLayout.EDGE_WIDTH;
+            final int markX = rowMetrics.rowInset + rowMetrics.edgeWidth;
             final Rectangle left = new Rectangle(0, 0, markX, height);
-            final int borderX = markX + StyleRowLayout.scaled(16);
+            final int borderX = markX + rowMetrics.scaler.scale(16);
             final Rectangle right = new Rectangle(borderX, 0, minimized.getWidth() - borderX, height);
             assertThat(pixels(expanded, left)).containsExactly(pixels(minimized, left));
             assertThat(pixels(expanded, right)).containsExactly(pixels(minimized, right));
@@ -1156,7 +1160,8 @@ public class StylesPanelPreviewTest {
     }
 
     private static Rectangle previewBox(JList<StyleListItem> list, int minimizedHeight) {
-        return new StyleRowLayout(list.getWidth(), minimizedHeight, 0).style;
+        final StyleRowMetrics rowMetrics = new StyleRowMetrics();
+        return new StyleRowLayout(list.getWidth(), minimizedHeight, 0, rowMetrics).style;
     }
 
     private static BufferedImage rowImage(JList<StyleListItem> list, IStyle style) {
@@ -1179,8 +1184,9 @@ public class StylesPanelPreviewTest {
     }
 
     private static Rectangle markBounds(BufferedImage image, int minimizedHeight, Color color) {
-        final int x = StyleRowLayout.ROW_INSET + StyleRowLayout.EDGE_WIDTH;
-        final int size = StyleRowLayout.scaled(12);
+        final StyleRowMetrics rowMetrics = new StyleRowMetrics();
+        final int x = rowMetrics.rowInset + rowMetrics.edgeWidth;
+        final int size = rowMetrics.scaler.scale(12);
         return colorBounds(image, color, new Rectangle(x, (minimizedHeight - size) / 2, size, size));
     }
 
@@ -1241,8 +1247,9 @@ public class StylesPanelPreviewTest {
     private static final int CONTENT_TEST_WIDTH = 14;
 
     private static List<Rectangle> clippedSectionBounds(JList<StyleListItem> list, IStyle style, BufferedImage image) {
+        final StyleRowMetrics rowMetrics = new StyleRowMetrics();
         final List<Rectangle> sections = new ArrayList<>();
-        final int x = StyleRowLayout.ROW_INSET + 1;
+        final int x = rowMetrics.rowInset + 1;
         String previous = null;
         for (int y = 0; y < image.getHeight(); y++) {
             final String tooltip = tooltipAt(list, style, x, y);

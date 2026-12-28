@@ -7,6 +7,7 @@ import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 
 import org.freeplane.api.Dash;
+import org.freeplane.core.ui.components.UIScaler;
 import org.freeplane.features.edge.EdgeStyle;
 import org.freeplane.features.nodestyle.NodeStyleShape;
 import org.freeplane.features.styles.mindmapmode.stylespane.StyleEdgePainter.Attachment;
@@ -20,7 +21,8 @@ public class StyleEdgePainterTest {
 	private static BufferedImage paint(StyleEdge edge, NodeStyleShape shape) {
 		final BufferedImage image = new BufferedImage(40, 30, BufferedImage.TYPE_INT_ARGB);
 		final Graphics2D g = image.createGraphics();
-		StyleEdgePainter.paint(g, edge, shape, 0, 20, 0, 30, 3, 24, 1.5f);
+		StyleEdgePainter uut = new StyleEdgePainter(new UIScaler(1f));
+		uut.paint(g, edge, shape, 0, 20, 0, 30, 3, 24, 1.5f);
 		g.dispose();
 		return image;
 	}

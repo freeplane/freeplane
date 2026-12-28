@@ -3,10 +3,13 @@ package org.freeplane.view.swing.map;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.GraphicsConfiguration;
+import java.awt.Rectangle;
 import java.io.File;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
+import java.util.function.IntSupplier;
+import java.util.function.Supplier;
 
 import javax.swing.JComponent;
 import javax.swing.JToolTip;
@@ -22,17 +25,26 @@ import org.freeplane.view.swing.features.filepreview.ViewerController;
 public class FreeplaneTooltip extends JToolTip {
 	public static final String TEXT_HTML = "text/html";
 
-	private final GraphicsConfiguration graphicsConfiguration;
-	private final String contentType;
-	private URL baseUrl;
-
+    private final String contentType;
     private final boolean honorDisplayProperties;
+    private final Supplier<Rectangle> screenBounds;
+    private final IntSupplier usableWidth;
+    private final float fontScale;
+    private URL baseUrl;
 
-	public FreeplaneTooltip(GraphicsConfiguration graphicsConfiguration, String contentType, boolean honorDisplayProperties){
-		this.graphicsConfiguration = graphicsConfiguration;
-		this.contentType = contentType;
+    public FreeplaneTooltip(GraphicsConfiguration graphicsConfiguration, String contentType, boolean honorDisplayProperties) {
+        this(contentType, honorDisplayProperties, () -> graphicsConfiguration.getBounds(),
+                () -> UITools.getScreenBounds(graphicsConfiguration).width, UITools.FONT_SCALE_FACTOR);
+    }
+
+    FreeplaneTooltip(String contentType, boolean honorDisplayProperties, Supplier<Rectangle> screenBounds,
+            IntSupplier usableWidth, float fontScale) {
+        this.contentType = contentType;
         this.honorDisplayProperties = honorDisplayProperties;
-	}
+        this.screenBounds = screenBounds;
+        this.usableWidth = usableWidth;
+        this.fontScale = fontScale;
+    }
 
 	@Override
     public void setTipText(String tipText) {
@@ -44,8 +56,9 @@ public class FreeplaneTooltip extends JToolTip {
 				if (viewerFactory.accept(uri)) {
 					final URI absoluteUri = uri.isAbsolute() ? uri : baseUrl.toURI().resolve(uri);
 					if(! absoluteUri.getScheme().equals("file") || new File(absoluteUri).canRead()) {
-						final JComponent imageViewer = new ImageRendererFactory().createRenderer(viewerFactory, absoluteUri,
-                                tooltipSize(graphicsConfiguration.getBounds().width - 80));
+                        Rectangle bounds = screenBounds.get();
+                        final JComponent imageViewer = new ImageRendererFactory().createRenderer(viewerFactory, absoluteUri,
+                                tooltipSize(bounds.width - 80, bounds.height));
 						imageViewer.setComponentOrientation(getComponentOrientation());
 						add(imageViewer);
 						return;
@@ -58,14 +71,13 @@ public class FreeplaneTooltip extends JToolTip {
 		}
 		final TextualTooltipRendererFactory tooltipScrollPaneFactory = new TextualTooltipRendererFactory(
 				contentType, baseUrl, tipText, getComponent(), getComponentOrientation(),
-				tooltipSize(UITools.getScreenBounds(graphicsConfiguration).width), honorDisplayProperties);
+                tooltipSize(usableWidth.getAsInt(), screenBounds.get().height), honorDisplayProperties, fontScale);
 		add(tooltipScrollPaneFactory.getTooltipRenderer());
 	}
 
-    private Dimension tooltipSize(int screenWidth) {
-        int screenHeight = graphicsConfiguration.getBounds().height - 80;
+    private Dimension tooltipSize(int screenWidth, int screenHeight) {
         return new Dimension(Math.min(screenWidth, tooltipLimit("toolTipManager.max_tooltip_width")),
-                Math.min(screenHeight, tooltipLimit("toolTipManager.max_tooltip_height")));
+                Math.min(screenHeight - 80, tooltipLimit("toolTipManager.max_tooltip_height")));
     }
 
     private int tooltipLimit(String propertyName) {

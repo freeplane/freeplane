@@ -14,6 +14,7 @@ import javax.swing.SwingUtilities;
 
 import org.freeplane.core.io.ReadManager;
 import org.freeplane.core.io.WriteManager;
+import org.freeplane.core.ui.components.UIScaler;
 import org.freeplane.core.undo.IActor;
 import org.freeplane.core.undo.IUndoHandler;
 import org.freeplane.core.undo.UndoHandler;
@@ -38,7 +39,14 @@ public final class StyleAssignmentTestFixture extends StylePreviewTestFixture {
     final UndoHandler undo = new UndoHandler(map);
     private final MapController maps = mode.getMapController();
 
+    private final UIScaler scaler;
+
     public StyleAssignmentTestFixture() {
+        this(null);
+    }
+
+    StyleAssignmentTestFixture(UIScaler scaler) {
+        this.scaler = scaler;
         final Controller controller = Controller.getCurrentController();
         final ViewController view = mock(ViewController.class);
         when(controller.getViewController()).thenReturn(view);
@@ -111,7 +119,7 @@ public final class StyleAssignmentTestFixture extends StylePreviewTestFixture {
     }
 
     public StylesPanel openStylesPanel() {
-        final StylesPanel panel = new StylesPanel(mode);
+        final StylesPanel panel = scaler == null ? new StylesPanel(mode) : new StylesPanel(mode, scaler);
         maps.addUINodeChangeListener(panel);
         return panel;
     }

@@ -50,6 +50,7 @@ import org.freeplane.api.LengthUnit;
 import org.freeplane.api.Quantity;
 import org.freeplane.core.resources.ResourceController;
 import org.freeplane.core.resources.TranslatedObject;
+import org.freeplane.core.ui.components.UITools;
 import org.freeplane.features.edge.EdgeModel;
 import org.freeplane.features.map.NodeModel;
 import org.freeplane.features.nodelocation.LocationModel;
@@ -83,9 +84,12 @@ public class StylesPanelAssignmentTest {
     private JList<StyleListItem> list;
     private JViewport viewport;
 
+    private StyleRowMetrics rowMetrics;
+
     @Before
     public void setUp() {
         fixture = new StyleAssignmentTestFixture();
+        rowMetrics = new StyleRowMetrics();
     }
 
     @After
@@ -271,7 +275,7 @@ public class StylesPanelAssignmentTest {
             final JList<StyleListItem> list = styleList(fixture.openStylesPanel());
             final int index = rowFor(list, assigned);
             final Rectangle cell = list.getCellBounds(index, index);
-            final int buttonX = cell.x + cell.width - StyleRowLayout.ROW_INSET - 3 * StyleRowLayout.MENU_SIZE / 2;
+            final int buttonX = cell.x + cell.width - rowMetrics.rowInset - 3 * rowMetrics.menuSize / 2;
             final MouseEvent hover = new MouseEvent(list, MouseEvent.MOUSE_MOVED, 0, 0,
                 buttonX, cell.y + cell.height / 2, 0, false);
             assertThat(list.getToolTipText(hover)).isEqualTo(ASSIGN_AND_REMOVE);
@@ -313,8 +317,8 @@ public class StylesPanelAssignmentTest {
             final int row = rowFor(list, conditional);
             final int otherRow = rowFor(list, other);
             final Rectangle icon = assertAssignmentIcon(list, conditional, MAP_CONDITIONAL_ICON, "actual_map_styles");
-            final int inset = StyleRowLayout.scaled(2);
-            final int y = StyleRowLayout.ROW_INSET;
+            final int inset = rowMetrics.scaler.scale(2);
+            final int y = rowMetrics.rowInset;
             final int markerColor = paintRow(renderer(list, row), list.getCellBounds(row, row)).getRGB(inset, y);
             final Component notCurrent = renderer(list, otherRow);
             assertThat(paintRow(notCurrent, list.getCellBounds(otherRow, otherRow)).getRGB(inset, y)).isNotEqualTo(markerColor);
@@ -349,7 +353,7 @@ public class StylesPanelAssignmentTest {
             assertAssignmentIcon(list, nodeConditional, NODE_CONDITIONAL_ICON, "actual_node_styles");
             assertAssignmentIcon(list, mapConditional, MAP_CONDITIONAL_ICON, "actual_map_styles");
             assertAssignmentIcon(list, automatic, LEVEL_ICON, "automatic_layout");
-            final int size = StyleRowLayout.scaled(14);
+            final int size = rowMetrics.scaler.scale(14);
             final int[] iconImages = Arrays.asList(EXPLICIT_ICON, NODE_CONDITIONAL_ICON, MAP_CONDITIONAL_ICON, LEVEL_ICON).stream()
                 .map(icon -> assignmentIconOnWhite(icon, size).getRGB(0, 0, size, size, null, 0, size))
                 .mapToInt(Arrays::hashCode).toArray();
@@ -357,8 +361,8 @@ public class StylesPanelAssignmentTest {
             assertNoAssignmentIcon(list, unassigned);
             final int explicitRow = rowFor(list, explicit);
             assertThat(list.getSelectedIndices()).containsExactly(explicitRow);
-            final int inset = StyleRowLayout.scaled(2);
-            final int y = StyleRowLayout.ROW_INSET;
+            final int inset = rowMetrics.scaler.scale(2);
+            final int y = rowMetrics.rowInset;
             final int marker = paintRow(renderer(list, explicitRow), list.getCellBounds(explicitRow, explicitRow)).getRGB(inset, y);
             for (IStyle other : Arrays.asList(nodeConditional, mapConditional, automatic, unassigned)) {
                 final int row = rowFor(list, other);
@@ -502,13 +506,14 @@ public class StylesPanelAssignmentTest {
     }
 
     private static Rectangle assertAssignmentIcon(JList<StyleListItem> list, IStyle style, String iconName, String sourceName) {
+        final StyleRowMetrics rowMetrics = new StyleRowMetrics();
         final int row = rowFor(list, style);
         final Rectangle cell = list.getCellBounds(row, row);
         final Component renderer = renderer(list, row);
         assertThat(renderer.getAccessibleContext().getAccessibleName()).isEqualTo(style + " — " + sourceName);
         final BufferedImage painted = paintRow(renderer, cell);
-        final Rectangle preview = new StyleRowLayout(cell.width, cell.height, 0).style;
-        final int size = StyleRowLayout.scaled(14);
+        final Rectangle preview = new StyleRowLayout(cell.width, cell.height, 0, rowMetrics).style;
+        final int size = rowMetrics.scaler.scale(14);
         final BufferedImage icon = assignmentIconOnWhite(iconName, size);
         final int[] expected = icon.getRGB(0, 0, size, size, null, 0, size);
         assertThat(Arrays.stream(expected).anyMatch(pixel -> pixel == 0xff242424)).isTrue();
@@ -521,16 +526,17 @@ public class StylesPanelAssignmentTest {
     }
 
     private static void assertNoAssignmentIcon(JList<StyleListItem> list, IStyle style) {
+        final StyleRowMetrics rowMetrics = new StyleRowMetrics();
         final int row = rowFor(list, style);
         final Rectangle cell = list.getCellBounds(row, row);
         final Component renderer = renderer(list, row);
         assertThat(renderer.getAccessibleContext().getAccessibleName()).isEqualTo(style.toString());
-        final Rectangle preview = new StyleRowLayout(cell.width, cell.height, 0).style;
+        final Rectangle preview = new StyleRowLayout(cell.width, cell.height, 0, rowMetrics).style;
         final BufferedImage painted = paintRow(renderer, cell);
         // Sample inside the preview border where the assignment icon would appear.
-        final int sourceAreaWidth = StyleRowLayout.scaled(28);
-        final int sourceAreaX = preview.x + preview.width - sourceAreaWidth - StyleRowLayout.scaled(4);
-        final int halfHeight = StyleRowLayout.scaled(4);
+        final int sourceAreaWidth = rowMetrics.scaler.scale(28);
+        final int sourceAreaX = preview.x + preview.width - sourceAreaWidth - rowMetrics.scaler.scale(4);
+        final int halfHeight = rowMetrics.scaler.scale(4);
         final int[] pixels = painted.getRGB(sourceAreaX, preview.y + preview.height / 2 - halfHeight,
             sourceAreaWidth, 2 * halfHeight, null, 0, sourceAreaWidth);
         assertThat(Arrays.stream(pixels).anyMatch(pixel -> pixel == 0xff242424))
@@ -765,7 +771,8 @@ public class StylesPanelAssignmentTest {
             final BufferedImage focused = paintRow(renderer(list, row), cell);
             assertThat(topBorder(list, row))
                 .contains(list.getSelectionForeground().getRGB(), list.getSelectionBackground().getRGB());
-            StylesPanelTestSupport.assertCenteredRectangle(before, focused, StyleRowLayout.scaled(4));
+            new StylesPanelTestSupport.FrameChecks(UITools.FONT_SCALE_FACTOR)
+                .assertCenteredRectangle(before, focused, Math.round(4 * UITools.FONT_SCALE_FACTOR));
         });
     }
 
@@ -864,8 +871,8 @@ public class StylesPanelAssignmentTest {
                 final JList<StyleListItem> list = styleList(fixture.openStylesPanel());
                 final int row = rowFor(list, current);
                 final Rectangle cell = list.getCellBounds(row, row);
-                final StyleRowLayout layout = new StyleRowLayout(cell.width, cell.height, 0);
-                final Rectangle marker = StyleModificationMarker.boundsIn(layout.style);
+                final StyleRowLayout layout = new StyleRowLayout(cell.width, cell.height, 0, rowMetrics);
+                final Rectangle marker = new StyleModificationMarker(rowMetrics.scaler).boundsIn(layout.style);
                 final int[] withoutHover = topBorder(list, row);
 
                 for (Rectangle excluded : Arrays.asList(layout.assignAndRemove, layout.menu, marker)) {
@@ -876,7 +883,7 @@ public class StylesPanelAssignmentTest {
                 }
                 mouse(list, MouseEvent.MOUSE_MOVED, cell.x + layout.edge.getCenterX(), cell.getCenterY());
                 assertThat(topBorder(list, row)).containsOnly(list.getSelectionForeground().getRGB());
-                mouse(list, MouseEvent.MOUSE_MOVED, cell.x + layout.style.x + StyleRowLayout.scaled(6), cell.getCenterY());
+                mouse(list, MouseEvent.MOUSE_MOVED, cell.x + layout.style.x + rowMetrics.scaler.scale(6), cell.getCenterY());
                 assertThat(topBorder(list, row)).as("over expansion mark").containsExactly(withoutHover);
                 mouse(list, MouseEvent.MOUSE_MOVED, cell.getCenterX(), cell.getCenterY());
                 mouse(list, MouseEvent.MOUSE_MOVED, cell.getCenterX(), cell.y);
@@ -893,10 +900,11 @@ public class StylesPanelAssignmentTest {
     }
 
     private static int[] topBorder(JList<StyleListItem> list, int row) {
+        final StyleRowMetrics rowMetrics = new StyleRowMetrics();
         final BufferedImage image = paintRow(renderer(list, row), list.getCellBounds(row, row));
-        final int y = StyleRowLayout.scaled(list.isSelectedIndex(row) ? 5 : 3);
-        final int width = StyleRowLayout.scaled(12);
-        return image.getRGB(StyleRowLayout.ROW_INSET, y, width, 1, null, 0, width);
+        final int y = rowMetrics.scaler.scale(list.isSelectedIndex(row) ? 5 : 3);
+        final int width = rowMetrics.scaler.scale(12);
+        return image.getRGB(rowMetrics.rowInset, y, width, 1, null, 0, width);
     }
 
     @Test
@@ -919,7 +927,7 @@ public class StylesPanelAssignmentTest {
 
             for (int row = currentRow + 1; row < levelRow; row++) {
                 final Rectangle bounds = list.getCellBounds(row, row);
-                click(list, bounds.x + StyleRowLayout.ROW_INSET + StyleRowLayout.EDGE_WIDTH + StyleRowLayout.PADDING,
+                click(list, bounds.x + rowMetrics.rowInset + rowMetrics.edgeWidth + rowMetrics.padding,
                     bounds.y + bounds.height / 2);
             }
             assertThat(LogicalStyleModel.getStyle(fixture.selected)).isEqualTo(current);
@@ -1170,8 +1178,8 @@ public class StylesPanelAssignmentTest {
             focus(list, FocusEvent.FOCUS_GAINED);
             press(list, KeyEvent.VK_DOWN, 0);
             final Rectangle preview = cell(next);
-            final StyleRowLayout layout = new StyleRowLayout(preview.width, preview.height, 0);
-            click(list, layout.style.x + StyleRowLayout.scaled(6), (int) preview.getCenterY());
+            final StyleRowLayout layout = new StyleRowLayout(preview.width, preview.height, 0, rowMetrics);
+            click(list, layout.style.x + rowMetrics.scaler.scale(6), (int) preview.getCenterY());
             viewport.setSize(list.getWidth(), preview.height);
             viewport.setViewPosition(new Point(0, preview.y));
             assertThat(viewport.getViewRect().contains(preview)).isTrue();
@@ -1214,7 +1222,7 @@ public class StylesPanelAssignmentTest {
     }
 
     private void addStylesToFillWindowBelow() {
-        final int minimumRowHeight = StyleRowLayout.MENU_SIZE + StyleRowLayout.ROW_VERTICAL_PADDING;
+        final int minimumRowHeight = rowMetrics.menuSize + rowMetrics.rowVerticalPadding;
         final int rows = (int) Math.ceil((double) StylesPanelTestSupport.TEST_WINDOW_HEIGHT / minimumRowHeight);
         for (int i = 0; i < rows; i++)
             fixture.addStyle("Below " + i);

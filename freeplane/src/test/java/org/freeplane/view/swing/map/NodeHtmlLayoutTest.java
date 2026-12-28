@@ -11,23 +11,12 @@ import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Font;
-import java.awt.GraphicsEnvironment;
 import java.awt.Insets;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
-import java.io.File;
-import java.net.URL;
-import java.net.URLClassLoader;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.Arrays;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
-import java.util.concurrent.TimeUnit;
 
 import javax.swing.ImageIcon;
 import javax.swing.JComponent;
@@ -36,6 +25,7 @@ import javax.swing.SwingUtilities;
 
 import org.freeplane.api.LengthUnit;
 import org.freeplane.api.Quantity;
+import org.freeplane.core.ui.components.UIScaler;
 import org.freeplane.core.ui.components.UITools;
 import org.freeplane.features.map.MapModel;
 import org.freeplane.features.map.NodeModel;
@@ -339,33 +329,10 @@ public class NodeHtmlLayoutTest extends MapViewTitleTestSupport {
 
     @Test
     public void paintsNoteBackgroundOutsideIconArea() throws Exception {
-        runAtDifferentScales("noteBackground");
-    }
-
-    private void checkNoteBackground() {
-        createNode();
-        configureDetailsAndNotes();
-        when(mapView.getNoteFont()).thenReturn(UITools.scale(FONT));
-        when(mapView.getZoomed(anyInt())).thenAnswer(call -> (int) Math.ceil(call.<Integer>getArgument(0) * mapView.getZoom()));
-        setContent("Node", "Details", "<html><a href='" + LINK + "'>click here</a></html>");
-        ZoomableLabel note = note();
-        int iconSize = Math.round(16 * UITools.FONT_SCALE_FACTOR);
-        note.setIcon(new ImageIcon(new BufferedImage(iconSize, iconSize, BufferedImage.TYPE_INT_ARGB)));
-        for (float zoom : new float[] {1f, 1.5f}) {
-            when(mapView.getZoom()).thenReturn(zoom);
-            for (Color background : Arrays.asList(Color.YELLOW, new Color(0, 255, 0, 128))) {
-                when(mapView.getNoteBackground()).thenReturn(background);
-                updateDetailsAndNotes();
-                layoutAndPaint();
-                BufferedImage rendered = paint(note);
-                Rectangle fill = bounds(rendered, background);
-                int iconWidth = Math.round(iconSize * zoom);
-                assertThat(fill.x).isBetween(iconWidth, iconWidth + note.getZoomedIconTextGap());
-                assertThat(fill.width).isEqualTo(note.getWidth() - fill.x);
-                assertThat(fill.height).isEqualTo(note.getHeight());
-                checkLink(note, rendered);
-            }
-        }
+        SwingUtilities.invokeAndWait(() -> {
+            for (float scale : new float[] {1f, 1.5f})
+                new NodeRendering(scale).checkNoteBackground();
+        });
     }
 
     @Test
@@ -389,89 +356,115 @@ public class NodeHtmlLayoutTest extends MapViewTitleTestSupport {
 
     @Test
     public void keepsRenderedLinksClickableAtDifferentScales() throws Exception {
-        runAtDifferentScales("links", image(folder, 512, 64));
+        String wideImage = image(folder, 512, 64);
+        SwingUtilities.invokeAndWait(() -> {
+            for (float scale : new float[] {1.5f, 1f})
+                new NodeRendering(scale).checkLinksAndImage(wideImage);
+        });
     }
 
-    private void runAtDifferentScales(String... arguments) throws Exception {
-        String java = Paths.get(System.getProperty("java.home"), "bin", File.separatorChar == '\\' ? "java.exe" : "java").toString();
-        Path log = folder.newFile().toPath();
-        for (String scale : new String[] {"1", "1.5"}) {
-            ProcessBuilder builder = new ProcessBuilder(java, "-Djava.awt.headless=" + GraphicsEnvironment.isHeadless(),
-                    "-cp", testClasspath(), getClass().getName(), scale);
-            builder.command().addAll(Arrays.asList(arguments));
-            Process process = builder.redirectErrorStream(true).redirectOutput(log.toFile()).start();
-            if (!process.waitFor(60, TimeUnit.SECONDS)) {
-                process.destroyForcibly().waitFor();
-                throw new AssertionError("Timed out at scale " + scale);
+    @Test
+    public void keepsDisplayScaleLocalToEachRendering() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            UIScaler original = UITools.DEFAULT_SCALER;
+            double[] factors = unitFactors();
+            try {
+                Rectangle normal = new NodeRendering(1f).renderedText();
+                Rectangle enlarged = new NodeRendering(1.5f).renderedText();
+                assertThat(enlarged.height).isGreaterThan(normal.height);
+                assertThat(new NodeRendering(1f).renderedText()).isEqualTo(normal);
             }
-            assertThat(process.exitValue()).as("scale %s: %s", scale,
-                    new String(Files.readAllBytes(log), StandardCharsets.UTF_8)).isZero();
-        }
+            finally {
+                assertThat(UITools.DEFAULT_SCALER).isSameAs(original);
+                assertThat(unitFactors()).containsExactly(factors);
+            }
+        });
     }
 
-    private String testClasspath() throws Exception {
-        Set<String> entries = new LinkedHashSet<>();
-        for (ClassLoader loader = getClass().getClassLoader(); loader != null; loader = loader.getParent())
-            if (loader instanceof URLClassLoader)
-                for (URL url : ((URLClassLoader) loader).getURLs())
-                    if ("file".equals(url.getProtocol()))
-                        entries.add(Paths.get(url.toURI()).toString());
-        entries.add(System.getProperty("java.class.path"));
-        return String.join(File.pathSeparator, entries);
+    private double[] unitFactors() {
+        return Arrays.stream(LengthUnit.values()).mapToDouble(LengthUnit::factor).toArray();
     }
 
-    public static void main(String[] args) throws Exception {
-        float scale = Float.parseFloat(args[0]);
-        UITools.Defaults.DEFAULT_FONT_SCALING_FACTOR = scale;
-        LengthUnit.setScalingFactor(scale);
-        assertThat(UITools.FONT_SCALE_FACTOR).isEqualTo(scale);
-        NodeHtmlLayoutTest test = new NodeHtmlLayoutTest();
-        test.setUpTitleServices();
-        try {
-            if ("noteBackground".equals(args[1]))
-                SwingUtilities.invokeAndWait(test::checkNoteBackground);
-            else
-                SwingUtilities.invokeAndWait(() -> test.checkLinksAndImage(scale, args[2]));
-        }
-        finally {
-            test.restoreTitleServices();
-        }
-    }
+    private class NodeRendering {
+        private final UIScaler scaler;
+        private final float scale;
 
-    private void checkLinksAndImage(float scale, String image) {
-        createNode();
-        main.setFont(UITools.scale(FONT));
-        main.setText("<html>Start <a href='" + LINK + "'>click here</a> " + TEXT + "</html>");
-        ZoomableLabel wider = new ZoomableLabel();
-        node.addContent(wider, NodeView.NOTE_VIEWER_POSITION);
-        wider.setFont(main.getFont());
-        wider.setForeground(Color.BLACK);
-        wider.setText("<html>" + image + "</html>");
-        for (float zoom : new float[] {0.75f, 1, 1.5f}) {
-            when(mapView.getZoom()).thenReturn(zoom);
-            for (LengthUnit unit : new LengthUnit[] {LengthUnit.pt, LengthUnit.px}) {
-                int logicalWidth = new Quantity<>(MAX_WIDTH, unit).toBaseUnitsRounded();
-                assertThat(logicalWidth).isEqualTo(Math.round(MAX_WIDTH * (unit == LengthUnit.pt ? scale : 1)));
-                int width = Math.round(logicalWidth * zoom);
-                main.setMaximumWidth(width);
-                wider.setMaximumWidth(width);
-                wider.setVisible(false);
-                BufferedImage textOnly = layoutAndPaint();
-                Rectangle link = checkLink(main, textOnly);
-                Rectangle textBounds = bounds(textOnly, Color.BLACK);
-                assertThat(textBounds.width).isPositive();
-                assertThat(main.getWidth()).isEqualTo(width);
-                List<Integer> lines = lineStarts(main, TEXT);
-                wider.setVisible(true);
-                BufferedImage result = layoutAndPaint();
-                assertThat(checkLink(main, result)).isEqualTo(link);
-                assertThat(bounds(result, Color.BLACK)).isEqualTo(textBounds);
-                assertThat(lineStarts(main, TEXT)).isEqualTo(lines);
-                double factor = zoom == 1 ? zoom : zoom * ZoomableLabelUI.EXTRA_SCALING_FACTOR;
-                Rectangle pixels = bounds(result, Color.MAGENTA);
-                assertThat(Math.abs(pixels.width - 512 * factor)).isLessThanOrEqualTo(1d);
-                assertThat(Math.abs(pixels.height - 64 * factor)).isLessThanOrEqualTo(1d);
-                assertThat(pixels.y).isGreaterThanOrEqualTo(main.getHeight());
+        NodeRendering(float scale) {
+            this.scale = scale;
+            scaler = new UIScaler(scale);
+            createNode();
+        }
+
+        Rectangle renderedText() {
+            main.setFont(scaler.scale(FONT));
+            main.setText("<html>Freeplane</html>");
+            return bounds(layoutAndPaint(), Color.BLACK);
+        }
+
+        private int logicalWidth(Quantity<LengthUnit> width) {
+            return width.unit == LengthUnit.px ? width.toBaseUnitsRounded()
+                    : scaler.scale((int) width.in(LengthUnit.pt).value);
+        }
+
+        private void checkNoteBackground() {
+            configureDetailsAndNotes();
+            when(mapView.getNoteFont()).thenReturn(scaler.scale(FONT));
+            when(mapView.getZoomed(anyInt())).thenAnswer(call -> (int) Math.ceil(call.<Integer>getArgument(0) * mapView.getZoom()));
+            setContent("Node", "Details", "<html><a href='" + LINK + "'>click here</a></html>");
+            ZoomableLabel note = note();
+            int iconSize = scaler.scale(16);
+            note.setIcon(new ImageIcon(new BufferedImage(iconSize, iconSize, BufferedImage.TYPE_INT_ARGB)));
+            for (float zoom : new float[] {1f, 1.5f}) {
+                when(mapView.getZoom()).thenReturn(zoom);
+                for (Color background : Arrays.asList(Color.YELLOW, new Color(0, 255, 0, 128))) {
+                    when(mapView.getNoteBackground()).thenReturn(background);
+                    updateDetailsAndNotes();
+                    layoutAndPaint();
+                    BufferedImage rendered = paint(note);
+                    Rectangle fill = bounds(rendered, background);
+                    int iconWidth = Math.round(iconSize * zoom);
+                    assertThat(fill.x).isBetween(iconWidth, iconWidth + note.getZoomedIconTextGap());
+                    assertThat(fill.width).isEqualTo(note.getWidth() - fill.x);
+                    assertThat(fill.height).isEqualTo(note.getHeight());
+                    checkLink(note, rendered);
+                }
+            }
+        }
+
+        private void checkLinksAndImage(String image) {
+            main.setFont(scaler.scale(FONT));
+            main.setText("<html>Start <a href='" + LINK + "'>click here</a> " + TEXT + "</html>");
+            ZoomableLabel wider = new ZoomableLabel();
+            node.addContent(wider, NodeView.NOTE_VIEWER_POSITION);
+            wider.setFont(main.getFont());
+            wider.setForeground(Color.BLACK);
+            wider.setText("<html>" + image + "</html>");
+            for (float zoom : new float[] {0.75f, 1, 1.5f}) {
+                when(mapView.getZoom()).thenReturn(zoom);
+                for (LengthUnit unit : new LengthUnit[] {LengthUnit.pt, LengthUnit.px}) {
+                    int logicalWidth = logicalWidth(new Quantity<>(MAX_WIDTH, unit));
+                    assertThat(logicalWidth).isEqualTo(Math.round(MAX_WIDTH * (unit == LengthUnit.pt ? scale : 1)));
+                    int width = Math.round(logicalWidth * zoom);
+                    main.setMaximumWidth(width);
+                    wider.setMaximumWidth(width);
+                    wider.setVisible(false);
+                    BufferedImage textOnly = layoutAndPaint();
+                    Rectangle link = checkLink(main, textOnly);
+                    Rectangle textBounds = bounds(textOnly, Color.BLACK);
+                    assertThat(textBounds.width).isPositive();
+                    assertThat(main.getWidth()).isEqualTo(width);
+                    List<Integer> lines = lineStarts(main, TEXT);
+                    wider.setVisible(true);
+                    BufferedImage result = layoutAndPaint();
+                    assertThat(checkLink(main, result)).isEqualTo(link);
+                    assertThat(bounds(result, Color.BLACK)).isEqualTo(textBounds);
+                    assertThat(lineStarts(main, TEXT)).isEqualTo(lines);
+                    double factor = zoom == 1 ? zoom : zoom * ZoomableLabelUI.EXTRA_SCALING_FACTOR;
+                    Rectangle pixels = bounds(result, Color.MAGENTA);
+                    assertThat(Math.abs(pixels.width - 512 * factor)).isLessThanOrEqualTo(1d);
+                    assertThat(Math.abs(pixels.height - 64 * factor)).isLessThanOrEqualTo(1d);
+                    assertThat(pixels.y).isGreaterThanOrEqualTo(main.getHeight());
+                }
             }
         }
     }
