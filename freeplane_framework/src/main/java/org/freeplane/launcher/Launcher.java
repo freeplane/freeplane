@@ -327,6 +327,7 @@ public class Launcher {
 		}
 		System.setProperty("user.dir", getFreeplaneAbsolutePath());
 		Utils.setDefineIfNeeded("org.freeplane.globalresourcedir", getAbsolutePath("resources"));
+		Utils.setDefineIfNeeded("org.freeplane.export.fontDiscovery", "AUTO");
 		Utils.setDefineIfNeeded("java.security.policy", getAbsolutePath("freeplane.policy"));
 		Utils.setDefine("org.osgi.framework.storage", getAbsolutePath("fwdir"));
 	}

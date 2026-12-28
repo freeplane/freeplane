@@ -169,18 +169,36 @@ public class SvgExportFontsTest {
     }
 
     @Test
-    public void usesDirectoryLookupByDefault() throws Exception {
+    public void usesAutomaticLookupByDefault() throws Exception {
+        Path file = Paths.get(fontFile("gentium.ttf", gentium));
+        List<URI> runtimeFiles = runtimeFonts();
+        List<Supplier<String>> modes = Arrays.asList(() -> null, () -> "unknown", () -> "AUTO",
+                () -> { throw new SecurityException(); });
+        for (Supplier<String> mode : modes) {
+            SvgExportFonts direct = new SvgExportFonts(Collections.singleton(font),
+                    () -> { throw new AssertionError("Unexpected directory search"); }, f -> Optional.of(file), mode);
+            assertThat(direct.findOriginal(font).bytes).isEqualTo(gentium);
+
+            SvgExportFonts fallback = new SvgExportFonts(Collections.singleton(font), () -> runtimeFiles,
+                    f -> Optional.empty(), mode);
+            assertThat(fallback.findOriginal(font).bytes).isEqualTo(gentium);
+        }
+    }
+
+    @Test
+    public void explicitDirectoryLookupSkipsJava() throws Exception {
+        List<URI> files = runtimeFonts();
+        SvgExportFonts fonts = new SvgExportFonts(Collections.singleton(font), () -> files,
+                f -> { throw new AssertionError("Unexpected Java lookup"); }, () -> "DIRECTORY");
+        assertThat(fonts.findOriginal(font).bytes).isEqualTo(gentium);
+    }
+
+    private List<URI> runtimeFonts() throws Exception {
         Path runtime = temporary.newFolder().toPath();
         Files.write(Files.createDirectories(runtime.resolve("lib/fonts")).resolve("Gentium.ttf"), gentium);
         List<URI> files = new ArrayList<>();
         DirectoryFontFileLocator.addDirectories(files, "Mac OS X", runtime.toString(), null, key -> null);
-        List<Supplier<String>> modes = Arrays.asList(() -> null, () -> "unknown", () -> "DIRECTORY",
-                () -> { throw new SecurityException(); });
-        for (Supplier<String> mode : modes) {
-            SvgExportFonts fonts = new SvgExportFonts(Collections.singleton(font), () -> files,
-                    f -> { throw new AssertionError("Unexpected Java lookup"); }, mode);
-            assertThat(fonts.findOriginal(font).bytes).isEqualTo(gentium);
-        }
+        return files;
     }
 
     @Test

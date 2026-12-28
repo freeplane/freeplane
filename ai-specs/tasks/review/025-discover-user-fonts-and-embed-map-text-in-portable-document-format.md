@@ -3,8 +3,9 @@
 - **Ticket:** [#2998](https://github.com/freeplane/freeplane/issues/2998)
 - **Scope:** Include fonts installed for the current user in the existing
   discovery used by SVG, Dynamic SVG (HTML) and the replacement font list.
-  Use the same discovery for PDF. Keep directory lookup as the default
-  and allow an experimental Java lookup with or without directory fallback.
+  Use the same discovery for PDF. By default try Java's font file first
+  and fall back to directories when needed. Allow either lookup alone.
+  Open `java.desktop/sun.font` in the standard modular Java launchers.
   Embed the selected faces for selectable map text, preserve other runs
   as outlines and keep **Convert texts to shapes in exported PDF** as
   an override. Share the saved replacement
@@ -37,9 +38,9 @@
 
 - **Constraints:** Keep the Java 8 target and the current print scope,
   page geometry, annotations, non-text artwork and editor state. Keep PDF
-  changes in `freeplane_plugin_svg` apart from translations. Confine
-  reflection to the experimental Java locator. No build-time dependency
-  on JDK internals, automatic module opening, broad home or working
+  changes in `freeplane_plugin_svg` apart from translations and application
+  launcher options. Confine reflection to the Java locator. No build-time
+  dependency on JDK internals, broad home or working
   directory scans, new UI preference or cross-export cache. Respect
   embedding restrictions and redistribution rights separately.
 - **Briefing:** The SVG plugin paints the map through Batik. PDF adds a
@@ -162,14 +163,14 @@
     documentation checkout describes this preference. No project glossary
     or living document list was found.
 - **Analysis:**
-  - Default to directory discovery because JDK internals can be inaccessible
-    or have different meanings across runtimes.
-  - Keep the opening opt-in because it grants reflective access to every
-    unnamed module in that JVM, including other plugins. Selecting a mode
-    inside Freeplane cannot supply a missing JVM startup option.
-  - Keep Java-only lookup available for measuring coverage. In automatic
-    mode defer directory lookup until a face needs it so that reliable
-    direct paths can save an entire scan.
+  - Prefer Java's exact file because it can disambiguate installed
+    copies and avoid a directory scan. Retain per-face directory fallback
+    because internal APIs and usable paths vary across runtimes.
+  - Open only the required package at application startup. The opening
+    grants access to all unnamed modules, including plugins. Selecting
+    `DIRECTORY` suppresses the probe but cannot revoke a JVM opening.
+  - Keep Java-only and directory-only lookup for diagnostics and for
+    comparing the coverage and cost of each strategy.
   - Share validation across modes so that changing the lookup strategy
     cannot relax identity or embedding checks.
   - Add the missing user font folders to the existing search because
@@ -210,9 +211,12 @@
   @enduml
   ```
 
-  - Read `-Dorg.freeplane.export.fontDiscovery=MODE` once per discovery
+  - In `freeplane_framework/src/main/java/org/freeplane/launcher/Launcher.java`,
+    use `Utils.setDefineIfNeeded` in `setDefines()` to default
+    `org.freeplane.export.fontDiscovery` to `AUTO`. Respect existing JVM
+    and installation property values. Read the mode once per discovery
     instance, including the background replacement list. Use these exact
-    values. An absent, unreadable or unknown value selects `DIRECTORY`.
+    values. An absent, unreadable or unknown value selects `AUTO`.
     No mode modifies the source map or its saved settings.
 
     | Mode | How each physical face gets a candidate |
@@ -235,52 +239,38 @@
     non-file, relative, invalid, unreadable and mismatched paths are
     misses for the affected face. Never interpret a native font name as
     a relative path.
-  - For an opt-in launch on Java 11–23, supply both
-    `--add-opens=java.desktop/sun.font=ALL-UNNAMED` and
-    `-Dorg.freeplane.export.fontDiscovery=AUTO` (or `JAVA`) to the JVM
-    running Freeplane. Omit the opening on Java 8. Keep standard launches
-    unchanged. With access denied, `AUTO` falls back to directories and
-    `JAVA` reports a miss. No `--add-exports` for `sun.font` is needed.
-  - Use the following locations for an explicitly enabled run or build.
-    Choose the one that starts the application. Do not duplicate options
-    in packaging steps, generated files or a second launcher layer.
-    - Windows installer builds use `win.dist.gradle` in
-      `jpackage_winapp_${javaRuntime}` for both GUI and console. macOS
-      uses `mac.dist.gradle` in `jpackage_macosxapp_${architecture}` for
-      both Intel and Apple silicon. In each app-image command, follow
-      the Swing example with two `--java-options` entries, one for
-      `--add-opens` and one for `java.desktop/sun.font=ALL-UNNAMED`.
-      Supply the mode in its own `--java-options` entry.
-    - Unix and Linux packages use `freeplane_framework/script/freeplane.sh`.
-      Supply `JAVA_OPTS` for the invocation or use the existing Java 11+
-      block for an opt-in build. Both final Java commands consume it.
-      The Linux package links `/usr/bin/freeplane` to this script.
-    - In `freeplane_framework/script/freeplane.bat`, put the options
-      before `-jar` on a modular JVM. Arguments in `%*` go to Freeplane.
-    - For Windows Launch4j runs use `freeplane_framework/launch4j/`
-      and the matching `freeplane.l4j.ini` or `freeplaneConsole.l4j.ini`,
-      one option per line. PortableApps uses
-      `freeplane_framework/portableApps/portable.ini` for both files
-      via `copyWindowsPortableInstallerFiles` in `win.dist.gradle`.
-      For a dedicated modular-Java build, the alternative is a separate
-      `<jre><opt>` entry per option in each of `freeplaneGui.lj4.xml`
-      and `freeplaneConsole.lj4.xml` under `freeplane_framework/launch4j/`.
-      Keep the shared Java 8 templates free of the opening.
-    - In `freeplane_debughelper/build.gradle`, supply `jvmArgs` in
-      `run` and `runDist`. Set them before the debug tasks copy arguments.
-      Both `debug` and `debugDist` currently copy `run.allJvmArgs`.
-    - For Eclipse set `org.eclipse.jdt.launching.VM_ARGUMENTS` under
-      `freeplane_debughelper/eclipse/` in a local copy of
+  - Pass `--add-opens=java.desktop/sun.font=ALL-UNNAMED` to the
+    application JVM on Java 11–23. Keep the discovery default in
+    `Launcher.java` and out of JVM argument lists. Do not add a
+    `sun.font` export. Keep Java 8 launchable without module support.
+    - In `win.dist.gradle` and `mac.dist.gradle`, add two
+      `--java-options` entries alongside the Swing opening in the
+      jpackage app-image command, one for `--add-opens` and one for
+      `java.desktop/sun.font=ALL-UNNAMED`. The Windows console launcher
+      inherits the GUI options. Both macOS architectures share the command.
+    - In `freeplane_framework/script/freeplane.sh`, add the opening
+      to `JAVA_OPTS` in the existing Java 11+ block. Linux packages
+      link to that script.
+    - In `freeplane_framework/script/freeplane.bat` and both Launch4j
+      templates under `freeplane_framework/launch4j/` (`freeplaneGui.lj4.xml`
+      and `freeplaneConsole.lj4.xml`), use the single-argument form with
+      the existing `-XX:+IgnoreUnrecognizedVMOptions` for Java 8. The
+      executables also cover PortableApps. Leave the INI files unchanged.
+    - In `freeplane_debughelper/build.gradle`, set the option in
+      `run` and `runDist` before `debug` and `debugDist` copy JVM arguments.
+    - Under `freeplane_debughelper/eclipse/`, update the VM arguments of
       `freeplane.launch`, `freeplane dist.launch`, `freeplane mac.launch`
-      or `freeplane dist mac.launch`. In IntelliJ IDEA set `VM_PARAMETERS`
-      in `freeplane.xml` or `freeplane_dist.xml` under
-      `freeplane_debughelper/idea/runConfigurations/`.
-    - For `freeplane_debughelper/msdos/freeplaneDebug.bat` use the Java
-      command before `-jar` on a modular JVM. Leave `freeplaneDebugJDK.bat`
-      alone because it explicitly invokes Java 8.
-    - For direct Java launches supply JVM options before `-jar` or the
-      main class. For embedded or headless use configure the host JVM
-      before startup. `Launcher` runs Freeplane in that same process.
+      and `freeplane dist mac.launch`. Under
+      `freeplane_debughelper/idea/runConfigurations/`, update `VM_PARAMETERS`
+      in `freeplane.xml` and `freeplane_dist.xml` for development on Java 21.
+    - In `freeplane_debughelper/msdos/freeplaneDebug.bat`, pass the
+      option before `-jar` on modular Java. Leave `freeplaneDebugJDK.bat`
+      unchanged because it explicitly invokes Java 8.
+    - In `freeplane_framework/build.gradle`, set `Add-Opens` to
+      `java.desktop/sun.font` in the `freeplanelauncherJar` manifest
+      for direct `java -jar` launches. For classpath and embedded use,
+      the caller controls the host JVM. If access is denied, `AUTO`
+      falls back to directory lookup and `JAVA` reports a miss.
   - In `freeplane_plugin_svg/src/test/java/org/freeplane/plugin/svg/`
     pass the opening only to the enabled child JVM in
     `JavaFontFileLocatorTest.locatesTheFileUsedToCreateTheFont`. Keep
@@ -496,9 +486,11 @@
         missing members, linkage failures, denied access, composite faces,
         null, native names, invalid paths and inaccessible files.
     - **±** `org.freeplane.plugin.svg.SvgExportFontsTest`
-      - **+** `usesDirectoryLookupByDefault`: unset, invalid, unreadable
-        and explicit directory settings find a runtime-only fixture
-        without invoking the reflective locator.
+      - **+** `usesAutomaticLookupByDefault`: unset, invalid, unreadable
+        and explicit automatic settings prefer the Java path without a
+        scan. A miss can still resolve a runtime-only fixture.
+      - **+** `explicitDirectoryLookupSkipsJava`: resolve a runtime-only
+        face with `DIRECTORY` without invoking the reflective locator.
       - **+** `javaOnlyLookupNeverScansDirectories`: exercise matching
         and missing Java paths for original faces and replacement families.
         No directory enumeration occurs even if reflection is unavailable.
@@ -615,6 +607,10 @@
       - **=** `sharesGlyphPathsWithoutChangingPlacements`: intermediate
         SVG definitions preserve positions.
   - **Manual tests:**
+    - Verify the application JVM receives the opening in packaged and
+      development launches. Verify `Launcher` sets `AUTO` when unset and
+      preserves explicit `DIRECTORY` and `JAVA` values. Check Java 8 startup
+      where available. Exercise the default with and without access.
     - On Windows, repeat the #2998 desktop export with Inter 18pt Medium
       installed only for the current user, using the attached map and an
       isolated profile. Compare normal labels with the editor, search

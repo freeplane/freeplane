@@ -24,5 +24,6 @@
     <opt>-Djbr.java.io.use.nio=false</opt>
     <opt>--add-exports=java.desktop/sun.awt.shell=ALL-UNNAMED</opt>
     <opt>--add-exports=java.desktop/com.sun.java.swing.plaf.windows=ALL-UNNAMED</opt>
+    <opt>--add-opens=java.desktop/sun.font=ALL-UNNAMED</opt>
   </jre>
 </launch4jConfig>

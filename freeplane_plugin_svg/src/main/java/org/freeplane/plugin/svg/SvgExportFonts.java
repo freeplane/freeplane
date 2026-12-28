@@ -97,8 +97,8 @@ final class SvgExportFonts {
     private final Map<String, Font> available = new HashMap<>();
     private final Map<Path, Optional<FontMetadata>> headers = new HashMap<>();
     private final Map<String, Optional<FontMetadata>> candidates = new HashMap<>();
-    private final FontFileLocator direct;
-    private final FontFileLocator directory;
+    private final FontFileLocator javaFontLocator;
+    private final FontFileLocator directoryFontLocator;
     private final Map<String, Optional<Face>> faces = new HashMap<>();
 
     static void configureLogging() {
@@ -126,23 +126,23 @@ final class SvgExportFonts {
         } catch (SecurityException unavailable) {
             mode = null;
         }
-        direct = "JAVA".equals(mode) || "AUTO".equals(mode) ? javaLocator : null;
-        directory = "JAVA".equals(mode) ? null : new DirectoryFontFileLocator(files,
+        javaFontLocator = "DIRECTORY".equals(mode) ? null : javaLocator;
+        directoryFontLocator = "JAVA".equals(mode) ? null : new DirectoryFontFileLocator(files,
                 path -> metadata(path).map(face -> face.postScriptName).orElse(null));
     }
 
     private Optional<FontMetadata> candidate(Font font) {
         return candidates.computeIfAbsent(font.getPSName(), name -> {
-            if (direct != null) {
-                Optional<Path> file = direct.locate(font);
+            if (javaFontLocator != null) {
+                Optional<Path> file = javaFontLocator.locate(font);
                 if (file.isPresent()) {
                     Optional<FontMetadata> face = metadata(file.get());
                     if (!face.isPresent() || name.equals(face.get().postScriptName))
                         return face.filter(f -> f.eligible);
                 }
             }
-            return directory == null ? Optional.empty()
-                    : directory.locate(font).flatMap(this::metadata).filter(f -> f.eligible);
+            return directoryFontLocator == null ? Optional.empty()
+                    : directoryFontLocator.locate(font).flatMap(this::metadata).filter(f -> f.eligible);
         });
     }
 
