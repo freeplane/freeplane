@@ -91,9 +91,17 @@ public class NodeModel{
 	private Clones[] clones;
 
 	void setClones(Clones clones) {
-		this.clones[clones.getCloneType().ordinal()] = clones;
+		final int cloneTypeIndex = clones.getCloneType().ordinal();
+		final Clones previousClones = this.clones[cloneTypeIndex];
+		this.clones[cloneTypeIndex] = clones;
+		if (attachesSingleNode(previousClones, clones))
+			return;
 		for(NodeModel clone : clones)
 			clone.fireNodeChanged(new NodeChangeEvent(this, NodeModel.UNKNOWN_PROPERTY, null, null, false, false));
+	}
+
+	private static boolean attachesSingleNode(Clones previousClones, Clones newClones) {
+		return previousClones.size() == 0 && newClones.size() == 1;
 	}
 
 	public Object getUserObject() {
