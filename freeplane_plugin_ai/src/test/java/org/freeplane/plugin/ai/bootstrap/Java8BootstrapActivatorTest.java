@@ -1,5 +1,8 @@
 package org.freeplane.plugin.ai.bootstrap;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import org.freeplane.main.osgi.IModeControllerExtensionProvider;
 import org.junit.Test;
 import org.mockito.ArgumentCaptor;
@@ -49,10 +52,13 @@ public class Java8BootstrapActivatorTest {
         BundleContext bundleContext = mock(BundleContext.class);
         TestableJava8BootstrapActivator uut = new TestableJava8BootstrapActivator();
         uut.runtimeJavaMajorVersion = 17;
-        uut.runtimeActivatorInstantiationFailure = new ReflectiveOperationException("boom");
+        ReflectiveOperationException failure = new ReflectiveOperationException("Cannot construct runtime activator");
+        uut.runtimeActivatorInstantiationFailure = failure;
+        List<Exception> failures = new ArrayList<>();
 
-        uut.start(bundleContext);
+        uut.start(bundleContext, failures::add);
 
+        assertThat(failures).containsExactly(failure);
         assertThat(uut.registeredIncompatibleMessage)
             .isEqualTo("FAIL:17");
         assertThat(uut.runtimeActivatorInstantiationCount).isEqualTo(1);

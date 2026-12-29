@@ -5,8 +5,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 import static org.junit.Assume.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -41,6 +44,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -57,6 +61,7 @@ import org.apache.batik.parser.AWTPathProducer;
 import org.apache.batik.svggen.ImageHandlerBase64Encoder;
 import org.apache.batik.svggen.SVGGeneratorContext;
 import org.apache.batik.svggen.SVGGraphics2DIOException;
+import org.apache.batik.svggen.SVGGraphics2DRuntimeException;
 import org.freeplane.core.ui.components.UITools;
 import org.freeplane.core.ui.components.html.ScaledHTML;
 import org.freeplane.core.undo.IUndoHandler;
@@ -532,6 +537,7 @@ public class SvgExportFontLayoutTest {
                 NodeView rootView = map.node(root);
                 MainView label = rootView.getMainView();
                 List<Float> widthsDuringExport = new ArrayList<>();
+                IllegalStateException paintFailure = new IllegalStateException("paint failed");
                 boolean[] fail = {false};
                 map.icon(root, new Icon() {
                     @Override public int getIconWidth() { return 12; }
@@ -540,7 +546,7 @@ public class SvgExportFontLayoutTest {
                         assertThat(label.getFont().getPSName()).isEqualTo(original.getPSName());
                         widthsDuringExport.add(preferredHtmlWidth(label));
                         if (fail[0])
-                            throw new IllegalStateException("paint failed");
+                            throw paintFailure;
                     }
                 });
                 map.configureLabel(root, original, Integer.MAX_VALUE);
@@ -556,9 +562,12 @@ public class SvgExportFontLayoutTest {
                 when(map.resources.getProperty(SvgExportText.REPLACEMENT_FONT, "")).thenReturn(replacement.getFamily());
 
                 List<String> errors = new ArrayList<>();
-                try (MockedStatic<SvgExportFonts> fonts = fontDiscovery(replacementFile, originalFile);
-                        MockedStatic<UITools> dialogs = errorMessages(errors)) {
-                    for (IExportEngine exporter : exporters()) {
+                BiConsumer<String, Exception> onFailure = (message, cause) -> {
+                    assertThat(cause).isSameAs(paintFailure);
+                    errors.add(message);
+                };
+                try (MockedStatic<SvgExportFonts> fonts = fontDiscovery(replacementFile, originalFile)) {
+                    for (IExportEngine exporter : exporters(onFailure)) {
                         Path output = destination("restored", extension(exporter));
                         Path failedOutput = destination("paint-failure", extension(exporter));
                         for (Path destination : Arrays.asList(output, failedOutput)) {
@@ -603,9 +612,12 @@ public class SvgExportFontLayoutTest {
             when(map.resources.getProperty(SvgExportText.REPLACEMENT_FONT, "")).thenReturn("Unavailable Family");
             List<String> errors = new ArrayList<>();
             map.onEdt(() -> {
-                try (MockedStatic<SvgExportFonts> factory = fontDiscovery();
-                        MockedStatic<UITools> dialogs = errorMessages(errors)) {
-                    for (IExportEngine exporter : exporters()) {
+                BiConsumer<String, Exception> onFailure = (message, cause) -> {
+                    assertThat(cause).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Unavailable Family");
+                    errors.add(message);
+                };
+                try (MockedStatic<SvgExportFonts> factory = fontDiscovery()) {
+                    for (IExportEngine exporter : exporters(onFailure)) {
                         Path existing = destination("existing", extension(exporter));
                         Path missing = destination("missing", extension(exporter));
                         Files.write(existing, new byte[]{1, 2, 3});
@@ -621,7 +633,7 @@ public class SvgExportFontLayoutTest {
                 return null;
             });
             assertThat(errors).hasSize(4).allSatisfy(error -> assertThat(error).contains("Unavailable Family", "Change or clear", "Preferences"));
-            org.mockito.Mockito.verify(map.resources, org.mockito.Mockito.never()).setProperty(SvgExportText.REPLACEMENT_FONT, "");
+            verify(map.resources, never()).setProperty(SvgExportText.REPLACEMENT_FONT, "");
         }
     }
 
@@ -669,10 +681,14 @@ public class SvgExportFontLayoutTest {
             map.onEdt(() -> {
                 addPathlessGlyphIcon(map, glyph);
                 NodeModel root = map.model.getRootNode();
+                BiConsumer<String, Exception> onFailure = (message, cause) -> {
+                    assertThat(cause).isInstanceOf(IllegalStateException.class)
+                            .hasCauseInstanceOf(SVGGraphics2DRuntimeException.class);
+                    errors.add(message);
+                };
                 try (MockedStatic<SvgExportFonts> factory = fontDiscovery();
-                        MockedStatic<UITools> dialogs = errorMessages(errors);
                         MockedStatic<SVGGeneratorContext> contexts = mockStatic(SVGGeneratorContext.class,
-                                org.mockito.Mockito.CALLS_REAL_METHODS)) {
+                                CALLS_REAL_METHODS)) {
                     contexts.when(() -> SVGGeneratorContext.createDefault(any(Document.class))).thenAnswer(call -> {
                         SVGGeneratorContext context = (SVGGeneratorContext) call.callRealMethod();
                         context.setImageHandler(new ImageHandlerBase64Encoder() {
@@ -686,7 +702,7 @@ public class SvgExportFontLayoutTest {
                     });
                     for (SvgTextOutput mode : Arrays.asList(SvgTextOutput.EMBED_FONTS, SvgTextOutput.CONVERT_TEXT_TO_SHAPES)) {
                         when(map.resources.getProperty(SvgTextOutput.PROPERTY)).thenReturn(mode.name());
-                        for (IExportEngine exporter : exporters()) {
+                        for (IExportEngine exporter : exporters(onFailure)) {
                             Path existing = destination("existing", extension(exporter));
                             Path missing = destination("missing", extension(exporter));
                             Files.write(existing, new byte[]{1, 2, 3});
@@ -857,6 +873,12 @@ public class SvgExportFontLayoutTest {
 
     private List<IExportEngine> exporters() {
         return Arrays.asList(new ExportSvg(), new ExportDynamicSvg());
+    }
+
+    private List<IExportEngine> exporters(BiConsumer<String, Exception> onFailure) {
+        return Arrays.asList(new ExportSvg(onFailure), new ExportDynamicSvg(onFailure, cause -> {
+            throw new AssertionError(cause);
+        }));
     }
 
     private String extension(IExportEngine exporter) {

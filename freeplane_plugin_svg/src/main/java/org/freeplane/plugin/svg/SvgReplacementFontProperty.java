@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import javax.swing.JComboBox;
@@ -29,19 +30,27 @@ final class SvgReplacementFontProperty extends ComboProperty {
     }
 
     static CompletableFuture<List<String>> discoverFamilies(Supplier<List<String>> discover) {
+        return discoverFamilies(discover, failure -> LogUtils.warn("Could not discover SVG replacement fonts", failure));
+    }
+
+    static CompletableFuture<List<String>> discoverFamilies(Supplier<List<String>> discover, Consumer<Throwable> onFailure) {
         return CompletableFuture.supplyAsync(() -> Collections.unmodifiableList(new ArrayList<>(discover.get())),
                 task -> {
                     Thread worker = new Thread(task, "SVG replacement font discovery");
                     worker.setDaemon(true);
                     worker.start();
                 }).exceptionally(failure -> {
-                    LogUtils.warn("Could not discover SVG replacement fonts", failure);
+                    onFailure.accept(failure);
                     return Collections.emptyList();
                 });
     }
 
     static void register(OptionPanelBuilder options, CompletableFuture<List<String>> families) {
-        options.addCreator(SvgTextOutputProperty.PATH, new IPropertyControlCreator() {
+        options.addCreator(SvgTextOutputProperty.PATH, creator(families), IndexedTree.AFTER);
+    }
+
+    static IPropertyControlCreator creator(CompletableFuture<List<String>> families) {
+        return new IPropertyControlCreator() {
             @Override
             public String getPropertyName() {
                 return SvgExportText.REPLACEMENT_FONT;
@@ -62,7 +71,7 @@ final class SvgReplacementFontProperty extends ComboProperty {
                 }
                 return property;
             }
-        }, IndexedTree.AFTER);
+        };
     }
 
     SvgReplacementFontProperty(List<String> families) {

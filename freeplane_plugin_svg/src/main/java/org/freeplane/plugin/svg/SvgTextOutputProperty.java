@@ -22,13 +22,7 @@ final class SvgTextOutputProperty extends ComboProperty {
                 new IPropertyControlCreator() {
                     @Override
                     public IPropertyControl createControl() {
-                        List<String> values = new ArrayList<>();
-                        List<String> labels = new ArrayList<>();
-                        for (SvgTextOutput choice : SvgTextOutput.values()) {
-                            values.add(choice.name());
-                            labels.add(TextUtils.getText("OptionPanel.svg_text_" + choice.name().toLowerCase(Locale.ROOT)));
-                        }
-                        return new SvgTextOutputProperty(values, labels);
+                        return create();
                     }
 
                     @Override
@@ -36,6 +30,16 @@ final class SvgTextOutputProperty extends ComboProperty {
                         return SvgTextOutput.PROPERTY;
                     }
                 }, SvgTextOutput.PROPERTY, IndexedTree.AFTER);
+    }
+
+    static SvgTextOutputProperty create() {
+        List<String> values = new ArrayList<>();
+        List<String> labels = new ArrayList<>();
+        for (SvgTextOutput choice : SvgTextOutput.values()) {
+            values.add(choice.name());
+            labels.add(TextUtils.getText("OptionPanel.svg_text_" + choice.name().toLowerCase(Locale.ROOT)));
+        }
+        return new SvgTextOutputProperty(values, labels);
     }
 
     private SvgTextOutputProperty(List<String> values, List<String> labels) {

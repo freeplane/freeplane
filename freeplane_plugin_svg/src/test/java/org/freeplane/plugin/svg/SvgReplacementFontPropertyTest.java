@@ -11,27 +11,31 @@ import java.awt.Font;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.lang.reflect.Constructor;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.Properties;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import javax.swing.JComboBox;
 import javax.swing.tree.DefaultMutableTreeNode;
+import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.xpath.XPathFactory;
 
 import org.freeplane.core.resources.components.HeadlessPreferences;
 import org.freeplane.core.resources.components.IPropertyControlCreator;
 import org.freeplane.core.resources.components.OptionPanelBuilder;
+import org.freeplane.core.ui.IndexedTree;
 import org.freeplane.features.map.NodeModel;
 import org.freeplane.main.application.ApplicationResourceController;
 import org.freeplane.view.swing.map.DynamicSvgTestMap;
@@ -39,6 +43,7 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import org.mockito.MockedStatic;
+import org.w3c.dom.Document;
 
 import com.google.gson.JsonObject;
 
@@ -58,7 +63,7 @@ public class SvgReplacementFontPropertyTest {
                 for (int i = 0; i < files.length; i++) {
                     File directory = temporary.newFolder();
                     ApplicationResourceController resources = loadResources(map, directory);
-                    SvgTextOutputProperty control = textOutputControl();
+                    SvgTextOutputProperty control = SvgTextOutputProperty.create();
                     HeadlessPreferences preferences = new HeadlessPreferences(control);
                     ((JComboBox<?>) control.getValueComponent()).setSelectedIndex(SvgTextOutput.CONVERT_TEXT_TO_SHAPES.ordinal());
 
@@ -100,7 +105,7 @@ public class SvgReplacementFontPropertyTest {
                         assertThat(profile).doesNotExist();
                     else
                         assertThat(profile).hasContent(SvgTextOutput.LEGACY_PROPERTY + "=" + legacy);
-                    SvgTextOutputProperty control = textOutputControl();
+                    SvgTextOutputProperty control = SvgTextOutputProperty.create();
                     new HeadlessPreferences(control);
                     assertThat(control.getValue()).isEqualTo(expected[i].name());
                     assertThat(resources.isPropertySetByUser(SvgTextOutput.LEGACY_PROPERTY)).isFalse();
@@ -143,10 +148,10 @@ public class SvgReplacementFontPropertyTest {
                 ApplicationResourceController resources = loadResources(map);
                 resources.setProperty(SvgExportText.REPLACEMENT_FONT, "Gentium");
                 resources.saveProperties();
-                IPropertyControlCreator replacement = replacementControlCreator(
+                IPropertyControlCreator replacement = SvgReplacementFontProperty.creator(
                         CompletableFuture.completedFuture(Collections.singletonList("Gentium")));
                 for (SvgTextOutput choice : SvgTextOutput.values()) {
-                    SvgTextOutputProperty control = textOutputControl();
+                    SvgTextOutputProperty control = SvgTextOutputProperty.create();
                     HeadlessPreferences preferences = new HeadlessPreferences(control);
                     JComboBox<?> combo = (JComboBox<?>) control.getValueComponent();
                     assertThat(combo.isEditable()).isFalse();
@@ -159,7 +164,7 @@ public class SvgReplacementFontPropertyTest {
 
                     resources = loadResources(map);
                     assertThat(resources.getProperty(SvgTextOutput.PROPERTY)).isEqualTo(choice.name());
-                    SvgTextOutputProperty reopened = textOutputControl();
+                    SvgTextOutputProperty reopened = SvgTextOutputProperty.create();
                     new HeadlessPreferences(reopened);
                     assertThat(reopened.getValue()).isEqualTo(choice.name());
                     SvgReplacementFontProperty replacementControl = (SvgReplacementFontProperty) replacement.createControl();
@@ -167,7 +172,7 @@ public class SvgReplacementFontPropertyTest {
                     assertThat(replacementControl.getValue()).isEqualTo("Gentium");
                     assertThat(replacementControl.getValueComponent().isEnabled()).isTrue();
                 }
-                SvgTextOutputProperty control = textOutputControl();
+                SvgTextOutputProperty control = SvgTextOutputProperty.create();
                 HeadlessPreferences preferences = new HeadlessPreferences(control);
                 preferences.resetToDefaults();
                 assertThat(preferences.save(resources)).isTrue();
@@ -184,7 +189,7 @@ public class SvgReplacementFontPropertyTest {
                 when(map.resources.getProperty(SvgTextOutput.PROPERTY)).thenReturn("unknown");
                 NodeModel root = map.model.getRootNode();
                 map.placeNode(root, 0, 0, 280, 60);
-                SvgTextOutputProperty control = textOutputControl();
+                SvgTextOutputProperty control = SvgTextOutputProperty.create();
                 new HeadlessPreferences(control);
                 Path svg = temporary.newFile("map.svg").toPath();
                 Path html = temporary.newFile("map.html").toPath();
@@ -216,7 +221,7 @@ public class SvgReplacementFontPropertyTest {
                     ApplicationResourceController resources = loadResources(map);
                     CompletableFuture<List<String>> families = CompletableFuture.completedFuture(
                             SvgExportFonts.discover().replacementFamilies());
-                    IPropertyControlCreator creator = replacementControlCreator(families);
+                    IPropertyControlCreator creator = SvgReplacementFontProperty.creator(families);
                     SvgReplacementFontProperty property = (SvgReplacementFontProperty) creator.createControl();
                     HeadlessPreferences preferences = new HeadlessPreferences(property);
                     JComboBox<?> choices = (JComboBox<?>) property.getValueComponent();
@@ -287,7 +292,7 @@ public class SvgReplacementFontPropertyTest {
                     }));
             assertThat(discoveryOnEventThread.get(10, TimeUnit.SECONDS)).isFalse();
 
-            IPropertyControlCreator creator = map.onEdt(() -> replacementControlCreator(families));
+            IPropertyControlCreator creator = SvgReplacementFontProperty.creator(families);
             CountDownLatch choicesUpdated = new CountDownLatch(2);
             AtomicInteger updatesOnEventThread = new AtomicInteger();
             AtomicInteger changeCount = new AtomicInteger();
@@ -342,17 +347,21 @@ public class SvgReplacementFontPropertyTest {
 
     @Test
     public void keepsTheSavedReplacementWhenDiscoveryFails() throws Exception {
+        IllegalStateException failure = new IllegalStateException("Font discovery failed");
+        List<Throwable> failures = new ArrayList<>();
         CompletableFuture<List<String>> families = SvgReplacementFontProperty.discoverFamilies(() -> {
-            throw new IllegalStateException("Font discovery failed");
-        });
+            throw failure;
+        }, failures::add);
         assertThat(families.get(10, TimeUnit.SECONDS)).isEmpty();
+        assertThat(failures).hasSize(1);
+        assertThat(failures.get(0)).isInstanceOf(CompletionException.class).hasCause(failure);
 
         try (DynamicSvgTestMap map = new DynamicSvgTestMap()) {
             map.onEdt(() -> {
                 ApplicationResourceController resources = loadResources(map);
                 resources.setProperty(SvgExportText.REPLACEMENT_FONT, "Saved Family");
                 resources.saveProperties();
-                IPropertyControlCreator creator = replacementControlCreator(families);
+                IPropertyControlCreator creator = SvgReplacementFontProperty.creator(families);
                 SvgReplacementFontProperty property = (SvgReplacementFontProperty) creator.createControl();
                 HeadlessPreferences preferences = new HeadlessPreferences(property);
                 assertThat(property.getValue()).isEqualTo("Saved Family");
@@ -405,34 +414,33 @@ public class SvgReplacementFontPropertyTest {
         return resources;
     }
 
-    private SvgTextOutputProperty textOutputControl() throws Exception {
-        return (SvgTextOutputProperty) ((IPropertyControlCreator) textOutputNode(
-                CompletableFuture.completedFuture(Collections.emptyList())).getUserObject()).createControl();
-    }
-
-    private IPropertyControlCreator replacementControlCreator(CompletableFuture<List<String>> families) throws Exception {
-        return (IPropertyControlCreator) textOutputNode(families).getNextSibling().getUserObject();
-    }
-
-    private DefaultMutableTreeNode textOutputNode(CompletableFuture<List<String>> families) throws Exception {
-        OptionPanelBuilder options = new OptionPanelBuilder();
+    @Test
+    public void registersTextOutputAndReplacementAfterPdfText() throws Exception {
+        String pdfOption = "org.freeplane.plugin.svg.export.pdf.convert_text_to_shapes";
+        String path = "/preferences_structure/tabbed_pane/tab[@name='Environment']/separator[@name='export']"
+                + "/boolean[@name='" + pdfOption + "']/@name";
         try (InputStream input = getClass().getResourceAsStream("/xml/preferences.xml")) {
             assertThat(input).isNotNull();
-            options.load(new InputStreamReader(input, StandardCharsets.UTF_8));
+            Document preferences = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(input);
+            assertThat(XPathFactory.newInstance().newXPath().evaluate(path, preferences)).isEqualTo(pdfOption);
         }
-        SvgTextOutputProperty.register(options);
-        SvgReplacementFontProperty.register(options, families);
-        Enumeration<?> controls = options.getRoot().preorderEnumeration();
+        OptionPanelBuilder uut = new OptionPanelBuilder();
+        uut.addTab("Environment");
+        uut.addSeparator("Environment", "export", null, IndexedTree.AS_CHILD);
+        uut.addBooleanProperty("Environment/export", pdfOption, IndexedTree.AS_CHILD);
+        SvgTextOutputProperty.register(uut);
+        SvgReplacementFontProperty.register(uut, CompletableFuture.completedFuture(Collections.emptyList()));
+        Enumeration<?> controls = uut.getRoot().preorderEnumeration();
         while (controls.hasMoreElements()) {
             DefaultMutableTreeNode node = (DefaultMutableTreeNode) controls.nextElement();
             Object value = node.getUserObject();
             if (value instanceof IPropertyControlCreator && SvgTextOutput.PROPERTY.equals(
                     ((IPropertyControlCreator) value).getPropertyName())) {
                 IPropertyControlCreator pdf = (IPropertyControlCreator) node.getPreviousSibling().getUserObject();
-                assertThat(pdf.getPropertyName()).isEqualTo("org.freeplane.plugin.svg.export.pdf.convert_text_to_shapes");
+                assertThat(pdf.getPropertyName()).isEqualTo(pdfOption);
                 IPropertyControlCreator replacement = (IPropertyControlCreator) node.getNextSibling().getUserObject();
                 assertThat(replacement.getPropertyName()).isEqualTo(SvgExportText.REPLACEMENT_FONT);
-                return node;
+                return;
             }
         }
         throw new AssertionError("Missing SVG text output");
