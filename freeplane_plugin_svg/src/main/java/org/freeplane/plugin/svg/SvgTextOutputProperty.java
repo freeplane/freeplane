@@ -47,6 +47,11 @@ final class SvgTextOutputProperty extends ComboProperty {
     }
 
     @Override
+    public void setValue(String value) {
+        super.setValue(SvgTextOutput.fromValue(value).name());
+    }
+
+    @Override
     protected String readValueFromPreferencesFile(Properties properties) {
         String value = super.readValueFromPreferencesFile(properties);
         if (value != null)

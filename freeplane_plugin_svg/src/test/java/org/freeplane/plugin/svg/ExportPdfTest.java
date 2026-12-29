@@ -5,13 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 import static org.freeplane.plugin.svg.TestFonts.loadFont;
-import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyFloat;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
-import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -596,30 +591,14 @@ public class ExportPdfTest {
         try (DynamicSvgTestMap map = new DynamicSvgTestMap()) {
             SVGGraphics2D g = exporter.createSVGGraphics2D(new Dimension(120, 80), SvgExportText.forPdf(true, ""));
             try {
-                Font font = new Font(Font.SANS_SERIF, Font.PLAIN, 24);
-                GlyphVector painted = font.createGlyphVector(g.getFontRenderContext(), "A");
-                GlyphVector pathless = mock(GlyphVector.class, delegatesTo(painted));
-                doReturn(new java.awt.geom.Path2D.Float()).when(pathless).getGlyphOutline(anyInt(), anyFloat(), anyFloat());
-                assertThatThrownBy(() -> g.drawGlyphVector(pathless, 10, 55)).hasMessageContaining("PDF")
+                Font font = TestFonts.gentium(24f);
+                g.drawGlyphVector(font.createGlyphVector(g.getFontRenderContext(), " "), 10, 55);
+                GlyphVector painted = font.createGlyphVector(g.getFontRenderContext(), "a");
+                GlyphVector pathless = TestFonts.withoutOutline(painted);
+                assertThatThrownBy(() -> g.drawGlyphVector(pathless, 10, 55))
+                        .isInstanceOf(IllegalStateException.class).hasMessageContaining("PDF")
                         .hasMessageContaining(font.getFontName())
                         .hasMessageContaining(Integer.toString(painted.getGlyphCode(0)));
-            } finally {
-                g.dispose();
-            }
-        }
-    }
-
-    @Test
-    public void reportsVisibleGlyphsWithoutAnOutline() throws Exception {
-        try (DynamicSvgTestMap map = new DynamicSvgTestMap()) {
-            SVGGraphics2D g = exporter.createSVGGraphics2D(new Dimension(120, 80), SvgExportText.forPdf(true, ""));
-            try {
-                g.drawString(" ", 10, 55);
-                ExportVectorGraphicTest.PathlessGlyph glyph = ExportVectorGraphicTest.findPathlessGlyph();
-                org.junit.Assume.assumeTrue("No Java font paints the test emoji without an outline", glyph != null);
-                assertThatThrownBy(() -> glyph.paint(g, 10, 55)).hasMessageContaining("PDF")
-                        .hasMessageContaining(glyph.font.getFontName())
-                        .hasMessageContaining(Integer.toString(glyph.glyphs(g).getGlyphCode(0)));
             } finally {
                 g.dispose();
             }

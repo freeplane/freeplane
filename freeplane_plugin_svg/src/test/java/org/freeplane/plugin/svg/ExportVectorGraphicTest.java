@@ -2,7 +2,6 @@ package org.freeplane.plugin.svg;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
-import static org.junit.Assume.assumeTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -13,7 +12,6 @@ import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.GradientPaint;
 import java.awt.Graphics2D;
-import java.awt.GraphicsEnvironment;
 import java.awt.RenderingHints;
 import java.awt.Shape;
 import java.awt.font.GlyphVector;
@@ -25,7 +23,6 @@ import java.awt.geom.Path2D;
 import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
-import java.awt.image.DataBufferInt;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -406,21 +403,19 @@ public class ExportVectorGraphicTest {
 
     @Test
     public void preservesVisibleGlyphsWithoutOutlinesAsImages() throws Exception {
-        PathlessGlyph glyph = findPathlessGlyph();
-        assumeTrue("BLOCKED: No Java font paints the test emoji without an outline on this runtime", glyph != null);
         SvgExportText export = new SvgExportText(new SvgExportFonts(Collections.emptyList(), Collections.emptyList()), "");
         int width = 160;
         int height = 120;
         SVGGraphics2D graphics = new ExportSvg().createSVGGraphics2D(new Dimension(width, height), export);
         graphics.translate(17.5, 9.25);
         graphics.scale(1.25, 1.25);
-        graphics.setClip(0, 0, 26, 87);
+        graphics.setClip(0, 0, 18, 87);
         graphics.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.5f));
         graphics.setColor(Color.BLUE);
-        GlyphVector positionedGlyph = glyph.glyphs(graphics);
+        GlyphVector positionedGlyph = TestFonts.gentium(32f).createGlyphVector(graphics.getFontRenderContext(), "a");
         positionedGlyph.setGlyphPosition(0, new Point2D.Float(3.25f, 2.5f));
 
-        graphics.drawGlyphVector(positionedGlyph, 10, 55);
+        graphics.drawGlyphVector(TestFonts.withoutOutline(positionedGlyph), 10, 55);
 
         Element root = graphics.getRoot(graphics.getDOMFactory().getDocumentElement());
         NodeList images = root.getElementsByTagName("image");
@@ -438,11 +433,17 @@ public class ExportVectorGraphicTest {
         } finally {
             composite.dispose();
         }
+        assertThat(visiblePixelCount(reference)).as("partially clipped glyph")
+                .isPositive().isLessThan(visiblePixelCount(nativeGlyph));
         ByteArrayOutputStream png = new ByteArrayOutputStream();
         new PNGTranscoder().transcode(new TranscoderInput(root.getOwnerDocument()), new TranscoderOutput(png));
         BufferedImage rendered = ImageIO.read(new ByteArrayInputStream(png.toByteArray()));
         // Applying opacity to an image can round premultiplied colors differently in Batik and Java2D.
         assertThat(maximumPixelDelta(pixels(reference), pixels(rendered))).isLessThanOrEqualTo(1);
+    }
+
+    private long visiblePixelCount(BufferedImage image) {
+        return Arrays.stream(pixels(image)).filter(pixel -> (pixel >>> 24) != 0).count();
     }
 
     static BufferedImage paintGlyph(Graphics2D source, GlyphVector glyphs, int x, int y, int width, int height) {
@@ -525,49 +526,6 @@ public class ExportVectorGraphicTest {
 
     private static int[] pixels(BufferedImage image) {
         return image.getRGB(0, 0, image.getWidth(), image.getHeight(), null, 0, image.getWidth());
-    }
-
-    static PathlessGlyph findPathlessGlyph() {
-        String emoji = "\uD83D\uDE00";
-        BufferedImage image = new BufferedImage(96, 96, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D graphics = image.createGraphics();
-        int[] pixels = ((DataBufferInt) image.getRaster().getDataBuffer()).getData();
-        try {
-            for (Font available : GraphicsEnvironment.getLocalGraphicsEnvironment().getAllFonts()) {
-                Font font = available.deriveFont(32f);
-                if (font.canDisplayUpTo(emoji) >= 0)
-                    continue;
-                PathlessGlyph candidate = new PathlessGlyph(font, emoji);
-                GlyphVector glyphs = candidate.glyphs(graphics);
-                if (glyphs.getNumGlyphs() != 1 || !glyphs.getGlyphOutline(0).getPathIterator(null).isDone())
-                    continue;
-                Arrays.fill(pixels, 0);
-                candidate.paint(graphics, 10, 55);
-                if (Arrays.stream(pixels).anyMatch(pixel -> pixel >>> 24 != 0))
-                    return candidate;
-            }
-            return null;
-        } finally {
-            graphics.dispose();
-        }
-    }
-
-    static final class PathlessGlyph {
-        final Font font;
-        final char[] characters;
-
-        PathlessGlyph(Font font, String text) {
-            this.font = font;
-            this.characters = text.toCharArray();
-        }
-
-        GlyphVector glyphs(Graphics2D graphics) {
-            return font.layoutGlyphVector(graphics.getFontRenderContext(), characters, 0, characters.length, Font.LAYOUT_LEFT_TO_RIGHT);
-        }
-
-        void paint(Graphics2D graphics, int x, int y) {
-            graphics.drawGlyphVector(glyphs(graphics), x, y);
-        }
     }
 
     private boolean isStyled(Element element, String name, String value) {

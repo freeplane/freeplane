@@ -55,9 +55,11 @@ public class SvgReplacementFontPropertyTest {
         String legacy = SvgTextOutput.LEGACY_PROPERTY;
         String current = SvgTextOutput.PROPERTY;
         String[] files = {legacy + "=true", legacy + "=false",
-                legacy + "=false\n" + current + "=CONVERT_TEXT_TO_SHAPES", current + "=USE_INSTALLED_FONTS", "other=value"};
+                legacy + "=false\n" + current + "=CONVERT_TEXT_TO_SHAPES",
+                legacy + "=true\n" + current + "=unknown", current + "=USE_INSTALLED_FONTS", "other=value"};
         SvgTextOutput[] expected = {SvgTextOutput.EMBED_FONTS, SvgTextOutput.USE_INSTALLED_FONTS,
-                SvgTextOutput.CONVERT_TEXT_TO_SHAPES, SvgTextOutput.USE_INSTALLED_FONTS, SvgTextOutput.CONVERT_TEXT_TO_SHAPES};
+                SvgTextOutput.CONVERT_TEXT_TO_SHAPES, SvgTextOutput.USE_INSTALLED_FONTS,
+                SvgTextOutput.USE_INSTALLED_FONTS, SvgTextOutput.CONVERT_TEXT_TO_SHAPES};
         try (DynamicSvgTestMap map = new DynamicSvgTestMap()) {
             map.onEdt(() -> {
                 for (int i = 0; i < files.length; i++) {
@@ -189,8 +191,6 @@ public class SvgReplacementFontPropertyTest {
                 when(map.resources.getProperty(SvgTextOutput.PROPERTY)).thenReturn("unknown");
                 NodeModel root = map.model.getRootNode();
                 map.placeNode(root, 0, 0, 280, 60);
-                SvgTextOutputProperty control = SvgTextOutputProperty.create();
-                new HeadlessPreferences(control);
                 Path svg = temporary.newFile("map.svg").toPath();
                 Path html = temporary.newFile("map.html").toPath();
                 try (MockedStatic<SvgExportFonts> fonts = mockStatic(SvgExportFonts.class)) {
@@ -198,13 +198,16 @@ public class SvgReplacementFontPropertyTest {
                     new ExportDynamicSvg().export(Collections.singletonList(root), html.toFile());
                     fonts.verifyNoInteractions();
                 }
-                assertThat(control.getValue()).isEqualTo(SvgTextOutput.USE_INSTALLED_FONTS.name());
                 assertThat(new String(Files.readAllBytes(svg), StandardCharsets.UTF_8))
                         .contains("<text").doesNotContain("@font-face");
                 JsonObject manifest = DynamicSvgDocumentTest.manifest(new String(Files.readAllBytes(html), StandardCharsets.UTF_8));
                 assertThat(manifest.getAsJsonArray("fontFaces")).isEmpty();
                 assertThat(manifest.getAsJsonArray("nodes").get(0).getAsJsonObject().get("artwork").getAsString())
                         .contains("<text");
+
+                SvgTextOutputProperty control = SvgTextOutputProperty.create();
+                control.setValue(map.resources.getProperty(SvgTextOutput.PROPERTY));
+                assertThat(control.getValue()).isEqualTo(SvgTextOutput.USE_INSTALLED_FONTS.name());
                 return null;
             });
         }

@@ -1,6 +1,11 @@
 package org.freeplane.plugin.svg;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.anyFloat;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
 
 import java.awt.Font;
 import java.awt.FontFormatException;
@@ -8,6 +13,7 @@ import java.awt.font.FontRenderContext;
 import java.awt.font.GlyphVector;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Area;
+import java.awt.geom.Path2D;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -20,8 +26,21 @@ import org.apache.fontbox.ttf.NameRecord;
 import org.apache.fontbox.ttf.OTFParser;
 import org.apache.fontbox.ttf.OpenTypeFont;
 import org.apache.pdfbox.io.RandomAccessReadBuffer;
+import org.freeplane.view.swing.map.DynamicSvgTestMap;
 
 class TestFonts {
+    static Font gentium(float size) throws IOException, FontFormatException {
+        return Font.createFont(Font.TRUETYPE_FONT, new ByteArrayInputStream(DynamicSvgTestMap.gentiumBytes()))
+                .deriveFont(size);
+    }
+
+    static GlyphVector withoutOutline(GlyphVector painted) {
+        GlyphVector glyph = mock(GlyphVector.class, delegatesTo(painted));
+        doReturn(new Path2D.Float()).when(glyph).getGlyphOutline(anyInt(), anyFloat(), anyFloat());
+        doReturn(new Path2D.Float()).when(glyph).getGlyphOutline(anyInt());
+        return glyph;
+    }
+
     static Font loadFont(Path file) throws IOException, FontFormatException {
         try (InputStream input = Files.newInputStream(file)) {
             return Font.createFont(Font.TRUETYPE_FONT, input);

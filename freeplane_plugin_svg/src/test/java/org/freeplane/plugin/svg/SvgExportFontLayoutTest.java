@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 import static org.freeplane.plugin.svg.TestFonts.loadFont;
-import static org.junit.Assume.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
@@ -964,11 +963,10 @@ public class SvgExportFontLayoutTest {
 
     @Test
     public void exportsVisibleGlyphsWithoutOutlinesAsEmbeddedImages() throws Exception {
-        ExportVectorGraphicTest.PathlessGlyph glyph = ExportVectorGraphicTest.findPathlessGlyph();
-        assumeTrue("BLOCKED: No Java font paints the test emoji without an outline on this runtime", glyph != null);
+        Font font = TestFonts.gentium(32f);
         try (DynamicSvgTestMap map = new DynamicSvgTestMap()) {
             map.onEdt(() -> {
-                List<BufferedImage> glyphPaintings = addPathlessGlyphIcon(map, glyph);
+                List<BufferedImage> glyphPaintings = addPathlessGlyphIcon(map, font);
                 NodeModel root = map.model.getRootNode();
                 List<String> errors = new ArrayList<>();
                 try (MockedStatic<SvgExportFonts> factory = fontDiscovery();
@@ -977,7 +975,7 @@ public class SvgExportFontLayoutTest {
                         when(map.resources.getProperty(SvgTextOutput.PROPERTY)).thenReturn(mode.name());
                         for (IExportEngine exporter : exporters()) {
                             String extension = extension(exporter);
-                            Path output = destination("emoji", extension);
+                            Path output = destination("glyph", extension);
                             glyphPaintings.clear();
 
                             exporter.export(Collections.singletonList(root), output.toFile());
@@ -998,13 +996,12 @@ public class SvgExportFontLayoutTest {
 
     @Test
     public void leavesDestinationUnchangedWhenAGlyphImageCannotBeEncoded() throws Exception {
-        ExportVectorGraphicTest.PathlessGlyph glyph = ExportVectorGraphicTest.findPathlessGlyph();
-        assumeTrue("BLOCKED: No Java font paints the test emoji without an outline on this runtime", glyph != null);
+        Font font = TestFonts.gentium(32f);
         try (DynamicSvgTestMap map = new DynamicSvgTestMap()) {
             List<String> errors = new ArrayList<>();
             AtomicInteger encodingAttempts = new AtomicInteger();
             map.onEdt(() -> {
-                addPathlessGlyphIcon(map, glyph);
+                addPathlessGlyphIcon(map, font);
                 NodeModel root = map.model.getRootNode();
                 BiConsumer<String, Exception> onFailure = (message, cause) -> {
                     assertThat(cause).isInstanceOf(IllegalStateException.class)
@@ -1043,11 +1040,11 @@ public class SvgExportFontLayoutTest {
                 return null;
             });
             assertThat(encodingAttempts.get()).isEqualTo(8);
-            assertThat(errors).hasSize(8).allSatisfy(error -> assertThat(error).contains(glyph.font.getFontName(), "without an outline"));
+            assertThat(errors).hasSize(8).allSatisfy(error -> assertThat(error).contains(font.getFontName(), "without an outline"));
         }
     }
 
-    private List<BufferedImage> addPathlessGlyphIcon(DynamicSvgTestMap map, ExportVectorGraphicTest.PathlessGlyph glyph) {
+    private List<BufferedImage> addPathlessGlyphIcon(DynamicSvgTestMap map, Font font) {
         NodeModel root = map.model.getRootNode();
         map.placeNode(root, 0, 0, 280, 90);
         map.node(root).getContent().setSize(280, 90);
@@ -1058,9 +1055,9 @@ public class SvgExportFontLayoutTest {
             @Override public int getIconHeight() { return 45; }
             @Override public void paintIcon(Component component, Graphics graphics, int x, int y) {
                 Graphics2D paint = (Graphics2D) graphics;
-                GlyphVector positionedGlyph = glyph.glyphs(paint);
+                GlyphVector positionedGlyph = font.createGlyphVector(paint.getFontRenderContext(), "a");
                 glyphPaintings.add(ExportVectorGraphicTest.paintGlyph(paint, positionedGlyph, x, y + 34, 280, 90));
-                paint.drawGlyphVector(positionedGlyph, x, y + 34);
+                paint.drawGlyphVector(TestFonts.withoutOutline(positionedGlyph), x, y + 34);
             }
         });
         return glyphPaintings;
