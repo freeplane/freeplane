@@ -16,14 +16,12 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
-import java.util.Set;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -106,19 +104,18 @@ final class SvgExportFonts {
 
     private static final int TRUE_TYPE_SIGNATURE = 0x00010000;
     private static final int OPEN_TYPE_SIGNATURE = 0x4f54544f;
-    private static final Set<String> LOGICAL_FAMILIES = new HashSet<>(Arrays.asList("dialog", "dialoginput",
-            "sansserif", "serif", "monospaced"));
     private static final List<Logger> FONT_LOGGERS = Arrays.asList(
             Logger.getLogger("org.apache.fop.fonts.truetype.TTFFile"),
             Logger.getLogger("org.apache.fop.complexscripts.fonts.GlyphClassTable$CoverageSetClassTable"),
             Logger.getLogger("org.apache.fontbox.ttf.GlyphSubstitutionTable"),
             Logger.getLogger("org.apache.fontbox.ttf.CmapSubtable"));
     private final Map<String, Font> available = new HashMap<>();
+    private Map<String, List<Font>> fontsByFullName;
     private final Map<Path, List<FontMetadata>> headers = new HashMap<>();
     private final Map<String, Optional<FontMetadata>> candidates = new HashMap<>();
     private final FontFileLocator javaFontLocator;
     private final FontFileLocator directoryFontLocator;
-    private final Map<String, Optional<Face>> faces = new HashMap<>();
+    private final Map<FontMetadata, Optional<Face>> faces = new HashMap<>();
 
     static void configureLogging() {
         FONT_LOGGERS.forEach(logger -> logger.setLevel(Level.SEVERE));
@@ -137,7 +134,7 @@ final class SvgExportFonts {
     SvgExportFonts(Collection<Font> availableFonts, Supplier<Collection<URI>> files,
             FontFileLocator javaLocator, Supplier<String> modeProperty) {
         for (Font font : availableFonts)
-            if (!isLogicalFamily(font))
+            if (!FontFileLocator.isLogicalFamily(font))
                 available.putIfAbsent(font.getPSName(), font);
         String mode;
         try {
@@ -153,19 +150,33 @@ final class SvgExportFonts {
         return metadata(path).stream().map(face -> face.postScriptName).collect(Collectors.toList());
     }
 
-    private Optional<FontMetadata> candidate(Font font) {
-        return candidates.computeIfAbsent(font.getPSName(), name -> {
-            if (javaFontLocator != null) {
-                Optional<Path> file = javaFontLocator.locate(font);
-                if (file.isPresent()) {
-                    List<FontMetadata> direct = metadata(file.get());
-                    if (direct.isEmpty() || direct.stream().anyMatch(face -> name.equals(face.postScriptName)))
-                        return uniqueMatch(direct, name);
-                }
-            }
-            return directoryFontLocator == null ? Optional.empty()
-                    : directoryFontLocator.locate(font).flatMap(path -> uniqueMatch(metadata(path), name));
+    private Optional<LocatedFont> locateWithJava(Font request) {
+        return javaFontLocator == null ? Optional.empty() : javaFontLocator.locate(request);
+    }
+
+    private Optional<FontMetadata> candidate(Font physical) {
+        return candidates.computeIfAbsent(physical.getPSName(), name -> {
+            Optional<LocatedFont> location = locateWithJava(physical);
+            return location.isPresent() ? physicalCandidate(location.get()) : directoryCandidate(physical);
         });
+    }
+
+    private Optional<FontMetadata> physicalCandidate(LocatedFont location) {
+        String name = location.postScriptName;
+        Font physical = available.get(name);
+        if (physical == null)
+            return Optional.empty();
+        List<FontMetadata> entries = metadata(location.path);
+        if (entries.isEmpty() || entries.stream().anyMatch(face -> name.equals(face.postScriptName)))
+            return uniqueMatch(entries, name);
+        return directoryCandidate(physical);
+    }
+
+    private Optional<FontMetadata> directoryCandidate(Font physical) {
+        if (directoryFontLocator == null)
+            return Optional.empty();
+        return directoryFontLocator.locate(physical)
+                .flatMap(file -> uniqueMatch(metadata(file.path), file.postScriptName));
     }
 
     private static Optional<FontMetadata> uniqueMatch(List<FontMetadata> entries, String name) {
@@ -220,10 +231,6 @@ final class SvgExportFonts {
         }
     }
 
-    private static boolean isLogicalFamily(Font font) {
-        return LOGICAL_FAMILIES.contains(font.getFamily(Locale.ROOT).toLowerCase(Locale.ROOT));
-    }
-
     private static int readSignature(RandomAccessRead input) throws IOException {
         if (input.length() < 4)
             return 0;
@@ -247,8 +254,7 @@ final class SvgExportFonts {
     }
 
     private Face load(FontMetadata candidate) {
-        return faces.computeIfAbsent(candidate.postScriptName,
-                name -> Optional.ofNullable(loadUncached(candidate))).orElse(null);
+        return faces.computeIfAbsent(candidate, face -> Optional.ofNullable(loadUncached(face))).orElse(null);
     }
 
     private static Face loadUncached(FontMetadata candidate) {
@@ -289,13 +295,35 @@ final class SvgExportFonts {
     }
 
     Face findOriginal(Font requested) {
-        if (isLogicalFamily(requested))
+        if (FontFileLocator.isLogicalFamily(requested))
             return null;
+        Optional<LocatedFont> location = locateWithJava(requested);
+        if (location.isPresent())
+            return originalFace(physicalCandidate(location.get()), requested);
+
         Font physical = available.get(requested.getPSName());
+        if (physical == null && directoryFontLocator != null) {
+            List<Font> matches = fullNameMatches(requested);
+            if (matches.size() > 1)
+                return null;
+            if (!matches.isEmpty())
+                physical = matches.get(0);
+        }
         if (physical == null)
             return requested.isItalic() ? findUprightBase(requested) : null;
-        return candidate(physical).filter(face -> !face.italic || requested.isItalic())
-                .map(this::load).orElse(null);
+        return originalFace(directoryCandidate(physical), requested);
+    }
+
+    private List<Font> fullNameMatches(Font requested) {
+        if (fontsByFullName == null)
+            fontsByFullName = available.values().stream().collect(Collectors.groupingBy(f -> f.getFontName(Locale.ROOT)));
+        String family = requested.getFamily(Locale.ROOT);
+        return fontsByFullName.getOrDefault(requested.getPSName(), Collections.emptyList()).stream()
+                .filter(f -> family.equals(f.getFamily(Locale.ROOT))).collect(Collectors.toList());
+    }
+
+    private Face originalFace(Optional<FontMetadata> candidate, Font requested) {
+        return candidate.filter(face -> !face.italic || requested.isItalic()).map(this::load).orElse(null);
     }
 
     private Face findUprightBase(Font requested) {

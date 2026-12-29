@@ -46,10 +46,11 @@ final class DirectoryFontFileLocator implements FontFileLocator {
     }
 
     @Override
-    public Optional<Path> locate(Font font) {
+    public Optional<LocatedFont> locate(Font font) {
         if (index == null)
             index = buildIndex();
-        return Optional.ofNullable(index.get(font.getPSName()));
+        String name = font.getPSName();
+        return Optional.ofNullable(index.get(name)).map(path -> new LocatedFont(path, name));
     }
 
     private Map<String, Path> buildIndex() {

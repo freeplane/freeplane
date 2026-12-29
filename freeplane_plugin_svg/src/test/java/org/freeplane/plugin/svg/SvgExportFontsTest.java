@@ -24,6 +24,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
@@ -94,8 +95,12 @@ public class SvgExportFontsTest {
             List<Font> available = Arrays.asList(font, inter);
             SvgExportFonts javaOnly = new SvgExportFonts(available, () -> {
                 throw new AssertionError("Unexpected directory search");
-            }, requested -> Optional.of(file), () -> "JAVA");
+            }, requested -> located(file, requested), () -> "JAVA");
             assertThat(javaOnly.findOriginal(inter).javaFont.getPSName()).isEqualTo(inter.getPSName());
+            Font composite = reportingName(inter, inter.getFontName(Locale.ROOT));
+            SvgExportFonts wrapped = new SvgExportFonts(available, Collections::emptyList,
+                    request -> located(file, inter), () -> "JAVA");
+            assertThat(wrapped.findOriginal(composite).bytes).isEqualTo(FontFixture.inter().standalone());
 
             SvgExportFonts directories = new SvgExportFonts(available, () -> Collections.singleton(file.toUri()),
                     requested -> { throw new AssertionError("Unexpected Java lookup"); }, () -> "DIRECTORY");
@@ -106,7 +111,8 @@ public class SvgExportFontsTest {
                 SvgExportFonts uut = new SvgExportFonts(available, () -> {
                     scans.incrementAndGet();
                     return Arrays.asList(direct.toUri(), file.toUri());
-                }, requested -> requested == font ? Optional.of(direct) : other, () -> "AUTO");
+                }, requested -> requested == font ? located(direct, font)
+                        : other.map(path -> new LocatedFont(path, requested.getPSName())), () -> "AUTO");
                 SvgExportFonts.Face exact = uut.findOriginal(font);
                 assertThat(exact).isNotNull();
                 assertThat(scans.get()).isZero();
@@ -134,7 +140,7 @@ public class SvgExportFontsTest {
             assertThat(uut.findOriginal(inter)).isNotNull();
         }
         SvgExportFonts direct = new SvgExportFonts(available, () -> Collections.singleton(collection),
-                requested -> Optional.of(Paths.get(within)), () -> "AUTO");
+                requested -> located(Paths.get(within), requested), () -> "AUTO");
         assertThat(direct.findOriginal(font)).isNull();
     }
 
@@ -183,7 +189,7 @@ public class SvgExportFontsTest {
             for (String mode : Arrays.asList("DIRECTORY", "JAVA", "AUTO")) {
                 SvgExportFonts uut = new SvgExportFonts(Collections.singleton(font),
                         () -> Collections.singleton("DIRECTORY".equals(mode) ? file.toUri() : valid),
-                        requested -> Optional.of(file), () -> mode);
+                        requested -> located(file, requested), () -> mode);
                 assertThat(uut.replacementFamilies()).isEmpty();
                 assertThat(uut.findOriginal(font)).isNull();
                 assertThat(uut.findOriginal(font.deriveFont(Font.BOLD))).isNull();
@@ -226,6 +232,123 @@ public class SvgExportFontsTest {
         assertThat(catalog("invalid.ttf", invalid.standalone()).findOriginal(font)).isNull();
         assertThat(catalog("different.otf", FontFixture.inter().standalone()).findOriginal(font)).isNull();
         assertThat(catalog("original.ttf", gentium).findOriginal(font).bytes).isEqualTo(gentium);
+    }
+
+    private Optional<LocatedFont> located(Path path, Font physical) {
+        return Optional.of(new LocatedFont(path, physical.getPSName()));
+    }
+
+    private Font reportingName(Font original, String reportedName) {
+        return new Font(original) {
+            @Override
+            public String getPSName() {
+                return reportedName;
+            }
+        };
+    }
+
+    @Test
+    public void prefersThePhysicalFaceOfACompositeRequest() throws Exception {
+        Path file = Paths.get(fontFile("regular.ttf", gentium));
+        Font inter = FontFixture.inter().font();
+        Font styled = font.deriveFont(Font.BOLD, 21f).deriveFont(AffineTransform.getScaleInstance(1.2, 1));
+        Font composite = reportingName(styled, inter.getPSName());
+
+        for (String mode : Arrays.asList("JAVA", "AUTO")) {
+            List<Font> requests = new ArrayList<>();
+            SvgExportFonts fonts = new SvgExportFonts(Arrays.asList(font, inter), () -> {
+                throw new AssertionError("Unexpected directory search");
+            }, request -> {
+                requests.add(request);
+                return located(file, font);
+            }, () -> mode);
+            SvgExportText text = new SvgExportText(fonts, "");
+
+            Font resolved = text.resolve(composite);
+
+            assertThat(requests).hasSize(1);
+            assertThat(requests.get(0)).isSameAs(composite);
+            assertThat(resolved.getPSName()).isEqualTo(font.getPSName());
+            assertThat(resolved.getStyle()).isEqualTo(styled.getStyle());
+            assertThat(resolved.getSize2D()).isEqualTo(styled.getSize2D());
+            assertThat(resolved.getTransform()).isEqualTo(styled.getTransform());
+            assertThat(text.face(resolved).bytes).isEqualTo(gentium);
+            assertThat(text.face(resolved)).isSameAs(fonts.findOriginal(font));
+        }
+    }
+
+    @Test
+    public void preservesEmbeddingRestrictionsForCompositeFonts() throws Exception {
+        Path collection = FontFixture.collection(temporary.newFile("restricted.ttc").toPath(),
+                FontFixture.gentium().embeddingFlags(2));
+        Path allowed = Paths.get(fontFile("allowed.ttf", gentium));
+        Path replacement = Paths.get(fontFile("inter.otf", DynamicSvgTestMap.bundledFontBytes("Inter-Regular.otf")));
+        Font inter = loadFont(replacement);
+        Font composite = reportingName(font, font.getFontName(Locale.ROOT));
+        for (String mode : Arrays.asList("JAVA", "AUTO", "DIRECTORY")) {
+            Path indexed = "DIRECTORY".equals(mode) ? collection : allowed;
+            SvgExportFonts fonts = new SvgExportFonts(Arrays.asList(font, inter),
+                    () -> Arrays.asList(indexed.toUri(), replacement.toUri()),
+                    request -> request == inter ? located(replacement, inter) : located(collection, font), () -> mode);
+
+            assertThat(fonts.findOriginal(composite)).isNull();
+            SvgExportText withoutReplacement = new SvgExportText(fonts, "");
+            assertThat(withoutReplacement.resolve(composite)).isSameAs(composite);
+            assertThat(withoutReplacement.canExportAsText(composite, "alpha")).isFalse();
+            SvgExportText withReplacement = new SvgExportText(fonts, inter.getFamily());
+            assertThat(withReplacement.resolve(composite).getPSName()).isEqualTo(inter.getPSName());
+        }
+    }
+
+    @Test
+    public void keepsDistinctPhysicalFilesWithTheSameNameSeparate() throws Exception {
+        Path full = Paths.get(fontFile("full.ttf", withEmbeddingFlags(0x0108)));
+        Path subset = Paths.get(fontFile("subset.ttf", withEmbeddingFlags(8)));
+        Font first = reportingName(font, font.getFontName(Locale.ROOT));
+        Font second = reportingName(font, first.getPSName());
+        for (List<Font> order : Arrays.asList(Arrays.asList(first, second), Arrays.asList(second, first))) {
+            SvgExportFonts fonts = new SvgExportFonts(Collections.singleton(font), Collections::emptyList,
+                    request -> located(request == first ? full : subset, font), () -> "JAVA");
+
+            for (Font request : order) {
+                SvgExportFonts.Face face = fonts.findOriginal(request);
+                assertThat(face.allowsSubsetting).isEqualTo(request == second);
+                assertThat(face.bytes).isEqualTo(Files.readAllBytes(request == first ? full : subset));
+            }
+        }
+    }
+
+    @Test
+    public void resolvesCompositeFontsByPhysicalFullName() throws Exception {
+        URI file = fontFile("regular.ttf", gentium);
+        Font composite = reportingName(font, font.getFontName(Locale.ROOT));
+        assertThat(composite.getPSName()).isNotEqualTo(font.getPSName());
+
+        for (String mode : Arrays.asList("AUTO", "DIRECTORY")) {
+            SvgExportFonts fonts = new SvgExportFonts(Collections.singleton(font), () -> Collections.singleton(file),
+                    request -> Optional.empty(), () -> mode);
+            SvgExportFonts.Face physical = fonts.findOriginal(font);
+            assertThat(physical).isNotNull();
+            assertThat(fonts.findOriginal(composite)).isSameAs(physical);
+            assertThat(fonts.findOriginal(reportingName(font, "Unknown"))).isNull();
+        }
+    }
+
+    @Test
+    public void rejectsAmbiguousCompositeFontMatches() throws Exception {
+        URI file = fontFile("regular.ttf", gentium);
+        Font composite = reportingName(font, font.getFontName(Locale.ROOT));
+        Font other = reportingName(font, "OtherFace");
+        for (List<Font> inventory : Arrays.asList(Arrays.asList(font, other), Arrays.asList(other, font))) {
+            SvgExportFonts fonts = new SvgExportFonts(Collections.singleton(file), inventory);
+            assertThat(fonts.findOriginal(composite)).isNull();
+            assertThat(fonts.findOriginal(font)).isNotNull();
+        }
+        SvgExportFonts fonts = new SvgExportFonts(Collections.singleton(file), Collections.singleton(font));
+        assertThat(fonts.findOriginal(reportingName(FontFixture.inter().font(), composite.getPSName()))).isNull();
+        Font known = reportingName(font, composite.getPSName());
+        SvgExportFonts exact = new SvgExportFonts(Collections.singleton(file), Arrays.asList(font, known));
+        assertThat(exact.findOriginal(composite)).isNull();
     }
 
     @Test
@@ -481,7 +604,7 @@ public class SvgExportFontsTest {
                 () -> { throw new SecurityException(); });
         for (Supplier<String> mode : modes) {
             SvgExportFonts direct = new SvgExportFonts(Collections.singleton(font),
-                    () -> { throw new AssertionError("Unexpected directory search"); }, f -> Optional.of(file), mode);
+                    () -> { throw new AssertionError("Unexpected directory search"); }, f -> located(file, f), mode);
             assertThat(direct.findOriginal(font).bytes).isEqualTo(gentium);
 
             SvgExportFonts fallback = new SvgExportFonts(Collections.singleton(font), () -> runtimeFiles,
@@ -511,12 +634,14 @@ public class SvgExportFontsTest {
         Path file = Paths.get(fontFile("gentium.ttf", gentium));
         for (Optional<Path> result : Arrays.asList(Optional.of(file), Optional.<Path>empty())) {
             SvgExportFonts fonts = new SvgExportFonts(Collections.singleton(font),
-                    () -> { throw new AssertionError("Unexpected directory search"); }, f -> result, () -> "JAVA");
+                    () -> { throw new AssertionError("Unexpected directory search"); }, f -> result.map(path -> new LocatedFont(path, f.getPSName())), () -> "JAVA");
             SvgExportFonts.Face face = fonts.findOriginal(font);
             if (result.isPresent())
                 assertThat(face.bytes).isEqualTo(gentium);
-            else
+            else {
                 assertThat(face).isNull();
+                assertThat(fonts.findOriginal(reportingName(font, font.getFontName(Locale.ROOT)))).isNull();
+            }
             assertThat(fonts.findReplacement(font.getFamily(), Font.PLAIN) != null).isEqualTo(result.isPresent());
             assertThat(fonts.replacementFamilies().contains(font.getFamily())).isEqualTo(result.isPresent());
         }
@@ -534,7 +659,7 @@ public class SvgExportFontsTest {
         SvgExportFonts fonts = new SvgExportFonts(Arrays.asList(font, regular, symbols), () -> {
             scans.incrementAndGet();
             return Arrays.asList(file.toUri(), duplicate, inter, controls);
-        }, f -> f == symbols ? Optional.empty() : Optional.of(file), () -> "AUTO");
+        }, f -> f == symbols ? Optional.empty() : located(file, f), () -> "AUTO");
 
         SvgExportFonts.Face exact = fonts.findOriginal(font);
         assertThat(exact.bytes).isEqualTo(gentium);
@@ -554,14 +679,14 @@ public class SvgExportFontsTest {
             for (URI rejected : Arrays.asList(restricted, unsupported)) {
                 SvgExportFonts fonts = new SvgExportFonts(Collections.singleton(font),
                         () -> Collections.singleton("DIRECTORY".equals(mode) ? rejected : valid),
-                        f -> Optional.of(Paths.get(rejected)), () -> mode);
+                        f -> located(Paths.get(rejected), f), () -> mode);
                 assertThat(fonts.findOriginal(font)).isNull();
                 assertThat(fonts.findOriginal(font.deriveFont(Font.BOLD))).isNull();
                 assertThat(fonts.replacementFamilies()).isEmpty();
                 assertThat(fonts.findReplacement(font.getFamily(), Font.PLAIN)).isNull();
             }
             SvgExportFonts fonts = new SvgExportFonts(Collections.singleton(font), () -> Collections.singleton(valid),
-                    f -> Optional.of(Paths.get(valid)), () -> mode);
+                    f -> located(Paths.get(valid), f), () -> mode);
             assertThat(fonts.findOriginal(font.deriveFont(Font.BOLD))).isNotNull();
         }
     }
