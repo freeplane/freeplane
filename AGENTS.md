@@ -53,7 +53,8 @@
   behavior to verify. If it cannot be exercised directly, describe the
   smallest behavior-preserving refactoring and obtain approval if it is
   not already in scope. Refactor first, then test the resulting logic.
-  Keep existing regression coverage during the refactoring.
+  Preserve regression coverage during the refactoring. Preserve the
+  behavior being checked, not the number of test methods.
 - Separate decisions and state transitions from application startup,
   dialogs, scheduling, persistence and error reporting. Make required
   inputs and ownership explicit. Do not copy production logic into tests
@@ -68,6 +69,22 @@
   Do not test OS focus or window activation, or rely on sleeps, retries,
   test order or a fresh JVM. Finish queued work before restoring shared
   state, including when a test fails.
+
+### Unit tests and integration workflows
+- Give each unit test one decision or behavior to verify. Cover boundary
+  values, invalid inputs and combinations directly with minimal setup.
+- Use a few representative integration workflows to check interactions
+  that unit tests cannot establish. A workflow may span several related
+  steps. For example, search a folded branch, select a match and verify
+  that its ancestors expand and its note appears.
+- Pay expensive setup costs once per workflow, not once per assertion.
+  Check intermediate results where they occur so a failure identifies
+  the broken step. Keep unrelated workflows independent and release
+  resources even on failure. Never depend on another test's state.
+- Before adding or retaining an integration test, name the risk that
+  requires real components. Remove redundant checks when that behavior
+  is already covered. Do not reproduce an entire unit-test matrix in a
+  browser or require a new unit test for every removed integration test.
 
 ### Failure paths and diagnostics
 - Test recovery where failures are returned or thrown, before application

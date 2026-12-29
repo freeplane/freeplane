@@ -44,6 +44,7 @@ final class DynamicSvgDocument {
     }
 
     void write(Path destination, String template) throws IOException {
+        template = template.replace("__MAP_LOGIC__", resource(DynamicSvgDocument.class, "dynamic-svg-logic.js"));
         // Match the HTML parser's line ending normalization before hashing the inline script.
         template = template.replace("\r\n", "\n").replace('\r', '\n');
         validate(manifest);

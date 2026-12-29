@@ -71,6 +71,10 @@ public class DynamicSvgDocumentTest {
             Matcher script = Pattern.compile("<script>([\\s\\S]*?)</script>").matcher(html);
             assertThat(script.find()).isTrue();
             String browserScript = script.group(1).replace("\r\n", "\n").replace('\r', '\n');
+            try (Scanner logic = new Scanner(DynamicSvgDocument.class.getResourceAsStream("dynamic-svg-logic.js"), "UTF-8")) {
+                assertThat(browserScript).contains(logic.useDelimiter("\\A").next().replace("\r\n", "\n").replace('\r', '\n'))
+                        .doesNotContain("__MAP_LOGIC__");
+            }
             String hash = Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256")
                     .digest(browserScript.getBytes(StandardCharsets.UTF_8)));
             assertThat(html).contains("script-src 'sha256-" + hash + "'", "default-src 'none'", "font-src data:");

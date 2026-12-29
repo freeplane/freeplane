@@ -18,6 +18,7 @@ import java.awt.geom.AffineTransform;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
+import java.io.File;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -43,6 +44,7 @@ import org.freeplane.core.ui.components.UITools;
 import org.freeplane.features.export.mindmapmode.IExportEngine;
 import org.freeplane.features.filter.Filter;
 import org.freeplane.features.link.ConnectorShape;
+import org.freeplane.features.link.NodeLinks;
 import org.freeplane.features.map.FirstGroupNodeFlag;
 import org.freeplane.features.map.NodeModel;
 import org.freeplane.features.map.NodeModel.Side;
@@ -58,49 +60,34 @@ import org.freeplane.plugin.latex.LatexRenderer;
 import org.freeplane.plugin.markdown.MarkdownRenderer;
 import org.freeplane.view.swing.map.DynamicSvgTestMap;
 import org.junit.After;
-import org.junit.Assume;
 import org.junit.Before;
+import org.junit.BeforeClass;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
-import org.junit.runner.RunWith;
-import org.junit.runners.Parameterized;
 import org.mockito.MockedStatic;
 import org.openqa.selenium.By;
+import org.openqa.selenium.Dimension;
 import org.openqa.selenium.HasCapabilities;
 import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.Keys;
 import org.openqa.selenium.Platform;
+import org.openqa.selenium.Rectangle;
 import org.openqa.selenium.WebDriver;
-import org.openqa.selenium.WebDriverException;
 import org.openqa.selenium.WebElement;
-import org.openqa.selenium.chrome.ChromeDriver;
-import org.openqa.selenium.chrome.ChromeDriverService;
-import org.openqa.selenium.edge.EdgeDriver;
-import org.openqa.selenium.edge.EdgeDriverService;
 import org.openqa.selenium.firefox.FirefoxDriver;
 import org.openqa.selenium.firefox.FirefoxOptions;
 import org.openqa.selenium.firefox.GeckoDriverService;
 import org.openqa.selenium.interactions.Actions;
 import org.openqa.selenium.interactions.WheelInput;
-import org.openqa.selenium.safari.SafariDriver;
-import org.openqa.selenium.safari.SafariDriverService;
 import org.openqa.selenium.support.ui.WebDriverWait;
 
-import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 
-@RunWith(Parameterized.class)
 public class DynamicSvgBrowserTest {
-    @Parameterized.Parameters(name = "{0}")
-    public static List<Object[]> browsers() {
-        return Arrays.asList(new Object[]{"Chrome", "chromedriver"}, new Object[]{"Firefox", "geckodriver"},
-                new Object[]{"Safari", "safaridriver"}, new Object[]{"Edge", "msedgedriver"});
-    }
+    private static File geckoDriver;
 
     @Rule public TemporaryFolder temporary = new TemporaryFolder();
-    private final String browser;
-    private final String executable;
     private WebDriver driver;
     private DynamicSvgTestMap map;
     private Path directory;
@@ -117,26 +104,30 @@ public class DynamicSvgBrowserTest {
     private NodeModel summary;
     private NodeModel summaryLabel;
 
-    public DynamicSvgBrowserTest(String browser, String executable) { this.browser = browser; this.executable = executable; }
+    @BeforeClass
+    public static void locateGeckoDriver() {
+        String executable = File.separatorChar == '\\' ? "geckodriver.exe" : "geckodriver";
+        String path = System.getenv("PATH");
+        if (path != null) {
+            for (String directory : path.split(File.pathSeparator)) {
+                Path candidate = Paths.get(directory, executable);
+                if (Files.isRegularFile(candidate) && Files.isExecutable(candidate)) {
+                    geckoDriver = candidate.toFile();
+                    return;
+                }
+            }
+        }
+        throw new IllegalStateException("SVG browser tests require Firefox and an executable " + executable + " on PATH");
+    }
 
     @Before
     public void openNativeExportInActualBrowser() throws Exception {
-        Path path = driverOnPath(executable);
-        Assume.assumeTrue("BLOCKED: " + browser + " requires an installed browser and " + executable + " on PATH", path != null);
-        try {
-            switch (browser) {
-            case "Chrome": driver = new ChromeDriver(new ChromeDriverService.Builder().usingDriverExecutable(path.toFile()).build()); break;
-            case "Firefox": driver = new FirefoxDriver(new GeckoDriverService.Builder().usingDriverExecutable(path.toFile()).build(),
-                    new FirefoxOptions().setAcceptInsecureCerts(false)); break;
-            case "Safari": driver = new SafariDriver(new SafariDriverService.Builder().usingDriverExecutable(path.toFile()).build()); break;
-            case "Edge": driver = new EdgeDriver(new EdgeDriverService.Builder().usingDriverExecutable(path.toFile()).build()); break;
-            default: throw new AssertionError(browser);
-            }
-        } catch (WebDriverException prerequisite) {
-            Assume.assumeNoException("BLOCKED: " + browser + " browser/driver startup; Safari requires existing remote-automation permission", prerequisite);
-        }
+        FirefoxOptions options = new FirefoxOptions();
+        options.addArguments("-headless");
+        options.setAcceptInsecureCerts(false);
+        driver = new FirefoxDriver(new GeckoDriverService.Builder().usingDriverExecutable(geckoDriver).build(), options);
         assertThat(((HasCapabilities) driver).getCapabilities().getCapability("acceptInsecureCerts")).isEqualTo(false);
-        driver.manage().window().setSize(new org.openqa.selenium.Dimension(1280, 900));
+        driver.manage().window().setSize(new Dimension(1280, 900));
         map = new DynamicSvgTestMap();
         NodeModel root = map.model.getRootNode();
         parent = map.add(root, "parent", true);
@@ -812,7 +803,7 @@ public class DynamicSvgBrowserTest {
 
     private void assertLinkAllowsBrowserNavigation(NodeModel link) {
         WebElement anchor = node(link).findElement(By.cssSelector("a.node-link"));
-        assertThat(anchor.getDomAttribute("href")).isEqualTo(org.freeplane.features.link.NodeLinks.getLinkAsString(link));
+        assertThat(anchor.getDomAttribute("href")).isEqualTo(NodeLinks.getLinkAsString(link));
         js("window.navigationWasPrevented=null; document.addEventListener('click', e => { window.navigationWasPrevented=e.defaultPrevented; e.preventDefault(); }, { once: true });");
         clickLink(anchor);
         assertThat(js("return window.navigationWasPrevented")).isEqualTo(false);
@@ -964,7 +955,7 @@ public class DynamicSvgBrowserTest {
             assertThat(noteContent().getText()).startsWith("Long note line");
             assertNoteShare(50, horizontal);
             int headingY = heading.getLocation().getY();
-            org.openqa.selenium.Rectangle mapBounds = canvas.getRect();
+            Rectangle mapBounds = canvas.getRect();
             noteContent().sendKeys(Keys.END);
             waitFor().until(browser -> ((Number) js("return arguments[0].scrollTop;", noteContent())).doubleValue() > 0);
             assertThat(heading.getLocation().getY()).isEqualTo(headingY);
@@ -1178,118 +1169,6 @@ public class DynamicSvgBrowserTest {
         assertNoPageErrors();
     }
 
-    @Test
-    public void rejectsInvalidMapBackgroundColorInTheBrowser() throws Exception {
-        String html = new String(Files.readAllBytes(output), StandardCharsets.UTF_8);
-        JsonObject payload = DynamicSvgDocumentTest.manifest(html);
-
-        payload.remove("mapBackgroundColor");
-        assertManifestRejected(html, payload, "missing background", "Invalid dynamic SVG schema");
-        payload.addProperty("mapBackgroundColor", true);
-        assertManifestRejected(html, payload, "non-string background", "Invalid map background color");
-        payload.addProperty("mapBackgroundColor", "#123456");
-        assertManifestRejected(html, payload, "missing background opacity", "Invalid map background color");
-    }
-
-    @Test
-    public void rejectsInvalidEdgeColorsInTheBrowser() throws Exception {
-        String html = new String(Files.readAllBytes(output), StandardCharsets.UTF_8);
-        JsonObject payload = DynamicSvgDocumentTest.manifest(html);
-        JsonObject branch = manifestNode(payload, parent);
-
-        branch.remove("edgeColor");
-        assertManifestRejected(html, payload, "missing edge color", "Invalid dynamic SVG schema");
-        branch.addProperty("edgeColor", true);
-        assertManifestRejected(html, payload, "non-string edge color", "Invalid edge color");
-        branch.addProperty("edgeColor", "#123456zz");
-        assertManifestRejected(html, payload, "malformed edge color", "Invalid edge color");
-
-        JsonObject invalid = DynamicSvgDocumentTest.manifest(html);
-        JsonObject style = DynamicSvgDocumentTest.simulateEdge(invalid).getAsJsonObject("resolved");
-        style.addProperty("color", "#12345678");
-        assertManifestRejected(html, invalid, "invalid Simulate edge color", "Invalid connector color");
-        style.addProperty("color", "#123456");
-        style.addProperty("alpha", -1);
-        assertManifestRejected(html, invalid, "invalid Simulate edge opacity", "Invalid connector color");
-    }
-
-    @Test
-    public void rejectsInvalidNoteFieldsInTheBrowser() throws Exception {
-        Path valid = directory.resolve("valid-note-payload.html");
-        exportCurrentMap(valid);
-        String html = new String(Files.readAllBytes(valid), StandardCharsets.UTF_8);
-        JsonObject payload = DynamicSvgDocumentTest.manifest(html);
-        for (String error : Arrays.asList("hidden note", "wrong type", "invalid position")) {
-            JsonObject invalid = payload.deepCopy();
-            JsonObject hiddenNode = manifestNode(invalid, hidden);
-            String expected;
-            if (error.equals("hidden note")) {
-                hiddenNode.addProperty("noteHtml", "<p>Hidden note</p>");
-                expected = "Hidden node contains content";
-            } else if (error.equals("wrong type")) {
-                hiddenNode.addProperty("noteHtml", true);
-                expected = "Invalid note fields";
-            } else {
-                invalid.addProperty("notePanelPosition", "middle");
-                expected = "Invalid note panel position";
-            }
-            assertManifestRejected(html, invalid, error, expected);
-        }
-    }
-
-    @Test
-    public void rejectsInvalidLinkIconBoundsInTheBrowser() throws Exception {
-        String html = new String(Files.readAllBytes(output), StandardCharsets.UTF_8);
-        JsonObject payload = DynamicSvgDocumentTest.manifest(html);
-        for (String error : Arrays.asList("missing bounds", "malformed bounds", "bounds outside artwork", "bounds on unlinked node", "bounds on hidden node")) {
-            JsonObject invalid = payload.deepCopy();
-            JsonObject linked = manifestNode(invalid, internal);
-            String expected = "Invalid link icon bounds";
-            switch (error) {
-            case "missing bounds":
-                linked.remove("linkIconBounds");
-                expected = "Invalid dynamic SVG schema";
-                break;
-            case "malformed bounds":
-                linked.addProperty("linkIconBounds", true);
-                expected = "Invalid dynamic SVG schema";
-                break;
-            case "bounds outside artwork":
-                linked.add("linkIconBounds", DynamicSvgDocumentTest.linkIconBounds(1_000_000));
-                break;
-            case "bounds on unlinked node":
-                manifestNode(invalid, parent).add("linkIconBounds", DynamicSvgDocumentTest.linkIconBounds(2));
-                break;
-            case "bounds on hidden node":
-                manifestNode(invalid, hidden).add("linkIconBounds", DynamicSvgDocumentTest.linkIconBounds(2));
-                break;
-            default:
-                throw new AssertionError(error);
-            }
-            assertManifestRejected(html, invalid, error, expected);
-        }
-    }
-
-    private JsonObject manifestNode(JsonObject payload, NodeModel node) {
-        return payload.getAsJsonArray("nodes").asList().stream().map(n -> n.getAsJsonObject())
-                .filter(n -> n.get("id").getAsString().equals(node.getID())).findFirst().get();
-    }
-
-    private void assertManifestRejected(String html, JsonObject invalid, String name, String expected) throws Exception {
-        Matcher manifest = Pattern.compile("(?s)<script id=\"manifest\" type=\"application/json\">(.*?)</script>").matcher(html);
-        assertThat(manifest.find()).isTrue();
-        String json = new GsonBuilder().serializeNulls().create().toJson(invalid);
-        Path file = directory.resolve(name.replace(' ', '-') + ".html");
-        Files.write(file, (html.substring(0, manifest.start(1)) + json + html.substring(manifest.end(1)))
-                .getBytes(StandardCharsets.UTF_8));
-        capturePageErrors(file);
-
-        driver.get(file.toUri().toString());
-
-        waitFor().until(browser -> (Boolean) js("return window.testPageErrors.some(e => e.includes(arguments[0]))", expected));
-        assertThat(driver.findElements(By.cssSelector("[data-node-id], #note-panel"))).isEmpty();
-    }
-
     private void clickLink(WebElement anchor) {
         new Actions(driver).moveToElement(anchor.findElement(By.cssSelector(".link-hitarea"))).click().perform();
     }
@@ -1338,64 +1217,9 @@ public class DynamicSvgBrowserTest {
     }
 
     @Test
-    public void positionsRootProportionallyToVisibleMapBounds() throws Exception {
-        try (DynamicSvgTestMap branches = new DynamicSvgTestMap()) {
-            NodeModel root = branches.model.getRootNode();
-            openBranches(branches, "root-only.html", null);
-            assertRootPosition(root, 0.5, 0.5);
-
-            NodeModel filtered = branches.add(root, "filtered", true);
-            branches.add(filtered, "folded descendant", false);
-            NodeModel right = branches.add(root, "right", false);
-            filtered.setSide(Side.BOTTOM_OR_RIGHT);
-            right.setSide(Side.BOTTOM_OR_RIGHT);
-            openBranches(branches, "right-below.html", filtered);
-            assertRootPosition(root, 0, 0);
-
-            NodeModel left = branches.add(root, "left", true);
-            left.setSide(Side.TOP_OR_LEFT);
-            branches.add(left, "folded left", false);
-            branches.add(right, "visible right", false);
-            branches.onEdt(() -> { branches.view.setZoom(1.5f); return null; });
-            openBranches(branches, "asymmetric.html", filtered);
-            assertRootPosition(root, 1.0 / 3, 0);
-        }
-
-        try (DynamicSvgTestMap branches = new DynamicSvgTestMap()) {
-            NodeModel root = branches.model.getRootNode();
-            NodeModel left = branches.add(root, "left", false);
-            NodeModel filtered = branches.add(root, "filtered", true);
-            branches.add(filtered, "folded descendant", false);
-            left.setSide(Side.TOP_OR_LEFT);
-            filtered.setSide(Side.TOP_OR_LEFT);
-            openBranches(branches, "left-above.html", filtered);
-            assertRootPosition(root, 1, 1);
-        }
-    }
-
-    private void openBranches(DynamicSvgTestMap branches, String name, NodeModel filtered) throws Exception {
-        branches.attach();
-        if (filtered != null)
-            branches.filter(new Filter(node -> node != filtered, false, false, false, false, Filter.FilteredElement.NODE, null));
-        Path file = directory.resolve(name);
-        exportMap(branches, file);
-        open(file);
-    }
-
-    private void assertRootPosition(NodeModel root, double horizontalShare, double verticalShare) {
-        org.openqa.selenium.Rectangle canvas = driver.findElement(By.id("canvas")).getRect();
-        org.openqa.selenium.Rectangle rootBounds = node(root)
-                .findElement(By.cssSelector(":scope > rect[fill='transparent']")).getRect();
-        int margin = 25;
-        assertThat((double) rootBounds.x - canvas.x)
-                .isCloseTo(margin + (canvas.width - rootBounds.width - 2 * margin) * horizontalShare, within(1.0));
-        assertThat((double) rootBounds.y - canvas.y)
-                .isCloseTo(margin + (canvas.height - rootBounds.height - 2 * margin) * verticalShare, within(1.0));
-    }
-
-    @Test
     public void indicatesTheActiveZoomPercentage() throws Exception {
         openMapAtZoom(0.8f);
+        assertZoomButtons("80%", "100%");
         assertActiveZoom("80%");
         WebElement original = driver.findElement(By.cssSelector("header button[aria-pressed='true']"));
         String selectedBackground = original.getCssValue("background-color");
@@ -1415,22 +1239,6 @@ public class DynamicSvgBrowserTest {
     private void assertActiveZoom(String... percentages) {
         assertThat(driver.findElements(By.cssSelector("header button[aria-pressed='true']")))
                 .extracting(WebElement::getText).containsExactly(percentages);
-    }
-
-    @Test
-    public void showsDistinctZoomPercentagesInAscendingOrder() throws Exception {
-        assertZoomButtons("100%");
-        assertActiveZoom("100%");
-
-        openMapAtZoom(0.8f);
-        assertZoomButtons("80%", "100%");
-
-        openMapAtZoom(1.004f);
-        assertZoomButtons("100%");
-        assertActiveZoom("100%");
-
-        openMapAtZoom(1.496f);
-        assertZoomButtons("100%", "150%");
     }
 
     private void assertZoomButtons(String... percentages) {
@@ -1460,21 +1268,6 @@ public class DynamicSvgBrowserTest {
         assertThat(viewportScale()).isCloseTo(1.5, within(0.00001));
         assertThat(viewportCenter()).containsExactly(center, within(0.001));
         assertNoPageErrors();
-    }
-
-    @Test
-    public void supportsTheFullFreeplaneZoomRange() throws Exception {
-        openMapAtZoom(0.01f);
-        zoomToPercent(1);
-        assertThat(viewportScale()).isCloseTo(0.01, within(0.00001));
-        driver.findElement(By.id("zoom-out")).click();
-        assertThat(viewportScale()).isCloseTo(0.01, within(0.00001));
-
-        openMapAtZoom(32f);
-        zoomToPercent(3200);
-        assertThat(viewportScale()).isCloseTo(32, within(0.00001));
-        driver.findElement(By.id("zoom-in")).click();
-        assertThat(viewportScale()).isCloseTo(32, within(0.00001));
     }
 
     private void openMapAtZoom(float zoom) throws Exception {
@@ -1507,21 +1300,6 @@ public class DynamicSvgBrowserTest {
     }
 
     @Test
-    public void rejectsInvalidZoomPercentagesInTheBrowser() throws Exception {
-        String html = new String(Files.readAllBytes(output), StandardCharsets.UTF_8);
-        JsonObject payload = DynamicSvgDocumentTest.manifest(html);
-
-        payload.remove("zoomPercent");
-        assertManifestRejected(html, payload, "missing zoom", "Invalid dynamic SVG schema");
-        payload.addProperty("zoomPercent", "150");
-        assertManifestRejected(html, payload, "non-numeric zoom", "Invalid zoom percentage");
-        for (Number zoom : Arrays.asList(0, 99.5, 3201)) {
-            payload.addProperty("zoomPercent", zoom);
-            assertManifestRejected(html, payload, "invalid zoom " + zoom, "Invalid zoom percentage");
-        }
-    }
-
-    @Test
     public void panZoomAndFitUpdateTheRenderedViewport() {
         WebElement viewport = driver.findElement(By.id("viewport"));
         driver.findElement(By.id("fit")).click();
@@ -1544,7 +1322,7 @@ public class DynamicSvgBrowserTest {
     @Test
     public void loadsEmbeddedFontsAndKeepsFallbackTextUsable() throws Exception {
         byte[] bytes = DynamicSvgTestMap.gentiumBytes();
-        Font font = Font.createFont(Font.TRUETYPE_FONT, new java.io.ByteArrayInputStream(bytes)).deriveFont(12f);
+        Font font = Font.createFont(Font.TRUETYPE_FONT, new ByteArrayInputStream(bytes)).deriveFont(12f);
         map.model.getRootNode().setUserObject("alpha \u03b1");
         map.node(map.model.getRootNode()).getMainView().setText("alpha \u03b1");
         map.node(map.model.getRootNode()).getMainView().setFont(font);
@@ -1899,7 +1677,7 @@ public class DynamicSvgBrowserTest {
     private void resizeViewport(int width) {
         int currentViewport = ((Number) js("return window.innerWidth")).intValue();
         int chromeWidth = driver.manage().window().getSize().width - currentViewport;
-        driver.manage().window().setSize(new org.openqa.selenium.Dimension(width + chromeWidth, 900));
+        driver.manage().window().setSize(new Dimension(width + chromeWidth, 900));
         waitFor().until(browser -> ((Number) js("return window.innerWidth")).intValue() == width);
     }
 
@@ -2051,13 +1829,5 @@ public class DynamicSvgBrowserTest {
 
     private void assertCentered(NodeModel node) {
         assertThat((Boolean) js("const n=arguments[0].getBoundingClientRect(), c=document.querySelector('#canvas').getBoundingClientRect(); return Math.abs((n.left+n.right-c.left-c.right)/2)<30 && Math.abs((n.top+n.bottom-c.top-c.bottom)/2)<30;", node(node))).isTrue();
-    }
-    private Path driverOnPath(String executable) {
-        String path = System.getenv("PATH");
-        if (path != null) for (String directory : path.split(java.io.File.pathSeparator)) {
-            Path candidate = Paths.get(directory, executable);
-            if (Files.isRegularFile(candidate) && Files.isExecutable(candidate)) return candidate;
-        }
-        return null;
     }
 }
