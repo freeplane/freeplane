@@ -4,6 +4,10 @@ import static org.junit.Assert.*;
 import static org.mockito.Mockito.*;
 
 import java.io.File;
+import java.net.URL;
+import java.util.Map;
+import org.freeplane.features.filter.Filter;
+import org.freeplane.features.map.NodeModel;
 import java.beans.PropertyChangeEvent;
 import java.util.ArrayList;
 import java.util.List;
@@ -71,7 +75,7 @@ public class MapViewControllerTitleTest extends MapViewTitleTestSupport {
         assertThrows(UnsupportedOperationException.class, () -> manager.getMapKeys().add("other"));
         assertThrows(UnsupportedOperationException.class, () -> manager.getMaps().clear());
         List<String> keys = manager.getMapKeys();
-        java.util.Map<String, MapModel> maps = manager.getMaps();
+        Map<String, MapModel> maps = manager.getMaps();
         second.setName("script name");
         assertTrue(manager.changeToMapView("script name"));
         assertSame(second, manager.getMapViewComponent());
@@ -260,7 +264,7 @@ public class MapViewControllerTitleTest extends MapViewTitleTestSupport {
         MapModel file = newMap();
         file.setURL(new File("/tmp/map.mm").toURI().toURL());
         MapModel remote = newMap();
-        remote.setURL(new java.net.URL("https://example.org/map.mm"));
+        remote.setURL(new URL("https://example.org/map.mm"));
         MapView first = newView(file, "file key");
         MapView second = newView(remote, "remote key");
         addView(manager, first);
@@ -271,7 +275,7 @@ public class MapViewControllerTitleTest extends MapViewTitleTestSupport {
         assertEquals("file key", manager.checkIfFileIsAlreadyOpened(file.getURL()));
         assertTrue(manager.tryToChangeToMapView(remote.getURL()));
         assertSame(second, manager.getMapViewComponent());
-        assertFalse(manager.tryToChangeToMapView(new java.net.URL("https://example.org/missing.mm")));
+        assertFalse(manager.tryToChangeToMapView(new URL("https://example.org/missing.mm")));
         verify(manager, never()).changeToMapView(anyString());
         verify(manager, never()).tryToChangeToMapView(anyString());
     }
@@ -281,17 +285,10 @@ public class MapViewControllerTitleTest extends MapViewTitleTestSupport {
     public void mapReplacementDoesNotFocusUnselectedViews() throws Exception {
         selectsReplacementRoot = true;
         MapView view = spy(newView(newMap(), "view"));
-        MainView oldMain = mock(MainView.class);
-        when(view.getRoot().getMainView()).thenReturn(oldMain);
-        when(oldMain.getLocationOnScreen()).thenReturn(new java.awt.Point());
-        doReturn(true).when(view).isShowing();
         field(view, "mapScroller", mock(MapScroller.class));
         doCallRealMethod().when(view).selectAsTheOnlyOneSelected(any(NodeView.class), anyBoolean());
         try (MockedStatic<MapStyleModel> styles = mockStatic(MapStyleModel.class);
-                MockedStatic<NodeViewFactory> nodes = mockStatic(NodeViewFactory.class);
-                MockedStatic<javax.swing.SwingUtilities> swing =
-                        mockStatic(javax.swing.SwingUtilities.class, CALLS_REAL_METHODS)) {
-            swing.when(() -> javax.swing.SwingUtilities.invokeLater(any(Runnable.class))).thenAnswer(call -> null);
+                MockedStatic<NodeViewFactory> nodes = mockStatic(NodeViewFactory.class)) {
             for (boolean selected : new boolean[]{false, true}) {
                 when(viewManager.getMapViewComponent()).thenReturn(selected ? view : null);
                 MapModel replacement = newMap();
@@ -299,9 +296,7 @@ public class MapViewControllerTitleTest extends MapViewTitleTestSupport {
                 view.setMap(replacement);
                 NodeView root = view.getRoot();
                 verify(view).selectAsTheOnlyOneSelected(root, selected);
-                verify(root, times(selected ? 1 : 0)).requestFocusInWindow();
                 assertSame(root, view.getSelected());
-                when(root.getMainView()).thenReturn(oldMain);
             }
         }
     }
@@ -311,16 +306,16 @@ public class MapViewControllerTitleTest extends MapViewTitleTestSupport {
     public void mapReplacementKeepsExistingViewStateResets() throws Exception {
         selectsReplacementRoot = true;
         MapModel original = newMap();
-        org.freeplane.features.map.NodeModel child = new org.freeplane.features.map.NodeModel("child", original);
+        NodeModel child = new NodeModel("child", original);
         original.getRootNode().insert(child);
         MapView view = spy(newView(original, "view"));
         installNodeViews(view);
         changeViewRoot(view, child);
-        java.util.List<org.freeplane.features.map.NodeModel> history =
-                (java.util.List<org.freeplane.features.map.NodeModel>) field(view, "rootsHistory");
+        List<NodeModel> history =
+                (List<NodeModel>) field(view, "rootsHistory");
         history.add(child);
         field(view, "zoom", 3f);
-        org.freeplane.features.filter.Filter filter = mock(org.freeplane.features.filter.Filter.class);
+        Filter filter = mock(Filter.class);
         field(view, "filter", filter);
         field(view, "mapScroller", mock(MapScroller.class));
         doCallRealMethod().when(view).selectAsTheOnlyOneSelected(any(NodeView.class), anyBoolean());

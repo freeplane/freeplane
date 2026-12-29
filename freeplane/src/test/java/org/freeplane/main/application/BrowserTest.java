@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.io.File;
 import java.io.IOException;
 import java.net.URI;
+import java.util.ArrayList;
+import java.util.List;
 
 import org.freeplane.core.util.Hyperlink;
 import org.junit.Test;
@@ -52,14 +54,16 @@ public class BrowserTest {
     @Test
     public void fallsBackToDirectOpenWhenWindowsShellLauncherCannotStart() {
         Hyperlink link = hyperlink();
-        RecordingBrowser browser = new RecordingBrowser();
-        browser.useWindowsShellLauncher = true;
-        browser.windowsShellLauncherFailure = new IOException("boom");
+        RecordingBrowser uut = new RecordingBrowser();
+        uut.useWindowsShellLauncher = true;
+        uut.windowsShellLauncherFailure = new IOException("boom");
 
-        browser.openDocument(link);
+        List<IOException> failures = new ArrayList<>();
+        uut.openDocument(link, failures::add);
 
-        assertThat(browser.helperLink).isSameAs(link);
-        assertThat(browser.directLink).isSameAs(link);
+        assertThat(failures).containsExactly(uut.windowsShellLauncherFailure);
+        assertThat(uut.helperLink).isSameAs(link);
+        assertThat(uut.directLink).isSameAs(link);
     }
 
     @Test

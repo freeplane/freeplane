@@ -25,6 +25,7 @@ import java.io.File;
 import java.io.IOException;
 import java.net.URL;
 import java.nio.file.Files;
+import java.util.function.BiConsumer;
 
 import javax.swing.Timer;
 
@@ -60,6 +61,10 @@ public class DoAutomaticSave implements ActionListener {
 
     @Override
     public void actionPerformed(ActionEvent e) {
+        saveIfChanged((Timer) e.getSource(), LogUtils::severe);
+    }
+
+    void saveIfChanged(Timer timer, BiConsumer<String, Exception> onFailure) {
         final URL url = model.getURL();
         if (url == null) {
             return;
@@ -84,7 +89,6 @@ public class DoAutomaticSave implements ActionListener {
         final MModeController modeController = (MModeController) currentModeController;
         final File file = new File(url.getFile());
         final File pathToStore = MFileManager.backupDir(file);
-        final Timer timer = (Timer) e.getSource();
         timer.stop();
         try {
             FileUtils.forceMkdir(pathToStore);
@@ -119,7 +123,7 @@ public class DoAutomaticSave implements ActionListener {
             }
         }
         catch (final Exception ex) {
-            LogUtils.severe("Error automatically saving " + file + " with backups in " + pathToStore, ex);
+            onFailure.accept("Error automatically saving " + file + " with backups in " + pathToStore, ex);
         }
         finally {
             ((MMapModel) model).resumeTimerForAutomaticSaving(timer);

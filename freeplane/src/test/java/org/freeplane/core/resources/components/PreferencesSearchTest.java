@@ -121,15 +121,15 @@ public class PreferencesSearchTest {
     public void closeWindows() throws Exception {
         if (!controllerInstalled)
             return;
-        onEdt(() -> {
-            try {
+        try {
+            onEdt(() -> {
                 if (frame != null)
                     frame.dispose();
-            }
-            finally {
-                Controller.setCurrentController(previousController);
-            }
-        });
+            });
+        }
+        finally {
+            onEdt(() -> Controller.setCurrentController(previousController));
+        }
     }
 
     @Test
@@ -317,7 +317,9 @@ public class PreferencesSearchTest {
             assertThat(checkBox(regular, "Preferences").isSelected()).isTrue();
             assertThat(checkBox(regular, "Icons").isSelected()).isTrue();
             assertThat(checkBox(regular, "Close after execute").isSelected()).isTrue();
+            regular.dispose();
         });
+        onEdt(() -> assertThat(userProperties).containsKey(WINDOW_CONFIGURATION));
     }
 
     private ResourceController createResources(Properties labels) {

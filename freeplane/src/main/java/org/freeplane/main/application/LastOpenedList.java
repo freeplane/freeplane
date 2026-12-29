@@ -34,6 +34,7 @@ import java.util.Collections;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.StringTokenizer;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 
 import javax.swing.Action;
@@ -321,11 +322,15 @@ public class LastOpenedList implements IMapViewChangeListener, IMapChangeListene
 	}
 
 	void openLastMapOnStart(final List<URL> notRestoredMapUrls, final Consumer<File> afterReopened) {
+        openLastMapOnStart(notRestoredMapUrls, afterReopened, this::askWhatToDoWithUnopenedFile);
+    }
+
+    void openLastMapOnStart(List<URL> notRestoredMapUrls, Consumer<File> afterReopened,
+            BiFunction<RecentFile, Exception, RecentFileOpening.Choice> onFailure) {
 		final List<RecentFile> toReopen = notRestoredMaps(notRestoredMapUrls);
 		if (mapSelectedOnStart != null)
 			toReopen.add(mapSelectedOnStart);
-		RecentFileOpening.reopenAll(toReopen, this::open,
-		    this::askWhatToDoWithUnopenedFile,
+		RecentFileOpening.reopenAll(toReopen, this::open, onFailure,
 		    recentFile -> placeWithoutFailing(afterReopened, recentFile),
 		    recentFile -> {
 		        lastOpenedList.remove(recentFile);

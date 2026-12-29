@@ -3,6 +3,7 @@ package org.freeplane.core.resources.components;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anySet;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -17,6 +18,7 @@ import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
@@ -38,9 +40,13 @@ import javax.swing.SpinnerNumberModel;
 import javax.swing.tree.DefaultMutableTreeNode;
 
 import org.freeplane.api.LengthUnit;
+import org.freeplane.core.io.xml.XMLLocalParserFactory;
 import org.freeplane.core.resources.ResourceBundles;
 import org.freeplane.core.resources.ResourceController;
 import org.freeplane.features.mode.Controller;
+import org.freeplane.n3.nanoxml.IXMLParser;
+import org.freeplane.n3.nanoxml.StdXMLReader;
+import org.freeplane.n3.nanoxml.XMLElement;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -81,7 +87,7 @@ public class OptionPanelTest {
 
         when(resources.getProperty("with.default")).thenReturn("other");
         OptionPanel optionPanel = new OptionPanel(null, (properties, removals) -> { });
-        initializeControls(optionPanel, controlsTree);
+        optionPanel.initControls(controlsTree);
         optionPanel.setProperties();
 
         PreferencePropertyResetControl resetControl = resetControl(propertyWithDefault);
@@ -119,7 +125,7 @@ public class OptionPanelTest {
         controlsTree.add(controlNode(propertyWithoutDefault));
         OptionPanel.IOptionPanelFeedback feedback = mock(OptionPanel.IOptionPanelFeedback.class);
         OptionPanel optionPanel = new OptionPanel(null, feedback);
-        initializeControls(optionPanel, controlsTree);
+        optionPanel.initControls(controlsTree);
         optionPanel.setProperties();
 
         resetAllPropertiesToDefaults(optionPanel);
@@ -144,8 +150,9 @@ public class OptionPanelTest {
         }
         assertThat(defaults).containsEntry(WIDTH, "10000 px").containsEntry(HEIGHT, "10000 px");
 
+        XMLElement limits = sizeLimits();
         SwingUtilities.invokeAndWait(() -> {
-            TooltipPreferences preferences = new TooltipPreferences("600", "300");
+            TooltipPreferences preferences = new TooltipPreferences(limits, "600", "300");
             assertThat(preferences.width.getValue()).isEqualTo("600 px");
             assertThat(preferences.height.getValue()).isEqualTo("300 px");
             for (QuantityProperty<?> limit : Arrays.asList(preferences.width, preferences.height)) {
@@ -162,19 +169,20 @@ public class OptionPanelTest {
 
     @Test
     public void tooltipLimitsKeepTheirUnitsAfterSavingAndReopening() throws Exception {
+        XMLElement limits = sizeLimits();
         SwingUtilities.invokeAndWait(() -> {
-            TooltipPreferences preferences = new TooltipPreferences("600", "300");
+            TooltipPreferences preferences = new TooltipPreferences(limits, "600", "300");
             changeUnitAndValue(preferences.width, LengthUnit.pt, 600, 400);
             preferences.save();
             assertThat(preferences.changes).containsOnlyKeys(WIDTH).containsEntry(WIDTH, "400 pt");
 
-            TooltipPreferences reopened = new TooltipPreferences(preferences.changes.getProperty(WIDTH), "300");
+            TooltipPreferences reopened = new TooltipPreferences(limits, preferences.changes.getProperty(WIDTH), "300");
             assertThat(reopened.width.getValue()).isEqualTo("400 pt");
             changeUnitAndValue(reopened.height, LengthUnit.cm, 300, 7.5);
             reopened.save();
             assertThat(reopened.changes).containsOnlyKeys(HEIGHT).containsEntry(HEIGHT, "7.5 cm");
 
-            TooltipPreferences resized = new TooltipPreferences("400 pt", reopened.changes.getProperty(HEIGHT));
+            TooltipPreferences resized = new TooltipPreferences(limits, "400 pt", reopened.changes.getProperty(HEIGHT));
             assertThat(resized.height.getValue()).isEqualTo("7.5 cm");
             resized.width.resetToDefault();
             assertThat(resized.width.getValue()).isEqualTo("10000 px");
@@ -193,42 +201,57 @@ public class OptionPanelTest {
         spinner.setValue(value);
     }
 
+    private XMLElement sizeLimits() throws Exception {
+        IXMLParser parser = XMLLocalParserFactory.createLocalXMLParser();
+        try (InputStream input = getClass().getResourceAsStream("/xml/preferences.xml")) {
+            parser.setReader(new StdXMLReader(input));
+            XMLElement root = (XMLElement) parser.parse();
+            return root.getFirstChildNamed("tabbed_pane").getChildrenNamed("tab").stream()
+                    .filter(tab -> "Appearance".equals(tab.getAttribute("name", "")))
+                    .flatMap(tab -> tab.getChildrenNamed("separator").stream())
+                    .filter(section -> "size_limits".equals(section.getAttribute("name", "")))
+                    .findFirst().orElseThrow(() -> new AssertionError("Missing Appearance/size_limits"));
+        }
+    }
+
     private class TooltipPreferences {
-        final JDialog dialog = new JDialog();
+        final OptionPanel panel;
         final Properties changes = new Properties();
-        final Set<String> removals = new java.util.HashSet<>();
+        final Set<String> removals = new HashSet<>();
         final QuantityProperty<?> width;
         final QuantityProperty<?> height;
 
-        TooltipPreferences(String widthValue, String heightValue) {
-            when(((ResourceBundles) resources.getResources()).getResourceString(org.mockito.ArgumentMatchers.anyString()))
+        TooltipPreferences(XMLElement limits, String widthValue, String heightValue) {
+            when(((ResourceBundles) resources.getResources()).getResourceString(anyString()))
                     .thenAnswer(call -> call.getArgument(0));
-            OptionPanelBuilder builder = new OptionPanelBuilder();
-            builder.load(getClass().getResource("/xml/preferences.xml"));
-            width = tooltipLimit(builder, WIDTH, widthValue);
-            height = tooltipLimit(builder, HEIGHT, heightValue);
+            width = tooltipLimit(limits, WIDTH, widthValue);
+            height = tooltipLimit(limits, HEIGHT, heightValue);
             DefaultMutableTreeNode tree = new DefaultMutableTreeNode();
-            tree.add(controlNode(new TabProperty("Appearance", "Appearance")));
             tree.add(controlNode(width));
             tree.add(controlNode(height));
-            OptionPanel panel = new OptionPanel(dialog, (properties, removed) -> {
+            panel = new OptionPanel(null, (properties, removed) -> {
                 changes.putAll(properties);
                 removals.addAll(removed);
             });
-            panel.buildPanel(tree);
+            panel.initControls(tree);
+            PropertyPane pane = new PropertyPane();
+            pane.addProperty(width);
+            pane.addProperty(height);
             panel.setProperties();
         }
 
-        private QuantityProperty<?> tooltipLimit(OptionPanelBuilder builder, String key, String value) {
+        private QuantityProperty<?> tooltipLimit(XMLElement limits, String key, String value) {
             when(resources.getDefaultProperty(key)).thenReturn("10000 px");
             when(resources.getProperty(key)).thenReturn(value);
             when(resources.isPropertySetByUser(key)).thenReturn(true);
-            Object creator = builder.getTree().get("Appearance/size_limits/" + key).getUserObject();
-            return (QuantityProperty<?>) ((IPropertyControlCreator) creator).createControl();
+            XMLElement length = limits.getChildrenNamed("length").stream()
+                    .filter(element -> key.equals(element.getAttribute("name", "")))
+                    .findFirst().orElseThrow(() -> new AssertionError("Missing length " + key));
+            return (QuantityProperty<?>) OptionPanelBuilder.lengthCreator(key, length).createControl();
         }
 
         void save() {
-            dialog.getRootPane().getDefaultButton().doClick();
+            panel.writeChanges();
         }
     }
 
@@ -242,7 +265,7 @@ public class OptionPanelTest {
         controlsTree.add(controlNode(propertyWithDefault));
         controlsTree.add(controlNode(propertyWithoutDefault));
         OptionPanel optionPanel = new OptionPanel(null, (properties, removals) -> { });
-        initializeControls(optionPanel, controlsTree);
+        optionPanel.initControls(controlsTree);
         optionPanel.setProperties();
 
         assertThat(changedOptionProperties(optionPanel)).isEmpty();
@@ -261,7 +284,7 @@ public class OptionPanelTest {
         when(resources.getProperty("property")).thenReturn("other");
         when(resources.isPropertySetByUser("property")).thenReturn(true);
         OptionPanel optionPanel = new OptionPanel(null, (properties, removals) -> { });
-        initializeControls(optionPanel, controlsTree);
+        optionPanel.initControls(controlsTree);
         optionPanel.setProperties();
         PreferencePropertyResetControl resetControl = resetControl(property);
         resetControl.decorate(property.getValueComponent());
@@ -287,7 +310,7 @@ public class OptionPanelTest {
         when(multiple.getRemovedProperties()).thenReturn(Collections.singleton("removed"));
         when(resources.isPropertyPersistedInSecretsFile("registered")).thenReturn(true);
         Properties applied = new Properties();
-        Set<String> removed = new java.util.HashSet<>();
+        Set<String> removed = new HashSet<>();
         JDialog dialog = new JDialog();
         OptionPanel panel = buildPanel(dialog, multiple, (properties, removals) -> {
             applied.putAll(properties);
@@ -340,7 +363,7 @@ public class OptionPanelTest {
 
     private OptionPanel buildPanel(JDialog dialog, IMultiPropertyControl multiple,
             OptionPanel.IOptionPanelFeedback feedback) throws Exception {
-        when(((ResourceBundles) resources.getResources()).getResourceString(org.mockito.ArgumentMatchers.anyString()))
+        when(((ResourceBundles) resources.getResources()).getResourceString(anyString()))
             .thenAnswer(call -> call.getArgument(0));
         when(multiple.getName()).thenReturn("multiple");
         DefaultMutableTreeNode tree = new DefaultMutableTreeNode();
@@ -383,12 +406,6 @@ public class OptionPanelTest {
         });
     }
 
-    private void initializeControls(OptionPanel optionPanel, DefaultMutableTreeNode controlsTree) throws Exception {
-        Method method = OptionPanel.class.getDeclaredMethod("initControls", DefaultMutableTreeNode.class);
-        method.setAccessible(true);
-        method.invoke(optionPanel, controlsTree);
-    }
-
     private Properties changedOptionProperties(OptionPanel optionPanel) throws Exception {
         Method method = OptionPanel.class.getDeclaredMethod("getChangedOptionProperties");
         method.setAccessible(true);
@@ -402,7 +419,7 @@ public class OptionPanelTest {
     }
 
     private void loadOptions(OptionPanel optionPanel, String content) throws Exception {
-        Method method = OptionPanel.class.getDeclaredMethod("loadOptions", java.io.InputStream.class);
+        Method method = OptionPanel.class.getDeclaredMethod("loadOptions", InputStream.class);
         method.setAccessible(true);
         method.invoke(optionPanel,
                 new ByteArrayInputStream(content.getBytes(StandardCharsets.ISO_8859_1)));

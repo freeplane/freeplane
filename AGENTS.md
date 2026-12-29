@@ -48,6 +48,41 @@
 - JUnit 4, AssertJ, Mockito. Name tests `*Test` or behavior-style (e.g., `RuleReferenceShould`).
 - Add `-PTestLoggingFull` for verbose failures
 
+### Refactor before writing tests
+- Never write tests around untestable code. First identify the decision or
+  behavior to verify. If it cannot be exercised directly, describe the
+  smallest behavior-preserving refactoring and obtain approval if it is
+  not already in scope. Refactor first, then test the resulting logic.
+  Keep existing regression coverage during the refactoring.
+- Separate decisions and state transitions from application startup,
+  dialogs, scheduling, persistence and error reporting. Make required
+  inputs and ownership explicit. Do not copy production logic into tests
+  or add test-only switches to production code.
+- Prefer focused tests of Freeplane behavior. Use integration tests only
+  when the interaction itself matters. Do not build a partially initialized
+  application, mock global services or reach into private fields just to
+  exercise a local decision. If the fixture needs unrelated services,
+  reconsider the design rather than adding more stubs.
+- Test Swing rendering and input on the event dispatch thread, offscreen
+  where possible. Supply geometry and trigger delayed work explicitly.
+  Do not test OS focus or window activation, or rely on sleeps, retries,
+  test order or a fresh JVM. Finish queued work before restoring shared
+  state, including when a test fails.
+
+### Failure paths and diagnostics
+- Test recovery where failures are returned or thrown, before application
+  logging or UI reporting. Assert the specific failure, the path reached,
+  the recovered state and any effects that must not occur. For example,
+  a second-read failure test must prove that the first read succeeded.
+- Do not suppress exceptions, filter logs, redirect diagnostic streams
+  or weaken production error reporting to make tests pass quietly.
+  A passing assertion with a logged or uncaught exception is not a clean
+  result. Diagnose the cause, including callbacks from earlier tests.
+- When checking reliability, run affected tests independently and together
+  with related tests using `--info`. Inspect the unfiltered test output for
+  stack frames as well as exception names: some exceptions print only a
+  message. Report remaining traces separately from failed assertions.
+
 ### Test scope
 - For a minor change, run the smallest relevant test set using the project’s test runner. For Gradle tests, use `--tests` to select the affected tests. Do not run the entire module or repository test suite automatically.
 - At the Spec Loop review checkpoint, this rule waives the requirement to rerun tests that cover only unchanged behavior. Tests covering changed behavior are still required. If a focused run cannot verify the change, state what remains unverified and ask before expanding the run.

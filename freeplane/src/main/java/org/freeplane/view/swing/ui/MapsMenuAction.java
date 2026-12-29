@@ -75,14 +75,17 @@ class MapsMenuAction extends AFreeplaneAction implements PropertyChangeListener 
     public void actionPerformed(ActionEvent menuEvent) {
         UITools.executeWhenNodeHasFocus(() -> {
             try {
-                IMapViewManager manager = Controller.getCurrentController().getMapViewManager();
-                if (!manager.getMapViews().contains(mapView))
-                    throw new IllegalArgumentException("Map mapView " + mapView.getName() + " not found.");
-                manager.changeToMapView(mapView);
+                selectView(Controller.getCurrentController().getMapViewManager());
             }
             catch (IllegalArgumentException ex) {
                 LogUtils.warn(ex);
             }
         });
+    }
+
+    void selectView(IMapViewManager manager) {
+        if (!manager.getMapViews().contains(mapView))
+            throw new IllegalArgumentException("Map mapView " + mapView.getName() + " not found.");
+        manager.changeToMapView(mapView);
     }
 }
