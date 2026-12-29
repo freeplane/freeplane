@@ -50,7 +50,7 @@ public class FormulaCache implements IExtension{
 		if (cacheEntry == null)
 			return null;
 		final CachedResult cachedResult = cacheEntry.get(nodeScript.script);
-		if (cachedResult == null)
+		if (cachedResult == null || ! cachedResult.relatedElements.belongTo(nodeScript.node))
 			return null;
 		return getOrThrowCachedResult(cachedResult.returnedValue);
 	}
@@ -100,7 +100,7 @@ public class FormulaCache implements IExtension{
 			final LinkedHashMap<String, CachedResult> cacheEntry = cache.get(node.getID());
 			if (cacheEntry == null) return null;
 			final CachedResult cachedResult = cacheEntry.get(script);
-			if(cachedResult != null)
+			if(cachedResult != null && cachedResult.relatedElements.belongTo(node))
 				return cachedResult.relatedElements;
 		}
 		return null;
