@@ -9,7 +9,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.awt.Color;
@@ -38,7 +37,6 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import javax.swing.ImageIcon;
-import javax.swing.InputVerifier;
 import javax.swing.JEditorPane;
 import javax.swing.JFrame;
 import javax.swing.JList;
@@ -78,10 +76,10 @@ import org.freeplane.features.styles.MapStyleModel;
 import org.freeplane.features.styles.PredefinedStyleTestSupport;
 import org.freeplane.features.styles.StyleCondition;
 import org.freeplane.features.styles.mindmapmode.styleeditorpanel.LocalModificationTracker;
+import org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.RecordingStylesPanel;
 import org.freeplane.features.text.DetailModel;
 import org.freeplane.features.text.TextController;
 import org.freeplane.view.swing.map.FreeplaneTooltip;
-import org.freeplane.view.swing.map.NodeTooltipManager;
 import org.freeplane.view.swing.map.TooltipTestSupport;
 import org.junit.After;
 import org.junit.Before;
@@ -957,8 +955,8 @@ public class StylesPanelPreviewTest {
         LogicalStyleModel.createExtension(fixture.selected).setStyle(assigned);
 
         SwingUtilities.invokeAndWait(() -> {
-            final StylesPanel panel = new StylesPanel(fixture.mode);
-            final JList<StyleListItem> list = styleList(panel);
+            final RecordingStylesPanel uut = new RecordingStylesPanel(fixture.mode);
+            final JList<StyleListItem> list = uut.styles;
             final BufferedImage minimized = rowImage(list, style);
             final int height = minimized.getHeight();
             clickMark(list, style, minimized);
@@ -971,16 +969,10 @@ public class StylesPanelPreviewTest {
             assertThat(pixels(expanded, left)).containsExactly(pixels(minimized, left));
             assertThat(pixels(expanded, right)).containsExactly(pixels(minimized, right));
 
-            StylesPanelTestSupport.withFocusOutsideList(panel, outside -> {
-                final InputVerifier verifier = mock(InputVerifier.class);
-                outside.setInputVerifier(verifier);
-                final int rowY = cell(list, style).y;
-                final BufferedImage visible = rowImage(list, style);
-                click(list, 55, rowY + colorBounds(visible, DETAILS_TEXT).y);
-                click(list, 55, rowY + colorBounds(visible, NOTE_TEXT).y);
-                verifyNoInteractions(verifier);
-                assertThat(outside.hasFocus()).isTrue();
-            });
+            final int rowY = cell(list, style).y;
+            click(list, 55, rowY + colorBounds(expanded, DETAILS_TEXT).y);
+            click(list, 55, rowY + colorBounds(expanded, NOTE_TEXT).y);
+            assertThat(uut.focusRequests).isZero();
             assertThat(LogicalStyleModel.getStyle(fixture.selected)).isEqualTo(assigned);
             assertThat(list.getSelectedIndex()).isEqualTo(rowFor(list, assigned));
         });
@@ -1063,31 +1055,21 @@ public class StylesPanelPreviewTest {
         IStyle style = inspectionStyle("Wide details", html);
         TooltipTestSupport.limits(260, 360);
         SwingUtilities.invokeAndWait(() -> {
-            JFrame frame = new JFrame();
-            try {
-                StylesPanel panel = new StylesPanel(fixture.mode);
-                JList<StyleListItem> list = styleList(panel);
-                frame.setContentPane(panel);
-                frame.setBounds(30, 30, 300, 450);
-                TooltipTestSupport.show(frame, list);
-                clickMark(list, style, rowImage(list, style));
-                list.ensureIndexIsVisible(rowFor(list, style));
-                Rectangle details = colorBounds(rowImage(list, style), DETAILS_TEXT);
-                assertThat(details.isEmpty()).isFalse();
-                Point point = new Point(details.x, cell(list, style).y + details.y);
-                TooltipTestSupport tip = TooltipTestSupport.hover(list, point);
-                SwingUtilities.convertPointToScreen(point, list);
-                assertThat(tip.tooltip.getLocationOnScreen()).isEqualTo(new Point(point.x, point.y + 1));
-                assertThat(tip.lineStarts(words).size()).isGreaterThan(1);
-                JViewport viewport = tip.scroll.getViewport();
-                assertThat(colorBounds(HtmlLayoutTestSupport.paint(viewport), Color.GREEN).isEmpty()).isTrue();
-                tip.scrollRight();
-                assertThat(colorBounds(HtmlLayoutTestSupport.paint(viewport), Color.GREEN).width).isPositive();
-            }
-            finally {
-                NodeTooltipManager.getSharedInstance().hideTipWindow();
-                frame.dispose();
-            }
+            JList<StyleListItem> list = styleList(new StylesPanel(fixture.mode));
+            clickMark(list, style, rowImage(list, style));
+            Rectangle details = colorBounds(rowImage(list, style), DETAILS_TEXT);
+            assertThat(details.isEmpty()).isFalse();
+            int y = cell(list, style).y + details.y;
+            MouseEvent hover = new MouseEvent(list, MouseEvent.MOUSE_MOVED, 0, 0, details.x, y, 0, false);
+            String section = list.getToolTipText(hover);
+            assertThat(list.getToolTipLocation(hover)).isEqualTo(new Point(details.x, y + 1));
+            assertThat(list.createToolTip()).isInstanceOf(FreeplaneTooltip.class);
+            TooltipTestSupport tip = TooltipTestSupport.render(list, section, true, fixture.map.getURL());
+            assertThat(tip.lineStarts(words).size()).isGreaterThan(1);
+            JViewport viewport = tip.scroll.getViewport();
+            assertThat(colorBounds(HtmlLayoutTestSupport.paint(viewport), Color.GREEN).isEmpty()).isTrue();
+            tip.scrollRight();
+            assertThat(colorBounds(HtmlLayoutTestSupport.paint(viewport), Color.GREEN).width).isPositive();
         });
     }
 

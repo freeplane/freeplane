@@ -310,14 +310,22 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 		return marker.contains(inCell) && modificationsOf(model.get(index).style) > 0 ? marker : null;
 	}
 
+	boolean hasListFocus() {
+		return list.hasFocus();
+	}
+
+	void requestListFocus() {
+		list.requestFocusInWindow();
+	}
+
 	private void focusStyleOnPanelClick(MouseEvent event) {
 		if (event.getID() != MouseEvent.MOUSE_PRESSED || !SwingUtilities.isLeftMouseButton(event) || event.isPopupTrigger())
 			return;
 		clearHover();
-		if (list.hasFocus())
+		if (hasListFocus())
 			list.focusCurrentStyle();
 		else
-			list.requestFocusInWindow();
+			requestListFocus();
 	}
 
 	private void handleMouse(MouseEvent e) {
@@ -335,12 +343,12 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 		}
 		if (e.getID() != MouseEvent.MOUSE_PRESSED || !SwingUtilities.isLeftMouseButton(e))
 			return;
-		NodeTooltipManager.getSharedInstance().hideTipWindow();
+		hideListTooltip();
 		final StyleRowLayout layout = layoutFor(index, cell.width, false).controls;
 		final Point inCell = new Point(point.x - cell.x, point.y - cell.y);
 		final Rectangle marker = modificationMarkerAt(index, layout, inCell);
 		if (marker != null) {
-			LocalModificationMenu.show(list, cell.x + marker.x, cell.y + marker.y + marker.height, selectedNode());
+			showLocalModificationMenu(cell.x + marker.x, cell.y + marker.y + marker.height, selectedNode());
 			return;
 		}
 		final Target target = layout.targetAt(inCell);
@@ -354,13 +362,21 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 		else if (target == Target.STYLE || target == Target.ASSIGN_AND_REMOVE) {
 			if (target == Target.ASSIGN_AND_REMOVE && selectedNode() == null)
 				return;
-			list.requestFocusInWindow();
-			if (list.hasFocus())
+			requestListFocus();
+			if (hasListFocus())
 				list.setFocusedIndex(index);
 			assignStyle(style, target == Target.ASSIGN_AND_REMOVE);
 		}
 		else if (inCell.y < layout.edge.height && !layout.accelerator.contains(inCell))
 			focusStyleOnPanelClick(e);
+	}
+
+	void hideListTooltip() {
+		NodeTooltipManager.getSharedInstance().hideTipWindow();
+	}
+
+	void showLocalModificationMenu(int x, int y, NodeModel node) {
+		LocalModificationMenu.show(list, x, y, node);
 	}
 
 	private void showMenu(IStyle style, Point location, boolean alignRightEdge) {
@@ -591,7 +607,7 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 		}
 		expandedStyles.retainAll(currentStyleDefinitions());
 		refreshLooks();
-		if (list.hasFocus()) {
+		if (hasListFocus()) {
 			final int focusedIndex = styleIndex(focusedStyle);
 			if (focusedIndex >= 0)
 				list.focusedIndex = focusedIndex;
@@ -819,7 +835,7 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 				return;
 			if (tooltipBounds != null && !tooltipBounds.contains(event.getPoint())) {
 				tooltipBounds = null;
-				NodeTooltipManager.getSharedInstance().hideTipWindow();
+				hideListTooltip();
 			}
 			super.processMouseMotionEvent(event);
 		}
@@ -903,9 +919,9 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 				return;
 			final JToolTip tip = createToolTip();
 			tip.setTipText(text);
-			final int above = tooltipBounds.y - tip.getPreferredSize().height;
+			final int height = tip.getPreferredSize().height;
 			final int screenTop = UITools.getAvailableScreenBounds(this).y - getLocationOnScreen().y;
-			tooltipLocation.y = above >= screenTop ? above : tooltipBounds.y + tooltipBounds.height;
+			tooltipLocation.y = StyleModificationMarker.tooltipY(tooltipBounds, height, screenTop);
 		}
 
 		private void positionTooltipAt(MouseEvent event) {

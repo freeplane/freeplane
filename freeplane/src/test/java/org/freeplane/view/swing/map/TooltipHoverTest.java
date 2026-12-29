@@ -213,6 +213,10 @@ public class TooltipHoverTest extends NodeTooltipTestSupport {
             move(main, first);
             assertThat(uut.afterDelay(true, first)).isNull();
             assertThat(uut.displayed()).isNull();
+
+            uut.dismiss();
+            move(main, first);
+            assertThat(uut.afterDelay(false, first)).isEqualTo("Note");
         });
     }
 }

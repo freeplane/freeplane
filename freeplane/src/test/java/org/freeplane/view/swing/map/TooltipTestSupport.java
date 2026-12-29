@@ -4,21 +4,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.when;
 
-import java.awt.Component;
+import java.awt.ComponentOrientation;
 import java.awt.GraphicsEnvironment;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.SecondaryLoop;
 import java.awt.Toolkit;
-import java.awt.event.MouseEvent;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.BooleanSupplier;
 
 import javax.swing.JComponent;
 import javax.swing.JEditorPane;
-import javax.swing.JFrame;
 import javax.swing.JScrollPane;
 import javax.swing.JToolTip;
 import javax.swing.Timer;
@@ -60,17 +57,22 @@ public final class TooltipTestSupport {
         return render(tip, html);
     }
 
-    static TooltipTestSupport render(String html, Rectangle screenBounds, int usableWidth, float fontScale) {
+    public static TooltipTestSupport render(String html, Rectangle screenBounds, int usableWidth, float fontScale) {
         FreeplaneTooltip tip = new FreeplaneTooltip(FreeplaneTooltip.TEXT_HTML, false,
                 () -> screenBounds, () -> usableWidth, fontScale);
         return render(tip, html);
     }
 
     public static TooltipTestSupport render(JComponent component, String html, boolean honorDisplayProperties, URL base) {
+        return render(component, html, honorDisplayProperties, base, component.getComponentOrientation());
+    }
+
+    public static TooltipTestSupport render(JComponent component, String html, boolean honorDisplayProperties,
+            URL base, ComponentOrientation orientation) {
         FreeplaneTooltip tip = new FreeplaneTooltip(FreeplaneTooltip.TEXT_HTML, honorDisplayProperties,
                 () -> new Rectangle(1200, 900), () -> 1100, 1f);
         tip.setComponent(component);
-        tip.setComponentOrientation(component.getComponentOrientation());
+        tip.setComponentOrientation(orientation);
         tip.setBase(base);
         return render(tip, html);
     }
@@ -83,39 +85,6 @@ public final class TooltipTestSupport {
         result.scroll.doLayout();
         result.scroll.getViewport().doLayout();
         return result;
-    }
-
-    public static void show(JFrame frame, Component focus) {
-        frame.setVisible(true);
-        focus.requestFocusInWindow();
-        await(focus::isFocusOwner);
-        assertThat(focus.isFocusOwner()).as("focus before hover").isTrue();
-    }
-
-    public static TooltipTestSupport hover(JComponent component, Point point) {
-        component.dispatchEvent(new MouseEvent(component, MouseEvent.MOUSE_ENTERED,
-                System.currentTimeMillis(), 0, point.x, point.y, 0, false));
-        await(() -> currentTooltip() != null);
-        processEvents(20);
-        JToolTip tip = currentTooltip();
-        assertThat(tip).as("visible tooltip for %s", component.getClass().getName()).isNotNull();
-        return new TooltipTestSupport(tip);
-    }
-
-    private static JToolTip currentTooltip() {
-        try {
-            JToolTip tip = (JToolTip) MapViewTitleTestSupport.field(NodeTooltipManager.getSharedInstance(), "tip");
-            return tip != null && tip.isShowing() ? tip : null;
-        }
-        catch (Exception e) {
-            throw new AssertionError(e);
-        }
-    }
-
-    private static void await(BooleanSupplier condition) {
-        long end = System.nanoTime() + 4_000_000_000L;
-        while (!condition.getAsBoolean() && System.nanoTime() < end)
-            processEvents(20);
     }
 
     public static void processEvents(int milliseconds) {

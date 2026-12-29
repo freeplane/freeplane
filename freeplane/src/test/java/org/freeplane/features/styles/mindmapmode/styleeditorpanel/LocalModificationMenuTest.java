@@ -91,6 +91,7 @@ public class LocalModificationMenuTest {
             assertThat(LocalModificationTracker.countFor(primary)).isEqualTo(1);
             assertThat(LocalModificationTracker.countFor(secondary)).isZero();
             assertThat(itemLabels(menu)).containsExactly(FONT_SIZE);
+            assertThat(revertAll(menu).getToolTipText()).isEqualTo("format_panel.local_modifications_revert_all");
             assertThat(LocalModificationMenu.createMenu(secondary)).isNull();
         });
     }
@@ -145,7 +146,7 @@ public class LocalModificationMenuTest {
             NodeStyleModel.getModel(secondary).setFontSize(24);
             for (ControlGroup control : controls)
                 control.setStyle(primary, true);
-            ((JButton) ((JPanel) menu.getComponent(0)).getComponent(1)).doClick(0);
+            revertAll(menu).doClick(0);
 
             assertThat(NodeStyleModel.getModel(primary).isBold()).isNull();
             assertThat(NodeStyleModel.getModel(secondary).isBold()).isNull();
@@ -154,6 +155,10 @@ public class LocalModificationMenuTest {
             assertThat(NodeStyleModel.getFontSize(withoutLocalSize)).isNull();
             assertThat(EdgeModel.getModel(secondary).getColor()).isEqualTo(Color.BLUE);
         });
+    }
+
+    private static JButton revertAll(JPopupMenu menu) {
+        return (JButton) ((JPanel) menu.getComponent(0)).getComponent(1);
     }
 
     private ControlGroup[] publishFormatProperties() {

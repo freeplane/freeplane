@@ -8,29 +8,22 @@ import java.awt.Component;
 import java.awt.Graphics2D;
 import java.awt.KeyboardFocusManager;
 import java.awt.Rectangle;
-import java.awt.SecondaryLoop;
-import java.awt.Toolkit;
 import java.awt.event.FocusEvent;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
-import java.util.function.Consumer;
 
-import javax.swing.JButton;
-import javax.swing.JFrame;
 import javax.swing.JList;
 import javax.swing.JMenuItem;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JToggleButton;
 import javax.swing.JViewport;
-import javax.swing.Timer;
 
 import org.freeplane.core.ui.svgicons.FreeplaneIconFactory;
+import org.freeplane.features.mode.ModeController;
 import org.freeplane.features.styles.IStyle;
 
 final class StylesPanelTestSupport {
-    static final int TEST_WINDOW_HEIGHT = 300;
-
     private StylesPanelTestSupport() {}
 
     static void clickPreview(JList<StyleListItem> list, IStyle style) {
@@ -51,40 +44,40 @@ final class StylesPanelTestSupport {
         return list.getCellBounds(index, index);
     }
 
-    static void withFocusOutsideList(StylesPanel panel, Consumer<JButton> test) {
-        final JFrame frame = new JFrame();
-        try {
-            final JButton outside = new JButton("Outside Styles");
-            frame.add(outside, BorderLayout.NORTH);
-            frame.add(panel, BorderLayout.CENTER);
-            frame.setSize(600, TEST_WINDOW_HEIGHT);
-            frame.setVisible(true);
-            outside.requestFocusInWindow();
-            awaitFocus(outside);
-            test.accept(outside);
+    static class RecordingStylesPanel extends StylesPanel {
+        private static final long serialVersionUID = 1L;
+        final JList<StyleListItem> styles;
+        int focusRequests;
+        private boolean listFocused;
+
+        RecordingStylesPanel(ModeController mode) {
+            super(mode);
+            styles = styleList(this);
         }
-        finally {
-            frame.dispose();
+
+        @Override
+        boolean hasListFocus() {
+            return listFocused;
+        }
+
+        @Override
+        void requestListFocus() {
+            focusRequests++;
+        }
+
+        void gainListFocus() {
+            listFocused = true;
+            focus(styles, FocusEvent.FOCUS_GAINED);
+        }
+
+        void loseListFocus() {
+            listFocused = false;
+            focus(styles, FocusEvent.FOCUS_LOST);
         }
     }
 
     static void focus(JList<?> list, int eventId) {
         KeyboardFocusManager.getCurrentKeyboardFocusManager().redispatchEvent(list, new FocusEvent(list, eventId));
-    }
-
-    static void awaitFocus(Component component) {
-        if (component.hasFocus())
-            return;
-        final SecondaryLoop loop = Toolkit.getDefaultToolkit().getSystemEventQueue().createSecondaryLoop();
-        final long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(3);
-        final Timer check = new Timer(20, e -> {
-            if (component.hasFocus() || System.nanoTime() >= deadline)
-                loop.exit();
-        });
-        check.start();
-        loop.enter();
-        check.stop();
-        assertThat(component.hasFocus()).as("focus on %s", component.getClass().getSimpleName()).isTrue();
     }
 
     static void click(Component component, int x, int y) {

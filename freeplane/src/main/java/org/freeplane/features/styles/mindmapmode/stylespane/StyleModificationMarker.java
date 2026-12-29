@@ -30,6 +30,11 @@ public class StyleModificationMarker {
 		return count > MAX_DISPLAYED ? MAX_DISPLAYED + "+" : String.valueOf(count);
 	}
 
+	static int tooltipY(Rectangle badge, int height, int screenTop) {
+		final int above = badge.y - height;
+		return above >= screenTop ? above : badge.y + badge.height;
+	}
+
 	public Rectangle boundsIn(Rectangle style) {
 		return new Rectangle(style.x + style.width - size + size / 3, style.y - size / 3, size, size);
 	}
