@@ -36,6 +36,15 @@ executable `geckodriver` on your `PATH`. From the repository root, run:
 gradle :freeplane_plugin_svg:browserTest
 ```
 
+The six workflows cover folding and zoom, search, links between moved
+exports, rich notes, connector and summary redraws, and selectable text
+and clipped glyphs. Each uses a fresh Firefox session. To run just the
+search workflow, for example:
+
+```sh
+gradle :freeplane_plugin_svg:browserTest --tests "*DynamicSvgBrowserTest.findsAndRevealsFoldedMatches"
+```
+
 This task uses headless Firefox only. Missing prerequisites and browser
 startup failures fail the task rather than skipping tests or falling back
 to a visible window. To compile the suite without launching Firefox, use

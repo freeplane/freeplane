@@ -26,7 +26,7 @@
 
 ## Subtask: Make browser execution an explicit choice
 
-- **Status:** in-progress
+- **Status:** review
 - **Scope:** Separate browser automation from `gradle build`,
   `gradle check` and regular test tasks, including the SVG module's
   `test` task. Keep non-browser tests running by default. Provide and
@@ -407,9 +407,9 @@
 
 ## Subtask: Keep a small browser suite for rendering and interaction
 
-- **Status:** backlog
+- **Status:** review
 - **Scope:** Consolidate browser-only checks into representative workflows
-  against real exported files in headless Firefox. Candidate workflows:
+  against real exported files in headless Firefox:
   - Explore a map by folding, panning, zooming and fitting it.
   - Find a match, reveal its folded ancestors and inspect its note.
   - Follow internal and relative links and return to the original map.
@@ -423,3 +423,171 @@
   Do not combine unrelated checks to hit the target count. Release
   sessions even on failure, distinguish missing prerequisites from
   failures and document the retained coverage and safe invocation.
+- **Briefing:** The regular suite now exercises the exported JavaScript
+  directly. This subtask is about what a reader can see and do with a
+  local file, not another set of checks for the same calculations.
+- **Research:**
+
+  ```plantuml
+  @startuml
+  participant "Headless Firefox" as browser
+  participant Freeplane
+  participant "Local files" as files
+  loop 42 sessions
+    Freeplane -> files : Export default map
+    browser -> files : Open default HTML
+    opt Different map needed
+      Freeplane -> files : Export another map
+      browser -> files : Open replacement
+    end
+  end
+  @enduml
+  ```
+
+  `DynamicSvgBrowserTest.openNativeExportInActualBrowser` sets up
+  branches, summaries, links and icons before the individual method
+  chooses its inputs. Even the font comparisons build the default map.
+  `open` records page errors, but some methods navigate directly.
+  `closeBrowserAndMap` releases the driver and the map in separate
+  cleanup paths.
+
+  The six remaining groups in the preceding coverage review account
+  for all 42 methods. In `ExportDynamicSvgTest`,
+  `sharesPathsForLogicalFontsWithoutExportingExcludedContent` checks
+  searchable text in both font modes. The same class checks hidden
+  details, omitted summaries, outline mode and rewritten links.
+  The JavaScript suite covers search, fragments, zoom, geometry and
+  grouping. The build guide describes the opt-in task, not its coverage.
+- **Analysis:**
+  - Build each map for a particular interaction. Only navigation or
+    comparison of different files justifies more than one file in a
+    workflow. Do not retain 42 methods as private scenarios called
+    from six wrappers.
+  - Keep browser checks for rendered effects. Reuse direct tests for
+    branch combinations, invalid inputs and numeric boundaries.
+    Compare exported file sizes before opening the files, not through
+    browser scripts.
+- **Design:**
+
+  ```plantuml
+  @startuml
+  participant Freeplane
+  participant "Local files" as files
+  participant "Headless Firefox" as browser
+  loop One session for each of six workflows
+    Freeplane -> files : Export only the required content
+    browser -> files : Open the local file
+    loop Related actions
+      browser -> browser : Interact and check the visible result
+      opt Follow a link or compare rendering
+        browser -> files : Open the related file
+      end
+    end
+    browser -> browser : End the session
+  end
+  @enduml
+  ```
+
+  Keep the existing Gradle boundary and Firefox prerequisites. In
+  `DynamicSvgBrowserTest`, separate driver setup and teardown from map
+  construction before rewriting the cases. Keep only the driver,
+  temporary directory and cleanup in common setup and teardown.
+  Use `DynamicSvgTestMap` with scoped cleanup and perform Swing work
+  on the event dispatch thread. Reuse the map export, element lookup
+  and geometry helpers where they express one action or observation.
+  Remove unused fixture fields, helpers and imports.
+
+  Before adjusting browser-dependent assertions, exercise the scenarios
+  with Playwright MCP after explicit permission for browser work. Do
+  not start a visible browser or send desktop input. Keep diagnostics
+  active for every dynamic file, including linked destinations. Check
+  for page errors before leaving a file and after interaction. Preserve
+  local-only loading checks and distinguish export, load and interaction
+  failures. Use observable readiness conditions, not sleeps or retries.
+
+  The removed cases listed after each workflow are replaced by its
+  checkpoints and the direct checks in the coverage review. Keep the
+  opening case as the smoke check for browser isolation and carry its
+  toolbar assertions forward from `indicatesTheActiveZoomPercentage`.
+  - **Living documents:** Update `ai-specs/how-to-build.md` with the
+    six workflows and how to select one by name, keeping the safe
+    default and headless-only instructions.
+- **Test specification:**
+  - **Automated tests:**
+    - **±** `DynamicSvgBrowserTest`
+      - **±** `opensLocallyWithInitialFolding`: open a local map with
+        mixed folding, exported color and zoom, and no note panel.
+        Toggle by mouse and keyboard, expand and collapse all, then pan,
+        zoom and fit. Check visible branches, initial placement, zoom
+        button order, titles, pressed state and viewport center.
+      - **-** `displaysTheExportedMapBackgroundColor`
+      - **-** `foldControlsUpdateTheRenderedMap`
+      - **-** `collapsesAllFromMixedFolding`
+      - **-** `opensAtTheExportedZoom`
+      - **-** `indicatesTheActiveZoomPercentage`
+      - **-** `zoomPercentageButtonsPreserveTheViewportCenter`
+      - **-** `panZoomAndFitUpdateTheRenderedViewport`
+      - **+** `findsAndRevealsFoldedMatches`: search for outlined text,
+        details and prepared note text; navigate with previous, next and
+        Enter. Check selection, note updates, centering, accessible
+        controls, toolbar stability, an empty result and reload.
+      - **-** `searchFindsTextAndDetailsInsideFoldedBranches`
+      - **-** `searchDoesNotFindHiddenDetails`
+      - **-** `navigatesMatchesInBothDirectionsFromTheToolbar`
+      - **-** `clearsSearchFieldOnReload`
+      - **-** `searchSelectsNodesAndUpdatesTheirNotes`
+      - **-** `keepsToolbarButtonsStationaryWhenStatusTextChanges`
+      - **-** `findsOutlinedNodeByItsOriginalText`
+      - **-** `findsNodesWhenArtworkTextIsDrawnAsShapes`
+      - **+** `followsLinksAfterMovingExports`: distinguish selection from
+        activating painted and fallback link icons. Check same-map
+        reveal, keyboard access and native navigation without launching
+        external applications. Follow a relative link in a moved tree
+        to a folded target, check its note and return to the source.
+      - **-** `internalLinksRevealAndCenterTargets`
+      - **-** `selectsLinkedNodesWithoutFollowingLinks`
+      - **-** `usesPaintedLinkIconsAndAddsOnlyMissingIcons`
+      - **-** `preservesBrowserNavigationForOtherLinks`
+      - **-** `relativeLinksWorkAfterMovingTheDirectoryTree`
+      - **-** `opensTargetNodeInAnotherExport`
+      - **-** `keepsInitialViewWhenLinkedNodeIsNotExported`
+      - **+** `readsNotesWhileNavigating`: select a note, resize and scroll
+        the panel, hide and restore the map and change selection.
+        Check side and stacked layouts, preserved selection through
+        panning and folding, Markdown, decoded formula images and inert
+        markup. The opening workflow covers absence of the panel.
+      - **-** `placesTheNotePanelUsingTheExportedPosition`
+      - **-** `sizesTheNotePanelWithoutUsingNoteContent`
+      - **-** `updatesTheNotePanelWhenNodesAreClicked`
+      - **-** `leavesSelectionUnchangedWhenPanningOrFolding`
+      - **-** `rendersMarkdownAndLatexNotesInALocalExport`
+      - **-** `omitsTheNotePanelWhenNoExportedNodeHasANote`
+      - **-** `keepsNoteMarkupReadOnly`
+      - **+** `redrawsConnectionsAfterFolding`: fold and reopen a branch.
+        Check visible paths, arrows, simulated edges, edge colors,
+        bracket placement and labels as nodes move. Hidden endpoints
+        leave no stale connections or visible helper artwork.
+      - **-** `redrawsLinesAndLinearPathsWhenFoldingMovesNodes`
+      - **-** `preservesNodeAndSummaryEdgeColorsAfterFoldingAndUnfolding`
+      - **-** `drawsSimulateEdgeAsAnEdgeWithoutChangingFolding`
+      - **-** `opensWithLevel1BracketsBelowSummaryLabels`
+      - **-** `hidesEmptySummaryHelpersWithoutLosingTheirLabels`
+      - **-** `findsTheLabelOfAnOmittedHigherLevelBracket`
+      - **-** `opensWithoutSummaryBracketsFromOutlineView`
+      - **+** `readsTextAndSharedGlyphsLocally`: check local SVG and HTML
+        rendering, clipped glyphs, unique local references and inactive
+        artwork scripts. Compare selection and alignment with full and
+        subset fonts. Check the visible warning and usable text when
+        a font cannot load.
+      - **-** `loadsEmbeddedFontsAndKeepsFallbackTextUsable`
+      - **-** `keepsArtworkReferencesLocalAndMapScriptsInactive`
+      - **-** `rendersEmbeddedFontsAndSharedPathsInLocalExports`
+      - **-** `keepsTextAlignedWithNodesInTheSmallerExport`
+      - **-** `clipsSharedGlyphsInDrawingCoordinates`
+  - **Automated checks:**
+    - Compile with `gradle :freeplane_plugin_svg:browserTestClasses`.
+      Verify exactly six independent JUnit cases remain and no regular
+      build, check or test graph selects browser execution.
+    - Only on explicit request, run the opt-in suite and check that
+      all six workflows pass without skips or exception traces. This
+      includes the deferred smoke and zoom toolbar checks.
