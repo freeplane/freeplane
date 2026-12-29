@@ -27,6 +27,7 @@ import java.util.List;
 
 import javax.swing.Timer;
 
+import org.apache.commons.io.FileExistsException;
 import org.apache.commons.io.FileUtils;
 import org.freeplane.core.resources.ResourceBundles;
 import org.freeplane.core.resources.ResourceController;
@@ -62,6 +63,7 @@ public class MFileManagerAutosaveTest {
     private File backupDirectory;
     private ResourceController resources;
     private MFileManager fileManager;
+    private final List<Exception> writeFailures = new ArrayList<>();
     private TestMapModel map;
     private File mapFile;
 
@@ -92,7 +94,7 @@ public class MFileManagerAutosaveTest {
         doCallRealMethod().when(mapController).mapSaved(any(MapModel.class), anyBoolean());
         Controller.setCurrentController(controller);
 
-        fileManager = spy(new MFileManager(mapController));
+        fileManager = spy(new MFileManager(mapController, writeFailures::add));
         when(modeController.getExtension(UrlManager.class)).thenReturn(fileManager);
         // Preserve autosave file rotation without involving XML serialization.
         doAnswer(invocation -> {
@@ -127,6 +129,7 @@ public class MFileManagerAutosaveTest {
         finally {
             Controller.setCurrentController(previousController);
         }
+        assertThat(writeFailures).isEmpty();
     }
 
     @Test
@@ -224,10 +227,12 @@ public class MFileManagerAutosaveTest {
     public void failedSaveLeavesMapDirtyAndRecreatesAutosaveTimer() throws Exception {
         makeChanges(1);
         Timer previousTimer = map.getTimerForAutomaticSaving();
-        doThrow(new IllegalStateException("write failed")).when(fileManager).writeToFile(map, mapFile);
+        IllegalStateException failure = new IllegalStateException("write failed");
+        doThrow(failure).when(fileManager).writeToFile(map, mapFile);
 
         boolean saved = fileManager.save(map);
 
+        assertWriteFailure(failure);
         assertThat(saved).isFalse();
         assertThat(map.isSaved()).isFalse();
         assertThat(map.getTimerForAutomaticSaving()).isNotSameAs(previousTimer);
@@ -263,12 +268,13 @@ public class MFileManagerAutosaveTest {
         File destination = backupFile(1);
         Timer previousTimer = map.getTimerForAutomaticSaving();
         makeChanges(1);
+        IOException failure = new IOException("move failed");
         try (MockedStatic<FileUtils> files = mockFileMoves()) {
             files.when(() -> FileUtils.moveFile(mapFile, destination))
-                .thenThrow(new IOException("move failed"))
+                .thenThrow(failure)
                 .thenCallRealMethod();
 
-            fireAutosaveTimer();
+            assertThat(failedAutosave()).isSameAs(failure);
 
             assertThat(mapFile).hasContent(PREVIOUS_CONTENTS);
             assertThat(destination).doesNotExist();
@@ -295,7 +301,8 @@ public class MFileManagerAutosaveTest {
         backupDirectoryField.set(null, backupDirectory);
         makeChanges(1);
 
-        fireAutosaveTimer();
+        assertThat(failedAutosave()).isInstanceOf(IOException.class)
+                .hasMessageContaining(backupDirectory.getPath());
 
         assertThat(mapFile).hasContent(PREVIOUS_CONTENTS);
         assertThat(map.isSaved()).isFalse();
@@ -321,7 +328,8 @@ public class MFileManagerAutosaveTest {
         Files.write(backupFile(2).toPath(), "older backup".getBytes(UTF_8));
         makeChanges(1);
 
-        fireAutosaveTimer();
+        assertThat(failedAutosave()).isInstanceOf(IOException.class)
+                .hasMessageContaining("Can't rotate automatic backups");
 
         assertThat(mapFile).hasContent(PREVIOUS_CONTENTS);
         assertThat(map.isSaved()).isFalse();
@@ -346,7 +354,8 @@ public class MFileManagerAutosaveTest {
         Files.write(blockingFile.toPath(), new byte[0]);
         makeChanges(1);
 
-        fireAutosaveTimer();
+        assertThat(failedAutosave()).isInstanceOf(FileExistsException.class)
+                .hasMessageContaining(destination.getPath());
 
         assertThat(mapFile).hasContent(PREVIOUS_CONTENTS);
         assertThat(blockingFile).exists();
@@ -397,11 +406,13 @@ public class MFileManagerAutosaveTest {
     public void failedOverwriteDoesNotReportSuccessOrRestartOldTimer() throws Exception {
         when(resources.getBooleanProperty("outputs_status_message_after_automatic_save", true)).thenReturn(true);
         Timer previousTimer = map.getTimerForAutomaticSaving();
-        doThrow(new IllegalStateException("write failed")).when(fileManager).writeToFile(map, mapFile);
+        IllegalStateException failure = new IllegalStateException("write failed");
+        doThrow(failure).when(fileManager).writeToFile(map, mapFile);
         makeChanges(1);
 
         fireAutosaveTimer();
 
+        assertWriteFailure(failure);
         verify(viewController, never()).out(any());
         assertThat(map.isSaved()).isFalse();
         assertThat(backupFile(1)).hasContent(PREVIOUS_CONTENTS);
@@ -415,12 +426,14 @@ public class MFileManagerAutosaveTest {
         when(resources.getBooleanProperty("automatically_overwrite_mindmap_files")).thenReturn(false);
         when(resources.getBooleanProperty("outputs_status_message_after_automatic_save", true)).thenReturn(true);
         Timer previousTimer = map.getTimerForAutomaticSaving();
-        doThrow(new IllegalStateException("write failed"))
+        IllegalStateException failure = new IllegalStateException("write failed");
+        doThrow(failure)
             .when(fileManager).writeToFile(eq(map), any(File.class));
         makeChanges(1);
 
         fireAutosaveTimer();
 
+        assertWriteFailure(failure);
         verify(viewController, never()).out(any());
         assertThat(map.isSaved()).isFalse();
         assertThat(previousTimer.isRunning()).isFalse();
@@ -433,13 +446,14 @@ public class MFileManagerAutosaveTest {
         Timer previousTimer = map.getTimerForAutomaticSaving();
         File destination = backupFile(1);
         makeChanges(1);
+        IOException failure = new IOException("move failed after timer replacement");
         try (MockedStatic<FileUtils> files = mockFileMoves()) {
             files.when(() -> FileUtils.moveFile(mapFile, destination)).thenAnswer(invocation -> {
                 map.scheduleTimerForAutomaticSaving();
-                throw new IOException("move failed after timer replacement");
+                throw failure;
             });
 
-            fireAutosaveTimer();
+            assertThat(failedAutosave()).isSameAs(failure);
 
             assertThat(mapFile).hasContent(PREVIOUS_CONTENTS);
             assertThat(map.isSaved()).isFalse();
@@ -454,13 +468,14 @@ public class MFileManagerAutosaveTest {
         Timer previousTimer = map.getTimerForAutomaticSaving();
         File destination = backupFile(1);
         makeChanges(1);
+        IOException failure = new IOException("move failed after map closure");
         try (MockedStatic<FileUtils> files = mockFileMoves()) {
             files.when(() -> FileUtils.moveFile(mapFile, destination)).thenAnswer(invocation -> {
                 map.releaseResources();
-                throw new IOException("move failed after map closure");
+                throw failure;
             });
 
-            fireAutosaveTimer();
+            assertThat(failedAutosave()).isSameAs(failure);
 
             assertThat(mapFile).hasContent(PREVIOUS_CONTENTS);
             assertThat(previousTimer.isRunning()).isFalse();
@@ -519,6 +534,23 @@ public class MFileManagerAutosaveTest {
         for (int i = 0; i < count; i++) {
             map.setSaved(false);
         }
+    }
+
+    private void assertWriteFailure(Exception cause) {
+        assertThat(writeFailures).containsExactly(cause);
+        writeFailures.clear();
+    }
+
+    private Exception failedAutosave() {
+        Timer timer = map.getTimerForAutomaticSaving();
+        DoAutomaticSave uut = (DoAutomaticSave) timer.getActionListeners()[0];
+        List<Exception> failures = new ArrayList<>();
+        uut.saveIfChanged(timer, (message, cause) -> {
+            assertThat(message).contains(mapFile.getName(), backupDirectory.getPath());
+            failures.add(cause);
+        });
+        assertThat(failures).hasSize(1);
+        return failures.get(0);
     }
 
     private void fireAutosaveTimer() {

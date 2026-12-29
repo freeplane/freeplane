@@ -1,6 +1,7 @@
 package org.freeplane.plugin.ai.chat.ui;
 
 import java.net.URL;
+import java.util.function.Consumer;
 import javax.swing.event.HyperlinkEvent;
 import javax.swing.event.HyperlinkListener;
 import org.freeplane.core.util.Hyperlink;
@@ -37,6 +38,10 @@ class ChatHistoryHyperlinkHandler {
     }
 
     HyperlinkListener createListener() {
+        return createListener(LogUtils::warn);
+    }
+
+    HyperlinkListener createListener(Consumer<Exception> onFailure) {
         return new HyperlinkListener() {
             @Override
             public void hyperlinkUpdate(HyperlinkEvent event) {
@@ -50,8 +55,8 @@ class ChatHistoryHyperlinkHandler {
                 try {
                     Hyperlink hyperlink = linkController.createHyperlink(uriText);
                     linkController.loadHyperlink(hyperlink);
-                } catch (Exception ignored) {
-                	LogUtils.warn(ignored);
+                } catch (Exception failure) {
+                    onFailure.accept(failure);
                 }
             }
         };

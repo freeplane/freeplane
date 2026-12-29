@@ -1,9 +1,11 @@
 package org.freeplane.view.swing.ui;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.Assert.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import java.awt.Component;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -49,18 +51,12 @@ public class MapsMenuActionTest extends MapViewTitleTestSupport {
     public void delayedMenuClickDoesNotSelectAClosedView() {
         MapView view = newView(newMap(), "closed");
         doReturn(Collections.singletonList(view)).when(viewManager).getMapViews();
-        JAutoCheckBoxMenuItem item = item(new MapsMenuAction(view));
-        List<Runnable> focus = new ArrayList<>();
-        try (MockedStatic<UITools> ui = mockStatic(UITools.class)) {
-            ui.when(() -> UITools.executeWhenNodeHasFocus(any(Runnable.class))).thenAnswer(call -> {
-                focus.add(call.getArgument(0));
-                return null;
-            });
-            item.doClick();
-            doReturn(Collections.emptyList()).when(viewManager).getMapViews();
-            focus.get(0).run();
-        }
-        verify(viewManager, never()).changeToMapView(any(java.awt.Component.class));
+        MapsMenuAction uut = new MapsMenuAction(view);
+        doReturn(Collections.emptyList()).when(viewManager).getMapViews();
+
+        assertThatThrownBy(() -> uut.selectView(viewManager))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("closed");
+        verify(viewManager, never()).changeToMapView(any(Component.class));
         verify(viewManager, never()).changeToMapView(anyString());
     }
 

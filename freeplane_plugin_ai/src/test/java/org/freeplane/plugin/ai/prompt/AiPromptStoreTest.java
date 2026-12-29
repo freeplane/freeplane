@@ -3,6 +3,7 @@ package org.freeplane.plugin.ai.prompt;
 import static org.freeplane.plugin.ai.model.ProviderTestAccounts.accountId;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.exc.MismatchedInputException;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileVisitResult;
@@ -10,19 +11,23 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import org.freeplane.api.ai.AiTemperature;
 import org.freeplane.api.ai.AiThinkingEffort;
 import org.freeplane.plugin.ai.model.AIModelConfiguration;
 import org.freeplane.plugin.ai.model.AIModelSelection;
+import org.freeplane.plugin.ai.model.ProviderTestAccounts;
+import org.junit.Rule;
 import org.junit.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.groups.Tuple.tuple;
 
 public class AiPromptStoreTest {
-    @org.junit.Rule
-    public org.freeplane.plugin.ai.model.ProviderTestAccounts accounts =
-        new org.freeplane.plugin.ai.model.ProviderTestAccounts();
+    @Rule
+    public ProviderTestAccounts accounts = new ProviderTestAccounts();
 
 
     @Test
@@ -174,9 +179,15 @@ public class AiPromptStoreTest {
             Files.write(
                 path,
                 "[{\"name\":\"Rewrite\",\"prompt\":\"Prompt\",\"showInChat\":true}]".getBytes(StandardCharsets.UTF_8));
-            AiPromptStore store = new AiPromptStore(new ObjectMapper(), path);
+            AiPromptStore uut = new AiPromptStore(new ObjectMapper(), path);
 
-            AiPromptStore.PersistedState loaded = store.loadState();
+            List<IOException> failures = new ArrayList<>();
+            AiPromptStore.PersistedState loaded = uut.loadState(failures::add);
+
+            assertThat(failures).hasSize(1);
+            assertThat(failures.get(0)).isInstanceOf(MismatchedInputException.class);
+            MismatchedInputException mismatch = (MismatchedInputException) failures.get(0);
+            assertThat(mismatch.getTargetType()).isEqualTo(AiPromptStore.PersistedState.class);
 
             assertThat(loaded.getSavedPrompts()).isEmpty();
             assertThat(loaded.getDialogState().getSelectedPromptName()).isEmpty();
@@ -204,9 +215,5 @@ public class AiPromptStoreTest {
                 return FileVisitResult.CONTINUE;
             }
         });
-    }
-
-    private static org.assertj.core.groups.Tuple tuple(Object... values) {
-        return org.assertj.core.groups.Tuple.tuple(values);
     }
 }

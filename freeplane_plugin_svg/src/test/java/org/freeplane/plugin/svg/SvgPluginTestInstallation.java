@@ -28,6 +28,7 @@ final class SvgPluginTestInstallation {
             throws Exception {
         CompletableFuture<List<String>> families = CompletableFuture.completedFuture(replacementFamilies);
         try (MockedStatic<SvgReplacementFontProperty> replacement = mockStatic(SvgReplacementFontProperty.class)) {
+            replacement.when(() -> SvgReplacementFontProperty.creator(same(families))).thenCallRealMethod();
             replacement.when(() -> SvgReplacementFontProperty.register(any(OptionPanelBuilder.class), same(families)))
                     .thenCallRealMethod();
             replacement.when(() -> SvgReplacementFontProperty.register(any(OptionPanelBuilder.class)))

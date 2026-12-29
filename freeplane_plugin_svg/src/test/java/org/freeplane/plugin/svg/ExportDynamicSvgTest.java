@@ -6,6 +6,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -15,6 +17,8 @@ import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Point;
 import java.awt.geom.Rectangle2D;
+import java.io.File;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
@@ -85,11 +89,11 @@ public class ExportDynamicSvgTest {
                 .anyMatch(ExportSvg.class::isInstance).anyMatch(ExportPdf.class::isInstance);
         assertThat(engines.keySet()).anySatisfy(filter -> {
             assertThat(filter.getDescription()).contains("Dynamic SVG (HTML)");
-            assertThat(filter.accept(new java.io.File("map.html"))).isTrue();
-            assertThat(filter.accept(new java.io.File("map.svg"))).isFalse();
+            assertThat(filter.accept(new File("map.html"))).isTrue();
+            assertThat(filter.accept(new File("map.svg"))).isFalse();
         });
         assertThat(engines.keySet()).anyMatch(filter -> filter.getDescription().startsWith("existing HTML"));
-        verify(map.exports, org.mockito.Mockito.never()).addBranchExportEngine(any(), any());
+        verify(map.exports, never()).addBranchExportEngine(any(), any());
         verify(map.mode.getOptionPanelBuilder()).addCreator(
                 eq(SvgTextOutputProperty.AFTER), any(), eq(SvgTextOutput.PROPERTY), eq(IndexedTree.AFTER));
         ArgumentCaptor<IPropertyControlCreator> replacement = ArgumentCaptor.forClass(IPropertyControlCreator.class);
@@ -254,14 +258,22 @@ public class ExportDynamicSvgTest {
         NoteModel note = new NoteModel("plain", "example note", null);
         failing.addExtension(note);
         TextController text = map.mode.getExtension(TextController.class);
+        TransformationException failure = new TransformationException(new IllegalArgumentException("Invalid note formula"));
+        List<Exception> noteFailures = new ArrayList<>();
+        ExportDynamicSvg uut = new ExportDynamicSvg((message, cause) -> {
+            throw new AssertionError(message, cause);
+        }, noteFailures::add);
         when(text.getTransformedObject(eq(failing), eq(note), eq("example note"), any()))
-                .thenThrow(new TransformationException(new IllegalArgumentException("Invalid note formula")));
+                .thenThrow(failure);
         map.attach();
         Path output = temporary.getRoot().toPath().resolve("note-error.html");
 
-        export(registeredEngine(), output);
+        map.onEdt(() -> {
+            uut.export(Collections.singletonList(map.model.getRootNode()), output.toFile());
+            return null;
+        });
 
-        assertThat(errors).isEmpty();
+        assertThat(noteFailures).containsExactly(failure);
         JsonObject payload = DynamicSvgDocumentTest.manifest(read(output));
         assertThat(node(payload, failing).get("noteHtml").getAsString()).contains("Invalid note formula");
         assertThat(node(payload, sibling).get("label").getAsString()).isEqualTo("other node");
@@ -817,7 +829,7 @@ public class ExportDynamicSvgTest {
                     if (call.getMethod().getName().equals(failedOperation)) {
                         if (failedOperation.equals("move"))
                             throw new AtomicMoveNotSupportedException("temporary", "destination", "test filesystem");
-                        throw new java.io.IOException("test filesystem write failed");
+                        throw new IOException("test filesystem write failed");
                     }
                     return call.callRealMethod();
                 })) {
@@ -831,7 +843,7 @@ public class ExportDynamicSvgTest {
             assertThat(Files.readAllBytes(output)).containsExactly(7, 8, 9);
             assertThat(temporary.getRoot().list()).containsExactly("preserved.html");
         }
-        verify(map.display, org.mockito.Mockito.times(2)).setWaitingCursor(false);
+        verify(map.display, times(2)).setWaitingCursor(false);
     }
 
     @Test

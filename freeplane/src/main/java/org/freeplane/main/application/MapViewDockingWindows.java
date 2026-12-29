@@ -700,44 +700,46 @@ class MapViewDockingWindows implements IMapViewChangeListener, PropertyChangeLis
         }
 	}
 
-	public void loadLayout(){
-		String encodedBytes = ResourceController.getResourceController().getProperty(OPENED_NOW, null);
-		if(encodedBytes != null){
-			byte[] bytes = Base64.decodeBase64(encodedBytes);
-			ByteArrayInputStream byteStream = new ByteArrayInputStream(bytes);
-            loadingLayoutFromObjectInputStream = true;
-            try {
-                boolean layoutReadFailed = false;
-                List<View> restoredViews;
-                try (ObjectInputStream in = new ObjectInputStream(byteStream)) {
-                    rootWindow.read(in);
-                }
-                catch (Exception e) {
-                    LogUtils.severe(e);
-                    layoutReadFailed = true;
-                }
-                finally {
-                    restoredViews = viewSerializer.takeRestoredViews();
-                }
-                if (layoutReadFailed)
-                    restoreMapViews(restoredViews);
+    public void loadLayout() {
+        String encodedBytes = ResourceController.getResourceController().getProperty(OPENED_NOW, null);
+        if (encodedBytes != null)
+            loadLayout(Base64.decodeBase64(encodedBytes), LogUtils::severe);
+    }
+
+    void loadLayout(byte[] bytes, Consumer<Exception> onFailure) {
+        ByteArrayInputStream byteStream = new ByteArrayInputStream(bytes);
+        loadingLayoutFromObjectInputStream = true;
+        try {
+            boolean layoutReadFailed = false;
+            List<View> restoredViews;
+            try (ObjectInputStream in = new ObjectInputStream(byteStream)) {
+                rootWindow.read(in);
+            }
+            catch (Exception e) {
+                onFailure.accept(e);
+                layoutReadFailed = true;
             }
             finally {
-                try {
-                    viewSerializer.removeDummyViews();
-                    rootWindow.getRootWindowProperties().getDockingWindowProperties()
-                            .setTitleProvider(new CustomTabTitleProvider());
-                    installTitleProviders(rootWindow);
-                }
-                finally {
-                    loadingLayoutFromObjectInputStream = false;
-                }
-			}
-			rootWindow.getWindowBar(Direction.DOWN).setEnabled(false);
-            for (Component mapView : mapViews)
-                ((MapView) mapView).refreshTitle();
-		}
-	}
+                restoredViews = viewSerializer.takeRestoredViews();
+            }
+            if (layoutReadFailed)
+                restoreMapViews(restoredViews);
+        }
+        finally {
+            try {
+                viewSerializer.removeDummyViews();
+                rootWindow.getRootWindowProperties().getDockingWindowProperties()
+                        .setTitleProvider(new CustomTabTitleProvider());
+                installTitleProviders(rootWindow);
+            }
+            finally {
+                loadingLayoutFromObjectInputStream = false;
+            }
+        }
+        rootWindow.getWindowBar(Direction.DOWN).setEnabled(false);
+        for (Component mapView : mapViews)
+            ((MapView) mapView).refreshTitle();
+    }
 
     void showAtPlaceholder(File file) {
         final View placeholder = viewSerializer.takePlaceholder(file);

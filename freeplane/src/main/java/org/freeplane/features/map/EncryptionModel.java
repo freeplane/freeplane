@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Optional;
 import java.util.WeakHashMap;
 
 import org.freeplane.core.extension.IExtension;
@@ -75,24 +76,31 @@ public class EncryptionModel implements IExtension {
             return false;
         }
         if (!hiddenChildren.containsKey(node)) {
-            final List<NodeModel> children = new ArrayList<>();
-            try {
-                for (final String xml : childXml) {
-                    children.add(mapController.getMapReader().createNodeTreeFromXml(node.getMap(),
-                            new StringReader(xml), Mode.FILE));
-                }
-            }
-            catch (final Exception e) {
-                LogUtils.severe(e);
+            Optional<Exception> failure = restoreChildren(mapController, childXml);
+            if (failure.isPresent()) {
+                LogUtils.severe(failure.get());
                 return false;
-            }
-            for (final NodeModel child : children) {
-                mapController.insertNodeIntoWithoutUndo(child, node, node.getChildCount());
             }
             hiddenChildren.put(node, node.getChildrenInternal());
         }
         mEncrypter = encrypter;
         return true;
+    }
+
+    Optional<Exception> restoreChildren(MapController mapController, String[] childXml) {
+        List<NodeModel> children = new ArrayList<>();
+        try {
+            for (String xml : childXml) {
+                children.add(mapController.getMapReader().createNodeTreeFromXml(node.getMap(),
+                        new StringReader(xml), Mode.FILE));
+            }
+        }
+        catch (Exception failure) {
+            return Optional.of(failure);
+        }
+        for (NodeModel child : children)
+            mapController.insertNodeIntoWithoutUndo(child, node, node.getChildCount());
+        return Optional.empty();
     }
 
     private String[] decryptXml(final String encryptedString, final IEncrypter encrypter) {

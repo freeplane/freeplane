@@ -258,7 +258,7 @@ public class MIconController extends IconController {
 	private final Map<String, AFreeplaneAction> iconActions = new LinkedHashMap<>();
 	private final IconStore STORE = IconStoreFactory.ICON_STORE;
 	private final JToolBar iconToolBar;
-	private final Box iconBox;
+	private Box iconBox;
 	private final FastAccessableIcons recentlyUsedIcons;
     private final MModeController modeController;
 
@@ -270,10 +270,6 @@ public class MIconController extends IconController {
         this.modeController = modeController;
 		modeController.registerExtensionCopier(new ExtensionCopier());
 		iconToolBar = new FreeplaneToolBar("icon_toolbar", SwingConstants.VERTICAL);
-		JAutoScrollBarPane iconToolBarScrollPane = new JAutoScrollBarPane(iconToolBar);
-		UITools.setScrollbarIncrement(iconToolBarScrollPane);
-		UITools.addScrollbarIncrementPropertyListener(iconToolBarScrollPane);
-		iconBox = new CollapseableBoxBuilder("leftToolbarVisible").createBox(iconToolBarScrollPane, Direction.LEFT);
 		createIconActions();
 		modeController.addUiBuilder(Phase.ACTIONS, "icon_actions", new IconMenuBuilder(modeController));
 		recentlyUsedIcons = new FastAccessableIcons(modeController);
@@ -402,10 +398,13 @@ public class MIconController extends IconController {
         return Collections.unmodifiableMap(iconActions);
     }
 
-	/**
-	 * @return
-	 */
 	public JComponent getIconToolBarScrollPane() {
+		if (iconBox == null) {
+			JAutoScrollBarPane iconToolBarScrollPane = new JAutoScrollBarPane(iconToolBar);
+			UITools.setScrollbarIncrement(iconToolBarScrollPane);
+			UITools.addScrollbarIncrementPropertyListener(iconToolBarScrollPane);
+			iconBox = new CollapseableBoxBuilder("leftToolbarVisible").createBox(iconToolBarScrollPane, Direction.LEFT);
+		}
 		return iconBox;
 	}
 

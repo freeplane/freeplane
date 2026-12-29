@@ -1,10 +1,33 @@
+import com.github.gradle.node.task.NodeTask
+
+plugins {
+    id 'com.github.node-gradle.node' version '7.1.0'
+}
+
+node {
+    version = '26.14.0'
+    download = true
+}
+
+sourceSets {
+    browserTest
+}
+
+configurations {
+    browserTestImplementation.extendsFrom testImplementation
+    browserTestRuntimeOnly.extendsFrom testRuntimeOnly
+}
+
 dependencies {
     implementation project(':freeplane')
 
     lib 'com.google.code.gson:gson:2.13.2'
-    testImplementation 'org.seleniumhq.selenium:selenium-java:4.38.0'
     testImplementation project(':freeplane_plugin_latex')
     testImplementation project(':freeplane_plugin_markdown')
+
+    browserTestImplementation sourceSets.main.output
+    browserTestImplementation sourceSets.test.output
+    browserTestImplementation 'org.seleniumhq.selenium:selenium-java:4.38.0'
 
 	lib 'org.apache.xmlgraphics:batik-transcoder:1.20'
 	lib 'org.apache.xmlgraphics:batik-swing:1.20'
@@ -18,12 +41,29 @@ dependencies {
     lib 'org.slf4j:slf4j-nop:2.1.0-alpha1'
 }
 
+def coreSourceSets = project(':freeplane').sourceSets
+def coreResources = files(coreSourceSets.viewer.resources.sourceDirectories,
+        coreSourceSets.editor.resources.sourceDirectories,
+        coreSourceSets.external.resources.sourceDirectories)
+
+tasks.register('javascriptTest', NodeTask) {
+    group = 'verification'
+    description = 'Test the exported dynamic SVG viewer logic without a browser.'
+    options = ['--test']
+    script = file('src/test/javascript/dynamic-svg.test.cjs')
+    inputs.file('src/main/resources/org/freeplane/plugin/svg/dynamic-svg-logic.js')
+}
+
 test {
-    def coreSourceSets = project(':freeplane').sourceSets
-    classpath = sourceSets.test.runtimeClasspath +
-        coreSourceSets.viewer.resources.sourceDirectories +
-        coreSourceSets.editor.resources.sourceDirectories +
-        coreSourceSets.external.resources.sourceDirectories
+    dependsOn tasks.named('javascriptTest')
+    classpath = sourceSets.test.runtimeClasspath + coreResources
+}
+
+tasks.register('browserTest', Test) {
+    group = 'verification'
+    description = 'Test exported dynamic SVG files in headless Firefox.'
+    testClassesDirs = sourceSets.browserTest.output.classesDirs
+    classpath = sourceSets.browserTest.runtimeClasspath + coreResources
 }
 
 configurations.all {

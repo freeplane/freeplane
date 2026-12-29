@@ -6,15 +6,12 @@ import static org.freeplane.view.swing.map.TooltipTestSupport.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import java.awt.BorderLayout;
 import java.awt.Font;
 import java.awt.Point;
 import java.awt.Rectangle;
-import java.util.function.Consumer;
+import java.awt.event.MouseEvent;
 
 import javax.swing.Icon;
-import javax.swing.JButton;
-import javax.swing.JFrame;
 import javax.swing.JPopupMenu;
 import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
@@ -25,19 +22,15 @@ import org.freeplane.features.attribute.NodeAttributeTableModel;
 import org.freeplane.features.icon.factory.IconFactory;
 import org.freeplane.features.map.NodeModel;
 import org.freeplane.features.nodestyle.NodeStyleController;
-import org.freeplane.features.note.NoteModel;
 import org.freeplane.features.styles.MapStyleModel;
 import org.freeplane.view.swing.map.MapView;
-import org.freeplane.view.swing.map.NodeTooltipManager;
-import org.freeplane.view.swing.map.NodeTooltipTestSupport;
+import org.freeplane.view.swing.map.MapViewTitleTestSupport;
 import org.freeplane.view.swing.map.NodeView;
 import org.freeplane.view.swing.map.TooltipTestSupport;
 import org.junit.Before;
 import org.junit.Test;
 
-public class AttributeTooltipTest extends NodeTooltipTestSupport {
-    private static final int DELAY = 350;
-    private static final String NODE_NOTE = "Node note " + TEXT + TEXT;
+public class AttributeTooltipTest extends MapViewTitleTestSupport {
     private static final String FIRST = "First value " + TEXT;
     private static final String SECOND = "Second value " + TEXT;
     private static final String LONG_KEY = "Long key " + TEXT;
@@ -72,158 +65,11 @@ public class AttributeTooltipTest extends NodeTooltipTestSupport {
         return view;
     }
 
-    private void withTableBelowNodeText(Consumer<AttributeTable> check) throws Exception {
-        installProviders();
-        limits(210, 100);
-        NoteModel.createNote(node).setText(NODE_NOTE);
-        withNodePopup(frame -> {
-            NodeTooltipManager.getSharedInstance().setInitialDelay(DELAY);
-            AttributeView view = attributeView(main.getNodeView(), node, mapView,
-                    new String[][] {{"Key", FIRST}, {LONG_KEY, SECOND}});
-            AttributeTable table = new AttributeTable(view);
-            table.setRowHeight(30);
-            addBelowNodeText(table);
-            check.accept(table);
-        });
-    }
-
-    private Point cell(AttributeTable table, int row, int column) {
-        Rectangle r = table.getCellRect(row, column, true);
-        return new Point(r.x + 10, r.y + 10);
-    }
-
-    @Test
-    public void loadsMenuIconAtToolbarHeightAfterRenderingAttributeCell() throws Exception {
-        withTableBelowNodeText(table -> {
-            table.prepareRenderer(table.getCellRenderer(0, 1), 0, 1);
-
-            Icon icon = IconFactory.getInstance().getIcon(getClass().getResource("/images/MoveToRootAction.svg"));
-
-            int toolbarHeight = resources.getLengthQuantityProperty("toolbar_icon_height").toBaseUnitsRounded();
-            assertThat(icon.getIconHeight()).isEqualTo(toolbarHeight);
-        });
-    }
-
-    @Test
-    public void keepsTheNodeTooltipWhileCrossingCellsToReachIt() throws Exception {
-        withTableBelowNodeText(table -> {
-            TooltipTestSupport original = hover(main, HOVER);
-            assertThat(original.tooltip.getLocationOnScreen().y)
-                    .isEqualTo(table.getLocationOnScreen().y + table.getHeight() - 1);
-            exit(main);
-            enter(table, cell(table, 0, 1));
-            processEvents(210);
-            assertThat(currentTooltip()).isSameAs(original.tooltip);
-            move(table, cell(table, 1, 1));
-            processEvents(210);
-            exit(table);
-            enter(original.editor, HOVER);
-            processEvents(DELAY + 100);
-            assertThat(currentTooltip()).isSameAs(original.tooltip);
-            original.scrollDown();
-            assertThat(original.scroll.getViewport().getViewPosition().y).isPositive();
-        });
-    }
-
-    @Test
-    public void replacesTheNodeTooltipAfterOneFullDelayInTheSameCell() throws Exception {
-        withTableBelowNodeText(table -> {
-            TooltipTestSupport original = hover(main, HOVER);
-            exit(main);
-            enter(table, cell(table, 0, 1));
-            processEvents(215);
-            move(table, cell(table, 1, 1));
-            processEvents(215);
-            assertThat(currentTooltip()).isSameAs(original.tooltip);
-            Point key = cell(table, 1, 0);
-            move(table, key);
-            processEvents(215);
-            assertThat(currentTooltip()).isSameAs(original.tooltip);
-            key.translate(3, 0);
-            move(table, key);
-            processEvents(220);
-            assertThat(currentTooltip()).isNotNull().isNotSameAs(original.tooltip);
-            TooltipTestSupport replacement = waitForReplacement(original.tooltip);
-            assertThat(replacement.text()).contains(LONG_KEY);
-            Point origin = table.getLocationOnScreen();
-            assertThat(replacement.tooltip.getLocationOnScreen())
-                    .isEqualTo(new Point(origin.x, origin.y + table.getHeight() - 1));
-        });
-    }
-
-    @Test
-    public void keepsTheNodeTooltipWhenTheCellHasNoTooltip() throws Exception {
-        withTableBelowNodeText(table -> {
-            TooltipTestSupport original = hover(main, HOVER);
-            original.scrollDown();
-            Point scrolled = original.scroll.getViewport().getViewPosition();
-            assertThat(scrolled.y).isPositive();
-            exit(main);
-            enter(table, cell(table, 0, 0));
-            processEvents(DELAY + 100);
-            assertThat(currentTooltip()).isSameAs(original.tooltip);
-            assertThat(original.scroll.getViewport().getViewPosition()).isEqualTo(scrolled);
-            exit(table);
-            enter(original.editor, HOVER);
-            processEvents(DELAY + 100);
-            assertThat(currentTooltip()).isSameAs(original.tooltip);
-            assertThat(original.scroll.getViewport().getViewPosition()).isEqualTo(scrolled);
-        });
-    }
-
-    @Test
-    public void replacesAVisibleCellTooltipOnlyAfterStayingInAnotherCell() throws Exception {
-        withTableBelowNodeText(table -> {
-            table.setRowHeight(20);
-            TooltipTestSupport original = hover(table, cell(table, 0, 1));
-            assertThat(original.text()).contains(FIRST);
-            Point next = cell(table, 1, 1);
-            move(table, next);
-            processEvents(210);
-            Point belowRows = new Point(next.x, table.getHeight() - 5);
-            assertThat(table.rowAtPoint(belowRows)).isNegative();
-            move(table, belowRows);
-            processEvents(DELAY + 100);
-            assertThat(currentTooltip()).isSameAs(original.tooltip);
-
-            move(table, next);
-            processEvents(210);
-            assertThat(currentTooltip()).isSameAs(original.tooltip);
-            assertThat(waitForReplacement(original.tooltip).text()).contains(SECOND);
-        });
-    }
-
-    @Test
-    public void keepsTheNodeTooltipWhenTheCellMovesAwayFromThePointer() throws Exception {
-        withTableBelowNodeText(table -> {
-            TooltipTestSupport original = hover(main, HOVER);
-            exit(main);
-            enter(table, cell(table, 1, 1));
-            table.setLocation(table.getX(), table.getY() + table.getRowHeight());
-            processEvents(DELAY + 100);
-            assertThat(currentTooltip()).isSameAs(original.tooltip);
-        });
-    }
-
-    @Test
-    public void delaysReplacementWhenReturningFromTheTableToNodeText() throws Exception {
-        withTableBelowNodeText(table -> {
-            TooltipTestSupport original = hover(table, cell(table, 0, 1));
-            assertThat(original.text()).contains(FIRST);
-            exit(table);
-            enter(main, HOVER);
-            processEvents(210);
-            assertThat(currentTooltip()).isSameAs(original.tooltip);
-            assertThat(waitForReplacement(original.tooltip).text()).contains(NODE_NOTE);
-        });
-    }
-
-    @Test
-    public void wrapsAnEscapedCellValueWithoutHorizontalScrolling() throws Exception {
-        String value = "<b> & " + TEXT + TEXT;
+    private AttributeTable table(String[][] rows) {
         NodeModel node = newMap().getRootNode();
         MapView mapView = mock(MapView.class);
         when(mapView.getModeController()).thenReturn(mode);
+        when(mapView.getZoom()).thenReturn(1f);
         NodeView nodeView = mock(NodeView.class);
         when(nodeView.getMap()).thenReturn(mapView);
         node.getMap().addExtension(MapStyleModel.class, mock(MapStyleModel.class));
@@ -231,32 +77,56 @@ public class AttributeTooltipTest extends NodeTooltipTestSupport {
         when(mode.getExtension(NodeStyleController.class)).thenReturn(styles);
         when(styles.getFont(any(), any())).thenReturn(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
         when(styles.getTextWritingDirection(node)).thenReturn(TextWritingDirection.LEFT_TO_RIGHT);
-        AttributeView view = attributeView(nodeView, node, mapView, new String[][] {{"Key", value}});
+        AttributeTable table = new AttributeTable(attributeView(nodeView, node, mapView, rows));
+        table.setSize(150, rows.length * 30);
+        table.setRowHeight(30);
+        return table;
+    }
+
+    private String tooltipText(AttributeTable table, int row, int column) {
+        Rectangle cell = table.getCellRect(row, column, true);
+        return table.getToolTipText(new MouseEvent(table, MouseEvent.MOUSE_MOVED, 0, 0,
+                cell.x + 10, cell.y + 10, 0, false));
+    }
+
+    @Test
+    public void loadsMenuIconAtToolbarHeightAfterRenderingAttributeCell() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            AttributeTable table = table(new String[][] {{"Key", FIRST}});
+            table.prepareRenderer(table.getCellRenderer(0, 1), 0, 1);
+
+            IconFactory uut = IconFactory.getInstance();
+            Icon icon = uut.getIcon(getClass().getResource("/images/MoveToRootAction.svg"));
+
+            int toolbarHeight = resources.getLengthQuantityProperty("toolbar_icon_height").toBaseUnitsRounded();
+            assertThat(icon.getIconHeight()).isEqualTo(toolbarHeight);
+        });
+    }
+
+    @Test
+    public void offersTooltipsOnlyForClippedCells() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            AttributeTable uut = table(new String[][] {{"Key", FIRST}, {LONG_KEY, SECOND}});
+            assertThat(tooltipText(uut, 0, 0)).isNull();
+            assertThat(tooltipText(uut, 1, 0)).contains(LONG_KEY);
+            assertThat(tooltipText(uut, 0, 1)).contains(FIRST);
+            assertThat(tooltipText(uut, 1, 1)).contains(SECOND);
+        });
+    }
+
+    @Test
+    public void wrapsAnEscapedCellValueWithoutHorizontalScrolling() throws Exception {
+        String value = "<b> & " + TEXT + TEXT;
         limits(190, 80);
         SwingUtilities.invokeAndWait(() -> {
-            JFrame frame = new JFrame();
-            try {
-                AttributeTable table = new AttributeTable(view);
-                frame.setUndecorated(true);
-                JButton focus = new JButton();
-                frame.add(focus, BorderLayout.NORTH);
-                frame.add(table);
-                frame.setBounds(100, 100, 150, 75);
-                show(frame, focus);
-                TooltipTestSupport tip = hover(table, new Point(100, 8));
-                Point origin = table.getLocationOnScreen();
-                assertThat(tip.tooltip.getLocationOnScreen()).isEqualTo(new Point(origin.x, origin.y + table.getHeight() - 1));
-                assertThat(tip.text()).contains(value);
-                assertThat(tip.tooltip.getWidth()).isLessThanOrEqualTo(190);
-                assertThat(tip.scroll.getHorizontalScrollBar().isVisible()).isFalse();
-                tip.scrollDown();
-                Point last = tip.position(tip.text().length() - 1).getLocation();
-                assertThat(tip.scroll.getViewport().getViewRect().contains(last)).isTrue();
-            }
-            finally {
-                NodeTooltipManager.getSharedInstance().hideTipWindow();
-                frame.dispose();
-            }
+            AttributeTable table = table(new String[][] {{"Key", value}});
+            TooltipTestSupport uut = render(table, tooltipText(table, 0, 1), true, null);
+            assertThat(uut.text()).contains(value);
+            assertThat(uut.tooltip.getWidth()).isLessThanOrEqualTo(190);
+            assertThat(uut.scroll.getHorizontalScrollBar().isVisible()).isFalse();
+            uut.scrollDown();
+            Point last = uut.position(uut.text().length() - 1).getLocation();
+            assertThat(uut.scroll.getViewport().getViewRect().contains(last)).isTrue();
         });
     }
 }

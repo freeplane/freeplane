@@ -253,7 +253,7 @@ class OptionPanel {
 			public void actionPerformed(final ActionEvent arg0) {
 				if (validate()) {
 					closeWindow();
-					feedback.writeProperties(getChangedOptionProperties(), getUserPropertiesToRemove());
+					writeChanges();
 				}
 			}
 		});
@@ -420,7 +420,7 @@ class OptionPanel {
 	 * This is where the controls are added to the "controls" IProperty Vector
 	 * @param controlsTree This is the tree that gets built
 	 */
-	private void initControls(final DefaultMutableTreeNode controlsTree) {
+	void initControls(final DefaultMutableTreeNode controlsTree) {
 		controls = new Vector<IPropertyControl>();
 		addChildControls(null, controlsTree);
 	}
@@ -472,6 +472,10 @@ class OptionPanel {
 			}
 		}
 	}
+
+    void writeChanges() {
+        feedback.writeProperties(getChangedOptionProperties(), getUserPropertiesToRemove());
+    }
 
 	private Set<String> getUserPropertiesToRemove() {
 		final Set<String> propertyNames = new HashSet<String>();

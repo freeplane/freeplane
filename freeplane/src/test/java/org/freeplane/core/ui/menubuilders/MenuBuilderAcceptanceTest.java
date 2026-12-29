@@ -18,6 +18,7 @@ import org.freeplane.core.ui.menubuilders.action.EntriesForAction;
 import org.freeplane.core.ui.menubuilders.action.IAcceleratorMap;
 import org.freeplane.core.ui.menubuilders.generic.BuildPhaseListener;
 import org.freeplane.core.ui.menubuilders.generic.Entry;
+import org.freeplane.core.ui.menubuilders.generic.EntryAccessor;
 import org.freeplane.core.ui.menubuilders.generic.PhaseProcessor;
 import org.freeplane.core.ui.menubuilders.menu.MenuBuildProcessFactory;
 import org.freeplane.core.ui.menubuilders.menu.TestMenuBarFactory;
@@ -52,6 +53,7 @@ public class MenuBuilderAcceptanceTest {
                 new FreeplaneResourceAccessor(), mock(IAcceleratorMap.class), new EntriesForAction(),
                 Collections.<BuildPhaseListener>emptyList()).getBuildProcessor();
         uut.build(menuStructure);
+        assertThat(new EntryAccessor().getComponent(menuStructure.findEntry("main_menu"))).isSameAs(menuBar);
         assertThat(menuBar.getMenuCount()).isPositive();
     }
 }

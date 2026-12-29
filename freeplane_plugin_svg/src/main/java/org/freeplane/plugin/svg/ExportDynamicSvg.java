@@ -32,6 +32,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.StringJoiner;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 
 import javax.swing.Icon;
@@ -41,6 +43,7 @@ import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 
 import org.apache.batik.svggen.SVGGraphics2D;
+import org.apache.batik.svggen.SVGGraphics2DIOException;
 import org.freeplane.core.resources.ResourceController;
 import org.freeplane.core.ui.components.UITools;
 import org.freeplane.core.util.ColorUtils;
@@ -83,6 +86,18 @@ import com.google.gson.JsonObject;
 final class ExportDynamicSvg extends ExportVectorGraphic {
     private static final String FREEPLANE_FILE_PATH_PREFIX = "/%20";
 
+    private final BiConsumer<String, Exception> onFailure;
+    private final Consumer<Exception> onNoteFailure;
+
+    ExportDynamicSvg() {
+        this((message, failure) -> UITools.errorMessage(message), failure -> LogUtils.warn(failure.getMessage()));
+    }
+
+    ExportDynamicSvg(BiConsumer<String, Exception> onFailure, Consumer<Exception> onNoteFailure) {
+        this.onFailure = onFailure;
+        this.onNoteFailure = onNoteFailure;
+    }
+
     @Override
     public void export(List<NodeModel> branches, File chosenFile) {
         Controller controller = Controller.getCurrentController();
@@ -99,7 +114,7 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
             DynamicSvgDocument document = capture(view, text, outputFile, omittedSummaryIds);
             document.write(outputFile);
         } catch (Exception failure) {
-            UITools.errorMessage(TextUtils.format("dynamic_svg_export_failed", failure.getLocalizedMessage()));
+            onFailure.accept(TextUtils.format("dynamic_svg_export_failed", failure.getLocalizedMessage()), failure);
             return;
         } finally {
             controller.getViewController().setWaitingCursor(false);
@@ -250,7 +265,7 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
                         imageText = plainSource;
                 }
             } catch (TransformationException | RuntimeException failure) {
-                LogUtils.warn(failure.getMessage());
+                onNoteFailure.accept(failure);
                 html = HtmlUtils.objectToHtml(TextUtils.format("MainView.errorUpdateText", source, failure.getLocalizedMessage()));
             }
         }
@@ -408,7 +423,7 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
             StringWriter writer = new StringWriter();
             graphics.stream(writer, exportText == null);
             record.addProperty("artwork", writer.toString());
-        } catch (org.apache.batik.svggen.SVGGraphics2DIOException failure) {
+        } catch (SVGGraphics2DIOException failure) {
             throw new IllegalStateException("Could not capture native node artwork", failure);
         } finally {
             graphics.dispose();

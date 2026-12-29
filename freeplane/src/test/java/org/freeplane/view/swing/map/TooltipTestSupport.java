@@ -11,6 +11,7 @@ import java.awt.Rectangle;
 import java.awt.SecondaryLoop;
 import java.awt.Toolkit;
 import java.awt.event.MouseEvent;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
@@ -65,6 +66,15 @@ public final class TooltipTestSupport {
         return render(tip, html);
     }
 
+    public static TooltipTestSupport render(JComponent component, String html, boolean honorDisplayProperties, URL base) {
+        FreeplaneTooltip tip = new FreeplaneTooltip(FreeplaneTooltip.TEXT_HTML, honorDisplayProperties,
+                () -> new Rectangle(1200, 900), () -> 1100, 1f);
+        tip.setComponent(component);
+        tip.setComponentOrientation(component.getComponentOrientation());
+        tip.setBase(base);
+        return render(tip, html);
+    }
+
     private static TooltipTestSupport render(FreeplaneTooltip tip, String html) {
         tip.setTipText(html);
         tip.setSize(tip.getPreferredSize());
@@ -83,7 +93,8 @@ public final class TooltipTestSupport {
     }
 
     public static TooltipTestSupport hover(JComponent component, Point point) {
-        enter(component, point);
+        component.dispatchEvent(new MouseEvent(component, MouseEvent.MOUSE_ENTERED,
+                System.currentTimeMillis(), 0, point.x, point.y, 0, false));
         await(() -> currentTooltip() != null);
         processEvents(20);
         JToolTip tip = currentTooltip();
@@ -91,29 +102,7 @@ public final class TooltipTestSupport {
         return new TooltipTestSupport(tip);
     }
 
-    public static void enter(JComponent component, Point point) {
-        dispatch(component, MouseEvent.MOUSE_ENTERED, point);
-    }
-
-    public static void move(JComponent component, Point point) {
-        dispatch(component, MouseEvent.MOUSE_MOVED, point);
-    }
-
-    public static void exit(JComponent component) {
-        dispatch(component, MouseEvent.MOUSE_EXITED, new Point(-1, -1));
-    }
-
-    private static void dispatch(JComponent component, int id, Point point) {
-        component.dispatchEvent(new MouseEvent(component, id, System.currentTimeMillis(), 0, point.x, point.y, 0, false));
-    }
-
-    public static TooltipTestSupport waitForReplacement(JToolTip previous) {
-        await(() -> currentTooltip() != null && currentTooltip() != previous);
-        assertThat(currentTooltip()).isNotNull().isNotSameAs(previous);
-        return new TooltipTestSupport(currentTooltip());
-    }
-
-    public static JToolTip currentTooltip() {
+    private static JToolTip currentTooltip() {
         try {
             JToolTip tip = (JToolTip) MapViewTitleTestSupport.field(NodeTooltipManager.getSharedInstance(), "tip");
             return tip != null && tip.isShowing() ? tip : null;
@@ -123,7 +112,7 @@ public final class TooltipTestSupport {
         }
     }
 
-    static void await(BooleanSupplier condition) {
+    private static void await(BooleanSupplier condition) {
         long end = System.nanoTime() + 4_000_000_000L;
         while (!condition.getAsBoolean() && System.nanoTime() < end)
             processEvents(20);
