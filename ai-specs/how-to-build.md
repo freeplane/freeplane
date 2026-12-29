@@ -36,13 +36,14 @@ executable `geckodriver` on your `PATH`. From the repository root, run:
 gradle :freeplane_plugin_svg:browserTest
 ```
 
-The eight workflows cover folding and zoom, search, links between moved
-exports, rich notes, connector and summary redraws, selectable text and
-clipped glyphs, synthetic emphasis, and static SVG font subsetting.
-Each uses a fresh Firefox session. To run just the search workflow, for
-example:
+The six workflows cover folding and zoom, search, links between moved
+exports, rich notes, connector and summary redraws, and selectable text.
+Each uses a fresh Firefox session. The text workflow checks synthetic
+emphasis, font subsetting and clipped glyphs in both static SVG and
+dynamic HTML. To run just the text or search workflow:
 
 ```sh
+gradle :freeplane_plugin_svg:browserTest --tests "*DynamicSvgBrowserTest.readsTextAndSharedGlyphsLocally"
 gradle :freeplane_plugin_svg:browserTest --tests "*DynamicSvgBrowserTest.findsAndRevealsFoldedMatches"
 ```
 

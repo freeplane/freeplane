@@ -32,6 +32,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executor;
+import java.util.function.Supplier;
 
 import javax.swing.SwingUtilities;
 import javax.xml.stream.XMLStreamException;
@@ -60,13 +61,15 @@ import org.w3c.dom.Element;
 class ExportPdf extends ExportVectorGraphic {
     static final String PDF_CONVERT_TEXT_TO_SHAPES = "org.freeplane.plugin.svg.export.pdf.convert_text_to_shapes";
     private final Executor worker;
+    private final Supplier<SvgExportFonts> discoverFonts;
 
     public ExportPdf() {
-        this(task -> new Thread(task, "PDF export").start());
+        this(task -> new Thread(task, "PDF export").start(), SvgExportFonts::discover);
     }
 
-    ExportPdf(Executor worker) {
+    ExportPdf(Executor worker, Supplier<SvgExportFonts> discoverFonts) {
         this.worker = worker;
+        this.discoverFonts = discoverFonts;
     }
 
     @Override
@@ -81,8 +84,13 @@ class ExportPdf extends ExportVectorGraphic {
         try {
             ResourceController resources = ResourceController.getResourceController();
             boolean shapes = resources.getBooleanProperty(PDF_CONVERT_TEXT_TO_SHAPES);
-            String replacement = shapes ? "" : resources.getProperty(SvgExportText.REPLACEMENT_FONT, "");
-            SvgExportText text = SvgExportText.forPdf(shapes, replacement);
+            SvgExportText text;
+            if (shapes)
+                text = SvgExportText.forPdfShapes();
+            else {
+                String replacement = resources.getProperty(SvgExportText.REPLACEMENT_FONT, "");
+                text = SvgExportText.forPdf(discoverFonts.get(), replacement);
+            }
             Document document = capture(view, text);
             Map<String, Face> faces = text.fontFaces();
             Path destination = chosenFile.toPath().toAbsolutePath();

@@ -50,9 +50,12 @@ final class SvgExportText {
         this(fonts, replacementFamily, false);
     }
 
-    static SvgExportText forPdf(boolean shapes, String replacementFamily) {
-        return shapes ? new SvgExportText(null, "", true)
-                : new SvgExportText(SvgExportFonts.discover(), replacementFamily, true);
+    static SvgExportText forPdf(SvgExportFonts fonts, String replacementFamily) {
+        return new SvgExportText(fonts, replacementFamily, true);
+    }
+
+    static SvgExportText forPdfShapes() {
+        return new SvgExportText(null, "", true);
     }
 
     private SvgExportText(SvgExportFonts fonts, String replacementFamily, boolean pdf) {

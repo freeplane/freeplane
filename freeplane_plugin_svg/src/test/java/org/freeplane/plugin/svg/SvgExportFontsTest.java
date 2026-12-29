@@ -462,6 +462,18 @@ public class SvgExportFontsTest {
     }
 
     @Test
+    public void keepsOnlyDisplayablePdfRunsSelectable() throws Exception {
+        SvgExportText uut = SvgExportText.forPdf(catalog("gentium.ttf", gentium), font.getFamily());
+        Font original = uut.resolve(font);
+        Font replacement = uut.resolve(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
+
+        for (Font resolved : Arrays.asList(original, replacement)) {
+            assertThat(uut.canExportAsText(resolved, "alpha")).isTrue();
+            assertThat(uut.canExportAsText(resolved, "aQa")).isFalse();
+        }
+    }
+
+    @Test
     public void usesAutomaticLookupByDefault() throws Exception {
         Path file = Paths.get(fontFile("gentium.ttf", gentium));
         List<URI> runtimeFiles = runtimeFonts();
@@ -500,7 +512,11 @@ public class SvgExportFontsTest {
         for (Optional<Path> result : Arrays.asList(Optional.of(file), Optional.<Path>empty())) {
             SvgExportFonts fonts = new SvgExportFonts(Collections.singleton(font),
                     () -> { throw new AssertionError("Unexpected directory search"); }, f -> result, () -> "JAVA");
-            assertThat(fonts.findOriginal(font) != null).isEqualTo(result.isPresent());
+            SvgExportFonts.Face face = fonts.findOriginal(font);
+            if (result.isPresent())
+                assertThat(face.bytes).isEqualTo(gentium);
+            else
+                assertThat(face).isNull();
             assertThat(fonts.findReplacement(font.getFamily(), Font.PLAIN) != null).isEqualTo(result.isPresent());
             assertThat(fonts.replacementFamilies().contains(font.getFamily())).isEqualTo(result.isPresent());
         }

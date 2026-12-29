@@ -245,7 +245,7 @@ public class SvgReplacementFontPropertyTest {
                     Font logical = new Font(Font.SANS_SERIF, Font.PLAIN, 12);
                     assertThat(SvgExportText.fromPreferences(saved).resolve(logical).getPSName()).isEqualTo(font.getPSName());
 
-                    assertThat(SvgExportText.forPdf(false, saved.getProperty(SvgExportText.REPLACEMENT_FONT, ""))
+                    assertThat(SvgExportText.forPdf(SvgExportFonts.discover(), saved.getProperty(SvgExportText.REPLACEMENT_FONT, ""))
                             .resolve(logical).getPSName()).isEqualTo(font.getPSName());
                     ((JComboBox<?>) reopened.getValueComponent()).setSelectedIndex(0);
                     assertThat(reopenedPreferences.save(saved)).isTrue();
@@ -255,7 +255,7 @@ public class SvgReplacementFontPropertyTest {
                     new HeadlessPreferences(clearedControl);
                     assertThat(clearedControl.getValue()).isEmpty();
                     assertThat(SvgExportText.fromPreferences(cleared).resolve(logical)).isSameAs(logical);
-                    assertThat(SvgExportText.forPdf(false, cleared.getProperty(SvgExportText.REPLACEMENT_FONT, ""))
+                    assertThat(SvgExportText.forPdf(SvgExportFonts.discover(), cleared.getProperty(SvgExportText.REPLACEMENT_FONT, ""))
                             .resolve(logical)).isSameAs(logical);
                 }
                 return null;

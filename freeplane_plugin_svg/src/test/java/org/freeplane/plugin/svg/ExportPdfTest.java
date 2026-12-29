@@ -93,7 +93,12 @@ public class ExportPdfTest {
 
     private final List<Exception> errors = new ArrayList<>();
     private final List<Runnable> jobs = new ArrayList<>();
-    private final ExportPdf exporter = new ExportPdf(jobs::add) {
+    private SvgExportFonts availableFonts;
+    private final ExportPdf exporter = new ExportPdf(jobs::add, () -> {
+        if (availableFonts == null)
+            throw new AssertionError("Unexpected font discovery");
+        return availableFonts;
+    }) {
         @Override
         void report(Exception failure) {
             assertThat(EventQueue.isDispatchThread()).isTrue();
@@ -117,14 +122,11 @@ public class ExportPdfTest {
 
     private void capture(DynamicSvgTestMap map, SvgExportFonts catalog) throws Exception {
         map.onEdt(() -> {
-            try (MockedStatic<SvgExportFonts> fonts = mockStatic(SvgExportFonts.class, call -> {
-                if (!call.getMethod().getName().equals("discover"))
-                    return call.callRealMethod();
-                if (catalog == null)
-                    throw new AssertionError("Unexpected font discovery");
-                return catalog;
-            })) {
+            availableFonts = catalog;
+            try {
                 exporter.export(Collections.singletonList(map.model.getRootNode()), pdf().toFile());
+            } finally {
+                availableFonts = null;
             }
             return null;
         });
@@ -230,6 +232,7 @@ public class ExportPdfTest {
         List<URI> files = new ArrayList<>();
         DirectoryFontFileLocator.addDirectories(files, "Windows 11", null, null, key -> data.toString());
         try (DynamicSvgTestMap map = new DynamicSvgTestMap()) {
+            when(map.resources.getProperty(SvgTextOutput.PROPERTY)).thenReturn(SvgTextOutput.USE_INSTALLED_FONTS.name());
             label(map, font(file), "alpha2998", 200);
             capture(map, new SvgExportFonts(files, Collections.singleton(font(file))));
             assertThat(pdf()).doesNotExist();
@@ -241,26 +244,27 @@ public class ExportPdfTest {
     }
 
     @Test
-    public void embedsTheSameFaceAcrossLookupModes() throws Exception {
+    public void embedsOnAutomaticFallbackButOutlinesOnJavaOnlyMiss() throws Exception {
         Path file = fixture("gentium-subset.ttf");
         Font font = font(file);
         try (DynamicSvgTestMap map = new DynamicSvgTestMap()) {
             label(map, font, "alpha", 120);
-            for (String mode : new String[]{"DIRECTORY", "JAVA", "AUTO"}) {
-                for (Optional<Path> direct : Arrays.asList(Optional.of(file), Optional.<Path>empty())) {
-                    SvgExportFonts fonts = new SvgExportFonts(Collections.singleton(font),
-                            () -> Collections.singleton(file.toUri()), f -> direct, () -> mode);
-                    capture(map, fonts);
-                    finish(map);
-                    try (PDDocument result = result()) {
-                        Labels labels = new Labels(result);
-                        if ("JAVA".equals(mode) && !direct.isPresent()) {
-                            assertThat(labels.positions).isEmpty();
-                            assertHasArtwork(result);
-                        } else
-                            labels.assertUses("alpha", file);
-                    }
-                }
+            SvgExportFonts automatic = new SvgExportFonts(Collections.singleton(font),
+                    () -> Collections.singleton(file.toUri()), f -> Optional.empty(), () -> "AUTO");
+            capture(map, automatic);
+            finish(map);
+            try (PDDocument result = result()) {
+                new Labels(result).assertUses("alpha", file);
+            }
+
+            SvgExportFonts javaOnly = new SvgExportFonts(Collections.singleton(font),
+                    () -> Collections.singleton(file.toUri()), f -> Optional.empty(), () -> "JAVA");
+            capture(map, javaOnly);
+            finish(map);
+            try (PDDocument result = result()) {
+                assertThat(new Labels(result).positions).isEmpty();
+                assertThat(result.getPage(0).getResources().getFontNames()).isEmpty();
+                assertHasArtwork(result);
             }
         }
     }
@@ -311,30 +315,25 @@ public class ExportPdfTest {
         Path italic = fixture("Inter-Italic.otf");
         Path gentium = fixture("gentium-subset.ttf");
         requireFullEmbedding(gentium);
-        try (DynamicSvgTestMap map = new DynamicSvgTestMap();
-                MockedStatic<SvgExportFonts> fonts = SvgExportFontLayoutTest.fontDiscovery(
-                        regular.toUri(), italic.toUri(), gentium.toUri())) {
-            when(map.resources.getProperty(SvgTextOutput.PROPERTY)).thenReturn(SvgTextOutput.USE_INSTALLED_FONTS.name());
-            exportStyledLabels(regular, italic, gentium);
-            try (PDDocument result = result()) {
-                assertThat(result.getPage(0).getMediaBox().getWidth()).isCloseTo(240 / UITools.FONT_SCALE_FACTOR, within(1f));
-                Labels labels = new Labels(result);
-                labels.assertUses("Regular", regular);
-                labels.assertUses("Italic", italic);
-                labels.assertUses("alpha", gentium);
-                BufferedImage image = new PDFRenderer(result).renderImage(0, UITools.FONT_SCALE_FACTOR);
-                for (int baseline : new int[]{28, 62, 96})
-                    assertThat(ink(image, baseline)).isGreaterThan(50);
+        exportStyledLabels(regular, italic, gentium);
+        try (PDDocument result = result()) {
+            assertThat(result.getPage(0).getMediaBox().getWidth()).isCloseTo(240 / UITools.FONT_SCALE_FACTOR, within(1f));
+            Labels labels = new Labels(result);
+            labels.assertUses("Regular", regular);
+            labels.assertUses("Italic", italic);
+            labels.assertUses("alpha", gentium);
+            BufferedImage image = new PDFRenderer(result).renderImage(0, UITools.FONT_SCALE_FACTOR);
+            for (int baseline : new int[]{28, 62, 96})
+                assertThat(ink(image, baseline)).isGreaterThan(50);
 
-                requireFullEmbedding(regular);
-                requireFullEmbedding(italic);
-                exportStyledLabels(regular, italic, gentium);
-                try (PDDocument full = result()) {
-                    Labels reference = new Labels(full);
-                    reference.assertUses("Regular", regular);
-                    reference.assertUses("Italic", italic);
-                    assertSameArtwork(full, result);
-                }
+            requireFullEmbedding(regular);
+            requireFullEmbedding(italic);
+            exportStyledLabels(regular, italic, gentium);
+            try (PDDocument full = result()) {
+                Labels reference = new Labels(full);
+                reference.assertUses("Regular", regular);
+                reference.assertUses("Italic", italic);
+                assertSameArtwork(full, result);
             }
         }
     }
@@ -344,7 +343,9 @@ public class ExportPdfTest {
     }
 
     private void exportStyledLabels(Path regular, Path italic, Path gentium) throws Exception {
-        SvgExportText text = SvgExportText.forPdf(false, "");
+        SvgExportFonts fonts = new SvgExportFonts(Arrays.asList(regular.toUri(), italic.toUri(), gentium.toUri()),
+                Arrays.asList(font(regular), font(italic), font(gentium)));
+        SvgExportText text = SvgExportText.forPdf(fonts, "");
         ExportPdf uut = new ExportPdf();
         SVGGraphics2D g = uut.createSVGGraphics2D(new Dimension(240, 120), text);
         draw(g, text, regular, Font.PLAIN, "Regular", 28);
@@ -391,25 +392,22 @@ public class ExportPdfTest {
     @Test
     public void outlinesIneligibleFontsWhenNoReplacementIsSelected() throws Exception {
         Path file = fixture("gentium-subset.ttf");
-        try (DynamicSvgTestMap map = new DynamicSvgTestMap();
-                MockedStatic<SvgExportFonts> fonts = SvgExportFontLayoutTest.fontDiscovery(file.toUri())) {
-            SvgExportText text = SvgExportText.forPdf(false, "");
-            SVGGraphics2D g = exporter.createSVGGraphics2D(new Dimension(240, 120), text);
-            g.setColor(Color.BLACK);
-            g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 18));
-            g.drawString("logical", 10, 28);
-            g.setFont(font(file).deriveFont(Font.BOLD));
-            g.drawString("beta", 10, 62);
-            draw(g, text, file, Font.PLAIN, "alpha", 96);
-            publish(exporter, pdf(), g, text);
-            try (PDDocument result = result()) {
-                Labels labels = new Labels(result);
-                assertThat(labels.extracted.split("\\R")).containsExactly("beta", "alpha");
-                labels.assertOnlyProgram(Files.readAllBytes(file));
-                BufferedImage image = new PDFRenderer(result).renderImage(0, UITools.FONT_SCALE_FACTOR);
-                assertThat(ink(image, 28)).isGreaterThan(50);
-                assertThat(ink(image, 62)).isGreaterThan(50);
-            }
+        SvgExportText text = SvgExportText.forPdf(catalog(file), "");
+        SVGGraphics2D g = exporter.createSVGGraphics2D(new Dimension(240, 120), text);
+        g.setColor(Color.BLACK);
+        g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 18));
+        g.drawString("logical", 10, 28);
+        g.setFont(font(file).deriveFont(Font.BOLD));
+        g.drawString("beta", 10, 62);
+        draw(g, text, file, Font.PLAIN, "alpha", 96);
+        publish(exporter, pdf(), g, text);
+        try (PDDocument result = result()) {
+            Labels labels = new Labels(result);
+            assertThat(labels.extracted.split("\\R")).containsExactly("beta", "alpha");
+            labels.assertOnlyProgram(Files.readAllBytes(file));
+            BufferedImage image = new PDFRenderer(result).renderImage(0, UITools.FONT_SCALE_FACTOR);
+            assertThat(ink(image, 28)).isGreaterThan(50);
+            assertThat(ink(image, 62)).isGreaterThan(50);
         }
     }
 
@@ -423,11 +421,7 @@ public class ExportPdfTest {
             Font plain = expected.font().deriveFont(18f);
             SvgExportFonts catalog = new SvgExportFonts(Arrays.asList(file.toUri(), replacement.toUri()),
                     Arrays.asList(plain, font(replacement)));
-            SvgExportText text;
-            try (MockedStatic<SvgExportFonts> fonts = mockStatic(SvgExportFonts.class,
-                    call -> "discover".equals(call.getMethod().getName()) ? catalog : call.callRealMethod())) {
-                text = SvgExportText.forPdf(false, font(replacement).getFamily());
-            }
+            SvgExportText text = SvgExportText.forPdf(catalog, font(replacement).getFamily());
             ExportPdf uut = new ExportPdf();
             SVGGraphics2D g = uut.createSVGGraphics2D(new Dimension(240, 100), text);
             g.setColor(Color.BLACK);
@@ -467,17 +461,15 @@ public class ExportPdfTest {
 
     private PDDocument syntheticLabels(FontFixture fixture) throws Exception {
         Path file = writeFace(fixture);
-        try (MockedStatic<SvgExportFonts> fonts = SvgExportFontLayoutTest.fontDiscovery(file.toUri())) {
-            ExportPdf uut = new ExportPdf();
-            SvgExportText text = SvgExportText.forPdf(false, "");
-            SVGGraphics2D g = uut.createSVGGraphics2D(new Dimension(240, 220), text);
-            g.setColor(Color.BLACK);
-            for (int style : new int[]{Font.PLAIN, Font.BOLD, Font.ITALIC, Font.BOLD | Font.ITALIC}) {
-                g.setFont(text.resolve(font(file).deriveFont(style, 32f)));
-                g.drawString("l alpha", 10, 40 + 50 * style);
-            }
-            publish(uut, pdf(), g, text);
+        ExportPdf uut = new ExportPdf();
+        SvgExportText text = SvgExportText.forPdf(catalog(file), "");
+        SVGGraphics2D g = uut.createSVGGraphics2D(new Dimension(240, 220), text);
+        g.setColor(Color.BLACK);
+        for (int style : new int[]{Font.PLAIN, Font.BOLD, Font.ITALIC, Font.BOLD | Font.ITALIC}) {
+            g.setFont(text.resolve(font(file).deriveFont(style, 32f)));
+            g.drawString("l alpha", 10, 40 + 50 * style);
         }
+        publish(uut, pdf(), g, text);
         PDDocument document = result();
         Labels labels = new Labels(document);
         assertThat(labels.extracted.split("\\R")).containsExactly("l alpha", "l alpha", "l alpha", "l alpha");
@@ -506,28 +498,25 @@ public class ExportPdfTest {
     @Test
     public void outlinesARunThatTheSelectedFaceCannotDisplay() throws Exception {
         Path file = fixture("gentium-subset.ttf");
-        try (DynamicSvgTestMap map = new DynamicSvgTestMap();
-                MockedStatic<SvgExportFonts> fonts = SvgExportFontLayoutTest.fontDiscovery(file.toUri())) {
-            SvgExportText text = SvgExportText.forPdf(false, font(file).getFamily());
-            SVGGraphics2D g = exporter.createSVGGraphics2D(new Dimension(240, 120), text);
-            Font original = text.resolve(font(file));
-            Font replacement = text.resolve(new Font(Font.SERIF, Font.PLAIN, 18));
-            assertThat(original.canDisplay('Q')).isFalse();
-            g.setColor(Color.BLACK);
-            g.setFont(original);
-            g.drawString("aQa", 10, 28);
-            AttributedString mixed = new AttributedString("bQbalpha");
-            mixed.addAttribute(TextAttribute.FONT, replacement, 0, 3);
-            mixed.addAttribute(TextAttribute.FONT, original.deriveFont(16f), 3, 8);
-            g.drawString(mixed.getIterator(), 10, 62);
-            publish(exporter, pdf(), g, text);
-            try (PDDocument result = result()) {
-                Labels labels = new Labels(result);
-                assertThat(labels.extracted.trim()).isEqualTo("alpha");
-                labels.assertUses("alpha", file);
-                assertThat(labels.positions.get(0).getX()).isGreaterThan(10 / UITools.FONT_SCALE_FACTOR);
-                assertThat(ink(new PDFRenderer(result).renderImage(0, UITools.FONT_SCALE_FACTOR), 28)).isGreaterThan(20);
-            }
+        SvgExportText text = SvgExportText.forPdf(catalog(file), font(file).getFamily());
+        SVGGraphics2D g = exporter.createSVGGraphics2D(new Dimension(240, 120), text);
+        Font original = text.resolve(font(file));
+        Font replacement = text.resolve(new Font(Font.SERIF, Font.PLAIN, 18));
+        assertThat(original.canDisplay('Q')).isFalse();
+        g.setColor(Color.BLACK);
+        g.setFont(original);
+        g.drawString("aQa", 10, 28);
+        AttributedString mixed = new AttributedString("bQbalpha");
+        mixed.addAttribute(TextAttribute.FONT, replacement, 0, 3);
+        mixed.addAttribute(TextAttribute.FONT, original.deriveFont(16f), 3, 8);
+        g.drawString(mixed.getIterator(), 10, 62);
+        publish(exporter, pdf(), g, text);
+        try (PDDocument result = result()) {
+            Labels labels = new Labels(result);
+            assertThat(labels.extracted.trim()).isEqualTo("alpha");
+            labels.assertUses("alpha", file);
+            assertThat(labels.positions.get(0).getX()).isGreaterThan(10 / UITools.FONT_SCALE_FACTOR);
+            assertThat(ink(new PDFRenderer(result).renderImage(0, UITools.FONT_SCALE_FACTOR), 28)).isGreaterThan(20);
         }
     }
 
@@ -537,15 +526,13 @@ public class ExportPdfTest {
         try (DynamicSvgTestMap map = new DynamicSvgTestMap()) {
             when(map.resources.getBooleanProperty(ExportPdf.PDF_CONVERT_TEXT_TO_SHAPES)).thenReturn(true);
             label(map, font(file), "<html>alpha<br>beta</html>", 120);
-            for (String saved : new String[]{font(file).getFamily(), "Unavailable"}) {
-                when(map.resources.getProperty(SvgExportText.REPLACEMENT_FONT, "")).thenReturn(saved);
-                capture(map, null);
-                finish(map);
-                try (PDDocument result = result()) {
-                    assertThat(new Labels(result).positions).isEmpty();
-                    assertThat(result.getPage(0).getResources().getFontNames()).isEmpty();
-                    assertHasArtwork(result);
-                }
+            when(map.resources.getProperty(SvgExportText.REPLACEMENT_FONT, "")).thenReturn(font(file).getFamily());
+            capture(map, null);
+            finish(map);
+            try (PDDocument result = result()) {
+                assertThat(new Labels(result).positions).isEmpty();
+                assertThat(result.getPage(0).getResources().getFontNames()).isEmpty();
+                assertHasArtwork(result);
             }
         }
     }
@@ -589,7 +576,7 @@ public class ExportPdfTest {
     @Test
     public void stopsPdfCaptureWhenAnEmptyOutlinePaintsPixels() throws Exception {
         try (DynamicSvgTestMap map = new DynamicSvgTestMap()) {
-            SVGGraphics2D g = exporter.createSVGGraphics2D(new Dimension(120, 80), SvgExportText.forPdf(true, ""));
+            SVGGraphics2D g = exporter.createSVGGraphics2D(new Dimension(120, 80), SvgExportText.forPdfShapes());
             try {
                 Font font = TestFonts.gentium(24f);
                 g.drawGlyphVector(font.createGlyphVector(g.getFontRenderContext(), " "), 10, 55);

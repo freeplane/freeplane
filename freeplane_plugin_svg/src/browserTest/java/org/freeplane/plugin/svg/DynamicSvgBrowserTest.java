@@ -707,105 +707,6 @@ public class DynamicSvgBrowserTest {
     }
 
     @Test
-    public void keepsSyntheticEmphasisSelectableInBothSvgExports() throws Exception {
-        Path file = Files.write(directory.resolve("regular.ttf"), DynamicSvgTestMap.gentiumBytes());
-        SvgExportFontLayoutTest.exportSyntheticSamples(directory, file);
-        for (String extension : Arrays.asList("svg", "html")) {
-            Path exported = directory.resolve("styles." + extension);
-            if ("html".equals(extension))
-                open(exported);
-            else
-                driver.get(exported.toUri().toString());
-            waitFor().until(browser -> Boolean.TRUE.equals(js(
-                    "return [...document.fonts].some(f=>f.status==='loaded' && f.family.includes('export-font-0'))")));
-            WebElement plain = styledLine(0);
-            double origin = ((Number) js("return arguments[0].getStartPositionOfChar(0).x", plain)).doubleValue();
-            double baseline = ((Number) js("return arguments[0].getStartPositionOfChar(0).y", plain)).doubleValue();
-            for (int style : new int[]{Font.PLAIN, Font.BOLD, Font.ITALIC, Font.BOLD | Font.ITALIC}) {
-                WebElement line = styledLine(style);
-                assertThat(js("const selection=getSelection(), range=document.createRange();"
-                        + "range.selectNodeContents(arguments[0]);selection.removeAllRanges();selection.addRange(range);"
-                        + "return selection.toString()", line)).isEqualTo("l alpha" + style);
-                assertThat(js("const s=getComputedStyle(arguments[0]);"
-                        + "return s.stroke!=='none' && s.stroke===s.fill && parseFloat(s.strokeWidth)>0", line))
-                        .isEqualTo((style & Font.BOLD) != 0);
-                double shear = ((Number) js("const m=arguments[0].getCTM();return m.c/m.a", line)).doubleValue();
-                assertThat(shear).isCloseTo((style & Font.ITALIC) != 0 ? -0.2125 : 0, within(0.001));
-                assertThat(((Number) js("return arguments[0].getStartPositionOfChar(0).x", line)).doubleValue())
-                        .isCloseTo(origin, within(0.01));
-                assertThat(((Number) js("return arguments[0].getStartPositionOfChar(0).y", line)).doubleValue())
-                        .isCloseTo(baseline + 48 * style, within(0.01));
-                if (style != Font.PLAIN)
-                    assertThat(js("const t=arguments[0],x=t.getAttribute('x').split(' ').map(Number);"
-                            + "return x.length===t.getNumberOfChars() && "
-                            + "x.every((p,i)=>Math.abs(t.getStartPositionOfChar(i).x-p)<0.01)", line)).isEqualTo(true);
-            }
-        }
-    }
-
-    private WebElement styledLine(int style) {
-        return (WebElement) js("return [...document.querySelectorAll('text')].find(t=>t.textContent===arguments[0])",
-                "l alpha" + style);
-    }
-
-    @Test
-    public void keepsStaticSvgTextAlignedWithTheFullFontExport() throws Exception {
-        byte[] fullFont = DynamicSvgTestMap.gentiumBytes();
-        Font font = Font.createFont(Font.TRUETYPE_FONT, new ByteArrayInputStream(fullFont)).deriveFont(20f);
-        Path file = Files.write(temporary.newFile("layout-gentium.ttf").toPath(), fullFont);
-        Path smaller = directory.resolve("subset-font.svg");
-        try (DynamicSvgTestMap exportMap = new DynamicSvgTestMap()) {
-            NodeModel root = exportMap.model.getRootNode();
-            root.setUserObject("<html>alpha beta<br>beta alpha</html>");
-            when(exportMap.resources.getProperty(SvgTextOutput.PROPERTY)).thenReturn(SvgTextOutput.EMBED_FONTS.name());
-            when(exportMap.resources.getProperty(SvgExportText.REPLACEMENT_FONT, "")).thenReturn(font.getFamily());
-            List<String> errors = new ArrayList<>();
-            exportMap.onEdt(() -> {
-                exportMap.attach();
-                exportMap.configureLabel(root, font, 180);
-                try (MockedStatic<SvgExportFonts> fonts = SvgExportFontLayoutTest.fontDiscovery(file.toUri());
-                        MockedStatic<UITools> dialogs = SvgExportFontLayoutTest.errorMessages(errors)) {
-                    new ExportSvg().export(Collections.singletonList(root), smaller.toFile());
-                }
-                return null;
-            });
-            assertThat(errors).isEmpty();
-        }
-
-        String svg = new String(Files.readAllBytes(smaller), StandardCharsets.UTF_8);
-        Matcher data = Pattern.compile("data:font/ttf;base64,([^)]+)").matcher(svg);
-        assertThat(data.find()).as("Embedded TrueType font in %s", smaller).isTrue();
-        assertThat(Base64.getDecoder().decode(data.group(1)).length).isLessThan(fullFont.length);
-        String control = svg.substring(0, data.start(1)) + Base64.getEncoder().encodeToString(fullFont)
-                + svg.substring(data.end(1));
-        Path full = Files.write(directory.resolve("full-font.svg"), control.getBytes(StandardCharsets.UTF_8));
-        assertThat(Files.size(smaller)).isLessThan(Files.size(full));
-
-        List<?> fullGeometry = staticTextGeometry(full);
-        assertThat(staticTextGeometry(smaller)).isEqualTo(fullGeometry);
-    }
-
-    private List<?> staticTextGeometry(Path svg) {
-        driver.get(svg.toUri().toString());
-        waitFor().until(browser -> Boolean.TRUE.equals(js("return [...document.fonts].some(f => f.family.includes('export-font-0') && f.status === 'loaded')")));
-        assertThat(driver.findElements(By.cssSelector("text")))
-                .extracting(element -> element.getDomProperty("textContent"))
-                .containsExactly("alpha beta", " ", "beta alpha");
-        assertThat(js("const line = document.querySelector('text'); line.selectSubString(0, line.getNumberOfChars());"
-                + "return getSelection().toString()")).isEqualTo("alpha beta");
-        return (List<?>) js("const node = document.documentElement.getBoundingClientRect();"
-                + "const point = p => [p.x,p.y]; const box = b => [b.x,b.y,b.width,b.height];"
-                + "return [...document.querySelectorAll('text')].map(t=>{"
-                + " const b = t.getBoundingClientRect();"
-                + " const exceedsBounds = b.left < node.left || b.top < node.top || b.right > node.right || b.bottom > node.bottom;"
-                + " if (t.textContent.trim() && exceedsBounds)"
-                + "   throw Error('Text exceeds node bounds: ' + JSON.stringify([t.textContent,box(b),box(node)]));"
-                + " const glyphs = Array.from({length:t.getNumberOfChars()}, (_,i)=>["
-                + " point(t.getStartPositionOfChar(i)),point(t.getEndPositionOfChar(i)),box(t.getExtentOfChar(i))]);"
-                + " return [t.textContent,t.getComputedTextLength(),box(b),glyphs]; });");
-    }
-
-    @Test
     public void readsTextAndSharedGlyphsLocally() throws Exception {
         byte[] fullFont = DynamicSvgTestMap.gentiumBytes();
         Font font = Font.createFont(Font.TRUETYPE_FONT, new ByteArrayInputStream(fullFont)).deriveFont(20f);
@@ -835,54 +736,131 @@ public class DynamicSvgBrowserTest {
         open(html);
         assertSelectableText(html, font, true);
         assertLocalRendering();
+
+        SvgExportFontLayoutTest.exportSyntheticSamples(directory, file);
+        driver.get(directory.resolve("styles.svg").toUri().toString());
+        assertSyntheticEmphasis();
+        open(directory.resolve("styles.html"));
+        assertSyntheticEmphasis();
+        assertLocalRendering();
+
         compareMultilineText(file, font, fullFont);
         compareClippedGlyphs();
     }
 
+    private void awaitEmbeddedFont() {
+        waitFor().withMessage("Loading embedded font in " + driver.getCurrentUrl()).until(browser ->
+                Boolean.TRUE.equals(js("return [...document.fonts].some(f => f.family.includes('export-font-0') && f.status === 'loaded')")));
+    }
+
+    private void assertSyntheticEmphasis() {
+        awaitEmbeddedFont();
+        WebElement plain = styledLine(Font.PLAIN);
+        double origin = ((Number) js("return arguments[0].getStartPositionOfChar(0).x", plain)).doubleValue();
+        double baseline = ((Number) js("return arguments[0].getStartPositionOfChar(0).y", plain)).doubleValue();
+        for (int style : new int[]{Font.PLAIN, Font.BOLD, Font.ITALIC, Font.BOLD | Font.ITALIC}) {
+            WebElement line = styledLine(style);
+            String sample = driver.getCurrentUrl() + " style " + style;
+            assertThat(js("const selection=getSelection(), range=document.createRange();"
+                    + "range.selectNodeContents(arguments[0]);selection.removeAllRanges();selection.addRange(range);"
+                    + "return selection.toString()", line)).as(sample).isEqualTo("l alpha" + style);
+            assertThat(js("const s=getComputedStyle(arguments[0]);"
+                    + "return s.stroke!=='none' && s.stroke===s.fill && parseFloat(s.strokeWidth)>0", line))
+                    .as(sample).isEqualTo((style & Font.BOLD) != 0);
+            double shear = ((Number) js("const m=arguments[0].getCTM();return m.c/m.a", line)).doubleValue();
+            assertThat(shear).as(sample).isCloseTo((style & Font.ITALIC) != 0 ? -0.2125 : 0, within(0.001));
+            assertThat(((Number) js("return arguments[0].getStartPositionOfChar(0).x", line)).doubleValue())
+                    .as(sample).isCloseTo(origin, within(0.01));
+            assertThat(((Number) js("return arguments[0].getStartPositionOfChar(0).y", line)).doubleValue())
+                    .as(sample).isCloseTo(baseline + 48 * style, within(0.01));
+            if (style != Font.PLAIN)
+                assertThat(js("const t=arguments[0],x=t.getAttribute('x').split(' ').map(Number);"
+                        + "return x.length===t.getNumberOfChars() && "
+                        + "x.every((p,i)=>Math.abs(t.getStartPositionOfChar(i).x-p)<0.01)", line)).as(sample).isEqualTo(true);
+        }
+    }
+
+    private WebElement styledLine(int style) {
+        WebElement line = (WebElement) js("return [...document.querySelectorAll('text')].find(t=>t.textContent===arguments[0])",
+                "l alpha" + style);
+        assertThat(line).as("%s style %s", driver.getCurrentUrl(), style).isNotNull();
+        return line;
+    }
+
     private void compareMultilineText(Path file, Font font, byte[] fullFont) throws Exception {
-        Path smaller = directory.resolve("subset.html");
+        Path svg = directory.resolve("subset-font.svg");
+        Path html = directory.resolve("subset.html");
+        DynamicSvgDocument subset;
         try (DynamicSvgTestMap map = new DynamicSvgTestMap()) {
             NodeModel root = map.model.getRootNode();
             root.setUserObject("<html>alpha beta<br>beta alpha</html>");
-            DynamicSvgDocument subset = map.onEdt(() -> {
+            when(map.resources.getProperty(SvgTextOutput.PROPERTY)).thenReturn(SvgTextOutput.EMBED_FONTS.name());
+            when(map.resources.getProperty(SvgExportText.REPLACEMENT_FONT, "")).thenReturn(font.getFamily());
+            subset = map.onEdt(() -> {
                 map.attach();
                 map.configureLabel(root, font, 180);
-                SvgExportText text = new SvgExportText(new SvgExportFonts(Collections.singleton(file.toUri()), Collections.singleton(font)), font.getFamily());
-                return new ExportDynamicSvg().capture(map.view, text, smaller);
+                SvgExportFonts fonts = new SvgExportFonts(Collections.singleton(file.toUri()), Collections.singleton(font));
+                return new ExportDynamicSvg().capture(map.view, new SvgExportText(fonts, font.getFamily()), html);
             });
-            JsonObject subsetFace = subset.manifest.getAsJsonArray("fontFaces").get(0).getAsJsonObject();
-            assertThat(Base64.getDecoder().decode(subsetFace.get("data").getAsString()).length)
-                    .isLessThan(fullFont.length);
-            DynamicSvgDocument original = new DynamicSvgDocument(subset.title, subset.manifest);
-            original.manifest.getAsJsonArray("fontFaces").get(0).getAsJsonObject()
-                    .addProperty("data", Base64.getEncoder().encodeToString(fullFont));
-            Path full = directory.resolve("full-font.html");
-            original.write(full);
-            subset.write(smaller);
-            assertThat(Files.size(smaller)).isLessThan(Files.size(full));
-
-            open(full);
-            assertThat(driver.findElements(By.cssSelector("#nodes .artwork text")))
-                    .extracting(element -> element.getDomProperty("textContent"))
-                    .containsExactly("alpha beta", " ", "beta alpha");
-            List<?> fullGeometry = embeddedTextGeometry();
-            assertThat(embeddedTextSelection()).contains("pha be");
-            assertLocalRendering();
-
-            open(smaller);
-            assertThat(embeddedTextGeometry()).isEqualTo(fullGeometry);
-            assertThat(embeddedTextSelection()).contains("pha be");
-            assertLocalRendering();
-
-            Path fallback = directory.resolve("fallback.html");
-            subsetFace.addProperty("data", "AQIDBA==");
-            subset.write(fallback);
-            open(fallback);
-            assertThat(driver.findElement(By.id("status")).getText()).contains("Font embedding incomplete");
-            driver.findElement(By.id("zoom-in")).click();
-            assertThat(driver.findElement(By.cssSelector("#nodes text")).getText()).contains("alpha beta");
-            assertLocalRendering();
+            exportArtwork(map, new ExportSvg(), svg, file.toUri());
         }
+        compareStaticText(svg, fullFont);
+        compareDynamicText(html, subset, fullFont);
+    }
+
+    private void compareStaticText(Path smaller, byte[] fullFont) throws Exception {
+        String svg = new String(Files.readAllBytes(smaller), StandardCharsets.UTF_8);
+        Matcher data = Pattern.compile("data:font/ttf;base64,([^)]+)").matcher(svg);
+        assertThat(data.find()).as("Embedded TrueType font in %s", smaller).isTrue();
+        assertThat(Base64.getDecoder().decode(data.group(1)).length).isLessThan(fullFont.length);
+        String control = svg.substring(0, data.start(1)) + Base64.getEncoder().encodeToString(fullFont)
+                + svg.substring(data.end(1));
+        Path full = Files.write(directory.resolve("full-font.svg"), control.getBytes(StandardCharsets.UTF_8));
+        assertThat(Files.size(smaller)).isLessThan(Files.size(full));
+
+        List<?> fullGeometry = staticTextGeometry(full);
+        assertThat(staticTextGeometry(smaller)).as("Static SVG text geometry").isEqualTo(fullGeometry);
+    }
+
+    private List<?> staticTextGeometry(Path svg) {
+        driver.get(svg.toUri().toString());
+        List<?> geometry = textGeometry("text");
+        assertThat(js("const line = document.querySelector('text'); line.selectSubString(0, line.getNumberOfChars());"
+                + "return getSelection().toString()")).as("Selection in %s", svg).isEqualTo("alpha beta");
+        return geometry;
+    }
+
+    private void compareDynamicText(Path smaller, DynamicSvgDocument subset, byte[] fullFont) throws Exception {
+        JsonObject subsetFace = subset.manifest.getAsJsonArray("fontFaces").get(0).getAsJsonObject();
+        assertThat(Base64.getDecoder().decode(subsetFace.get("data").getAsString()).length)
+                .isLessThan(fullFont.length);
+        DynamicSvgDocument original = new DynamicSvgDocument(subset.title, subset.manifest);
+        original.manifest.getAsJsonArray("fontFaces").get(0).getAsJsonObject()
+                .addProperty("data", Base64.getEncoder().encodeToString(fullFont));
+        Path full = directory.resolve("full-font.html");
+        original.write(full);
+        subset.write(smaller);
+        assertThat(Files.size(smaller)).isLessThan(Files.size(full));
+
+        List<?> fullGeometry = dynamicTextGeometry(full);
+        assertThat(dynamicTextGeometry(smaller)).as("Dynamic SVG text geometry").isEqualTo(fullGeometry);
+
+        Path fallback = directory.resolve("fallback.html");
+        subsetFace.addProperty("data", "AQIDBA==");
+        subset.write(fallback);
+        open(fallback);
+        assertThat(driver.findElement(By.id("status")).getText()).contains("Font embedding incomplete");
+        driver.findElement(By.id("zoom-in")).click();
+        assertThat(driver.findElement(By.cssSelector("#nodes text")).getText()).contains("alpha beta");
+        assertLocalRendering();
+    }
+
+    private List<?> dynamicTextGeometry(Path html) throws Exception {
+        open(html);
+        List<?> geometry = textGeometry("#nodes .artwork text");
+        assertThat(embeddedTextSelection()).as("Selection in %s", html).contains("pha be");
+        assertLocalRendering();
+        return geometry;
     }
 
     private String embeddedTextSelection() {
@@ -916,7 +894,7 @@ public class DynamicSvgBrowserTest {
         assertThat(selectableText).as("%s: %s", exported.getFileName(), js("return [document.documentElement.localName, [...document.querySelectorAll('text')].map(e => [e.textContent, e.getAttribute('font-family')]), document.querySelectorAll('use').length, document.querySelector('parsererror')?.textContent?.slice(0, 250)]"))
                 .hasSize(1);
         WebElement selectable = selectableText.get(0);
-        waitFor().until(browser -> Boolean.TRUE.equals(js("return [...document.fonts].some(f => f.family.includes('export-font-0') && f.status === 'loaded')")));
+        awaitEmbeddedFont();
         float size = Float.parseFloat(selectable.getDomAttribute("font-size"));
         FontRenderContext context = new FontRenderContext(new AffineTransform(), true, true);
         double expected = font.deriveFont(size).getStringBounds("alpha beta", context).getWidth();
@@ -943,20 +921,30 @@ public class DynamicSvgBrowserTest {
             assertThat(viewport.getDomAttribute("transform")).isEqualTo(beforeSelection);
     }
 
-    private List<?> embeddedTextGeometry() {
-        assertThat(js("return [...document.fonts].some(f=>f.status==='loaded' && f.family.includes('export-font-0'))"))
-                .isEqualTo(true);
+    private List<?> textGeometry(String selector) {
+        awaitEmbeddedFont();
+        assertThat(driver.findElements(By.cssSelector(selector))).as("Text in %s", driver.getCurrentUrl())
+                .extracting(element -> element.getDomProperty("textContent"))
+                .containsExactly("alpha beta", " ", "beta alpha");
         return (List<?>) js("const point = p => [p.x,p.y]; const box = b => [b.x,b.y,b.width,b.height];"
-                + "return [...document.querySelectorAll('#nodes .artwork text')].map(t=>{"
+                + "const textRangeBounds = t => {"
+                + " const range = document.createRange();"
+                + " range.selectNodeContents(t);"
+                + " return range.getBoundingClientRect(); };"
+                + "return [...document.querySelectorAll(arguments[0])].map(t=>{"
                 + " const art = t.closest('.artwork');"
-                + " const text = t.getBoundingClientRect(), node = art.getBoundingClientRect();"
-                + " if (text.left < node.left || text.top < node.top || text.right > node.right || text.bottom > node.bottom)"
-                + " throw Error('Text ' + JSON.stringify(t.textContent) + ' exceeds node bounds: '"
-                + "     + JSON.stringify({text: box(text), node: box(node)}));"
+                + " const node = (art || document.documentElement).getBoundingClientRect();"
+                + " const text = art ? t.getBoundingClientRect() : textRangeBounds(t);"
+                + " const fits = text.width > 0 && text.height > 0 && text.left >= node.left && text.top >= node.top"
+                + "     && text.right <= node.right && text.bottom <= node.bottom;"
+                + " if (!fits && (art || t.textContent.trim()))"
+                + " throw Error('Text ' + JSON.stringify(t.textContent) + ' does not fit node bounds in ' + location.href"
+                + "     + ': ' + JSON.stringify({text: box(text), node: box(node)}));"
                 + " const glyphs = Array.from({length:t.getNumberOfChars()}, (_,i)=>["
                 + " point(t.getStartPositionOfChar(i)),point(t.getEndPositionOfChar(i)),box(t.getExtentOfChar(i))]);"
-                + " return [t.textContent,t.getComputedTextLength(),box(t.getBBox()),"
-                + " art.getAttribute('viewBox'),art.getAttribute('width'),art.getAttribute('height'),glyphs]; });");
+                + " const bounds = art ? [box(t.getBBox()), art.getAttribute('viewBox'),"
+                + "     art.getAttribute('width'), art.getAttribute('height')] : box(t.getBoundingClientRect());"
+                + " return [t.textContent,t.getComputedTextLength(),bounds,glyphs]; });", selector);
     }
 
     private void compareClippedGlyphs() throws Exception {
