@@ -47,7 +47,8 @@ public class TooltipHoverTest extends NodeTooltipTestSupport {
     }
 
     private void move(JComponent component, Point point) {
-        MouseEvent event = new MouseEvent(component, MouseEvent.MOUSE_MOVED, 0, 0, point.x, point.y, 0, false);
+        MouseEvent event = new MouseEvent(component, MouseEvent.MOUSE_MOVED, 0, 0, point.x, point.y,
+                point.x, point.y, 0, false, MouseEvent.NOBUTTON);
         uut.move(event, uut.displayed() != null, true);
     }
 
@@ -217,6 +218,86 @@ public class TooltipHoverTest extends NodeTooltipTestSupport {
             uut.dismiss();
             move(main, first);
             assertThat(uut.afterDelay(false, first)).isEqualTo("Note");
+        });
+    }
+
+    @Test
+    public void showsTheTooltipOfASelectedNodeWithoutTheMouse() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            uut.select(main);
+            Target selected = uut.pending();
+            assertThat(selected.isSelected()).isTrue();
+            assertThat(selected.location).isEqualTo(main.getToolTipLocation(null));
+            assertThat(uut.afterDelay(false, null)).isEqualTo("Note");
+            assertThat(uut.show(selected, bounds)).isTrue();
+            assertThat(uut.displayed()).isSameAs(selected);
+        });
+    }
+
+    @Test
+    public void ignoresTheRestingPointerAfterSelection() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            uut.select(main);
+            Target selected = uut.pending();
+            JLabel other = new JLabel();
+            move(other, first);
+            move(other, first);
+            assertThat(uut.pending()).isSameAs(selected);
+            assertThat(uut.show(selected, bounds)).isTrue();
+            move(other, first);
+            assertThat(uut.displayed()).isSameAs(selected);
+            assertThat(uut.pending()).isNull();
+        });
+    }
+
+    @Test
+    public void followsTheMouseWhenItMovesAfterSelection() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            JLabel other = new JLabel();
+            for (boolean isDisplayed : new boolean[] {false, true}) {
+                uut.select(main);
+                if (isDisplayed)
+                    assertThat(uut.show(uut.pending(), bounds)).isTrue();
+                move(other, first);
+                move(other, second);
+                assertThat(uut.displayed()).isNull();
+                assertThat(uut.pending().component).isSameAs(other);
+                assertThat(uut.pending().isSelected()).isFalse();
+            }
+        });
+    }
+
+    @Test
+    public void hoversTheSelectedNodeWhenTheMouseMovesInsideIt() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            uut.select(main);
+            move(main, first);
+            move(main, second);
+            assertThat(uut.pending().component).isSameAs(main);
+            assertThat(uut.pending().isSelected()).isFalse();
+        });
+    }
+
+    @Test
+    public void replacesThePreviousSelection() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            uut.select(main);
+            Target previous = uut.pending();
+            MainView next = otherView(node);
+            uut.select(next);
+            assertThat(uut.show(previous, bounds)).isFalse();
+            assertThat(uut.show(uut.pending(), bounds)).isTrue();
+            uut.select(main);
+            assertThat(uut.displayed()).isNull();
+            assertThat(uut.pending().component).isSameAs(main);
+        });
+    }
+
+    @Test
+    public void doesNotShowTheTooltipOfASelectedNodeWhileAMenuIsOpen() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            uut.select(main);
+            assertThat(uut.afterDelay(true, null)).isNull();
         });
     }
 }

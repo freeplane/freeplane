@@ -23,6 +23,19 @@ class TooltipHover {
             update(event);
         }
 
+        private Target(JComponent component) {
+            this.component = component;
+            location = component.getToolTipLocation(null);
+        }
+
+        boolean isSelected() {
+            return event == null;
+        }
+
+        private String text() {
+            return isSelected() ? component.getToolTipText() : component.getToolTipText(event);
+        }
+
         private void update(MouseEvent event) {
             this.event = event;
             if (component instanceof JTable) {
@@ -46,6 +59,7 @@ class TooltipHover {
 
     private Target displayed;
     private Target pending;
+    private Point restingPointer;
 
     Target displayed() {
         return displayed;
@@ -55,7 +69,15 @@ class TooltipHover {
         return pending;
     }
 
+    void select(JComponent component) {
+        dismiss();
+        restingPointer = null;
+        pending = new Target(component);
+    }
+
     void move(MouseEvent event, boolean popupShowing, boolean enabled) {
+        if (isPointerResting(event))
+            return;
         JComponent component = (JComponent) event.getComponent();
         if (displayed != null && popupShowing) {
             if (displayed.matches(event)) {
@@ -74,12 +96,21 @@ class TooltipHover {
             if (displayed.component == component)
                 return;
         }
-        else if (displayed == null && pending != null && pending.component == component) {
+        else if (displayed == null && pending != null && !pending.isSelected() && pending.component == component) {
             pending.update(event);
             return;
         }
         displayed = null;
         pending = enabled ? new Target(event) : null;
+    }
+
+    private boolean isPointerResting(MouseEvent event) {
+        Target target = displayed != null ? displayed : pending;
+        if (target == null || !target.isSelected())
+            return false;
+        if (restingPointer == null)
+            restingPointer = event.getLocationOnScreen();
+        return restingPointer.equals(event.getLocationOnScreen());
     }
 
     void leave(Component component) {
@@ -101,7 +132,7 @@ class TooltipHover {
             return null;
         if (displayed != null && (!sharesNodeContent(pending.component) || !pending.isSameCell(pointer)))
             return null;
-        return pending.component.getToolTipText(pending.event);
+        return pending.text();
     }
 
     boolean show(Target target, Rectangle bounds) {

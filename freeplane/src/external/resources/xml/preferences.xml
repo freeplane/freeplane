@@ -347,6 +347,7 @@
 			</separator>
 			<separator name="tooltip">
 				<boolean name="show_node_tooltips" />
+				<boolean name="show_tooltips_on_selection" />
 				<number name="toolTipManager.initialDelay" min="0" />
 				<boolean name="show_styles_in_tooltip" />
 				<boolean name="show_note_icon_in_tooltip" />
