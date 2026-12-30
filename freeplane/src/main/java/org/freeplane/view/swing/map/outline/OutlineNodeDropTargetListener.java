@@ -12,7 +12,6 @@ import java.io.IOException;
 
 import org.freeplane.features.map.NodeModel;
 import org.freeplane.features.map.NodeModel.Side;
-import org.freeplane.features.map.mindmapmode.InsertionRelation;
 import org.freeplane.features.mode.Controller;
 import org.freeplane.features.mode.ModeController;
 import org.freeplane.view.swing.ui.NodeDropUtils;
@@ -41,10 +40,12 @@ class OutlineNodeDropTargetListener extends DropTargetAdapter {
 		if (nodeButton != null) {
 			nodeButton.clearDropFeedback();
 		}
+		NodeDropUtils.stopTrackingChildInsertion();
 	}
 
 	@Override
 	public void drop(DropTargetDropEvent dropTargetDropEvent) {
+		NodeDropUtils.stopTrackingChildInsertion();
 		NodeButton nodeButton = resolveTargetButton(dropTargetDropEvent.getDropTargetContext().getComponent());
 		if (nodeButton == null) {
 			dropTargetDropEvent.rejectDrop();
@@ -58,6 +59,7 @@ class OutlineNodeDropTargetListener extends DropTargetAdapter {
 		NodeModel nodeModel = nodeButton.getNodeModel();
 		if (nodeModel == null || !NodeDropUtils.isDragAcceptable(dropTargetDragEvent, nodeModel, NodeDropUtils.AcceptedContent.ANY)) {
 			dropTargetDragEvent.rejectDrag();
+			NodeDropUtils.stopTrackingChildInsertion();
 			nodeButton.clearDropFeedback();
 			return;
 		}
@@ -65,6 +67,7 @@ class OutlineNodeDropTargetListener extends DropTargetAdapter {
 		int dropAction = NodeDropUtils.getDropAction(dropTargetDragEvent.getTransferable(), dropTargetDragEvent.getDropAction());
 		dropTargetDragEvent.acceptDrag(dropAction);
 		nodeButton.showDropFeedback();
+		NodeDropUtils.trackChildInsertion(dropTargetDragEvent, nodeModel, nodeButton::showChildInsertion);
 	}
 
 	private void performDrop(DropTargetDropEvent dropTargetDropEvent, NodeButton nodeButton) {
@@ -89,7 +92,8 @@ class OutlineNodeDropTargetListener extends DropTargetAdapter {
 				ModeController modeController = controller.getModeController();
 				NodeDropUtils.handleLinkAction(transferable, nodeModel, controller, modeController);
 			} else {
-				NodeDropUtils.handleMoveOrCopyAction(transferable, nodeModel, dropAction, dropTargetDropEvent.isLocalTransfer(), InsertionRelation.AS_CHILD, Side.DEFAULT);
+				NodeDropUtils.handleMoveOrCopyAction(transferable, nodeModel, dropAction, dropTargetDropEvent.isLocalTransfer(),
+					NodeDropUtils.getChildInsertionRelation(dropTargetDropEvent, nodeModel), Side.DEFAULT);
 			}
 			dropTargetDropEvent.dropComplete(true);
 		} catch (UnsupportedFlavorException | IOException exception) {

@@ -58,6 +58,10 @@ public class MapFake {
 	}
 
 
+	public void attachNodes() {
+		root.attach();
+	}
+
 	public NodeModel getRoot() {
 		return root;
 	}
