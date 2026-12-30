@@ -147,31 +147,7 @@ final class SvgTrueTypeSubset {
         int count = u16(gsub, lookups);
         for (int i = 0; i < count; i++) {
             int lookup = offset(gsub, lookups, lookups + 2 + 2 * i);
-            int type = u16(gsub, lookup);
-            // Context lookups only call other lookups; include those actions regardless of context.
-            if (type == 5 || type == 6)
-                continue;
-            require(type == 1 || type == 4);
-            int subtables = u16(gsub, lookup + 4);
-            for (int j = 0; j < subtables; j++) {
-                int subtable = offset(gsub, lookup, lookup + 6 + 2 * j);
-                int format = u16(gsub, subtable);
-                int[] covered = coverage(gsub, offset(gsub, subtable, subtable + 2), glyphCount);
-                if (type == 1) {
-                    require(format == 1 || format == 2 && u16(gsub, subtable + 4) == covered.length);
-                    for (int k = 0; k < covered.length; k++) {
-                        int output = format == 1 ? (covered[k] + u16(gsub, subtable + 4)) & 0xffff
-                                : u16(gsub, subtable + 6 + 2 * k);
-                        addSubstitution(substitutions, new int[]{output, covered[k]}, glyphCount);
-                    }
-                } else {
-                    require(format == 1 && u16(gsub, subtable + 4) == covered.length);
-                    for (int k = 0; k < covered.length; k++) {
-                        int set = offset(gsub, subtable, subtable + 6 + 2 * k);
-                        readLigatures(gsub, set, covered[k], substitutions, glyphCount);
-                    }
-                }
-            }
+            readLookup(gsub, lookup, substitutions, glyphCount);
         }
         for (int pass = 0; pass < 16; pass++) {
             boolean changed = false;
@@ -185,6 +161,63 @@ final class SvgTrueTypeSubset {
                 return;
         }
         throw new IllegalArgumentException();
+    }
+
+    private static void readLookup(ByteBuffer gsub, int lookup, List<int[]> substitutions, int glyphCount) {
+        int lookupType = u16(gsub, lookup);
+        int count = u16(gsub, lookup + 4);
+        require(count > 0);
+        int type = lookupType;
+        for (int i = 0; i < count; i++) {
+            int subtable = offset(gsub, lookup, lookup + 6 + 2 * i);
+            if (lookupType == 7) {
+                require(u16(gsub, subtable) == 1);
+                int targetType = u16(gsub, subtable + 2);
+                require(i == 0 || targetType == type);
+                type = targetType;
+                long delta = Integer.toUnsignedLong(gsub.getInt(subtable + 4));
+                require(delta >= 8 && subtable + delta <= gsub.limit() - 2);
+                subtable += (int) delta;
+            }
+            readSubtable(gsub, subtable, type, substitutions, glyphCount);
+        }
+    }
+
+    private static void readSubtable(ByteBuffer gsub, int subtable, int type, List<int[]> substitutions, int glyphCount) {
+        int format = u16(gsub, subtable);
+        // Context lookups only call other lookups; include those actions regardless of context.
+        if (type == 5 || type == 6) {
+            require(format >= 1 && format <= 3);
+            return;
+        }
+        require(type == 1 || type == 2 || type == 4);
+        int[] covered = coverage(gsub, offset(gsub, subtable, subtable + 2), glyphCount);
+        if (type == 1) {
+            require(format == 1 || format == 2 && u16(gsub, subtable + 4) == covered.length);
+            for (int i = 0; i < covered.length; i++) {
+                int output = format == 1 ? (covered[i] + u16(gsub, subtable + 4)) & 0xffff
+                        : u16(gsub, subtable + 6 + 2 * i);
+                addSubstitution(substitutions, new int[]{output, covered[i]}, glyphCount);
+            }
+            return;
+        }
+        require(format == 1 && u16(gsub, subtable + 4) == covered.length);
+        for (int i = 0; i < covered.length; i++) {
+            int target = offset(gsub, subtable, subtable + 6 + 2 * i);
+            if (type == 2)
+                readSequence(gsub, target, covered[i], substitutions, glyphCount);
+            else
+                readLigatures(gsub, target, covered[i], substitutions, glyphCount);
+        }
+    }
+
+    private static void readSequence(ByteBuffer gsub, int sequence, int input, List<int[]> substitutions, int glyphCount) {
+        int count = u16(gsub, sequence);
+        require(count > 0);
+        for (int i = 0; i < count; i++) {
+            int output = u16(gsub, sequence + 2 + 2 * i);
+            addSubstitution(substitutions, new int[]{output, input}, glyphCount);
+        }
     }
 
     private static int[] coverage(ByteBuffer gsub, int coverage, int glyphCount) {
@@ -215,7 +248,7 @@ final class SvgTrueTypeSubset {
         for (int i = 0; i < count; i++) {
             int ligature = offset(gsub, set, set + 2 + 2 * i);
             int components = u16(gsub, ligature + 2);
-            require(components >= 2 && components <= 64);
+            require(components >= 1 && components <= 64);
             int[] substitution = new int[1 + components];
             substitution[0] = u16(gsub, ligature);
             substitution[1] = first;

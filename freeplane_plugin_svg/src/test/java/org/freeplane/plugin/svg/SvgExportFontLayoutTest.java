@@ -295,6 +295,7 @@ public class SvgExportFontLayoutTest {
     @Test
     public void subsetsAnExtractedTrueTypeFaceInBothSvgExports() throws Exception {
         FontFixture gentium = FontFixture.gentiumWithMetadata();
+        gentium.tables.put("GSUB", GsubFixture.extendedMultipleSubstitution(gentium.font()));
         byte[] full = gentium.standalone();
 
         List<byte[]> subsets = exportCollectionLabels(gentium);
@@ -302,8 +303,10 @@ public class SvgExportFontLayoutTest {
         assertThat(subsets).hasSize(2);
         for (byte[] subset : subsets) {
             assertThat(subset.length).isLessThan(full.length);
-            assertThat(new FontFixture(subset).tables.get("meta")).containsExactly(gentium.tables.get("meta"));
-            TestFonts.assertSameGlyphs(full, subset);
+            FontFixture embedded = new FontFixture(subset);
+            assertThat(embedded.tables.get("meta")).containsExactly(gentium.tables.get("meta"));
+            assertThat(embedded.tables.get("GSUB")).containsExactly(gentium.tables.get("GSUB"));
+            TestFonts.assertSameGlyphs(full, subset, "alpha1");
         }
     }
 
