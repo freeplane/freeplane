@@ -92,10 +92,17 @@ final class SvgTrueTypeSubset {
             int record = 4 + 8 * index;
             int platform = u16(cmap, record);
             int encoding = u16(cmap, record + 2);
-            int format = u16(cmap, cmap.getInt(record + 4));
-            boolean macRoman = platform == 1 && encoding == 0;
-            boolean unicodeMap = platform == 0 || platform == 3 && (encoding == 1 || encoding == 10);
-            require(macRoman && format == 0 || unicodeMap && (format == 4 || format == 6 || format == 12));
+            int start = cmap.getInt(record + 4);
+            int format = u16(cmap, start);
+            if (platform == 1 && encoding == 0) {
+                if (format == 6)
+                    checkMacRomanRange(cmap, start, glyphCount);
+                else
+                    require(format == 0);
+            } else {
+                require(platform == 0 || platform == 3 && (encoding == 1 || encoding == 10));
+                require(format == 4 || format == 6 || format == 12);
+            }
         }
         BitSet keep = new BitSet(glyphCount);
         keep.set(0);
@@ -121,6 +128,16 @@ final class SvgTrueTypeSubset {
         return keep;
     }
 
+    private static void checkMacRomanRange(ByteBuffer cmap, int start, int glyphCount) {
+        int length = u16(cmap, start + 2);
+        int first = u16(cmap, start + 6);
+        int count = u16(cmap, start + 8);
+        require(length == 10 + 2 * count && start <= cmap.limit() - length);
+        require(first < 256 && first + count <= 256);
+        for (int i = 0; i < count; i++)
+            require(u16(cmap, start + 10 + 2 * i) < glyphCount);
+    }
+
     private static void keepJustificationExtenders(ByteBuffer jstf, BitSet keep, int glyphCount) {
         if (jstf == null)
             return;
@@ -142,28 +159,30 @@ final class SvgTrueTypeSubset {
         if (gsub == null)
             return;
         require(gsub.getInt(0) == TRUE_TYPE_VERSION);
-        List<int[]> substitutions = new ArrayList<>();
+        Substitutions substitutions = new Substitutions(glyphCount);
         int lookups = offset(gsub, 0, 8);
         int count = u16(gsub, lookups);
         for (int i = 0; i < count; i++) {
             int lookup = offset(gsub, lookups, lookups + 2 + 2 * i);
-            readLookup(gsub, lookup, substitutions, glyphCount);
+            readLookup(gsub, lookup, substitutions);
         }
         for (int pass = 0; pass < 16; pass++) {
             boolean changed = false;
-            for (int[] substitution : substitutions) {
+            for (int[] substitution : substitutions.rules) {
                 if (!keep.get(substitution[0]) && containsInputs(keep, substitution)) {
                     keep.set(substitution[0]);
                     changed = true;
                 }
             }
-            if (!changed)
+            if (!changed) {
+                require(!keep.intersects(substitutions.emptySequenceInputs));
                 return;
+            }
         }
         throw new IllegalArgumentException();
     }
 
-    private static void readLookup(ByteBuffer gsub, int lookup, List<int[]> substitutions, int glyphCount) {
+    private static void readLookup(ByteBuffer gsub, int lookup, Substitutions substitutions) {
         int lookupType = u16(gsub, lookup);
         int count = u16(gsub, lookup + 4);
         require(count > 0);
@@ -179,71 +198,117 @@ final class SvgTrueTypeSubset {
                 require(delta >= 8 && subtable + delta <= gsub.limit() - 2);
                 subtable += (int) delta;
             }
-            readSubtable(gsub, subtable, type, substitutions, glyphCount);
+            readSubtable(gsub, subtable, type, substitutions);
         }
     }
 
-    private static void readSubtable(ByteBuffer gsub, int subtable, int type, List<int[]> substitutions, int glyphCount) {
+    private static void readSubtable(ByteBuffer gsub, int subtable, int type, Substitutions substitutions) {
         int format = u16(gsub, subtable);
         // Context lookups only call other lookups; include those actions regardless of context.
         if (type == 5 || type == 6) {
             require(format >= 1 && format <= 3);
             return;
         }
-        require(type == 1 || type == 2 || type == 4);
-        int[] covered = coverage(gsub, offset(gsub, subtable, subtable + 2), glyphCount);
-        if (type == 1) {
-            require(format == 1 || format == 2 && u16(gsub, subtable + 4) == covered.length);
-            for (int i = 0; i < covered.length; i++) {
-                int output = format == 1 ? (covered[i] + u16(gsub, subtable + 4)) & 0xffff
-                        : u16(gsub, subtable + 6 + 2 * i);
-                addSubstitution(substitutions, new int[]{output, covered[i]}, glyphCount);
-            }
+        require(type == 1 || type == 2 || type == 3 || type == 4 || type == 8);
+        require(format == 1 || type == 1 && format == 2);
+        int[] covered = coverage(gsub, offset(gsub, subtable, subtable + 2), substitutions.glyphCount);
+        if (type == 1 && format == 1) {
+            int delta = u16(gsub, subtable + 4);
+            for (int input : covered)
+                substitutions.add((input + delta) & 0xffff, input);
             return;
         }
-        require(format == 1 && u16(gsub, subtable + 4) == covered.length);
+        int countOffset = type == 8
+                ? reverseSubstituteCountOffset(gsub, subtable, substitutions.glyphCount) : subtable + 4;
+        require(u16(gsub, countOffset) == covered.length);
+        int entries = countOffset + 2;
         for (int i = 0; i < covered.length; i++) {
-            int target = offset(gsub, subtable, subtable + 6 + 2 * i);
-            if (type == 2)
-                readSequence(gsub, target, covered[i], substitutions, glyphCount);
+            int field = entries + 2 * i;
+            if (type == 1 || type == 8) {
+                substitutions.add(u16(gsub, field), covered[i]);
+                continue;
+            }
+            int target = offset(gsub, subtable, field);
+            require(target >= entries + 2 * covered.length);
+            if (type == 4)
+                readLigatures(gsub, target, covered[i], substitutions);
             else
-                readLigatures(gsub, target, covered[i], substitutions, glyphCount);
+                readOutputs(gsub, target, covered[i], type, substitutions);
         }
     }
 
-    private static void readSequence(ByteBuffer gsub, int sequence, int input, List<int[]> substitutions, int glyphCount) {
-        int count = u16(gsub, sequence);
-        require(count > 0);
+    private static int reverseSubstituteCountOffset(ByteBuffer gsub, int subtable, int glyphCount) {
+        int backtrack = subtable + 4;
+        int lookahead = backtrack + 2 + 2 * u16(gsub, backtrack);
+        int substitutes = lookahead + 2 + 2 * u16(gsub, lookahead);
+        int end = substitutes + 2 + 2 * u16(gsub, substitutes);
+        require(end <= gsub.limit() && offset(gsub, subtable, subtable + 2) >= end);
+        BitSet checked = new BitSet();
+        for (int field = backtrack + 2; field < substitutes; field += 2) {
+            if (field == lookahead)
+                continue;
+            int context = offset(gsub, subtable, field);
+            require(context >= end);
+            if (!checked.get(context - subtable)) {
+                checkedCoverageSize(gsub, context, glyphCount);
+                checked.set(context - subtable);
+            }
+        }
+        return substitutes;
+    }
+
+    private static void readOutputs(ByteBuffer gsub, int set, int input, int type, Substitutions substitutions) {
+        int count = u16(gsub, set);
+        if (count == 0) {
+            require(type == 2);
+            substitutions.addEmptySequence(input);
+            return;
+        }
         for (int i = 0; i < count; i++) {
-            int output = u16(gsub, sequence + 2 + 2 * i);
-            addSubstitution(substitutions, new int[]{output, input}, glyphCount);
+            int output = u16(gsub, set + 2 + 2 * i);
+            substitutions.add(output, input);
         }
     }
 
     private static int[] coverage(ByteBuffer gsub, int coverage, int glyphCount) {
-        int format = u16(gsub, coverage);
-        int count = u16(gsub, coverage + 2);
-        if (format == 1) {
-            require(count <= glyphCount);
-            int[] glyphs = new int[count];
-            for (int i = 0; i < count; i++)
+        int[] glyphs = new int[checkedCoverageSize(gsub, coverage, glyphCount)];
+        if (u16(gsub, coverage) == 1) {
+            for (int i = 0; i < glyphs.length; i++)
                 glyphs[i] = u16(gsub, coverage + 4 + 2 * i);
-            return glyphs;
+        } else {
+            int ranges = u16(gsub, coverage + 2);
+            int size = 0;
+            for (int i = 0; i < ranges; i++) {
+                int range = coverage + 4 + 6 * i;
+                int end = u16(gsub, range + 2);
+                for (int glyph = u16(gsub, range); glyph <= end; glyph++)
+                    glyphs[size++] = glyph;
+            }
         }
-        require(format == 2);
-        int[] glyphs = new int[glyphCount];
-        int size = 0;
-        for (int i = 0; i < count; i++) {
-            int range = coverage + 4 + 6 * i;
-            int start = u16(gsub, range), end = u16(gsub, range + 2);
-            require(size == u16(gsub, range + 4) && start <= end && end < glyphCount && size + end - start < glyphCount);
-            for (int glyph = start; glyph <= end; glyph++)
-                glyphs[size++] = glyph;
-        }
-        return Arrays.copyOf(glyphs, size);
+        return glyphs;
     }
 
-    private static void readLigatures(ByteBuffer gsub, int set, int first, List<int[]> substitutions, int glyphCount) {
+    private static int checkedCoverageSize(ByteBuffer gsub, int coverage, int glyphCount) {
+        int format = u16(gsub, coverage);
+        require(format == 1 || format == 2);
+        int count = u16(gsub, coverage + 2);
+        require(count <= glyphCount);
+        int size = 0;
+        int previous = -1;
+        for (int i = 0; i < count; i++) {
+            int entry = coverage + 4 + (format == 1 ? 2 : 6) * i;
+            int start = u16(gsub, entry);
+            int end = format == 1 ? start : u16(gsub, entry + 2);
+            require(previous < start && start <= end && end < glyphCount);
+            if (format == 2)
+                require(size == u16(gsub, entry + 4));
+            size += end - start + 1;
+            previous = end;
+        }
+        return size;
+    }
+
+    private static void readLigatures(ByteBuffer gsub, int set, int first, Substitutions substitutions) {
         int count = u16(gsub, set);
         for (int i = 0; i < count; i++) {
             int ligature = offset(gsub, set, set + 2 + 2 * i);
@@ -254,15 +319,36 @@ final class SvgTrueTypeSubset {
             substitution[1] = first;
             for (int j = 2; j <= components; j++)
                 substitution[j] = u16(gsub, ligature + 2 * j);
-            addSubstitution(substitutions, substitution, glyphCount);
+            substitutions.add(substitution);
         }
     }
 
-    private static void addSubstitution(List<int[]> substitutions, int[] substitution, int glyphCount) {
-        require(substitutions.size() < 32768);
-        for (int glyph : substitution)
-            require(glyph < glyphCount);
-        substitutions.add(substitution);
+    private static final class Substitutions {
+        private final int glyphCount;
+        private final List<int[]> rules = new ArrayList<>();
+        private final BitSet emptySequenceInputs = new BitSet();
+        private int ruleCount;
+
+        Substitutions(int glyphCount) {
+            this.glyphCount = glyphCount;
+        }
+
+        void add(int... substitution) {
+            countRule();
+            for (int glyph : substitution)
+                require(glyph < glyphCount);
+            rules.add(substitution);
+        }
+
+        void addEmptySequence(int input) {
+            countRule();
+            keepGlyph(emptySequenceInputs, input, glyphCount);
+        }
+
+        private void countRule() {
+            require(ruleCount < 32768);
+            ruleCount++;
+        }
     }
 
     private static boolean containsInputs(BitSet keep, int[] substitution) {

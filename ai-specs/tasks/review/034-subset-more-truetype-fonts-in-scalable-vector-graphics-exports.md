@@ -4,6 +4,8 @@
 - **Scope:** Extend the existing TrueType subsetter used by static SVG
   and Dynamic SVG (HTML) to cover the font structures found in the
   Windows versions of SimHei, Arial and Segoe Print in `test2.mm`.
+  Also cover fonts that use alternate or reverse chaining substitutions
+  beyond the examples in this map.
 - **Motivation:** Four embedded fonts account for nearly 15 MB in each
   export. Small labels should not need thousands of unused outlines.
 - **Scenario:** A reader opens either exported map without installing
@@ -102,16 +104,19 @@
       label “BBD / Ramses sicherstellen” with the native map. Check
       that all four faces still load and the root wraps as before.
 
-## Subtask: Subset fonts with the substitution lookups used by Arial
+## Subtask: Subset fonts with extension and multiple substitutions
 - **Status:** review
 - **Scope:** Support the extension lookups in Arial's glyph substitution
   table and any other structures needed to subset this face safely in
-  both SVG formats. Verify that required substitutions still render.
+  both SVG formats. Also handle unused empty type 2 sequences such
+  as those in SansSerifCollection. Verify that required substitutions
+  still render.
 - **Motivation:** Arial adds about 1.39 MB when used as a replacement.
 - **Scenario:** A reader opens the exported map in a browser. Arial
   labels such as “Zukunftsfähigkeit des Ramses prüfen” are selectable
   and retain their accents, spacing and line breaks. Each export embeds
-  a smaller Arial font.
+  a smaller Arial font. Labels using SansSerifCollection can also
+  embed a subset when the empty sequences cannot apply to the text.
 - **Constraints:** Requires metadata support because this Arial contains
   `meta`. Leave unsupported substitution rules on the full-font path.
 - **Briefing:** The glyph substitution table (GSUB) describes how
@@ -154,6 +159,11 @@
     type 7 and multiple substitution under type 2. Context rules call
     other lookups. The existing subsetter collects their possible
     outputs without evaluating which contexts will match.
+  - [OpenType GSUB][gsub] prohibits a zero output count in a type 2
+    sequence. The installed SansSerifCollection has 17 such sequences
+    covering nine distinct inputs. None is reachable from the sample
+    `alpha beta 012`. Rejecting the font while reading the count
+    forces both SVG exporters to embed all 3,775,516 bytes.
   - `SvgTrueTypeSubsetTest` already verifies required ligatures and
     their components. Its unsupported-input case changes a lookup
     type to 2 without constructing a multiple substitution. The
@@ -170,6 +180,10 @@
   - Accept one-component ligatures because the first input is already
     present in the coverage table. With no further inputs to read,
     the existing glyph retention rule applies unchanged.
+  - An empty sequence has no output outline to retain. If the input
+    is reachable, relying on how a renderer handles the invalid
+    sequence could lose text. Check reachability after all rules
+    have been followed, regardless of lookup order.
   - Keep all reachable outputs because the browser can apply features
     that were inactive when Freeplane measured the label.
 - **Design:**
@@ -182,10 +196,11 @@
     :Validate the wrapper and locate its target;
   endif
   switch (Effective lookup type)
-  case (1 or 4)
-    :Collect single or ligature rules;
+  case (1, 3, 4 or 8)
+    :Collect substitution rules;
   case (2)
-    :Collect one rule per output glyph;
+    :Collect one rule per output glyph
+    and record inputs of empty sequences;
   case (5 or 6)
     :Use actions in the lookup list;
   case (other)
@@ -193,6 +208,10 @@
     stop
   endswitch
   :After all lookups, retain reachable outputs;
+  if (Any empty sequence input reachable?) then (yes)
+    :Return the full font;
+    stop
+  endif
   :Keep composite components and subset as before;
   stop
   @enduml
@@ -215,11 +234,18 @@
     wrapper even when the target is contextual.
   - For type 2 format 1 require one sequence per coverage entry. Read
     each nonzero sequence offset relative to the multiple substitution
-    subtable. Require at least one output per sequence, readable data
-    and in-range input and output glyph IDs. Each output depends on the
+    subtable. Require readable counts, valid offsets and in-range
+    input and output glyph IDs. Each output depends on the
     same single input. Include outputs transitively, even when a rule
     repeats its input. Unreachable rules alone retain no outlines.
-  - Count each output against the existing 32,768-rule limit. Keep
+  - For a readable type 2 sequence with zero outputs, record the
+    covered input separately. After substitution processing converges,
+    return the original bytes if any of these inputs are retained,
+    directly or transitively. Otherwise continue subsetting without
+    changing GSUB. Apply this to direct and extended type 2 only.
+    Reject empty type 3 alternate sets even for unreachable inputs.
+  - Count each output and each empty type 2 sequence against the
+    existing 32,768-rule limit, including repeated inputs. Keep
     the 16-pass convergence limit. Invalid offsets, inconsistent
     counts, unsupported types or formats, unreadable data and exceeded
     limits return the original font bytes, even after valid rules.
@@ -262,12 +288,19 @@
         offsets (zero, inside the header, past the end or overflowing).
         Include a bad second wrapper and a bad contextual target offset.
         Require the original bytes in every case.
-      - **+** `keepsTheFullFontForInvalidMultipleSubstitutions` —
-        Cover unknown format, mismatched coverage, zero sequence offset,
-        empty or truncated sequence, invalid glyph IDs and a sequence
-        exceeding the remaining rule budget. Require the original bytes.
+      - **+** `subsetsWhenEmptySequencesAreUnreachable` — Mix empty
+        and valid sequences in direct and extended lookups. Keep the
+        reachable output, remove the unused outline and preserve GSUB.
+      - **+** `keepsTheFullFontForReachableEmptySequences` — Use
+        direct and extended rules. Require original bytes for a
+        mapped input and for one reached after multiple passes.
+      - **±** `keepsTheFullFontForInvalidMultipleSubstitutions` —
+        Cover unknown format, mismatched coverage, zero or misplaced
+        offsets, truncated data, invalid glyph IDs, empty type 3 sets
+        and the rule budget including empty type 2 sequences. Require
+        the original bytes.
       - **±** `keepsTheFullFontForUnsupportedOrInvalidInput` — Use a
-        genuinely unsupported lookup type such as 3. Retain the
+        genuinely unsupported lookup type such as 9. Retain the
         truncated font and unsupported character cases.
       - **=** `keepsRequiredLigaturesAndTheirCompositeComponents` —
         Preserve direct ligatures, shaping and component retention.
@@ -275,11 +308,12 @@
         the permission check with and without metadata.
     - **±** `org.freeplane.plugin.svg.SvgExportFontLayoutTest`
       - **±** `subsetsAnExtractedTrueTypeFaceInBothSvgExports` —
-        Include an extended multiple substitution on the existing
-        metadata fixture. Verify both exported fonts are smaller and
-        retain the substitution table and output glyphs. Preserve
-        the metadata, text, placement, face count and replacement
-        assertions. Share the fixture construction with the unit tests.
+        Include an extended multiple substitution and an unreachable
+        empty sequence on the existing metadata fixture. Verify both
+        exported fonts are smaller and retain the substitution table
+        and output glyphs. Preserve the metadata, text, placement,
+        face count and replacement assertions. Share the fixture
+        construction with the unit tests.
   - **Manual tests:**
     - On Windows export a copy of `test2.mm` in both SVG formats
       with embedding and Arial replacement. Compare file sizes against
@@ -287,16 +321,202 @@
       subsetted and all four faces load. Compare the selectable Arial
       text, accents, placement and wrapping in the browser with the
       previous rendering. Keep the map and installed fonts local.
+    - With the built plugin, subset the installed SansSerifCollection
+      for `alpha beta 012`. Verify smaller bytes and unchanged GSUB,
+      shaped glyph IDs, positions and outlines.
 
 ## Subtask: Subset fonts with the character mapping used by Segoe Print
-- **Status:** backlog
+- **Status:** review
 - **Scope:** Support the Mac Roman format 6 character mapping in Segoe
   Print alongside its Unicode mappings. Verify both SVG formats keep
   the required glyphs and reduce the embedded font.
 - **Motivation:** The two-line root embeds about 225 KB of Base64 data
   for Segoe Print even though it uses only 18 distinct characters.
+- **Scenario:** The two-line root in `test2.mm` remains selectable in
+  Segoe Print. The browser loads a smaller font with the same line
+  breaks and glyph positions.
 - **Constraints:** Requires metadata support because this Segoe Print
   contains `meta`. Keep other unsupported mappings on the full-font path.
+- **Briefing:** Both SVG formats pass the characters used by each face
+  to `SvgTrueTypeSubset`. A font may map the same text through several
+  character maps, each of which can reference different outlines.
+- **Research:**
+  - The Segoe Print file embedded in both exports has 690 glyphs.
+    It has two Unicode format 4 maps and a Mac Roman format 6 map
+    covering all 256 byte values. The latter is 522 bytes long.
+  - The [OpenType character map specification][cmap] describes format 6
+    as a contiguous range with one 16-bit glyph ID per code. FontBox
+    already reads format 6. The current format check accepts only
+    format 0 for Mac Roman. The byte decoding step uses `x-MacRoman`.
+  - Bundled Gentium has a format 0 Mac Roman map. `FontFixture` can
+    replace it for both the outline tests and the SVG collection test.
+    README links to external help. No glossary or architecture decision
+    governs this change.
+- **Analysis:**
+  - Retain the union of the mappings because a browser may use a
+    different map than the one used for layout.
+- **Design:**
+  - Limit production changes to character map handling in
+    `SvgTrueTypeSubset`. For platform 1, encoding 0, accept format 6
+    alongside format 0. Require a complete ten-byte format 6 header,
+    declared length matching the array, a range within codes 0 to 255
+    and readable, in-range glyph IDs. Keep all other format checks
+    and the requirement for a Unicode map.
+  - Use the existing Mac Roman decoding and FontBox glyph lookup. A
+    code outside the range adds no outline beyond the missing glyph.
+    Keep the character map bytes, glyph indices and metrics unchanged.
+    Retain the original bytes if validation fails or no space is saved.
+  - When embedding, write the smaller eligible font to static SVG CSS
+    and the Dynamic SVG manifest. Keep the text selectable without
+    changing font selection, positions or wrapping.
+  - **Living documents:** None affected
+- **Test specification:**
+  - **Automated tests:**
+    - **±** `org.freeplane.plugin.svg.SvgTrueTypeSubsetTest`
+      - **+** `keepsMacRomanAndUnicodeOutlinesForFormatSix` — Replace
+        Gentium's Mac Roman mapping with a trimmed range. Include a
+        high byte and a glyph different from its Unicode mapping.
+        Verify both endpoints, removal of an unused outline, unchanged
+        character map bytes and preservation of Unicode-only text.
+      - **+** `keepsTheFullFontForInvalidMacRomanMappings` — Reject
+        an incorrect length, a range past byte 255, invalid glyph IDs
+        and an unsupported Mac Roman format without losing the font.
+      - **=** `removesUnusedOutlinesWithoutChangingGlyphIdsOrMetrics`
+        — Preserve the original format 0 behavior.
+    - **±** `org.freeplane.plugin.svg.SvgExportFontLayoutTest`
+      - **±** `subsetsAnExtractedTrueTypeFaceInBothSvgExports` — Use
+        all 256 Mac Roman codes with format 6. Verify both exported
+        fonts are smaller and retain their mappings, metadata, glyphs,
+        substitutions, selectable text and placement.
+  - **Manual tests:**
+    - Export a copy of `test2.mm` with embedding and Arial replacement.
+      Compare both files with the Arial baseline. Check Segoe Print
+      shrank, all four faces load and the two root lines remain
+      selectable with identical placement and rendering.
+
+## Subtask: Subset fonts with GSUB lookup types 3 and 8
+- **Status:** review
+- **Scope:** Support [GSUB][gsub] type 3 (alternate substitution) and
+  type 8 (reverse chaining contextual single substitution) in both SVG
+  formats, directly and through type 7 extensions. Retain all possible
+  alternates and reverse chaining outputs for reachable input glyphs.
+  Verify with bundled font fixtures that both exports preserve the
+  required outlines and selectable text while removing unused outlines.
+- **Motivation:** Either lookup currently forces full embedding. Of 179
+  standalone TrueType files inspected in the Windows Fonts directory,
+  57 used at least one of these types. The TrueType faces in `test2.mm`
+  exercise neither.
+- **Scenario:** A reader opens an exported label in a browser which
+  selects a different alternate or performs a context-dependent
+  substitution. The selected glyph still has its original outline.
+- **Constraints:** Build on the extension lookup support for Arial.
+  Keep the existing limits on substitution processing and fall back to
+  the original font for malformed or unsupported lookup data.
+- **Briefing:** The shared subsetter retains the characters' glyphs,
+  then follows substitutions before keeping composite components.
+  It preserves glyph indices and leaves the shaping tables intact.
+- **Research:**
+  - The [OpenType GSUB specification][gsub] defines format 1 for both
+    types. Alternate sets have the same count and glyph array layout
+    as multiple substitution sequences. Reverse chaining uses a
+    replacement array indexed by input coverage after two lists of
+    offsets to context coverage tables.
+  - The local Arial Black has type 3, Mongolian Baiti has type 8 and
+    SansSerifCollection has both. All three kept their original sizes
+    for the Latin sample `alpha beta 012`. The bundled Gentium fixture
+    supports reproducible substitutions without installed fonts.
+  - README links to external help. No glossary or architecture
+    decision governs these lookup types.
+
+  ```plantuml
+  @startuml
+  start
+  :Read lookup and resolve any extension;
+  if (Type 3 or 8?) then (yes)
+    :Return original font;
+  else (no)
+    :Apply existing lookup checks;
+  endif
+  stop
+  @enduml
+  ```
+
+- **Analysis:** The exported characters do not identify which alternate
+  a renderer will select or the order in which it will apply rules.
+  Keeping all possible outputs for each reachable input avoids losing
+  outlines. Context characters alone do not trigger a substitution.
+- **Design:**
+  - Extend `SvgTrueTypeSubset` after direct and extension lookup
+    resolution. Let types 2 and 3 share the reader for nonempty
+    output lists. Check coverage counts, offsets and glyph indices.
+  - For type 8 validate the backtrack and lookahead coverage lists
+    relative to the subtable, then pair each primary input with the
+    substitute at its coverage index. Require matching counts. Keep
+    outputs conservatively even if the context glyphs are absent.
+  - Use the existing limits of 32,768 rules and 16 passes. Preserve
+    substitution bytes, glyph indices, metrics and composite handling.
+    Retain the original bytes for invalid data or no size reduction.
+    Both SVG exports continue to use the same subsetter.
+  - **Living documents:** None affected
+
+  ```plantuml
+  @startuml
+  start
+  :Read type 3 or 8 input coverage;
+  if (Alternate substitution?) then (yes)
+    :Read all alternatives for each input;
+  else (no)
+    :Check both context lists;
+    :Pair each input with its replacement;
+  endif
+  if (Valid and within limits?) then (yes)
+    :Follow rules from retained glyphs;
+  else (no)
+    :Return original font;
+  endif
+  stop
+  @enduml
+  ```
+
+- **Test specification:**
+  - **Automated tests:**
+    - **±** `org.freeplane.plugin.svg.SvgTrueTypeSubsetTest`
+      - **+** `keepsAllAlternatesForReachableInputs` — Keep every
+        alternate for a used input and discard an unused input's
+        output. Check direct and extended rules and unchanged GSUB.
+      - **+** `keepsReverseSubstitutesRegardlessOfContext` — Verify
+        direct and extended rules with matching and absent context.
+        Compare shaped glyphs, retained and unused outlines.
+      - **+** `followsAlternatesIntoReverseSubstitutions` — Follow
+        a later rule into a two-input rule with empty context lists.
+        Verify the correct coverage index and exclude unrelated outputs.
+      - **±** `keepsTheFullFontForInvalidMultipleSubstitutions` —
+        Cover types 2 and 3 with malformed output lists, invalid
+        coverage, bad offsets and excessive outputs.
+      - **+** `keepsTheFullFontForInvalidReverseSubstitutions` —
+        Reject invalid formats, context offsets and glyphs, truncated
+        data, mismatched counts and invalid replacements.
+      - **±** `keepsTheFullFontForInvalidExtensions` and
+        `keepsTheFullFontForUnsupportedOrInvalidInput` — Use unknown
+        type 9 for unsupported lookups.
+    - **±** `org.freeplane.plugin.svg.SvgExportFontLayoutTest`
+      - **±** `subsetsAnExtractedTrueTypeFaceInBothSvgExports` —
+        Follow extended multiple, alternate and reverse substitutions
+        in the collection fixture. Check both exports for smaller
+        fonts, preserved tables, reachable outlines and selectable text.
+  - **Manual tests:**
+    - Repeat the three local font checks. Compare sizes, shaped
+      glyphs, positions and outlines with each original. Use the
+      fixtures to exercise substitutions that Latin text cannot.
+    - Recheck both exports of `test2.mm` in the browser for changes
+      to font loading, text selection, placement and rendering.
+- **Implementation notes:**
+  - **Tradeoffs:** Input coverage is read twice to allocate exactly
+    the required number of glyph indices. Reverse chaining context
+    ranges need only validation, so even large ranges require no
+    expanded glyph arrays. Repeated context offsets are checked once
+    per subtable.
 
 [meta]: https://learn.microsoft.com/en-us/typography/opentype/spec/meta
 [gsub]: https://learn.microsoft.com/en-us/typography/opentype/spec/gsub
+[cmap]: https://learn.microsoft.com/en-us/typography/opentype/spec/cmap

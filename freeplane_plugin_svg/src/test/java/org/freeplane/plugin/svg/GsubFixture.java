@@ -45,12 +45,21 @@ final class GsubFixture {
                 words(remaining), words(1, 1, first));
     }
 
-    static byte[] multiple(int input, int... outputs) {
+    static byte[] outputsFor(int input, int... outputs) {
         return join(words(1, 8, 1, 14, 1, 1, input, outputs.length), words(outputs));
     }
 
-    static byte[] extendedMultipleSubstitution(Font font) {
-        return requiredFeature(lookup(7, extension(2, expandAAndB(font))));
+    static byte[] reverseChain(int before, int input, int after, int output) {
+        return words(1, 16, 1, 22, 1, 28, 1, output, 1, 1, input, 1, 1, before, 2, 1, after, after, 0);
+    }
+
+    static byte[] extendedSubstitutions(Font font) {
+        int[] ids = font.createGlyphVector(new FontRenderContext(null, true, true), "12349")
+                .getGlyphCodes(0, 5, null);
+        byte[] alternates = outputsFor(ids[0], ids[1], ids[2]);
+        byte[] reverse = words(1, 12, 0, 0, 1, ids[3], 1, 1, ids[1]);
+        return requiredFeature(lookup(7, extension(2, expandAAndB(font)), extension(2, outputsFor(ids[4]))),
+                lookup(7, extension(3, alternates)), lookup(7, extension(8, reverse)));
     }
 
     static byte[] expandAAndB(Font font) {

@@ -6,8 +6,9 @@ import static org.freeplane.plugin.svg.GsubFixture.extension;
 import static org.freeplane.plugin.svg.GsubFixture.join;
 import static org.freeplane.plugin.svg.GsubFixture.ligature;
 import static org.freeplane.plugin.svg.GsubFixture.lookup;
-import static org.freeplane.plugin.svg.GsubFixture.multiple;
+import static org.freeplane.plugin.svg.GsubFixture.outputsFor;
 import static org.freeplane.plugin.svg.GsubFixture.requiredFeature;
+import static org.freeplane.plugin.svg.GsubFixture.reverseChain;
 import static org.freeplane.plugin.svg.GsubFixture.single;
 import static org.freeplane.plugin.svg.GsubFixture.words;
 
@@ -80,6 +81,47 @@ public class SvgTrueTypeSubsetTest {
     }
 
     @Test
+    public void keepsMacRomanAndUnicodeOutlinesForFormatSix() throws Exception {
+        Font original = font(gentium);
+        FontFixture fixture = new FontFixture(gentium);
+        int first = 'a', last = 0x8e;
+        ByteBuffer map = fixture.useMacRomanFormatSix(first, last - first + 1);
+        map.putShort(10, (short) glyph(original, '8'));
+        map.putShort(map.limit() - 2, (short) glyph(original, '9'));
+        byte[] full = fixture.standalone();
+
+        byte[] subset = SvgTrueTypeSubset.smallerFont(full, characters("1a\u00e9"));
+
+        assertThat(subset.length).isLessThan(full.length);
+        assertThat(tableBytes(subset, "cmap")).containsExactly(tableBytes(full, "cmap"));
+        for (char c : "1a89".toCharArray()) {
+            int id = glyph(original, c);
+            assertThat(outline(subset, id)).isNotEmpty().containsExactly(outline(full, id));
+        }
+        assertThat(outline(subset, glyph(original, 'b'))).isEmpty();
+    }
+
+    @Test
+    public void keepsTheFullFontForInvalidMacRomanMappings() {
+        FontFixture fixture = new FontFixture(gentium);
+        ByteBuffer map = fixture.useMacRomanFormatSix(254, 2);
+        map.putShort(2, (short) 12);
+        assertFullFontForMapping("incorrect length", fixture);
+        map.putShort(2, (short) 14).putShort(6, (short) 255);
+        assertFullFontForMapping("range exceeds one byte", fixture);
+        map.putShort(6, (short) 254).putShort(10, (short) 0xffff);
+        assertFullFontForMapping("invalid glyph ID", fixture);
+        ByteBuffer cmap = fixture.table("cmap");
+        cmap.putInt(16, cmap.getInt(8));
+        assertFullFontForMapping("Mac Roman format 4", fixture);
+    }
+
+    private void assertFullFontForMapping(String reason, FontFixture fixture) {
+        byte[] full = fixture.standalone();
+        assertThat(SvgTrueTypeSubset.smallerFont(full, characters("alpha"))).as(reason).isSameAs(full);
+    }
+
+    @Test
     public void preservesMetadataWhenRemovingUnusedOutlines() throws Exception {
         byte[] full = FontFixture.gentiumWithMetadata().standalone();
         Font original = font(full);
@@ -121,7 +163,7 @@ public class SvgTrueTypeSubsetTest {
         ByteBuffer data = ByteBuffer.wrap(unsupported);
         int lookupList = gsub + (data.getShort(gsub + 8) & 0xffff);
         int lookup = lookupList + (data.getShort(lookupList + 2) & 0xffff);
-        data.putShort(lookup, (short) 3);
+        data.putShort(lookup, (short) 9);
         byte[] truncated = Arrays.copyOf(gentium, 10);
 
         assertThat(SvgTrueTypeSubset.smallerFont(unsupported, characters("alpha"))).isSameAs(unsupported);
@@ -160,6 +202,74 @@ public class SvgTrueTypeSubsetTest {
     }
 
     @Test
+    public void keepsAllAlternatesForReachableInputs() throws Exception {
+        Font original = font(gentium);
+        int a = glyph(original, 'a'), b = glyph(original, 'b');
+        int one = glyph(original, '1'), two = glyph(original, '2'), nine = glyph(original, '9');
+        byte[] alternates = words(1, 10, 2, 18, 24, 1, 2, a, b, 2, one, two, 1, nine);
+        for (byte[] rule : Arrays.asList(lookup(3, alternates), lookup(7, extension(3, alternates)))) {
+            byte[] full = withLookups(rule);
+
+            byte[] subset = SvgTrueTypeSubset.smallerFont(full, characters("a"));
+
+            assertThat(subset.length).isLessThan(full.length);
+            assertThat(tableBytes(subset, "GSUB")).containsExactly(tableBytes(full, "GSUB"));
+            for (int retained : new int[]{one, two})
+                assertThat(outline(subset, retained)).isNotEmpty().containsExactly(outline(full, retained));
+            assertThat(outline(full, nine)).isNotEmpty();
+            assertThat(outline(subset, nine)).isEmpty();
+        }
+    }
+
+    @Test
+    public void keepsReverseSubstitutesRegardlessOfContext() throws Exception {
+        Font original = font(gentium);
+        int a = glyph(original, 'a'), b = glyph(original, 'b'), h = glyph(original, 'h');
+        int one = glyph(original, '1');
+        byte[] reverse = reverseChain(b, a, h, one);
+        for (byte[] rule : Arrays.asList(lookup(8, reverse), lookup(7, extension(8, reverse)))) {
+            byte[] full = withLookups(rule);
+            assertThat(shapedGlyphs(full, "bah")).containsExactly(b, one, h);
+
+            byte[] subset = SvgTrueTypeSubset.smallerFont(full, characters("bah"));
+
+            assertThat(subset.length).isLessThan(full.length);
+            assertThat(shapedGlyphs(subset, "bah")).containsExactly(b, one, h);
+            assertThat(outline(subset, one)).isNotEmpty().containsExactly(outline(full, one));
+            byte[] withoutContext = SvgTrueTypeSubset.smallerFont(full, characters("a"));
+            assertThat(outline(withoutContext, one)).containsExactly(outline(full, one));
+            assertThat(outline(withoutContext, b)).isEmpty();
+            assertThat(outline(SvgTrueTypeSubset.smallerFont(full, characters("bh")), one)).isEmpty();
+        }
+    }
+
+    @Test
+    public void followsAlternatesIntoReverseSubstitutions() throws Exception {
+        Font original = font(gentium);
+        int a = glyph(original, 'a'), b = glyph(original, 'b'), h = glyph(original, 'h');
+        int one = glyph(original, '1'), nine = glyph(original, '9');
+        byte[] reverse = words(1, 14, 0, 0, 2, nine, one, 2, 2, a, a, 0, b, b, 1);
+        byte[] full = withLookups(lookup(8, reverse), lookup(3, outputsFor(h, b)));
+
+        byte[] subset = SvgTrueTypeSubset.smallerFont(full, characters("h"));
+
+        assertThat(outline(subset, one)).isNotEmpty().containsExactly(outline(full, one));
+        assertThat(outline(subset, nine)).isEmpty();
+    }
+
+    @Test
+    public void keepsTheFullFontForInvalidReverseSubstitutions() {
+        byte[] valid = reverseChain(1, 2, 3, 4);
+        for (int field : new int[]{0, 2, 4, 6, 8, 10, 12, 14, 20, 26, 32, 34, 36}) {
+            byte[] invalid = ByteBuffer.wrap(valid.clone()).putShort(field, (short) 0xffff).array();
+            assertFullFont("invalid reverse field at " + field, lookup(8, invalid));
+            assertFullFont("invalid extended reverse field at " + field, lookup(7, extension(8, invalid)));
+        }
+        assertFullFont("truncated lookahead", lookup(8, Arrays.copyOf(valid, valid.length - 1)));
+        assertFullFont("missing backtrack", lookup(8, ByteBuffer.wrap(valid).putShort(6, (short) 0).array()));
+    }
+
+    @Test
     public void keepsLigatureOutputsAtComponentCountLimits() throws Exception {
         Font original = font(gentium);
         int a = glyph(original, 'a'), l = glyph(original, 'l'), one = glyph(original, '1');
@@ -194,7 +304,7 @@ public class SvgTrueTypeSubsetTest {
         int a = glyph(original, 'a'), b = glyph(original, 'b'), h = glyph(original, 'h');
         int e = glyph(original, 'e'), l = glyph(original, 'l');
         int one = glyph(original, '1'), nine = glyph(original, '9');
-        byte[] expand = multiple(e, e, l);
+        byte[] expand = outputsFor(e, e, l);
         byte[] distant = join(words(1, 1, 1, 0), new byte[65536 - 8], single(a, e));
         byte[] full = withLookups(lookup(7, extension(4, ligature(one, e, l))),
                 lookup(7, extension(2, expand)), lookup(7, extension(1, single(b, h)), distant));
@@ -234,7 +344,7 @@ public class SvgTrueTypeSubsetTest {
         assertFullFont("no subtables", lookup(7));
         assertFullFont("unknown format", lookup(7, join(words(2, 1, 0, 8), target)));
         assertFullFont("nested", lookup(7, extension(7, valid)));
-        assertFullFont("unsupported target", lookup(7, extension(3, target)));
+        assertFullFont("unsupported target", lookup(7, extension(9, target)));
         assertFullFont("mixed target types", lookup(7, valid, extension(2, expandAAndB(font(gentium)))));
         assertFullFont("truncated second header", lookup(7, valid, words(1, 1, 0)));
         assertFullFont("zero offset", lookup(7, words(1, 1, 0, 0)));
@@ -245,20 +355,61 @@ public class SvgTrueTypeSubsetTest {
     }
 
     @Test
-    public void keepsTheFullFontForInvalidMultipleSubstitutions() {
-        byte[] valid = multiple(1, 2);
+    public void subsetsWhenEmptySequencesAreUnreachable() throws Exception {
+        Font original = font(gentium);
+        int a = glyph(original, 'a'), one = glyph(original, '1'), nine = glyph(original, '9');
+        byte[] empty = outputsFor(nine);
+        byte[] valid = outputsFor(a, a, one);
+        for (byte[] rule : Arrays.asList(lookup(2, empty, valid), lookup(7, extension(2, empty), extension(2, valid)))) {
+            byte[] full = withLookups(rule);
+
+            byte[] subset = SvgTrueTypeSubset.smallerFont(full, characters("a"));
+
+            assertThat(subset.length).isLessThan(full.length);
+            assertThat(tableBytes(subset, "GSUB")).containsExactly(tableBytes(full, "GSUB"));
+            assertThat(outline(subset, one)).isNotEmpty().containsExactly(outline(full, one));
+            assertThat(outline(full, nine)).isNotEmpty();
+            assertThat(outline(subset, nine)).isEmpty();
+        }
+    }
+
+    @Test
+    public void keepsTheFullFontForReachableEmptySequences() throws Exception {
+        Font original = font(gentium);
+        int a = glyph(original, 'a'), one = glyph(original, '1'), nine = glyph(original, '9');
+        byte[] empty = outputsFor(nine);
+        for (byte[] rule : Arrays.asList(lookup(2, empty), lookup(7, extension(2, empty)))) {
+            byte[] direct = withLookups(rule);
+            byte[] indirect = withLookups(rule, lookup(1, single(one, nine)), lookup(1, single(a, one)));
+
+            assertThat(SvgTrueTypeSubset.smallerFont(direct, characters("9"))).isSameAs(direct);
+            assertThat(SvgTrueTypeSubset.smallerFont(indirect, characters("a"))).isSameAs(indirect);
+        }
+    }
+
+    @Test
+    public void keepsTheFullFontForInvalidMultipleSubstitutions() throws Exception {
+        byte[] empty = outputsFor(glyph(font(gentium), '9'));
+        assertFullFont("empty alternate set", lookup(3, empty));
+        assertFullFont("empty extended alternate set", lookup(7, extension(3, empty)));
+        assertFullFont("invalid empty sequence input", lookup(2, outputsFor(0xffff)));
+        assertFullFont("empty sequence exceeds budget", lookup(2, empty), lookup(2, outputsFor(1, new int[32768])));
+        byte[] valid = outputsFor(1, 2);
         byte[] wrongFormat = ByteBuffer.wrap(valid.clone()).putShort(0, (short) 2).array();
         byte[] wrongCount = ByteBuffer.wrap(valid.clone()).putShort(4, (short) 0).array();
         byte[] missingSequence = ByteBuffer.wrap(valid.clone()).putShort(6, (short) 0).array();
-        assertFullFont("unknown format", lookup(2, wrongFormat));
-        assertFullFont("coverage mismatch", lookup(2, wrongCount));
-        assertFullFont("zero offset", lookup(2, missingSequence));
-        assertFullFont("empty sequence", lookup(2, multiple(1)));
-        assertFullFont("truncated sequence", lookup(2, Arrays.copyOf(valid, valid.length - 1)));
-        assertFullFont("invalid input", lookup(2, multiple(0xffff, 2)));
-        assertFullFont("invalid output", lookup(2, multiple(1, 0xffff)));
-        byte[] large = multiple(1, new int[32768]);
-        assertFullFont("too many outputs", lookup(1, single(1, 2)), lookup(2, large));
+        byte[] insideHeader = ByteBuffer.wrap(valid.clone()).putShort(6, (short) 4).array();
+        for (int type : new int[]{2, 3}) {
+            assertFullFont("unknown format", lookup(type, wrongFormat));
+            assertFullFont("coverage mismatch", lookup(type, wrongCount));
+            assertFullFont("zero offset", lookup(type, missingSequence));
+            assertFullFont("inside header", lookup(type, insideHeader));
+            assertFullFont("truncated sequence", lookup(type, Arrays.copyOf(valid, valid.length - 1)));
+            assertFullFont("invalid input", lookup(type, outputsFor(0xffff, 2)));
+            assertFullFont("invalid output", lookup(type, outputsFor(1, 0xffff)));
+            byte[] large = outputsFor(1, new int[32768]);
+            assertFullFont("too many outputs", lookup(1, single(1, 2)), lookup(type, large));
+        }
     }
 
     private void assertFullFont(String reason, byte[]... lookups) {

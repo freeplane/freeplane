@@ -174,6 +174,28 @@ class FontFixture {
         return Arrays.copyOf(data.array(), start + offset);
     }
 
+    ByteBuffer useMacRomanFormatSix(int first, int count) {
+        ByteBuffer cmap = table("cmap");
+        for (int i = 0; i < cmap.getShort(2); i++) {
+            int record = 4 + 8 * i;
+            if (cmap.getInt(record) != 0x00010000)
+                continue;
+            int start = cmap.getInt(record + 4);
+            if (cmap.getShort(start) != 0 || start + 262 != cmap.limit())
+                throw new IllegalArgumentException("Expected a final Mac Roman format 0 map");
+            int length = 10 + count * 2;
+            byte[] updated = Arrays.copyOf(cmap.array(), start + length);
+            ByteBuffer map = ByteBuffer.wrap(updated, start, length).slice();
+            map.putShort((short) 6).putShort((short) length).putShort((short) 0);
+            map.putShort((short) first).putShort((short) count);
+            for (int code = first; code < first + count; code++)
+                map.putShort((short) (cmap.get(start + 6 + code) & 0xff));
+            tables.put("cmap", updated);
+            return map;
+        }
+        throw new IllegalArgumentException("Missing Mac Roman character map");
+    }
+
     void removeWindowsMappings() {
         ByteBuffer source = table("cmap");
         int count = source.getShort(2);
