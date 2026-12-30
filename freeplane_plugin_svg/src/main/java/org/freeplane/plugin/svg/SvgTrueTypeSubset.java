@@ -27,7 +27,7 @@ final class SvgTrueTypeSubset {
     private static final String MIRRORED = "()[]{}<>\u00ab\u00bb\u2039\u203a";
     private static final Set<String> SUPPORTED_TABLES = new HashSet<>(Arrays.asList("DSIG", "FFTM", "GDEF", "GPOS",
             "GSUB", "JSTF", "LTSH", "OS/2", "PCLT", "VDMX", "cmap", "cvt ", "fpgm", "gasp", "glyf", "hdmx",
-            "head", "hhea", "hmtx", "kern", "loca", "maxp", "name", "post", "prep", "vhea", "vmtx"));
+            "head", "hhea", "hmtx", "kern", "loca", "maxp", "meta", "name", "post", "prep", "vhea", "vmtx"));
 
     private SvgTrueTypeSubset() {
     }

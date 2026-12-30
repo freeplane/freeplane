@@ -23,6 +23,21 @@ class FontFixture {
         return new FontFixture(DynamicSvgTestMap.gentiumBytes());
     }
 
+    static FontFixture gentiumWithMetadata() throws IOException {
+        FontFixture face = gentium();
+        byte[] designLanguages = "Latn".getBytes(StandardCharsets.US_ASCII);
+        byte[] supportedLanguages = "Latn, Grek".getBytes(StandardCharsets.US_ASCII);
+        int dataStart = 16 + 2 * 12;
+        ByteBuffer meta = ByteBuffer.allocate(dataStart + designLanguages.length + supportedLanguages.length);
+        meta.putInt(1).putInt(0).putInt(0).putInt(2);
+        meta.put("dlng".getBytes(StandardCharsets.US_ASCII)).putInt(dataStart).putInt(designLanguages.length);
+        meta.put("slng".getBytes(StandardCharsets.US_ASCII)).putInt(dataStart + designLanguages.length)
+                .putInt(supportedLanguages.length);
+        meta.put(designLanguages).put(supportedLanguages);
+        face.tables.put("meta", meta.array());
+        return face;
+    }
+
     static FontFixture inter() throws IOException {
         return new FontFixture(DynamicSvgTestMap.bundledFontBytes("Inter-Regular.otf"));
     }

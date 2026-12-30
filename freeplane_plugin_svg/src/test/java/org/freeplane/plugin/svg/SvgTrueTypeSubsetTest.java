@@ -72,13 +72,38 @@ public class SvgTrueTypeSubsetTest {
     }
 
     @Test
-    public void keepsTheFullFontWhenSubsettingIsForbidden() {
-        byte[] full = gentium.clone();
-        ByteBuffer font = ByteBuffer.wrap(full);
-        int flags = tableStart(full, "OS/2") + 8;
-        font.putShort(flags, (short) (font.getShort(flags) | 0x0100));
+    public void preservesMetadataWhenRemovingUnusedOutlines() throws Exception {
+        byte[] full = FontFixture.gentiumWithMetadata().standalone();
+        Font original = font(full);
+        int used = glyph(original, 'a');
+        int unused = glyph(original, '9');
+
+        byte[] subset = SvgTrueTypeSubset.smallerFont(full, characters("alpha"));
+
+        assertThat(subset.length).isLessThan(full.length);
+        assertThat(tableBytes(subset, "meta")).containsExactly(tableBytes(full, "meta"));
+        assertThat(glyph(font(subset), 'a')).isEqualTo(used);
+        assertThat(outline(subset, used)).isNotEmpty().containsExactly(outline(full, used));
+        assertThat(outline(full, unused)).isNotEmpty();
+        assertThat(outline(subset, unused)).isEmpty();
+    }
+
+    @Test
+    public void keepsTheFullFontForAnUnknownTableAlongsideMetadata() throws Exception {
+        FontFixture fixture = FontFixture.gentiumWithMetadata();
+        fixture.tables.put("META", new byte[4]);
+        byte[] full = fixture.standalone();
 
         assertThat(SvgTrueTypeSubset.smallerFont(full, characters("alpha"))).isSameAs(full);
+    }
+
+    @Test
+    public void keepsTheFullFontWhenSubsettingIsForbidden() throws Exception {
+        for (FontFixture fixture : Arrays.asList(FontFixture.gentium(), FontFixture.gentiumWithMetadata())) {
+            byte[] full = fixture.embeddingFlags(0x0100).standalone();
+
+            assertThat(SvgTrueTypeSubset.smallerFont(full, characters("alpha"))).isSameAs(full);
+        }
     }
 
     @Test
