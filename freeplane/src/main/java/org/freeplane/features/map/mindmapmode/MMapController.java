@@ -399,8 +399,10 @@ public class MMapController extends MapController {
         modeController.addAction(new NewSummaryAction());
         modeController.addAction(new NewFreeNodeAction());
         modeController.addAction(new DeleteAction());
-        modeController.addAction(new NodeUpAction());
-        modeController.addAction(new NodeDownAction());
+        modeController.addAction(new NodeUpAction("NodeUpAction", InsertionRelation.AS_CHILD));
+        modeController.addAction(new NodeUpAction("NodeUpAsFirstChildAction", InsertionRelation.AS_FIRST_CHILD));
+        modeController.addAction(new NodeDownAction("NodeDownAction", InsertionRelation.AS_CHILD));
+        modeController.addAction(new NodeDownAction("NodeDownAsFirstChildAction", InsertionRelation.AS_FIRST_CHILD));
         modeController.addAction(new ConvertCloneToIndependentNodeAction());
         modeController.addAction(new OpenSelectionAsNewViewRootAction());
     }

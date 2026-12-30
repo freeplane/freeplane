@@ -238,8 +238,8 @@
 			<Entry name="FreeSelectNodeAction.DOWN" />
 			<Entry name="NextNodeAction.BACK" accelerator="control alt LEFT" />
 			<Entry name="NextNodeAction.FORWARD" accelerator="control alt RIGHT" />
-			<Entry name="NextNodeAction.BACK_N_FOLD" accelerator="control shift LEFT" />
-			<Entry name="NextNodeAction.FORWARD_N_FOLD" accelerator="control shift RIGHT" />
+			<Entry name="NextNodeAction.BACK_N_FOLD" accelerator="alt shift LEFT" />
+			<Entry name="NextNodeAction.FORWARD_N_FOLD" accelerator="alt shift RIGHT" />
 			<Entry name="NotFoldingNextPresentationItemAction" accelerator="control alt SPACE" />
 			<Entry name="NextPresentationItemAction" accelerator="control shift SPACE" />
 			<Entry name="BackAction" accelerator="alt LEFT" />
