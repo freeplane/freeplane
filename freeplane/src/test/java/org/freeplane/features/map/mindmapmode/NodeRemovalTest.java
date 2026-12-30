@@ -1,12 +1,17 @@
 package org.freeplane.features.map.mindmapmode;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import javax.swing.JOptionPane;
 
+import org.freeplane.features.filter.condition.ASelectableCondition;
 import org.freeplane.features.map.MapFake;
 import org.junit.Test;
 
@@ -36,6 +41,35 @@ public class NodeRemovalTest {
         assertThat(isConfirmed(NodeRemoval.DELETE, warning(true), JOptionPane.CLOSED_OPTION)).isFalse();
     }
 
+    @Test
+    public void asksOnceWhenLimitAndProtectionFilterApply() {
+        final ASelectableCondition condition = mock(ASelectableCondition.class);
+        when(condition.checkNode(any())).thenReturn(true);
+        map.addNode("first");
+        map.addNode("second");
+        final NodeRemovalWarning warning = new NodeRemovalWarning(map.getRoot().getChildren(), 1, "Birthdays",
+            Collections.singletonMap("Birthdays", condition));
+
+        isConfirmed(NodeRemoval.DELETE, warning, JOptionPane.OK_OPTION);
+
+        assertThat(questions).containsExactly("warning");
+        assertThat(warningText(warning)).isEqualTo(
+            "confirm_node_deletion 2\nremoval_matches_protection_filter Birthdays");
+    }
+
+    @Test
+    public void namesMissingProtectionFilter() {
+        map.addNode("first");
+        final NodeRemovalWarning warning = new NodeRemovalWarning(map.getRoot().getChildren(), 0, "Birthdays",
+            Collections.emptyMap());
+
+        assertThat(warningText(warning)).isEqualTo("confirm_node_deletion 1\nprotection_filter_not_found Birthdays");
+    }
+
+    private String warningText(NodeRemovalWarning warning) {
+        return NodeRemoval.DELETE.warningText(warning, (key, argument) -> key + " " + argument);
+    }
+
     private boolean isConfirmed(NodeRemoval removal, NodeRemovalWarning warning, int answer) {
         return removal.isConfirmed(warning,
             shownWarning -> {
@@ -52,6 +86,6 @@ public class NodeRemovalTest {
         final int limit = isRequired ? 1 : 2;
         map.addNode("first");
         map.addNode("second");
-        return NodeRemovalWarning.of(map.getRoot().getChildren().subList(0, 2), limit);
+        return new NodeRemovalWarning(map.getRoot().getChildren().subList(0, 2), limit, "", Collections.emptyMap());
     }
 }

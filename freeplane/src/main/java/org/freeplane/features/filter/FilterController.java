@@ -41,6 +41,8 @@ import java.io.IOException;
 import java.io.Writer;
 import java.security.AccessControlException;
 import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Vector;
 import java.util.function.Predicate;
 import javax.swing.AbstractButton;
@@ -879,6 +881,19 @@ public class FilterController implements IExtension, IMapViewChangeListener {
 
 	public DefaultComboBoxModel getFilterConditions() {
 		return getFilterConditionsModel().getConditions();
+	}
+
+	public Map<String, ASelectableCondition> getNamedConditions() {
+		final DefaultComboBoxModel conditions = getFilterConditions();
+		final Map<String, ASelectableCondition> namedConditions = new LinkedHashMap<>();
+		for (int i = 0; i < conditions.getSize(); i++) {
+			final ASelectableCondition condition = (ASelectableCondition) conditions.getElementAt(i);
+			final String name = condition.getUserName();
+			if (name != null) {
+				namedConditions.putIfAbsent(name, condition);
+			}
+		}
+		return namedConditions;
 	}
 
 	public FilterConditions getFilterConditionsModel() {

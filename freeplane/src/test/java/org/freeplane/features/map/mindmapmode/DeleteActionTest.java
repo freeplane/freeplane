@@ -3,6 +3,7 @@ package org.freeplane.features.map.mindmapmode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -15,6 +16,7 @@ import java.util.List;
 import javax.swing.JOptionPane;
 
 import org.freeplane.core.ui.components.OptionalDontShowMeAgainDialog;
+import org.freeplane.features.filter.FilterController;
 import org.freeplane.features.map.MapFake;
 import org.freeplane.features.map.NodeModel;
 import org.freeplane.features.mode.Controller;
@@ -34,6 +36,8 @@ public class DeleteActionTest {
         final Controller controller = mock(Controller.class, RETURNS_DEEP_STUBS);
         when(controller.getModeController().getMapController()).thenReturn(mapController);
         when(controller.getSelection().getSortedSelection(true)).thenReturn(branches);
+        when(controller.getResourceController().getProperty("protection_filter")).thenReturn("");
+        doReturn(mock(FilterController.class)).when(controller).getExtension(FilterController.class);
         Controller.setCurrentController(controller);
     }
 

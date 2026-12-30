@@ -2,6 +2,7 @@ package org.freeplane.features.map.mindmapmode;
 
 import java.awt.GraphicsEnvironment;
 import java.util.Collection;
+import java.util.function.BiFunction;
 import java.util.function.ToIntBiFunction;
 import java.util.function.ToIntFunction;
 
@@ -48,10 +49,23 @@ public enum NodeRemoval {
         final String ok = TextUtils.getText("ok");
         final String cancel = TextUtils.getText("cancel");
         return JOptionPane.showOptionDialog(UITools.getCurrentFrame(),
-            TextUtils.format(warningKey, warning.getNodeCount()),
+            warningText(warning, TextUtils::format),
             TextUtils.getText(OptionalDontShowMeAgainDialog.CONFIRMATION),
             JOptionPane.OK_CANCEL_OPTION, JOptionPane.QUESTION_MESSAGE, null,
             new Object[] { ok, cancel }, cancel);
+    }
+
+    String warningText(NodeRemovalWarning warning, BiFunction<String, Object, String> formatter) {
+        final String question = formatter.apply(warningKey, warning.getNodeCount());
+        if (warning.containsProtectedNode()) {
+            return question + "\n"
+                    + formatter.apply("removal_matches_protection_filter", warning.getProtectionFilterName());
+        }
+        if (warning.isProtectionFilterMissing()) {
+            return question + "\n"
+                    + formatter.apply("protection_filter_not_found", warning.getProtectionFilterName());
+        }
+        return question;
     }
 
     private static int showGeneralQuestion(String questionKey, String withoutQuestionProperty) {
