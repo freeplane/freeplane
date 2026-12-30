@@ -115,16 +115,28 @@ abstract class MainViewPainter{
 		if(markType == FoldingMark.FOLDING_CIRCLE_UNFOLDED && ! drawsControls)
 		    return;
 		Rectangle markBounds = getFoldingRectangleBounds(nodeView, drawsControls);
+		if(markType == FoldingMark.FOLDING_CIRCLE_FOLDED && FoldedNodeCount.isShownFor(nodeView)) {
+			paintFoldedNodeCount(nodeView, g, markBounds, drawsControls);
+			return;
+		}
 		(drawsControls || markType != FoldingMark.FOLDING_CIRCLE_FOLDED ? markType : FoldingMark.FOLDING_CIRCLE_UNFOLDED)
 			.draw(g, nodeView, markBounds);
 	}
 
+	private void paintFoldedNodeCount(NodeView nodeView, Graphics2D g, Rectangle bounds, boolean isHighlighted) {
+		FoldedNodeCount count = FoldedNodeCount.of(nodeView.getNode());
+		new FoldedNodeCountBadge(count.getLabel(), FoldedNodeCountBand.of(count),
+				mainView.getFoldingMarkBorderColor(), isHighlighted)
+			.paint(g, mainView.getFont(), bounds);
+	}
+
 	Rectangle getFoldingRectangleBounds(final NodeView nodeView, boolean drawsControls) {
-        final int size = drawsControls ? Math.max(mainView.getZoomedFoldingSwitchMinWidth(),
+        final boolean usesControlSize = drawsControls || FoldedNodeCount.isShownFor(nodeView);
+        final int size = usesControlSize ? Math.max(mainView.getZoomedFoldingSwitchMinWidth(),
                 mainView.getZoomedFoldingMarkHalfSize() * 2) : mainView.getZoomedFoldingMarkHalfSize() * 2;
 		final int halfHeight = size / 2;
 		final MapView map = nodeView.getMap();
-		final int halfWidth = drawsControls ? halfHeight
+		final int halfWidth = usesControlSize ? halfHeight
 				: Math.min(map.getZoomed(NodeView.MAXIMUM_FOLDING_MARK_HALF_WIDTH_FOR_COMPACTED_MAPS), halfHeight);
 		final Point p;
 		if(! drawsControls && ! nodeView.isFolded())
