@@ -48,6 +48,7 @@ import org.freeplane.features.mode.Controller;
 import org.freeplane.features.mode.ModeController;
 import org.freeplane.features.note.NoteController;
 import org.freeplane.features.note.mindmapmode.MNoteController;
+import org.freeplane.features.ui.FrameController;
 import org.freeplane.features.url.UrlManager;
 import org.freeplane.features.url.mindmapmode.MFileManager;
 
@@ -158,6 +159,9 @@ public class MModeController extends ModeController {
 		addCurrentLookAndFeelIfNecessary(lafNames, translatedLafNames);
 		optionPanelBuilder.addEditableComboProperty("Appearance/look_and_feel/lookandfeel", LOOKANDFEEL_PROPERTY, lafNames,
 		    translatedLafNames, IndexedTree.AS_CHILD);
+		if(Compat.isWindowsOS())
+			optionPanelBuilder.addBooleanProperty("Appearance/look_and_feel/lookandfeel",
+			    FrameController.USES_SYSTEM_TITLE_BAR_PROPERTY, IndexedTree.AS_CHILD);
 		getController().addAction(createShowPreferencesAction(optionPanelBuilder, true));
 	}
 

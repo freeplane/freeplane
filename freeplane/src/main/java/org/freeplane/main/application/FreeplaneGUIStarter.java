@@ -191,6 +191,10 @@ public class FreeplaneGUIStarter implements FreeplaneStarter {
 			}
 			else
 				lookandfeel = systemPropertyLookandfeel;
+			applicationResourceController.addPropertyChangeListener((propertyName, newValue, oldValue) -> {
+				if(FrameController.USES_SYSTEM_TITLE_BAR_PROPERTY.equals(propertyName))
+					FrameController.setUsesSystemTitleBar(Boolean.parseBoolean(newValue));
+			});
 			SwingUtilities.invokeAndWait(new Runnable() {
 				@Override
 				public void run() {
