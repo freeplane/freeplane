@@ -233,6 +233,11 @@ public class HeadlessMapViewController implements IMapViewManager {
 		changeToMapView(key);
 	}
 
+	@Override
+	public void duplicateSelectedMapView() {
+		throw new RuntimeException("Method not implemented");
+	}
+
 	public void nextMapView() {
 		throw new RuntimeException("Method not implemented");
 	}

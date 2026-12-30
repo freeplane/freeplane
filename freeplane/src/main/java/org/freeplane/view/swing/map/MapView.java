@@ -3675,6 +3675,12 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
 	}
 
 
+	void copyRootFrom(MapView source) {
+		setRootNode(source.getRoot().getNode());
+		rootsHistory.clear();
+		rootsHistory.addAll(source.rootsHistory);
+	}
+
 	public void usePreviousViewRoot() {
 	    NodeView lastRoot = currentRootView;
 	    NodeModel lastRootNode = lastRoot.getNode();

@@ -638,6 +638,15 @@ public class MapViewController implements IMapViewManager, IMapViewChangeListene
         updateMapList();
 	}
 
+	@Override
+	public void duplicateSelectedMapView() {
+		final MapView source = selectedMapView;
+		if(source == null)
+			return;
+		newMapView(source.getMap(), source.getModeController());
+		selectedMapView.copyRootFrom(source);
+	}
+
 
 	public void nextMapView() {
 		int index;
