@@ -51,8 +51,6 @@ import javax.swing.text.html.HTMLEditorKit;
 
 import org.freeplane.core.resources.ResourceController;
 import org.freeplane.core.ui.CaseSensitiveFileNameExtensionFilter;
-import org.freeplane.core.ui.components.OptionalDontShowMeAgainDialog;
-import org.freeplane.core.ui.components.OptionalDontShowMeAgainDialog.MessageType;
 import org.freeplane.core.ui.components.UITools;
 import org.freeplane.core.util.FileUtils;
 import org.freeplane.core.util.HtmlProcessor;
@@ -89,6 +87,7 @@ import org.freeplane.features.map.clipboard.MapClipboardController;
 import org.freeplane.features.map.clipboard.MindMapNodesSelection;
 import org.freeplane.features.map.mindmapmode.InsertionRelation;
 import org.freeplane.features.map.mindmapmode.MMapController;
+import org.freeplane.features.map.mindmapmode.NodeRemoval;
 import org.freeplane.features.map.mindmapmode.SummaryGroupEdgeListAdder;
 import org.freeplane.features.mode.Controller;
 import org.freeplane.features.mode.ModeController;
@@ -627,8 +626,7 @@ public class MMapClipboardController extends MapClipboardController implements M
 		return transferable;
 	}
 
-	private void cut(IMapSelection selection) {
-		final List<NodeModel> collection = selection.getSortedSelection(true);
+	private void cut(List<NodeModel> collection) {
 		final MindMapNodesSelection transferable = copy(new SummaryGroupEdgeListAdder(collection).addSummaryEdgeNodes(), CopiedNodeSet.ALL_NODES, CopiedNodeSet.ALL_NODES);
 		((MMapController) Controller.getCurrentModeController().getMapController()).deleteNodes(collection);
 		setClipboardContents(transferable);
@@ -1081,13 +1079,11 @@ public class MMapClipboardController extends MapClipboardController implements M
 			UITools.errorMessage(TextUtils.getText("cannot_delete_root"));
 			return;
 		}
-		final int showResult = OptionalDontShowMeAgainDialog.show("really_cut_node",
-		    MMapClipboardController.RESOURCES_CUT_NODES_WITHOUT_QUESTION,
-		    MessageType.ONLY_OK_SELECTION_IS_STORED);
-		if (showResult != JOptionPane.OK_OPTION) {
+		final List<NodeModel> branches = selection.getSortedSelection(true);
+		if (! NodeRemoval.CUT.isConfirmed(branches)) {
 			return;
 		}
-		cut(selection);
+		cut(branches);
 		controller.getMapViewManager().obtainFocusForSelected();
 
 	}

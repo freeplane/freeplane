@@ -20,16 +20,12 @@
 package org.freeplane.features.map.mindmapmode;
 
 import java.awt.event.ActionEvent;
-
-import javax.swing.JOptionPane;
+import java.util.List;
 
 import org.freeplane.core.ui.AFreeplaneAction;
-import org.freeplane.core.ui.components.OptionalDontShowMeAgainDialog;
-import org.freeplane.core.ui.components.OptionalDontShowMeAgainDialog.MessageType;
 import org.freeplane.features.map.NodeModel;
 import org.freeplane.features.mode.Controller;
 import org.freeplane.features.mode.ModeController;
-import org.freeplane.features.mode.mindmapmode.MModeController;
 
 public class DeleteAction extends AFreeplaneAction {
 	public static final String NAME = "DeleteAction";
@@ -50,14 +46,12 @@ public class DeleteAction extends AFreeplaneAction {
 			}
 		}
 		final Controller controller = Controller.getCurrentController();
-		final int showResult = OptionalDontShowMeAgainDialog.show("really_remove_node",
-		    MModeController.RESOURCES_DELETE_NODES_WITHOUT_QUESTION,
-		    MessageType.ONLY_OK_SELECTION_IS_STORED);
-		if (showResult != JOptionPane.OK_OPTION) {
+		final List<NodeModel> branches = controller.getSelection().getSortedSelection(true);
+		if (! NodeRemoval.DELETE.isConfirmed(branches)) {
 			return;
 		}
 		final MMapController mapController = (MMapController) modeController.getMapController();
-		mapController.deleteNodes(controller.getSelection().getSortedSelection(true));
+		mapController.deleteNodes(branches);
 		controller.getMapViewManager().obtainFocusForSelected();
 	}
 }
