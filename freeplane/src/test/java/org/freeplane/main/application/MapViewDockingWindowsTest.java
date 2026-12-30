@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import java.awt.Component;
+import java.awt.event.MouseEvent;
 import java.beans.PropertyChangeEvent;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -727,6 +728,30 @@ public class MapViewDockingWindowsTest extends MapViewDockingWindowsTestSupport 
     }
 
     @Test
+    public void middleClickClosesUnselectedTabAndKeepsSelection() throws Exception {
+        MapViewController manager = useRealViewManager();
+        MapView clicked = openView(manager, savedMap("clicked"), "clicked");
+        MapView selected = openView(manager, savedMap("selected"), "selected");
+        View closed = owner(clicked);
+        middleClickTab(clicked);
+        assertEquals(Collections.singletonList(selected), manager.getMapViews());
+        assertNull(closed.getWindowParent());
+        assertSame(selected, manager.getMapViewComponent());
+    }
+
+    @Test
+    public void middleClickKeepsTabWhenClosingIsCancelled() throws Exception {
+        MapViewController manager = useRealViewManager();
+        MapView clicked = openView(manager, savedMap("clicked"), "clicked");
+        MapView selected = openView(manager, savedMap("selected"), "selected");
+        doReturn(false).when(manager).saveModifiedIfNotCancelled(clicked.getMap());
+        middleClickTab(clicked);
+        verify(manager).saveModifiedIfNotCancelled(clicked.getMap());
+        assertEquals(Arrays.asList(clicked, selected), manager.getMapViews());
+        assertNotNull(owner(clicked).getWindowParent());
+    }
+
+    @Test
     public void changedUrlKeepsNamesAndUpdatesPaths() throws Exception {
         MapViewController manager = useRealViewManager();
         MapView view = openView(manager, savedMap("old"), "old");
@@ -805,9 +830,19 @@ public class MapViewDockingWindowsTest extends MapViewDockingWindowsTestSupport 
     }
 
     private String tabText(View owner) throws Exception {
+        return tab(owner).getText();
+    }
+
+    private TitledTab tab(View owner) throws Exception {
         Method tab = DockingWindow.class.getDeclaredMethod("getTab");
         tab.setAccessible(true);
-        return ((TitledTab) tab.invoke(owner)).getText();
+        return (TitledTab) tab.invoke(owner);
+    }
+
+    private void middleClickTab(MapView view) throws Exception {
+        Component target = tab(owner(view)).getEventComponents()[0];
+        for (int id : new int[]{MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_RELEASED, MouseEvent.MOUSE_CLICKED})
+            target.dispatchEvent(new MouseEvent(target, id, 0, 0, 1, 1, 1, false, MouseEvent.BUTTON2));
     }
 
 }

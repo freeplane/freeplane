@@ -94,6 +94,7 @@ import net.infonode.docking.SplitWindow;
 import net.infonode.docking.TabWindow;
 import net.infonode.docking.View;
 import net.infonode.docking.WindowPopupMenuFactory;
+import net.infonode.docking.mouse.DockingWindowActionMouseButtonListener;
 import net.infonode.docking.properties.DockingWindowProperties;
 import net.infonode.docking.properties.RootWindowProperties;
 import net.infonode.docking.properties.TabWindowProperties;
@@ -380,6 +381,7 @@ class MapViewDockingWindows implements IMapViewChangeListener, PropertyChangeLis
 		});
 
 		addTabsPopupMenu(rootWindow);
+		rootWindow.addTabMouseButtonListener(DockingWindowActionMouseButtonListener.MIDDLE_BUTTON_CLOSE_LISTENER);
 
 	}
 
