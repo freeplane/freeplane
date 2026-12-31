@@ -57,9 +57,13 @@ behavior. For **Memory leak** and **Speed up**, also apply **Bug fix** when
 the change restores established expected behavior. Distinguish a measured
 improvement from an expected one.
 
-Suggest **High**, **Medium** or **Low** based on the importance of addressing
-the problem or opportunity. Explain the impact, reach and available
-workarounds briefly. Do not equate priority with implementation quality,
+Reserve **High** for **Bug fix**, **Memory leak**, or **Speed up** addressing
+a critical performance issue. These are eligible, not automatically High.
+Never assign **High** to **New functionality**, even in a PR that also fixes
+a bug. Rate the feature separately as **Medium** or **Low**.
+
+Choose the priority based on impact, reach and available workarounds.
+Explain it briefly. Do not equate priority with implementation quality,
 merge readiness or the maintainer's decision.
 
 ## Merge recommendation

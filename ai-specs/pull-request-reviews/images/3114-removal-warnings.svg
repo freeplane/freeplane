@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="880" height="347" viewBox="0 0 880 347" role="img" aria-labelledby="title description">
 <title id="title">Delete or Cut · two independent reasons to ask</title>
-<desc id="description">High: warn before large cuts or deletions. Medium: protect nodes matching a named filter. Both are off by default.</desc>
+<desc id="description">Warn before cutting or deleting more than a set number of nodes or any node matching a filter. Both warnings are off by default.</desc>
 <defs><marker id="end" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path fill="#59768e" d="M0 0L8 4L0 8Z"/></marker></defs>
 <rect x="0" y="0" width="880" height="347" rx="0" fill="#ffffff" stroke="none"/>
 <g font-family="Arial, Helvetica, sans-serif">

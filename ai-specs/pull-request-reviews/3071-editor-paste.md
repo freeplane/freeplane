@@ -1,8 +1,8 @@
 # Paste images into HTML editors
 
-**New functionality · High priority** · JeanGarf · [Overview](README.md)
+**New functionality · Medium priority** · JeanGarf · [Overview](README.md)
 
-**Last updated:** `2026-12-31T14:20:29+01:00` · Local HEAD: `b393ec721bcc54931c7a9f2e4b185b32b1e25d70` · Target: `1.13.x`
+**Last updated:** `2026-12-31T14:28:19+01:00` · Local HEAD: `b393ec721bcc54931c7a9f2e4b185b32b1e25d70` · Target: `1.13.x`
 
 **Problem and impact.** The map clipboard can add a linked image node. That does not insert pixels into the paragraph being edited. Requiring an external file or leaving the editor for each screenshot interrupts a common documentation workflow.
 

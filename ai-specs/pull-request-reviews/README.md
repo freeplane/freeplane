@@ -1,9 +1,12 @@
 # Freeplane pull request reviews
 
-**Last updated:** `2026-12-31T14:20:29+01:00` · 35 open PRs · 87 linked reviews
+**Last updated:** `2026-12-31T14:28:19+01:00` · 35 open PRs · 87 linked reviews
 
 Select a priority to open the review and diagram. Priority reflects the problem or
-opportunity. JeanGarf’s 12 PRs are split into 64 ideas. Shared ideas appear once.
+opportunity. Only bug fixes, memory leaks and critical performance issues can
+have High priority. New functionality is at most Medium.
+
+JeanGarf’s 12 PRs are split into 64 ideas. Shared ideas appear once.
 Earlier reviews that combine priorities are sorted by their highest priority.
 
 **Merge** (whole PR): 👍 Merge as submitted · 👎 Do not merge as submitted · ❓ Insufficient evidence.
@@ -11,10 +14,8 @@ For shared ideas, the symbols follow the PRs in the order listed.
 
 | Pull request | Categories | Priority | Merge | Description |
 |---|---|---|:---:|---|
-| [PR #3071](https://github.com/freeplane/freeplane/pull/3071) — Paste images into HTML editors<br>Also [PR #3072](https://github.com/freeplane/freeplane/pull/3072) | New functionality | [High](3071-editor-paste.md) | 👎<br>👎 | Insert a screenshot at the caret in node text, details or notes without first saving a file. |
 | [PR #3104](https://github.com/freeplane/freeplane/pull/3104) — Fix file extensions, add-on files and filter buttons in Turkish locale | Bug fix | [High](3104-turkish-locale.md) | 👍 | High: preserve add-on state. Medium: normalize map values and image extensions. Low: restore filter button keys. |
 | [PR #3111](https://github.com/freeplane/freeplane/pull/3111) — Keep dependencies of formula nodes after cut and paste | Bug fix | [High](3111-formula-dependencies.md) | 👍 | A pasted formula can silently stop updating when its children change. |
-| [PR #3114](https://github.com/freeplane/freeplane/pull/3114) — &#35;2263 Ask before removing many nodes or nodes matching a filter | New functionality, New option | [High](3114-removal-warnings.md) | ❓ | High: warn before large cuts or deletions. Medium: warn on a filter match. Both are off by default. |
 | [PR #3125](https://github.com/freeplane/freeplane/pull/3125) — &#35;3124 Keep the map visible after folding above the jumped-in node | Bug fix | [High](3125-folded-root-parent.md) | 👍 | Undo can leave the map blank after Jump in. Discard the obsolete parent view when an ancestor folds. |
 | [PR #3129](https://github.com/freeplane/freeplane/pull/3129) — &#35;3128 Release closed maps from the hidden Styles list | Bug fix, Memory leak | [High](3129-hidden-styles.md) | 👎 | The hidden Styles list can retain closed maps. Local HEAD already addresses this leak. |
 | [PR #3133](https://github.com/freeplane/freeplane/pull/3133) — &#35;3132 Keep the branch intact when a sibling of the jumped-in node is hidden | Bug fix | [High](3133-root-siblings.md) | 👍 | Prevent duplicate or missing node views after hiding a sibling of the current view root. |
@@ -30,6 +31,7 @@ For shared ideas, the symbols follow the PRs in the order listed.
 | [PR #3002](https://github.com/freeplane/freeplane/pull/3002) — Paste a spreadsheet as a TreeTable | New functionality | [Medium](3002-sheet-import.md) | 👎 | Build grouped headers, rows and nested cell text from a pasted range without replacing ordinary paste. |
 | [PR #3056](https://github.com/freeplane/freeplane/pull/3056) — Fix hyperlink type setting (rel/abs) for image links (&#35;951) | Bug fix | [Medium](3056-image-link-paths.md) | 👎 | Honor relative image paths on drop and replacement. The node-text change does not rewrite the image source. |
 | [PR #3069](https://github.com/freeplane/freeplane/pull/3069) — Switch maps in recent-use order | New functionality, New option | [Medium](3069-recent-tabs.md) | ❓ | Toggle between two working maps without rearranging tabs. Tab order stays the default. |
+| [PR #3071](https://github.com/freeplane/freeplane/pull/3071) — Paste images into HTML editors<br>Also [PR #3072](https://github.com/freeplane/freeplane/pull/3072) | New functionality | [Medium](3071-editor-paste.md) | 👎<br>👎 | Insert a screenshot at the caret in node text, details or notes without first saving a file. |
 | [PR #3071](https://github.com/freeplane/freeplane/pull/3071) — Choose where map image paste goes<br>Also [PR #3072](https://github.com/freeplane/freeplane/pull/3072) | New functionality, New option, Behavior change | [Medium](3071-paste-target.md) | 👎<br>👎 | Remember node text, details, note, image extension or linked file. Ordinary paste now defaults to the note. |
 | [PR #3071](https://github.com/freeplane/freeplane/pull/3071) — Drop image files into rich text<br>Also [PR #3072](https://github.com/freeplane/freeplane/pull/3072) | New functionality | [Medium](3071-image-drop.md) | 👎<br>👎 | Place images at the drop position without moving the original files. |
 | [PR #3071](https://github.com/freeplane/freeplane/pull/3071) — Resize an image by dragging handles<br>Also [PR #3072](https://github.com/freeplane/freeplane/pull/3072) | New functionality | [Medium](3071-resize-handles.md) | 👎<br>👎 | Adjust the displayed image size inside a paragraph without changing the source bitmap. |
@@ -49,6 +51,7 @@ For shared ideas, the symbols follow the PRs in the order listed.
 | [PR #3086](https://github.com/freeplane/freeplane/pull/3086) — Navigate via breadcrumb segments<br>Also [PR #3095](https://github.com/freeplane/freeplane/pull/3095) | New functionality | [Medium](3086-path-navigation.md) | ❓<br>❓ | Select an offscreen ancestor by clicking its visible name in the status line. |
 | [PR #3088](https://github.com/freeplane/freeplane/pull/3088) — Clear stale status-line links | Bug fix | [Medium](3088-stale-link.md) | 👎 | Stop showing the previous destination when the next node has no link. |
 | [PR #3095](https://github.com/freeplane/freeplane/pull/3095) — Copy a full breadcrumb path | New functionality | [Medium](3095-copy-path.md) | ❓ | Paste a readable location into a ticket or email even when the displayed path is shortened. |
+| [PR #3114](https://github.com/freeplane/freeplane/pull/3114) — &#35;2263 Ask before removing many nodes or nodes matching a filter | New functionality, New option | [Medium](3114-removal-warnings.md) | ❓ | Warn before cutting or deleting more than a set number of nodes or any node matching a filter. Both warnings are off by default. |
 | [PR #3117](https://github.com/freeplane/freeplane/pull/3117) — &#35;3116 Insert moved nodes as the first child while holding Shift | New functionality, Behavior change | [Medium](3117-first-child.md) | 👎 | Medium: Shift-drop as first child and preview placement. Low: keyboard variant reassigns two navigation shortcuts. |
 | [PR #3118](https://github.com/freeplane/freeplane/pull/3118) — &#35;1320 Show the number of nodes in folded nodes | New functionality, New option, Behavior change | [Medium](3118-folded-counts.md) | 👎 | Medium: show counts by default on folded nodes. Low: customize color thresholds. Badges can obscure neighbors. |
 | [PR #3120](https://github.com/freeplane/freeplane/pull/3120) — &#35;3119 Display tooltips of nodes selected without the mouse | New functionality, New option, Behavior change | [Medium](3120-selection-tooltips.md) | ❓ | Show delayed tooltips after non-mouse selection by default, including bookmark and script navigation. |
