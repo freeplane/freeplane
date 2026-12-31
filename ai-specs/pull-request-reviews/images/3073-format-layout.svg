@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="284" viewBox="0 0 920 284" role="img" aria-labelledby="title description">
+<title id="title">Group entering-edge controls in Format</title>
+<desc id="description">Format panel   /   border color source. Clarify which edge supplies border properties and put the related controls together.</desc>
+<g font-family="Arial, Helvetica, sans-serif">
+<rect x="0" y="0" width="920" height="284" rx="0" fill="white" stroke="none" stroke-width="1"/>
+<rect x="14" y="10" width="892" height="46" rx="9" fill="#f1f5f9" stroke="none" stroke-width="1"/>
+<text x="460" y="40" text-anchor="middle" font-size="20" font-weight="700" fill="#16324b" xml:space="preserve">Format panel   /   border color source</text>
+<rect x="18" y="76" width="426" height="191" rx="10" fill="#fbfcfe" stroke="#cfdae4" stroke-width="1"/>
+<rect x="19" y="77" width="424" height="35" rx="8" fill="#e6f0fc" stroke="none" stroke-width="1"/>
+<text x="231" y="101" text-anchor="middle" font-size="18" font-weight="700" fill="#215684" xml:space="preserve">Earlier labels</text>
+<rect x="61" y="127" width="340" height="75" rx="6" fill="white" stroke="#aac1d2" stroke-width="1"/>
+<text x="84" y="151" text-anchor="start" font-size="17" font-weight="700" fill="#215684" xml:space="preserve">Edges</text>
+<rect x="78" y="172" width="16" height="16" rx="3" fill="#086451" stroke="#086451" stroke-width="1"/>
+<path d="M82 180 L85 184" fill="none" stroke="white" stroke-width="2" stroke-linecap="round"/>
+<path d="M85 184 L91 176" fill="none" stroke="white" stroke-width="2" stroke-linecap="round"/>
+<text x="104" y="186" text-anchor="start" font-size="16" font-weight="400" fill="#16324b" xml:space="preserve">Use edge color</text>
+<path d="M37 219 L425 219" fill="none" stroke="#d7e3ed" stroke-width="1" stroke-linecap="round"/>
+<text x="231" y="248" text-anchor="middle" font-size="16" font-weight="400" fill="#16324b" xml:space="preserve">Border settings</text>
+<rect x="476" y="76" width="426" height="191" rx="10" fill="#fbfcfe" stroke="#cfdae4" stroke-width="1"/>
+<rect x="477" y="77" width="424" height="35" rx="8" fill="#e0f5ed" stroke="none" stroke-width="1"/>
+<text x="689" y="101" text-anchor="middle" font-size="18" font-weight="700" fill="#086451" xml:space="preserve">Local HEAD and PR labels</text>
+<rect x="519" y="127" width="340" height="75" rx="6" fill="white" stroke="#aac1d2" stroke-width="1"/>
+<text x="542" y="151" text-anchor="start" font-size="17" font-weight="700" fill="#086451" xml:space="preserve">Entering Edge</text>
+<rect x="536" y="172" width="16" height="16" rx="3" fill="#086451" stroke="#086451" stroke-width="1"/>
+<path d="M540 180 L543 184" fill="none" stroke="white" stroke-width="2" stroke-linecap="round"/>
+<path d="M543 184 L549 176" fill="none" stroke="white" stroke-width="2" stroke-linecap="round"/>
+<text x="562" y="186" text-anchor="start" font-size="16" font-weight="400" fill="#16324b" xml:space="preserve">Same color as entering edge</text>
+<path d="M495 219 L883 219" fill="none" stroke="#d7e3ed" stroke-width="1" stroke-linecap="round"/>
+<text x="689" y="248" text-anchor="middle" font-size="16" font-weight="400" fill="#16324b" xml:space="preserve">Border settings</text>
+</g></svg>

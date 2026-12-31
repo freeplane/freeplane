@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="284" viewBox="0 0 920 284" role="img" aria-labelledby="title description">
+<title id="title">Resize an image by dragging handles</title>
+<desc id="description">Select an image   /   drag the lower-right corner. Adjust the displayed image size inside a paragraph without changing the source bitmap.</desc>
+<g font-family="Arial, Helvetica, sans-serif">
+<rect x="0" y="0" width="920" height="284" rx="0" fill="white" stroke="none" stroke-width="1"/>
+<rect x="14" y="10" width="892" height="46" rx="9" fill="#f1f5f9" stroke="none" stroke-width="1"/>
+<text x="460" y="40" text-anchor="middle" font-size="20" font-weight="700" fill="#16324b" xml:space="preserve">Select an image   /   drag the lower-right corner</text>
+<rect x="18" y="76" width="426" height="191" rx="10" fill="#fbfcfe" stroke="#cfdae4" stroke-width="1"/>
+<rect x="19" y="77" width="424" height="35" rx="8" fill="#e6f0fc" stroke="none" stroke-width="1"/>
+<text x="231" y="101" text-anchor="middle" font-size="18" font-weight="700" fill="#215684" xml:space="preserve">Editor</text>
+<rect x="81" y="121" width="300" height="88" rx="2" fill="#e1f3fc" stroke="#215684" stroke-width="1"/>
+<circle cx="291.0" cy="145.64" r="10.559999999999999" fill="#e49c2b"/>
+<path d="M82 208 l96.0 -58.080000000000005 l60.0 35.2 l45.0 -15.84 L380 208 Z" fill="#438785"/>
+<path d="M37 219 L425 219" fill="none" stroke="#d7e3ed" stroke-width="1" stroke-linecap="round"/>
+<text x="231" y="248" text-anchor="middle" font-size="16" font-weight="400" fill="#16324b" xml:space="preserve">Image occupies most of the line</text>
+<rect x="476" y="76" width="426" height="191" rx="10" fill="#fbfcfe" stroke="#cfdae4" stroke-width="1"/>
+<rect x="477" y="77" width="424" height="35" rx="8" fill="#e0f5ed" stroke="none" stroke-width="1"/>
+<text x="689" y="101" text-anchor="middle" font-size="18" font-weight="700" fill="#086451" xml:space="preserve">Editor   •   drag preview</text>
+<rect x="604" y="139" width="170" height="50" rx="2" fill="#e1f3fc" stroke="#215684" stroke-width="1"/>
+<circle cx="723.0" cy="153.0" r="6.0" fill="#e49c2b"/>
+<path d="M605 188 l54.4 -33.0 l34.0 20.0 l25.5 -9.0 L773 188 Z" fill="#438785"/>
+<rect x="600" y="135" width="8" height="8" rx="0" fill="white" stroke="#215684" stroke-width="1.5"/>
+<rect x="600" y="160.0" width="8" height="8" rx="0" fill="white" stroke="#215684" stroke-width="1.5"/>
+<rect x="600" y="185" width="8" height="8" rx="0" fill="white" stroke="#215684" stroke-width="1.5"/>
+<rect x="685.0" y="135" width="8" height="8" rx="0" fill="white" stroke="#215684" stroke-width="1.5"/>
+<rect x="685.0" y="185" width="8" height="8" rx="0" fill="white" stroke="#215684" stroke-width="1.5"/>
+<rect x="770" y="135" width="8" height="8" rx="0" fill="white" stroke="#215684" stroke-width="1.5"/>
+<rect x="770" y="160.0" width="8" height="8" rx="0" fill="white" stroke="#215684" stroke-width="1.5"/>
+<rect x="770" y="185" width="8" height="8" rx="0" fill="white" stroke="#215684" stroke-width="1.5"/>
+<path d="M770 185 L788 203" fill="none" stroke="#215684" stroke-width="2" stroke-linecap="round"/>
+<path d="M788 203 L779 203" fill="none" stroke="#215684" stroke-width="2" stroke-linecap="round"/>
+<path d="M788 203 L788 194" fill="none" stroke="#215684" stroke-width="2" stroke-linecap="round"/>
+<path d="M495 219 L883 219" fill="none" stroke="#d7e3ed" stroke-width="1" stroke-linecap="round"/>
+<text x="689" y="248" text-anchor="middle" font-size="16" font-weight="400" fill="#16324b" xml:space="preserve">Release writes display dimensions</text>
+</g></svg>

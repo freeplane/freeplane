@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="284" viewBox="0 0 920 284" role="img" aria-labelledby="title description">
+<title id="title">Copy a TreeTable to a spreadsheet</title>
+<desc id="description">Copy one table root   /   two destinations. Transfer grouped headings, row depth and rich cell text through HTML and tab-separated clipboard formats.</desc>
+<g font-family="Arial, Helvetica, sans-serif">
+<rect x="0" y="0" width="920" height="284" rx="0" fill="white" stroke="none" stroke-width="1"/>
+<rect x="14" y="10" width="892" height="46" rx="9" fill="#f1f5f9" stroke="none" stroke-width="1"/>
+<text x="460" y="40" text-anchor="middle" font-size="20" font-weight="700" fill="#16324b" xml:space="preserve">Copy one table root   /   two destinations</text>
+<rect x="18" y="76" width="426" height="191" rx="10" fill="#fbfcfe" stroke="#cfdae4" stroke-width="1"/>
+<rect x="19" y="77" width="424" height="35" rx="8" fill="#e6f0fc" stroke="none" stroke-width="1"/>
+<text x="231" y="101" text-anchor="middle" font-size="18" font-weight="700" fill="#215684" xml:space="preserve">Freeplane clipboard</text>
+<text x="231" y="170" text-anchor="middle" font-size="18" font-weight="700" fill="#16324b" xml:space="preserve">Native branch representation</text>
+<path d="M37 219 L425 219" fill="none" stroke="#d7e3ed" stroke-width="1" stroke-linecap="round"/>
+<text x="231" y="248" text-anchor="middle" font-size="16" font-weight="400" fill="#16324b" xml:space="preserve">Tree structure retained</text>
+<rect x="476" y="76" width="426" height="191" rx="10" fill="#fbfcfe" stroke="#cfdae4" stroke-width="1"/>
+<rect x="477" y="77" width="424" height="35" rx="8" fill="#e0f5ed" stroke="none" stroke-width="1"/>
+<text x="689" y="101" text-anchor="middle" font-size="18" font-weight="700" fill="#086451" xml:space="preserve">Spreadsheet clipboard</text>
+<rect x="533" y="119" width="104" height="30" rx="0" fill="#e9f1fb" stroke="#aac1d2" stroke-width="1"/>
+<text x="585" y="140" text-anchor="middle" font-size="16" font-weight="700" fill="#16324b" xml:space="preserve">Travel</text>
+<rect x="637" y="119" width="104" height="30" rx="0" fill="#e9f1fb" stroke="#aac1d2" stroke-width="1"/>
+<text x="689" y="140" text-anchor="middle" font-size="16" font-weight="700" fill="#16324b" xml:space="preserve">Cost</text>
+<rect x="741" y="119" width="104" height="30" rx="0" fill="#e9f1fb" stroke="#aac1d2" stroke-width="1"/>
+<text x="793" y="140" text-anchor="middle" font-size="16" font-weight="700" fill="#16324b" xml:space="preserve">Time</text>
+<rect x="533" y="149" width="104" height="30" rx="0" fill="#e9f1fb" stroke="#aac1d2" stroke-width="1"/>
+<text x="585" y="170" text-anchor="middle" font-size="16" font-weight="700" fill="#16324b" xml:space="preserve">Rail</text>
+<rect x="637" y="149" width="104" height="30" rx="0" fill="white" stroke="#aac1d2" stroke-width="1"/>
+<text x="689" y="170" text-anchor="middle" font-size="16" font-weight="400" fill="#16324b" xml:space="preserve">80</text>
+<rect x="741" y="149" width="104" height="30" rx="0" fill="white" stroke="#aac1d2" stroke-width="1"/>
+<text x="793" y="170" text-anchor="middle" font-size="16" font-weight="400" fill="#16324b" xml:space="preserve">2 h</text>
+<rect x="533" y="179" width="104" height="30" rx="0" fill="#e9f1fb" stroke="#aac1d2" stroke-width="1"/>
+<text x="585" y="200" text-anchor="middle" font-size="16" font-weight="700" fill="#16324b" xml:space="preserve">Bus</text>
+<rect x="637" y="179" width="104" height="30" rx="0" fill="white" stroke="#aac1d2" stroke-width="1"/>
+<text x="689" y="200" text-anchor="middle" font-size="16" font-weight="400" fill="#16324b" xml:space="preserve">35</text>
+<rect x="741" y="179" width="104" height="30" rx="0" fill="white" stroke="#aac1d2" stroke-width="1"/>
+<text x="793" y="200" text-anchor="middle" font-size="16" font-weight="400" fill="#16324b" xml:space="preserve">4 h</text>
+<path d="M495 219 L883 219" fill="none" stroke="#d7e3ed" stroke-width="1" stroke-linecap="round"/>
+<text x="689" y="248" text-anchor="middle" font-size="16" font-weight="400" fill="#16324b" xml:space="preserve">HTML spans or tab-separated text</text>
+</g></svg>

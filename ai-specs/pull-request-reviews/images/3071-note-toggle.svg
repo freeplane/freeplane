@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="284" viewBox="0 0 920 284" role="img" aria-labelledby="title description">
+<title id="title">Hide the notes panel when leaving the editor</title>
+<desc id="description">Run the note command while editing. The note command closes the panel instead of just returning focus to the map while editing.</desc>
+<g font-family="Arial, Helvetica, sans-serif">
+<rect x="0" y="0" width="920" height="284" rx="0" fill="white" stroke="none" stroke-width="1"/>
+<rect x="14" y="10" width="892" height="46" rx="9" fill="#f1f5f9" stroke="none" stroke-width="1"/>
+<text x="460" y="40" text-anchor="middle" font-size="20" font-weight="700" fill="#16324b" xml:space="preserve">Run the note command while editing</text>
+<rect x="18" y="76" width="426" height="191" rx="10" fill="#fbfcfe" stroke="#cfdae4" stroke-width="1"/>
+<rect x="19" y="77" width="424" height="35" rx="8" fill="#e6f0fc" stroke="none" stroke-width="1"/>
+<text x="231" y="101" text-anchor="middle" font-size="18" font-weight="700" fill="#215684" xml:space="preserve">After command</text>
+<rect x="66" y="123" width="330" height="84" rx="3" fill="white" stroke="#aac1d2" stroke-width="1"/>
+<rect x="106.5" y="147" width="89" height="36" rx="7" fill="#edf5ff" stroke="#215684" stroke-width="1"/>
+<text x="151" y="171" text-anchor="middle" font-size="17" font-weight="700" fill="#215684" xml:space="preserve">Node B</text>
+<rect x="246" y="124" width="149" height="82" rx="2" fill="#e6f0fc" stroke="#aac1d2" stroke-width="1"/>
+<text x="321" y="155" text-anchor="middle" font-size="16" font-weight="700" fill="#215684" xml:space="preserve">Notes</text>
+<path d="M268 170 L368 170" fill="none" stroke="#4c6578" stroke-width="1.5" stroke-linecap="round"/>
+<path d="M268 181 L368 181" fill="none" stroke="#4c6578" stroke-width="1.5" stroke-linecap="round"/>
+<path d="M37 219 L425 219" fill="none" stroke="#d7e3ed" stroke-width="1" stroke-linecap="round"/>
+<text x="231" y="248" text-anchor="middle" font-size="16" font-weight="400" fill="#16324b" xml:space="preserve">Map focused   •   note visible</text>
+<rect x="476" y="76" width="426" height="191" rx="10" fill="#fbfcfe" stroke="#cfdae4" stroke-width="1"/>
+<rect x="477" y="77" width="424" height="35" rx="8" fill="#e0f5ed" stroke="none" stroke-width="1"/>
+<text x="689" y="101" text-anchor="middle" font-size="18" font-weight="700" fill="#086451" xml:space="preserve">After command</text>
+<rect x="524" y="123" width="330" height="84" rx="3" fill="white" stroke="#aac1d2" stroke-width="1"/>
+<rect x="644.5" y="147" width="89" height="36" rx="7" fill="#edf5ff" stroke="#215684" stroke-width="1"/>
+<text x="689" y="171" text-anchor="middle" font-size="17" font-weight="700" fill="#215684" xml:space="preserve">Node B</text>
+<path d="M495 219 L883 219" fill="none" stroke="#d7e3ed" stroke-width="1" stroke-linecap="round"/>
+<text x="689" y="248" text-anchor="middle" font-size="16" font-weight="400" fill="#16324b" xml:space="preserve">Map focused   •   note hidden</text>
+</g></svg>

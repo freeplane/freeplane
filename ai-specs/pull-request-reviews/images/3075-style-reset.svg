@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="284" viewBox="0 0 920 284" role="img" aria-labelledby="title description">
+<title id="title">Inspect and restore individual style overrides</title>
+<desc id="description">Style “Review”   /   two local changes. List local differences and revert one property or all of them from the marker.</desc>
+<g font-family="Arial, Helvetica, sans-serif">
+<rect x="0" y="0" width="920" height="284" rx="0" fill="white" stroke="none" stroke-width="1"/>
+<rect x="14" y="10" width="892" height="46" rx="9" fill="#f1f5f9" stroke="none" stroke-width="1"/>
+<text x="460" y="40" text-anchor="middle" font-size="20" font-weight="700" fill="#16324b" xml:space="preserve">Style “Review”   /   two local changes</text>
+<rect x="18" y="76" width="426" height="191" rx="10" fill="#fbfcfe" stroke="#cfdae4" stroke-width="1"/>
+<rect x="19" y="77" width="424" height="35" rx="8" fill="#e6f0fc" stroke="none" stroke-width="1"/>
+<text x="231" y="101" text-anchor="middle" font-size="18" font-weight="700" fill="#215684" xml:space="preserve">Open marker   [ 2 ]</text>
+<rect x="94" y="128" width="274" height="35" rx="6" fill="white" stroke="#aac1d2" stroke-width="1"/>
+<text x="113" y="151" text-anchor="start" font-size="16" font-weight="400" fill="#16324b" xml:space="preserve">Color</text>
+<text x="350" y="151" text-anchor="end" font-size="15" font-weight="700" fill="#215684" xml:space="preserve">Restore</text>
+<rect x="94" y="169" width="274" height="35" rx="6" fill="white" stroke="#aac1d2" stroke-width="1"/>
+<text x="113" y="192" text-anchor="start" font-size="16" font-weight="400" fill="#16324b" xml:space="preserve">Width</text>
+<text x="350" y="192" text-anchor="end" font-size="15" font-weight="700" fill="#215684" xml:space="preserve">Restore</text>
+<path d="M37 219 L425 219" fill="none" stroke="#d7e3ed" stroke-width="1" stroke-linecap="round"/>
+<text x="231" y="248" text-anchor="middle" font-size="16" font-weight="400" fill="#16324b" xml:space="preserve">Choose Restore beside Color</text>
+<rect x="476" y="76" width="426" height="191" rx="10" fill="#fbfcfe" stroke="#cfdae4" stroke-width="1"/>
+<rect x="477" y="77" width="424" height="35" rx="8" fill="#e0f5ed" stroke="none" stroke-width="1"/>
+<text x="689" y="101" text-anchor="middle" font-size="18" font-weight="700" fill="#086451" xml:space="preserve">After restoring Color</text>
+<rect x="552" y="128" width="274" height="35" rx="6" fill="white" stroke="#aac1d2" stroke-width="1"/>
+<text x="571" y="151" text-anchor="start" font-size="16" font-weight="400" fill="#16324b" xml:space="preserve">Width</text>
+<text x="808" y="151" text-anchor="end" font-size="15" font-weight="700" fill="#086451" xml:space="preserve">Restore</text>
+<path d="M495 219 L883 219" fill="none" stroke="#d7e3ed" stroke-width="1" stroke-linecap="round"/>
+<text x="689" y="248" text-anchor="middle" font-size="16" font-weight="400" fill="#16324b" xml:space="preserve">Other override stays in effect</text>
+</g></svg>

@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="284" viewBox="0 0 920 284" role="img" aria-labelledby="title description">
+<title id="title">Add saved imports to recent files</title>
+<desc id="description">Import Plan.mmap   /   URL assigned before save. Make a newly saved import discoverable even when saving did not change its URL.</desc>
+<g font-family="Arial, Helvetica, sans-serif">
+<rect x="0" y="0" width="920" height="284" rx="0" fill="white" stroke="none" stroke-width="1"/>
+<rect x="14" y="10" width="892" height="46" rx="9" fill="#f1f5f9" stroke="none" stroke-width="1"/>
+<text x="460" y="40" text-anchor="middle" font-size="20" font-weight="700" fill="#16324b" xml:space="preserve">Import Plan.mmap   /   URL assigned before save</text>
+<path d="M460 56 L460 66" fill="none" stroke="#aac1d2" stroke-width="1.5" stroke-linecap="round"/>
+<path d="M231 66 L689 66" fill="none" stroke="#aac1d2" stroke-width="1.5" stroke-linecap="round"/>
+<path d="M231 66 L231 77" fill="none" stroke="#aac1d2" stroke-width="1.5" stroke-linecap="round"/>
+<path d="M689 66 L689 77" fill="none" stroke="#aac1d2" stroke-width="1.5" stroke-linecap="round"/>
+<rect x="18" y="76" width="426" height="191" rx="10" fill="#fbfcfe" stroke="#cfdae4" stroke-width="1"/>
+<rect x="19" y="77" width="424" height="35" rx="8" fill="#e6f0fc" stroke="none" stroke-width="1"/>
+<text x="231" y="101" text-anchor="middle" font-size="18" font-weight="700" fill="#215684" xml:space="preserve">Save at the same URL</text>
+<circle cx="231" cy="76" r="3.8" fill="#aac1d2"/>
+<rect x="48" y="133" width="366" height="52" rx="7" fill="white" stroke="#aac1d2" stroke-width="1"/>
+<text x="231" y="165" text-anchor="middle" font-size="18" font-weight="700" fill="#16324b" xml:space="preserve">No new URL event required</text>
+<path d="M231 187 L231 213" fill="none" stroke="#215684" stroke-width="2" stroke-linecap="round"/>
+<path d="M227 206 L231 213" fill="none" stroke="#215684" stroke-width="2" stroke-linecap="round"/>
+<path d="M235 206 L231 213" fill="none" stroke="#215684" stroke-width="2" stroke-linecap="round"/>
+<text x="231" y="248" text-anchor="middle" font-size="16" font-weight="400" fill="#16324b" xml:space="preserve">Recent entry may be missing</text>
+<rect x="476" y="76" width="426" height="191" rx="10" fill="#fbfcfe" stroke="#cfdae4" stroke-width="1"/>
+<rect x="477" y="77" width="424" height="35" rx="8" fill="#e0f5ed" stroke="none" stroke-width="1"/>
+<text x="689" y="101" text-anchor="middle" font-size="18" font-weight="700" fill="#086451" xml:space="preserve">Saved title event</text>
+<circle cx="689" cy="76" r="3.8" fill="#aac1d2"/>
+<rect x="506" y="133" width="366" height="52" rx="7" fill="white" stroke="#aac1d2" stroke-width="1"/>
+<text x="689" y="165" text-anchor="middle" font-size="18" font-weight="700" fill="#16324b" xml:space="preserve">Check first recent entry</text>
+<path d="M689 187 L689 213" fill="none" stroke="#086451" stroke-width="2" stroke-linecap="round"/>
+<path d="M685 206 L689 213" fill="none" stroke="#086451" stroke-width="2" stroke-linecap="round"/>
+<path d="M693 206 L689 213" fill="none" stroke="#086451" stroke-width="2" stroke-linecap="round"/>
+<text x="689" y="248" text-anchor="middle" font-size="16" font-weight="400" fill="#16324b" xml:space="preserve">Promote map if absent or lower down</text>
+</g></svg>

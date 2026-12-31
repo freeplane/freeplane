@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="284" viewBox="0 0 920 284" role="img" aria-labelledby="title description">
+<title id="title">Group columns under hierarchical headers</title>
+<desc id="description">Two groups   /   both include “Cost”. Use the same heading under different groups without treating the two columns as one.</desc>
+<g font-family="Arial, Helvetica, sans-serif">
+<rect x="0" y="0" width="920" height="284" rx="0" fill="white" stroke="none" stroke-width="1"/>
+<rect x="14" y="10" width="892" height="46" rx="9" fill="#f1f5f9" stroke="none" stroke-width="1"/>
+<text x="460" y="40" text-anchor="middle" font-size="20" font-weight="700" fill="#16324b" xml:space="preserve">Two groups   /   both include “Cost”</text>
+<rect x="18" y="76" width="426" height="191" rx="10" fill="#fbfcfe" stroke="#cfdae4" stroke-width="1"/>
+<rect x="19" y="77" width="424" height="35" rx="8" fill="#e6f0fc" stroke="none" stroke-width="1"/>
+<text x="231" y="101" text-anchor="middle" font-size="18" font-weight="700" fill="#215684" xml:space="preserve">Leaf name alone</text>
+<rect x="70" y="147" width="160" height="30" rx="0" fill="white" stroke="#aac1d2" stroke-width="1"/>
+<text x="150" y="168" text-anchor="middle" font-size="16" font-weight="700" fill="#16324b" xml:space="preserve">Cost</text>
+<text x="150" y="201" text-anchor="middle" font-size="16" font-weight="700" fill="#215684" xml:space="preserve">120</text>
+<rect x="232" y="147" width="160" height="30" rx="0" fill="white" stroke="#aac1d2" stroke-width="1"/>
+<text x="312" y="168" text-anchor="middle" font-size="16" font-weight="700" fill="#16324b" xml:space="preserve">Cost</text>
+<text x="312" y="201" text-anchor="middle" font-size="16" font-weight="700" fill="#215684" xml:space="preserve">145</text>
+<path d="M37 219 L425 219" fill="none" stroke="#d7e3ed" stroke-width="1" stroke-linecap="round"/>
+<text x="231" y="248" text-anchor="middle" font-size="16" font-weight="400" fill="#16324b" xml:space="preserve">Which value belongs to which group?</text>
+<rect x="476" y="76" width="426" height="191" rx="10" fill="#fbfcfe" stroke="#cfdae4" stroke-width="1"/>
+<rect x="477" y="77" width="424" height="35" rx="8" fill="#e0f5ed" stroke="none" stroke-width="1"/>
+<text x="689" y="101" text-anchor="middle" font-size="18" font-weight="700" fill="#086451" xml:space="preserve">Header path keys</text>
+<rect x="528" y="118" width="160" height="29" rx="0" fill="#e0f5ed" stroke="#aac1d2" stroke-width="1"/>
+<text x="608" y="138" text-anchor="middle" font-size="16" font-weight="700" fill="#086451" xml:space="preserve">Planned</text>
+<rect x="528" y="147" width="160" height="30" rx="0" fill="white" stroke="#aac1d2" stroke-width="1"/>
+<text x="608" y="168" text-anchor="middle" font-size="16" font-weight="700" fill="#16324b" xml:space="preserve">Cost</text>
+<text x="608" y="201" text-anchor="middle" font-size="16" font-weight="700" fill="#086451" xml:space="preserve">120</text>
+<rect x="690" y="118" width="160" height="29" rx="0" fill="#e0f5ed" stroke="#aac1d2" stroke-width="1"/>
+<text x="770" y="138" text-anchor="middle" font-size="16" font-weight="700" fill="#086451" xml:space="preserve">Actual</text>
+<rect x="690" y="147" width="160" height="30" rx="0" fill="white" stroke="#aac1d2" stroke-width="1"/>
+<text x="770" y="168" text-anchor="middle" font-size="16" font-weight="700" fill="#16324b" xml:space="preserve">Cost</text>
+<text x="770" y="201" text-anchor="middle" font-size="16" font-weight="700" fill="#086451" xml:space="preserve">145</text>
+<path d="M495 219 L883 219" fill="none" stroke="#d7e3ed" stroke-width="1" stroke-linecap="round"/>
+<text x="689" y="248" text-anchor="middle" font-size="16" font-weight="400" fill="#16324b" xml:space="preserve">Each path has its own value</text>
+</g></svg>

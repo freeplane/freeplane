@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="284" viewBox="0 0 920 284" role="img" aria-labelledby="title description">
+<title id="title">Write imported styles to the default template</title>
+<desc id="description">Color mapping   /   create style “Review”. A checked-by-default choice can change the styles available in future maps, not just the imported one.</desc>
+<g font-family="Arial, Helvetica, sans-serif">
+<rect x="0" y="0" width="920" height="284" rx="0" fill="white" stroke="none" stroke-width="1"/>
+<rect x="14" y="10" width="892" height="46" rx="9" fill="#f1f5f9" stroke="none" stroke-width="1"/>
+<text x="460" y="40" text-anchor="middle" font-size="20" font-weight="700" fill="#16324b" xml:space="preserve">Color mapping   /   create style “Review”</text>
+<rect x="18" y="76" width="426" height="191" rx="10" fill="#fbfcfe" stroke="#cfdae4" stroke-width="1"/>
+<rect x="19" y="77" width="424" height="35" rx="8" fill="#e6f0fc" stroke="none" stroke-width="1"/>
+<text x="231" y="101" text-anchor="middle" font-size="18" font-weight="700" fill="#215684" xml:space="preserve">Checkbox off</text>
+<rect x="95" y="135" width="16" height="16" rx="3" fill="white" stroke="#4c6578" stroke-width="1"/>
+<text x="244" y="149" text-anchor="middle" font-size="17" font-weight="400" fill="#16324b" xml:space="preserve">Add styles to template</text>
+<text x="231" y="190" text-anchor="middle" font-size="16" font-weight="700" fill="#215684" xml:space="preserve">Review → imported map only</text>
+<path d="M37 219 L425 219" fill="none" stroke="#d7e3ed" stroke-width="1" stroke-linecap="round"/>
+<text x="231" y="248" text-anchor="middle" font-size="16" font-weight="400" fill="#16324b" xml:space="preserve">Default template unchanged</text>
+<rect x="476" y="76" width="426" height="191" rx="10" fill="#fbfcfe" stroke="#cfdae4" stroke-width="1"/>
+<rect x="477" y="77" width="424" height="35" rx="8" fill="#e0f5ed" stroke="none" stroke-width="1"/>
+<text x="689" y="101" text-anchor="middle" font-size="18" font-weight="700" fill="#086451" xml:space="preserve">Checkbox on   •   initial state</text>
+<rect x="553" y="135" width="16" height="16" rx="3" fill="#086451" stroke="#086451" stroke-width="1"/>
+<path d="M557 143 L560 147" fill="none" stroke="white" stroke-width="2" stroke-linecap="round"/>
+<path d="M560 147 L566 139" fill="none" stroke="white" stroke-width="2" stroke-linecap="round"/>
+<text x="702" y="149" text-anchor="middle" font-size="17" font-weight="400" fill="#16324b" xml:space="preserve">Add styles to template</text>
+<text x="689" y="190" text-anchor="middle" font-size="16" font-weight="700" fill="#086451" xml:space="preserve">Write template → finish import</text>
+<path d="M495 219 L883 219" fill="none" stroke="#d7e3ed" stroke-width="1" stroke-linecap="round"/>
+<text x="689" y="248" text-anchor="middle" font-size="16" font-weight="400" fill="#16324b" xml:space="preserve">Template can change even if import fails</text>
+</g></svg>

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="284" viewBox="0 0 920 284" role="img" aria-labelledby="title description">
+<title id="title">Set exact image dimensions</title>
+<desc id="description">Resize an unlinked image   /   800 × 400. Use a proportional slider or numeric dimensions to size an image in rich text.</desc>
+<g font-family="Arial, Helvetica, sans-serif">
+<rect x="0" y="0" width="920" height="284" rx="0" fill="white" stroke="none" stroke-width="1"/>
+<rect x="14" y="10" width="892" height="46" rx="9" fill="#f1f5f9" stroke="none" stroke-width="1"/>
+<text x="460" y="40" text-anchor="middle" font-size="20" font-weight="700" fill="#16324b" xml:space="preserve">Resize an unlinked image   /   800 × 400</text>
+<rect x="18" y="76" width="426" height="191" rx="10" fill="#fbfcfe" stroke="#cfdae4" stroke-width="1"/>
+<rect x="19" y="77" width="424" height="35" rx="8" fill="#e6f0fc" stroke="none" stroke-width="1"/>
+<text x="231" y="101" text-anchor="middle" font-size="18" font-weight="700" fill="#215684" xml:space="preserve">Double-click</text>
+<text x="231" y="170" text-anchor="middle" font-size="18" font-weight="700" fill="#16324b" xml:space="preserve">No dedicated size dialog</text>
+<path d="M37 219 L425 219" fill="none" stroke="#d7e3ed" stroke-width="1" stroke-linecap="round"/>
+<text x="231" y="248" text-anchor="middle" font-size="16" font-weight="400" fill="#16324b" xml:space="preserve">Current display: 800 × 400</text>
+<rect x="476" y="76" width="426" height="191" rx="10" fill="#fbfcfe" stroke="#cfdae4" stroke-width="1"/>
+<rect x="477" y="77" width="424" height="35" rx="8" fill="#e0f5ed" stroke="none" stroke-width="1"/>
+<text x="689" y="101" text-anchor="middle" font-size="18" font-weight="700" fill="#086451" xml:space="preserve">Image size</text>
+<path d="M582 163 L805 163" fill="none" stroke="#aac1d2" stroke-width="5" stroke-linecap="round"/>
+<path d="M582 163 L655 163" fill="none" stroke="#086451" stroke-width="5" stroke-linecap="round"/>
+<circle cx="655" cy="163" r="9" fill="#086451"/>
+<text x="655" y="142" text-anchor="middle" font-size="16" font-weight="700" fill="#086451" xml:space="preserve">50%</text>
+<path d="M495 219 L883 219" fill="none" stroke="#d7e3ed" stroke-width="1" stroke-linecap="round"/>
+<text x="689" y="248" text-anchor="middle" font-size="16" font-weight="400" fill="#16324b" xml:space="preserve">Width 400     Height 200</text>
+</g></svg>
