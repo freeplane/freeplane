@@ -35,7 +35,6 @@ public class MapViewConnectorSelectionTest extends MapViewTitleTestSupport {
         view = spy(newView(map, "map"));
         view.setSize(120, 100);
         view.setBackground(Color.WHITE);
-        view.add(new JPanel());
         previousBubbles = (boolean) field(view, "drawsRectangleForSelection");
         previousRectangleColor = (Color) field(view, "selectionRectangleColor");
         previousSpotlightColor = (Color) field(view, "spotlightBackgroundColor");
@@ -43,6 +42,8 @@ public class MapViewConnectorSelectionTest extends MapViewTitleTestSupport {
         NodeView selectedNode = mock(NodeView.class);
         JPanel content = new JPanel();
         content.setBounds(30, 30, 40, 30);
+        content.setOpaque(false);
+        view.add(content);
         when(selectedNode.getContent()).thenReturn(content);
         MainView mainView = new MainView();
         when(selectedNode.getMainView()).thenReturn(mainView);

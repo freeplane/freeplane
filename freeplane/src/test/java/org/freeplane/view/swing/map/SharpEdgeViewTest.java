@@ -414,6 +414,7 @@ public class SharpEdgeViewTest extends MapViewTitleTestSupport {
         NodeView view = mock(NodeView.class);
         when(view.getNode()).thenReturn(new NodeModel(text, null));
         when(view.getMap()).thenReturn(mapView);
+        when(view.getParent()).thenReturn(mapView);
         when(view.getChildNodesAlignment()).thenReturn(ChildNodesAlignment.NOT_SET);
         when(view.layoutOrientation()).thenReturn(LayoutOrientation.TOP_TO_BOTTOM);
         when(view.getEdgeColor()).thenReturn(Color.BLACK);
@@ -424,7 +425,7 @@ public class SharpEdgeViewTest extends MapViewTitleTestSupport {
     private MainView mainView(NodeView node, int borderWidth) {
         MainView view = new MainView() {
             @Override
-            public NodeView getNodeView() {
+            public NodeView getParent() {
                 return node;
             }
         };
