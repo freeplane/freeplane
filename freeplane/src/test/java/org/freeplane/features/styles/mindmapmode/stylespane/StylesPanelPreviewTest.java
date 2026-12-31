@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Container;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.FontMetrics;
@@ -36,6 +37,7 @@ import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
+import javax.swing.CellRendererPane;
 import javax.swing.ImageIcon;
 import javax.swing.JEditorPane;
 import javax.swing.JFrame;
@@ -835,6 +837,24 @@ public class StylesPanelPreviewTest {
             }
             finally {
                 frame.dispose();
+            }
+        });
+    }
+
+    @Test
+    public void keepsAtMostOneRowRendererWhileTheListIsNotPainted() throws Exception {
+        fixture.addStyle("Preview");
+
+        SwingUtilities.invokeAndWait(() -> {
+            final StylesPanel panel = new StylesPanel(fixture.mode);
+            final JList<StyleListItem> list = styleList(panel);
+            final Container measuringPane = Arrays.stream(list.getComponents())
+                .filter(CellRendererPane.class::isInstance).map(Container.class::cast).findFirst().get();
+            for (int selections = 0; selections < 3; selections++) {
+                panel.onSelect(fixture.selected);
+                list.getCellBounds(0, 0);
+
+                assertThat(measuringPane.getComponents()).containsExactly((Component) list.getCellRenderer());
             }
         });
     }

@@ -5,6 +5,7 @@ import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Container;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
@@ -860,10 +861,18 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 		}
 
 		private void remeasureRows() {
+			removeMeasuredRow();
 			// The list UI caches the preferred height of every cell.
 			setCellRenderer(new StyleRow());
 			revalidate();
 			repaint();
+		}
+
+		private void removeMeasuredRow() {
+			final Component measuredRow = (Component) getCellRenderer();
+			final Container measuringPane = measuredRow.getParent();
+			if (measuringPane != null)
+				measuringPane.remove(measuredRow);
 		}
 
 		@Override
