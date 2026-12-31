@@ -19,6 +19,7 @@ import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
+import java.awt.event.HierarchyEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
@@ -145,6 +146,12 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 	private NodeModel primaryNode;
 	private IStyle primaryStyle;
 	private boolean followPending;
+	private boolean isTabShowing;
+	private int scrollOffsetBeforeHiding;
+	private boolean needsReload = true;
+	private boolean needsRefresh;
+	private boolean needsMeasurement;
+	private long previewGeneration;
 	private final Set<NodeModel> expandedStyles = new HashSet<>();
 	private final Map<String, Icon> contentIcons = new HashMap<>();
 	private final Map<StyleAssignmentSource, Map<Integer, Icon>> assignmentSourceIcons = new EnumMap<>(StyleAssignmentSource.class);
@@ -177,9 +184,9 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 		contentIconSize = scaler.scale(14);
 		list = new StyleList();
 		list.setModel(model);
-		LocalModificationTracker.addListener(() -> SwingUtilities.invokeLater(list::repaint));
+		LocalModificationTracker.addListener(() -> invokeLaterIfShowing(list::repaint));
 		list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-		list.remeasureRows();
+		list.setCellRenderer(new StyleRowRenderer(list.styleRowComponent));
 		list.setFixedCellHeight(-1);
 		useOnlyNodeTooltipManager();
 		final MouseAdapter mouseHandler = new MouseAdapter() {
@@ -221,7 +228,63 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 		scrollPane.getViewport().addMouseListener(panelClick);
 		add(scrollPane, BorderLayout.CENTER);
 		add(bar, BorderLayout.NORTH);
-		reloadStyles();
+		addHierarchyListener(event -> {
+			if ((event.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0)
+				showingChanged(isShowing());
+		});
+	}
+
+	void showingChanged(boolean isShowing) {
+		if (isTabShowing == isShowing)
+			return;
+		isTabShowing = isShowing;
+		if (!isShowing) {
+			previewGeneration++;
+			scrollOffsetBeforeHiding = scrollPane.getViewport().getViewPosition().y;
+			list.styleRowComponent.clearPreview();
+			return;
+		}
+		if (followPending && !needsReload && !needsRefresh)
+			invokeLaterIfShowing(this::scrollToCurrentStyle);
+		applyPendingUpdates();
+		if (!followPending)
+			restoreScrollPosition();
+	}
+
+	private void restoreScrollPosition() {
+		final JViewport viewport = scrollPane.getViewport();
+		final Point position = viewport.getViewPosition();
+		if (position.y == scrollOffsetBeforeHiding || model.isEmpty())
+			return;
+		final int maxOffset = Math.max(0, viewport.getViewSize().height - viewport.getHeight());
+		position.y = Math.min(scrollOffsetBeforeHiding, maxOffset);
+		viewport.setViewPosition(position);
+	}
+
+	private void invokeLaterIfShowing(Runnable action) {
+		if (!isTabShowing)
+			return;
+		final long generation = previewGeneration;
+		SwingUtilities.invokeLater(() -> {
+			if (generation == previewGeneration)
+				action.run();
+		});
+	}
+
+	private void applyPendingUpdates() {
+		if (!isTabShowing)
+			return;
+		if (needsReload) {
+			needsReload = false;
+			needsRefresh = false;
+			reloadStyles();
+		}
+		else if (needsRefresh) {
+			needsRefresh = false;
+			refreshLooks();
+		}
+		else if (needsMeasurement)
+			list.remeasureRows();
 	}
 
 	private void useOnlyNodeTooltipManager() {
@@ -283,6 +346,8 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 	}
 
 	private void updateHover(Point point) {
+		if (!isTabShowing)
+			return;
 		int index = list.locationToIndex(point);
 		Target target = null;
 		final Rectangle cell = index < 0 ? null : list.getCellBounds(index, index);
@@ -329,6 +394,8 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 	}
 
 	private void handleMouse(MouseEvent e) {
+		if (!isTabShowing)
+			return;
 		final Point point = e.getPoint();
 		final int index = list.locationToIndex(point);
 		final Rectangle cell = index < 0 ? null : list.getCellBounds(index, index);
@@ -656,7 +723,9 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 	}
 
 	private void refreshLooks() {
-		final NodeModel node = selectedNode();
+		final MapModel map = Controller.getCurrentController().getMap();
+		final NodeModel selected = map == null ? null : selectedNode();
+		final NodeModel node = selected != null && selected.getMap() == map ? selected : null;
 		final LogicalStyleController styles = LogicalStyleController.getController();
 		assignmentSources = node == null ? Collections.emptyMap() : styles.getAssignmentSources(node);
 		final IStyle style = node == null ? null : styles.getFirstStyle(node);
@@ -670,14 +739,23 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 		if (node != primaryNode || !Objects.equals(style, primaryStyle)) {
 			primaryNode = node;
 			primaryStyle = style;
-			followPending = followSelection.isSelected() && index >= 0;
-			if (followPending)
-				SwingUtilities.invokeLater(this::scrollToCurrentStyle);
+			followPending = followSelection.isSelected();
 		}
+		if (index < 0)
+			followPending = false;
+		if (followPending)
+			invokeLaterIfShowing(this::scrollToCurrentStyle);
 	}
 
 	private void scrollToCurrentStyle() {
-		if (!followPending || scrollPane.getViewport().getHeight() <= 0)
+		if (!isTabShowing || !followPending)
+			return;
+		if (!followSelection.isSelected() || list.getSelectedIndex() < 0 || primaryNode != selectedNode()) {
+			followPending = false;
+			return;
+		}
+		final JViewport viewport = scrollPane.getViewport();
+		if (viewport.getWidth() <= 0 || viewport.getHeight() <= 0)
 			return;
 		followPending = false;
 		list.revealPreview(list.getSelectedIndex());
@@ -685,23 +763,37 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 
 	@Override
 	public void onSelect(NodeModel node) {
-		refreshLooks();
+		refreshSelection();
 	}
 
 	@Override
 	public void onDeselect(NodeModel node) {
-		SwingUtilities.invokeLater(this::refreshLooks);
+		refreshSelectionLater();
 	}
 
 	@Override
 	public void nodeChanged(NodeChangeEvent event) {
-		refreshLooks();
+		refreshSelection();
+	}
+
+	private void refreshSelection() {
+		if (isTabShowing)
+			refreshLooks();
+		else
+			needsRefresh = true;
+	}
+
+	private void refreshSelectionLater() {
+		needsRefresh = true;
+		invokeLaterIfShowing(this::applyPendingUpdates);
 	}
 
 	@Override
 	public void mapChanged(MapChangeEvent event) {
-		if (MapStyle.MAP_STYLES.equals(event.getProperty()))
-			SwingUtilities.invokeLater(this::reloadStyles);
+		if (MapStyle.MAP_STYLES.equals(event.getProperty())) {
+			needsReload = true;
+			invokeLaterIfShowing(this::applyPendingUpdates);
+		}
 		else
 			refreshAfterMapChange(event.getMap());
 	}
@@ -723,12 +815,30 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 
 	private void refreshAfterMapChange(MapModel map) {
 		if (map == Controller.getCurrentController().getMap())
-			SwingUtilities.invokeLater(this::refreshLooks);
+			refreshSelectionLater();
 	}
 
 	@Override
 	public void afterMapChange(MapModel oldMap, MapModel newMap) {
-		reloadStyles();
+		if (oldMap != newMap)
+			clearMapState();
+		needsReload = true;
+		applyPendingUpdates();
+	}
+
+	private void clearMapState() {
+		previewGeneration++;
+		followPending = false;
+		primaryNode = null;
+		primaryStyle = null;
+		assignmentSources = Collections.emptyMap();
+		expandedStyles.clear();
+		hoveredIndex = -1;
+		hoveredTarget = null;
+		list.focusedIndex = -1;
+		list.clearSelection();
+		model.clear();
+		list.styleRowComponent.clearPreview();
 	}
 
 	private class StyleList extends JList<StyleListItem> {
@@ -861,6 +971,11 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 		}
 
 		private void remeasureRows() {
+			if (!isTabShowing) {
+				needsMeasurement = true;
+				return;
+			}
+			needsMeasurement = false;
 			styleRowComponent.clearPreview();
 			// The list UI caches the preferred height of every cell.
 			setCellRenderer(new StyleRowRenderer(styleRowComponent));
@@ -872,6 +987,8 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 		public String getToolTipText(MouseEvent event) {
 			sectionTooltip = false;
 			tooltipBounds = null;
+			if (!isTabShowing)
+				return null;
 			// The tooltip manager keeps the point it obtained when the mouse entered the list.
 			positionTooltipAt(event);
 			final int index = locationToIndex(event.getPoint());
@@ -1121,7 +1238,10 @@ public class StylesPanel extends JPanel implements INodeSelectionListener, INode
 		@Override
 		public Component getListCellRendererComponent(JList<? extends StyleListItem> list, StyleListItem value, int index,
 		                                              boolean isSelected, boolean cellHasFocus) {
-			styleRowComponent.configure(new StyleRow(StylesPanel.this, value, index, isSelected));
+			if (isTabShowing)
+				styleRowComponent.configure(new StyleRow(StylesPanel.this, value, index, isSelected));
+			else
+				needsMeasurement = true;
 			return styleRowComponent;
 		}
 	}

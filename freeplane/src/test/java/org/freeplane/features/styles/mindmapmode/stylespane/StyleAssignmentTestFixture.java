@@ -120,6 +120,7 @@ public final class StyleAssignmentTestFixture extends StylePreviewTestFixture {
 
     public StylesPanel openStylesPanel() {
         final StylesPanel panel = scaler == null ? new StylesPanel(mode) : new StylesPanel(mode, scaler);
+        panel.showingChanged(true);
         maps.addUINodeChangeListener(panel);
         return panel;
     }

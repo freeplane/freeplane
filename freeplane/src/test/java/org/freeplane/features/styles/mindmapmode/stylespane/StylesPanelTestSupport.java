@@ -102,8 +102,13 @@ final class StylesPanelTestSupport {
         throw new AssertionError("Follow selection toggle not found");
     }
 
-    @SuppressWarnings("unchecked")
     static JList<StyleListItem> styleList(StylesPanel panel) {
+        panel.showingChanged(true);
+        return listInPanel(panel);
+    }
+
+    @SuppressWarnings("unchecked")
+    static JList<StyleListItem> listInPanel(StylesPanel panel) {
         for (Component component : panel.getComponents()) {
             if (component instanceof JScrollPane) {
                 final JViewport viewport = ((JScrollPane) component).getViewport();

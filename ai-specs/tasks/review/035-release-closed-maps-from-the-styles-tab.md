@@ -336,14 +336,304 @@
 
 ## Subtask: Defer preview updates while the Styles tab is hidden
 
-- **Status:** backlog
+- **Status:** review
 - **Scope:** Defer preview work while the tool panel is closed or another
   tab is selected. Verify that showing the Styles tab refreshes it once
   from the latest map, selection and available width, without replaying
   intermediate changes.
 - **Motivation:** Reusing the component prevents accumulation but does not
   avoid repeatedly preparing previews that are not displayed.
+- **Scenario:** Expand a style and switch to another tab. Edit its details,
+  change the selected node several times and resize the tool panel. Return
+  to Styles. The expanded preview fits the new width and the current style
+  matches the last selection. Closing the tool panel has the same effect
+  as switching tabs. If the map closes meanwhile, reopening Styles shows
+  only the new map's styles, or an empty list if no map remains.
 - **Constraints:** Build on the renderer fix. Release previous map references
   immediately, even when no map remains. Preserve expansion for surviving
   styles and manual scrolling when Follow selection does not call for a
   scroll. Account for queued updates and a viewport not yet laid out.
+- **Briefing:** In the `freeplane` module, `StylesPanel` receives map and
+  selection events independently of the tool panel. Swing can ask for
+  row sizes without painting. The reusable `StyleRowComponent` from the
+  first subtask lets the panel discard a preview without requesting new
+  row heights.
+- **Research:**
+
+  ```plantuml
+  @startuml
+  set separator none
+  package "Styles tab" {
+    class MModeControllerFactory
+    class StylesPanel {
+      + StylesPanel(modeController: ModeController)
+      + onSelect(node: NodeModel)
+      + onDeselect(node: NodeModel)
+      + nodeChanged(event: NodeChangeEvent)
+      + mapChanged(event: MapChangeEvent)
+      + afterMapChange(oldMap: MapModel, newMap: MapModel)
+    }
+    class StyleList {
+      + setBounds(x: int, y: int, width: int, height: int)
+    }
+    class StyleRowRenderer {
+      + getListCellRendererComponent(\nlist: JList<? extends StyleListItem>,\nvalue: StyleListItem,\nindex: int,\nisSelected: boolean,\ncellHasFocus: boolean\n)\n: Component
+    }
+    class StyleRowComponent
+    MModeControllerFactory --> StylesPanel : registers listeners
+    StylesPanel *-- StyleList : owns
+    StyleList --> StyleRowRenderer : replaces to invalidate heights
+    StyleList *-- StyleRowComponent : keeps one
+    StyleRowRenderer -right-> StyleRowComponent : configures
+  }
+  @enduml
+  ```
+
+  `OneTouchCollapseResizer` hides the containing tabbed pane. The selected
+  tab can remain visible in its own right while its parent is hidden.
+  `TagPanelManager` already observes changes in whether a panel is showing
+  through its entire hierarchy.
+
+  ```plantuml
+  @startuml sequence
+  participant StylesPanel
+  participant StyleList
+  participant SwingUtilities
+  group Even with the Styles tab hidden
+    alt Construction or map switch
+      StylesPanel -> StylesPanel : reloadStyles()
+    else Style definitions changed
+      StylesPanel -> SwingUtilities : invokeLater
+      SwingUtilities -> StylesPanel : reloadStyles()
+    end
+    StylesPanel -> StylesPanel : refreshLooks()
+    StylesPanel -> StyleList : remeasureRows()
+    loop Each selection or node change
+      StylesPanel -> StylesPanel : refreshLooks()
+      StylesPanel -> StyleList : remeasureRows()
+    end
+    opt List width changes
+      StyleList -> StyleList : remeasureRows()
+    end
+  end
+  @enduml
+  ```
+
+  Deselection and ordinary changes to the active map also queue updates.
+  Follow selection compares the primary node by identity and its style
+  by equality. A queued scroll can run with an old, nonzero viewport
+  height even after the tab is hidden.
+
+  The list model, expanded definitions, primary node and style, assignment
+  sources and last preview can all refer to a map. Clearing the preview
+  alone does not clear the panel.
+
+  `StylesPanelTestSupport.styleList` and
+  `StyleAssignmentTestFixture.openStylesPanel` prepare offscreen tests
+  without showing a window. Those tests currently rely on eager loading.
+  The README does not describe this behavior. No applicable ADR, project
+  glossary or living document list was found.
+- **Analysis:**
+  - Defer preview work, not map cleanup, so that closing a map never
+    requires a later visit to Styles to release it.
+  - Use the last selection and width because intermediate states were
+    never displayed.
+- **Design:**
+
+  ```plantuml
+  @startuml
+  set separator none
+  package "Styles tab" {
+    class "<plain>**=**</plain> MModeControllerFactory" as Factory
+    class "<plain>**±**</plain> StylesPanel" as Panel {
+      + <plain>**=**</plain> StylesPanel(modeController: ModeController)
+      ~ <plain>**+**</plain> showingChanged(isShowing: boolean)
+      + <plain>**±**</plain> onSelect(node: NodeModel)
+      + <plain>**±**</plain> onDeselect(node: NodeModel)
+      + <plain>**±**</plain> nodeChanged(event: NodeChangeEvent)
+      + <plain>**±**</plain> mapChanged(event: MapChangeEvent)
+      + <plain>**±**</plain> afterMapChange(oldMap: MapModel, newMap: MapModel)
+    }
+    class "<plain>**±**</plain> StyleList" as List {
+      + <plain>**±**</plain> setBounds(x: int, y: int, width: int, height: int)
+    }
+    class "<plain>**±**</plain> StyleRowRenderer" as Renderer {
+      + <plain>**±**</plain> getListCellRendererComponent(\nlist: JList<? extends StyleListItem>,\nvalue: StyleListItem,\nindex: int,\nisSelected: boolean,\ncellHasFocus: boolean\n)\n: Component
+    }
+    class "<plain>**=**</plain> StyleRowComponent" as Component
+    Factory --> Panel : registers listeners
+    Panel *-- List : controls preview updates
+    List --> Renderer : replaces when showing
+    List *-- Component : keeps one
+    Renderer -right-> Component : configures only\nwhen showing
+  }
+  @enduml
+  ```
+
+  In the shared constructor, start with an empty model and a pending
+  reload. Install the initial renderer without requesting measurement.
+  On `HierarchyEvent.SHOWING_CHANGED`, pass the panel's `isShowing()`
+  result to `showingChanged`. Ignore repeated values. Keep the existing
+  map and node listeners registered.
+
+  ```plantuml
+  @startuml sequence
+  participant "Swing hierarchy" as Swing
+  participant StylesPanel
+  participant StyleList
+  participant StyleRowComponent
+  Swing -> StylesPanel : Styles tab hidden
+  StylesPanel -> StyleRowComponent : clearPreview()
+  loop While hidden
+    alt Active map replaced or closed
+      StylesPanel -> StyleList : clear selection and model
+      StylesPanel -> StylesPanel : release old map data now
+      StylesPanel -> StylesPanel : remember reload
+    else Styles changed
+      StylesPanel -> StylesPanel : remember reload
+    else Selection, node or ordinary map change
+      StylesPanel -> StylesPanel : remember refresh
+    else Width changed
+      StyleList -> StylesPanel : remember measurement
+    end
+  end
+  Swing -> StylesPanel : Styles tab showing
+  alt Reload or refresh pending
+    opt Reload pending
+      StylesPanel -> StyleList : rebuild from current map
+    end
+    StylesPanel -> StylesPanel : refreshLooks() for latest selection
+    StylesPanel -> StyleList : remeasureRows()
+  else Only measurement pending
+    StylesPanel -> StyleList : remeasureRows()
+  end
+  opt Follow selection pending and viewport ready
+    StylesPanel -> StyleList : reveal current style
+  end
+  @enduml
+  ```
+
+  - **While hidden:** Record only the work needed, never the events or
+    their map or node arguments. A reload includes a refresh, which
+    includes measurement. Do not query styles or assignment sources,
+    replace the renderer, schedule preview work or scroll. If Swing
+    requests a cell anyway, return the cleared component without creating
+    a `StyleRow` and mark measurement pending. Keep the existing filter
+    for ordinary changes, including node moves, insertions and deletions:
+    ignore changes outside the active map even while hidden.
+  - **Map change:** When the map identity changes, also clear expanded
+    definitions, primary node and style, assignment sources, hover and
+    focus indices, pending scroll and cached preview immediately. Do not
+    retain the old map for comparison. A same-map reload keeps expansion
+    for definitions still present. With no map, leave the list empty
+    and unselected, even if a selection event is still queued.
+  - **Queued updates:** Keep the existing immediate and deferred timing
+    while showing.
+    Record deferred requests before posting them. On hide, fold any
+    outstanding requests into the pending work. A callback posted before
+    hiding must do nothing even if the tab has since reopened. Apply
+    the same rule to callbacks superseded by a map switch.
+  - **On showing:** Consume the pending work once on the event dispatch
+    thread before painting. Read the current map and selection then.
+    Reuse the existing reload path, not a reload followed by another
+    refresh. Skip refresh if nothing is pending. Measure at the current
+    list width; a later layout change to a different width still
+    invalidates heights normally.
+  - **Follow selection:** Compare with the last displayed primary node
+    and style, not intermediate selections. Reveal a valid current style
+    only for an effective change with Follow selection enabled or an
+    outstanding request. Recheck visibility and selection before scrolling.
+    Keep the request until the viewport has positive dimensions, retrying
+    on show or resize. Cancel it if no valid row remains or Follow
+    selection is off. When no scroll is due, preserve the manual scroll
+    position within the new bounds.
+  - **Living documents:** None affected
+- **Test specification:**
+  - **Automated tests:**
+    - **+** `StylesPanelVisibilityTest`
+      - **+** `loadsStylesOnlyWhenTheTabFirstShows`: Start with a
+        different tab selected. Change selection and list width twice.
+        Check no style enumeration or renderer replacement. Select Styles
+        and verify one enumeration, one invalidation at fixed width and
+        the correct current row. Switching away and back without changes
+        must not repeat the work.
+      - **+** `refreshesExpandedDetailsOnceWhenTheToolPanelReopens`:
+        Expand a row, hide the ancestor, edit details and change width
+        and selection repeatedly. Even a hidden cell size request must
+        not format details. Check unchanged renderer and no assignment
+        lookup while hidden. Reopen at the final width and verify one
+        invalidation, the selected row and rendered, wrapped new details.
+      - **+** `remeasuresOnlyForTheLastHiddenWidth`: Hide an expanded
+        style, change the list width twice and report an ordinary change
+        in another map. Reopen at the narrower width. Verify a single
+        invalidation and taller wrapped details without a style reload
+        or assignment lookup.
+      - **+** `doesNotReplayQueuedChangesAfterSwitchingTabs`: Queue
+        deselection and style changes, switch tabs, change the styles
+        again and return before the callbacks run. After draining the
+        queue, verify one rebuild with the latest styles, retained
+        expansion only for surviving definitions and no extra refresh.
+      - **+** `clearsClosedMapRowsBeforeTheTabReturns`: Configure an
+        expanded row and queue a refresh. Hide Styles and close the map.
+        Immediately check the empty model, cleared selection and blank
+        component with zero size and no accessible name. Drain callbacks
+        while hidden and show with no map. The list must stay empty.
+      - **+** `showsOnlyTheLastMapOpenedWhileHidden`: Switch maps while
+        hidden. Verify no intermediate style enumeration. On return,
+        check only the last map's rows and assignment sources, with no
+        expansion inherited by a same-named style.
+      - **+** `followsTheLastSelectionAfterLayout`: Hide before a queued
+        scroll, change selection again and drain callbacks. Check no
+        scroll while hidden or on return with a zero-height viewport.
+        Supply a usable viewport and verify the last style becomes
+        visible. Further resizes must not undo manual scrolling.
+      - **+** `keepsManualScrollingWhenTheSelectionReturnsToTheSameNode`:
+        With Follow selection enabled, scroll away, hide, change selection
+        and return to the original node and style before showing. The
+        viewport position must not change.
+      - **+** `keepsManualScrollingWhenHiddenSelectionChangesAreNotFollowed`:
+        With Follow selection off, change to a distant style while
+        hidden. On return the selection changes but the viewport stays put.
+
+      Use a real offscreen tabbed pane with a lightweight ancestor to
+      exercise tab selection and ancestor visibility. Supply geometry
+      explicitly. Count style reads and renderer changes at fixed width,
+      not paints. Check rows through the list and its rendered controls.
+      Use the event dispatch thread, detach the hierarchy and drain
+      callbacks before restoring fixture state, including on failure.
+
+    - **=** `StylesPanelPreviewTest`
+      - **=** `reusesOneRowComponentBetweenPaints`: Visible selection,
+        node and width changes still invalidate heights immediately
+        without replacing the component.
+      - **=** `clearsTheLastPreviewWhenTheMapCloses`: Closing the visible
+        map still clears the last preview without another paint.
+      - **=** `updatesExpandedDetailsAtTheSameWidth`: Editing visible
+        details updates both the rendered content and the row height.
+    - **=** `StylesPanelAssignmentTest`
+      - **=** `followsChangesToThePrimaryNodeOrItsCurrentStyle`: Follow
+        changes to either the node or style without moving keyboard focus.
+      - **=** `revealsTheCurrentStyleAfterTheViewportIsLaidOut`: Initial
+        selection is revealed when the viewport gets a usable size.
+      - **=** `preservesManualScrollingOnUnrelatedRefreshes`: An unchanged
+        primary selection and subsequent deselection preserve the offset.
+      - **=** `preservesScrollPositionWhenFollowSelectionIsDisabled`:
+        Changing selection does not scroll to the distant row.
+    - **=** `StylesPanelDisplayScaleTest`
+      - **=** `scalesStylesTabAndFormatBadge`: At scales 1 and 1.5, check
+        row heights, rendered text and clicks on the rendered controls.
+
+    For existing visible-panel tests, send the initial showing notification
+    in the two offscreen setup helpers identified in Research. Keep list
+    lookup separate from that notification for the visibility tests.
+  - **Manual tests:**
+    - Repeat the first subtask's live-map retention check before showing
+      Styles. Inspect the panel's selection, expansion, assignment sources
+      and pending callbacks as well as the component. Empty rows alone
+      cannot establish that these references were released.
+- **Implementation notes:**
+  - **Tradeoffs:** A hidden viewport can reset its scroll position when
+    Swing asks the cleared component for row sizes during a resize. The
+    panel saves the vertical offset rather than retaining preview data
+    to preserve the old geometry. Follow selection takes precedence
+    over restoring the offset.
