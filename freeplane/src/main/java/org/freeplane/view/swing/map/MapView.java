@@ -3721,6 +3721,11 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
     }
 
 
+	void detachRootFrom(NodeView parentView) {
+		if(currentRootParentView == parentView)
+			currentRootParentView = null;
+	}
+
     int calculateComponentIndex(Container parent, int index) {
         if (parent == currentRootParentView
                 && index > calculateCurrentRootNodePosition())

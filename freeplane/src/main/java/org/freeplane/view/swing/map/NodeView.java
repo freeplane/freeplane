@@ -39,7 +39,6 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
-import java.util.ListIterator;
 import java.util.Objects;
 import java.util.Set;
 
@@ -1788,10 +1787,7 @@ public class NodeView extends JComponent implements INodeView, EdgeColorContext 
      * removed (it needs to stay in memory)
      */
     void remove() {
-        for (final ListIterator<NodeView> e = getChildrenViews().listIterator(); e.hasNext();) {
-            NodeView child = e.next();
-            child.remove();
-        }
+        removeChildViews();
         getModeController().onViewRemoved(this);
         removeFromMap();
         if (attributeView != null) {
@@ -1799,6 +1795,13 @@ public class NodeView extends JComponent implements INodeView, EdgeColorContext 
         }
         getNode().removeViewer(this);
         map.deselect(this);
+    }
+
+    private void removeChildViews() {
+        for (NodeView child : getChildrenViews()) {
+            child.remove();
+        }
+        map.detachRootFrom(this);
     }
 
     protected void removeFromMap() {
@@ -1966,9 +1969,7 @@ public class NodeView extends JComponent implements INodeView, EdgeColorContext 
      */
     private void treeStructureChanged() {
         if(isFolded() || ! viewedNode.hasChildren()) {
-            for (NodeView child : getChildrenViews()) {
-                child.remove();
-            }
+            removeChildViews();
             map.updateSelectedNode();
             map.revalidateSelecteds();
         }
