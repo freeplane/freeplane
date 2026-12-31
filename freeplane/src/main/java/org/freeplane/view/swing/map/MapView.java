@@ -2760,11 +2760,11 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
 	        return true;
 
         Rectangle sourceRectangle = sourceView != null && sourceView.isContentVisible()
-                ? SwingUtilities.convertRectangle(sourceView, sourceView.getMainView().getBounds(), this)
+                ? convertToMap(sourceView, sourceView.getMainView().getBounds())
                         : null;
 
         Rectangle targetRectangle = targetView != null && targetView.isContentVisible()
-                ? SwingUtilities.convertRectangle(targetView, targetView.getMainView().getBounds(), this)
+                ? convertToMap(targetView, targetView.getMainView().getBounds())
                         : null;
 
         if(sourceRectangle == null && targetRectangle == null)
@@ -2781,6 +2781,11 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
         viewRect.height *= 3;
         return viewRect.intersects(connectorRectangle);
 	}
+
+    private Rectangle convertToMap(Component from, Rectangle rectangle) {
+        UITools.convertRectangleToAncestor(from, rectangle, this);
+        return rectangle;
+    }
 
     private void paintConnectors(final Graphics2D graphics) {
 		arrowLinkViews = new Vector<ILinkView>();
@@ -2809,7 +2814,7 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
 			if(!child.isSubtreeVisible())
 			    continue;
 			if (paintingPurpose == PaintingPurpose.PAINTING && ! child.isSelected()) {
-				final Rectangle bounds = SwingUtilities.convertRectangle(source, child.getBounds(), this);
+				final Rectangle bounds = convertToMap(source, child.getBounds());
 				final JViewport vp = (JViewport) getParent();
 				final Rectangle viewRect = vp.getViewRect();
 				viewRect.x -= viewRect.width;
