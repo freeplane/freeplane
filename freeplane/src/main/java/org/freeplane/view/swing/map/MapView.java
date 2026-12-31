@@ -1476,12 +1476,6 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
 		return nodeView;
     }
 
-	private NodeView getDisplayedNodeView(NodeModel node) {
-		NodeView nodeView = getNodeView(node);
-		return currentRootView == mapRootView
-				||  nodeView != null && isAncestorOf(nodeView) ? nodeView : null;
-	}
-
 	public NodeView getNodeView(final NodeModel node) {
 		if (node == null) {
 			return null;
@@ -2721,15 +2715,21 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
 				if (alreadyPaintedLinks.add(ref)) {
 				    if(! ref.isVisible(getFilter()))
 				        return;
-					final NodeModel source = ref.getSource();
-					final NodeView sourceView = getDisplayedNodeView(source);
-					NodeModel target = ref.getTarget();
-                    final NodeView targetView = getDisplayedNodeView(target);
-					if(! isConnectorVisibleOnView(sourceView, targetView))
+					NodeView sourceView = getNodeView(ref.getSource());
+					NodeView targetView = getNodeView(ref.getTarget());
+					final Rectangle sourceBounds = getConnectorEndpointBounds(sourceView);
+					final Rectangle targetBounds = getConnectorEndpointBounds(targetView);
+					if (sourceBounds == null)
+						sourceView = null;
+					if (targetBounds == null)
+						targetView = null;
+					final boolean isSourceVisible = sourceView != null && sourceView.isContentVisible();
+					final boolean isTargetVisible = targetView != null && targetView.isContentVisible();
+					if (!isConnectorVisibleOnView(isSourceVisible ? sourceBounds : null,
+							isTargetVisible ? targetBounds : null))
 					    continue;
 					final ILinkView arrowLink;
-					final boolean areBothNodesVisible = sourceView != null && targetView != null
-							&& sourceView.isContentVisible() && targetView.isContentVisible();
+					final boolean areBothNodesVisible = isSourceVisible && isTargetVisible;
 					boolean b = sourceView != null && sourceView.isSelected() || targetView != null && targetView.isSelected()
 							|| ConnectorView.selectedConnector(this) == ref;
                     final boolean showsConnectorLinesOrArrows = showsConnectorLinesOrArrows(b);
@@ -2755,20 +2755,18 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
 		}
 	}
 
-	private boolean isConnectorVisibleOnView(NodeView sourceView, NodeView targetView) {
-	    if(paintingPurpose == PaintingPurpose.PRINTING)
-	        return true;
+	private Rectangle getConnectorEndpointBounds(NodeView nodeView) {
+		if (nodeView == null)
+			return null;
+		Rectangle bounds = nodeView.getMainView().getBounds();
+		return UITools.convertRectangleToAncestor(nodeView, bounds, this) ? bounds : null;
+	}
 
-        Rectangle sourceRectangle = sourceView != null && sourceView.isContentVisible()
-                ? convertToMap(sourceView, sourceView.getMainView().getBounds())
-                        : null;
-
-        Rectangle targetRectangle = targetView != null && targetView.isContentVisible()
-                ? convertToMap(targetView, targetView.getMainView().getBounds())
-                        : null;
-
-        if(sourceRectangle == null && targetRectangle == null)
-            return false;
+	private boolean isConnectorVisibleOnView(Rectangle sourceRectangle, Rectangle targetRectangle) {
+		if (sourceRectangle == null && targetRectangle == null)
+			return false;
+		if (paintingPurpose == PaintingPurpose.PRINTING)
+			return true;
 
         Rectangle connectorRectangle = sourceRectangle == null ? targetRectangle :
             targetRectangle == null ? sourceRectangle : sourceRectangle.union(targetRectangle);
@@ -2781,11 +2779,6 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
         viewRect.height *= 3;
         return viewRect.intersects(connectorRectangle);
 	}
-
-    private Rectangle convertToMap(Component from, Rectangle rectangle) {
-        UITools.convertRectangleToAncestor(from, rectangle, this);
-        return rectangle;
-    }
 
     private void paintConnectors(final Graphics2D graphics) {
 		arrowLinkViews = new Vector<ILinkView>();
@@ -2814,7 +2807,8 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
 			if(!child.isSubtreeVisible())
 			    continue;
 			if (paintingPurpose == PaintingPurpose.PAINTING && ! child.isSelected()) {
-				final Rectangle bounds = convertToMap(source, child.getBounds());
+				final Rectangle bounds = child.getBounds();
+				UITools.convertRectangleToAncestor(source, bounds, this);
 				final JViewport vp = (JViewport) getParent();
 				final Rectangle viewRect = vp.getViewRect();
 				viewRect.x -= viewRect.width;

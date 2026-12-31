@@ -158,21 +158,26 @@ public class UITools {
 		UITools.convertPointToAncestor(source, point, destination);
 	}
 
-	public static void convertRectangleToAncestor(final Component from, final Rectangle r, final Component destination) {
-		Point p = new Point(r.x, r.y);
-		UITools.convertPointToAncestor(from, p , destination);
-		r.x = p.x;
-		r.y = p.y;
+	public static boolean convertRectangleToAncestor(final Component from, final Rectangle r, final Component destination) {
+		Point location = r.getLocation();
+		if (!convertPointToAncestor(from, location, destination))
+			return false;
+		r.setLocation(location);
+		return true;
 	}
 
-	public static void convertPointToAncestor(final Component from, final Point p, final Component destination) {
-		int x, y;
-		for (Component c = from; c != destination && c != null; c = c.getParent()) {
-			x = c.getX();
-			y = c.getY();
-			p.x += x;
-			p.y += y;
-		};
+	public static boolean convertPointToAncestor(final Component from, final Point p, final Component destination) {
+		int x = p.x;
+		int y = p.y;
+		for (Component c = from; c != null; c = c.getParent()) {
+			if (c == destination) {
+				p.setLocation(x, y);
+				return true;
+			}
+			x += c.getX();
+			y += c.getY();
+		}
+		return false;
 	}
 
 	static private final AtomicBoolean errorMessageQueued = new AtomicBoolean(false);
