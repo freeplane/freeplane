@@ -63,19 +63,59 @@ public class SelectionActor implements IActor {
 		restoreSelection();
 	}
 
-	private void restoreSelection() {
+	private IMapSelection currentSelection() {
 		final Controller controller = Controller.getCurrentController();
-		if(! map.equals(controller.getMap()))
-			return;
+		if (map != controller.getMap())
+			return null;
+		IMapSelection selection = controller.getSelection();
+		return selection != null && selection.getSelectionRoot() != null ? selection : null;
+	}
 
-		final IMapSelection selection = controller.getSelection();
-		if(this.equals(new SelectionActor(selection)))
+	void prepareViewForSelection() {
+		IMapSelection selection = currentSelection();
+		if (selection == null || selection.getSelectionRoot() == map.getRootNode())
 			return;
+		jumpOutToIncludeSelection(selection, resolveSelection());
+	}
+
+	private void jumpOutToIncludeSelection(IMapSelection selection, NodeModel[] nodes) {
+		NodeModel root = selection.getSelectionRoot();
+		while (root != null && root != map.getRootNode() && hasTargetOutside(root, selection, nodes)) {
+			Controller.getCurrentController().getMapViewManager().usePreviousViewRoot();
+			NodeModel previousRoot = selection.getSelectionRoot();
+			if (previousRoot == root)
+				return;
+			root = previousRoot;
+		}
+	}
+
+	private boolean hasTargetOutside(NodeModel root, IMapSelection selection, NodeModel[] nodes) {
+		for (NodeModel node : nodes) {
+			if (node != null && node != root && !node.isDescendantOf(root) && node.isVisible(selection.getFilter()))
+				return true;
+		}
+		return false;
+	}
+
+	private NodeModel[] resolveSelection() {
 		NodeModel[] nodes = new NodeModel[nodeIDs.length];
-		int index = 0;
-		for(String id : nodeIDs)
-			nodes[index++] = map.getNodeForID(id);
-		selection.replaceSelection(nodes);
+		NodeModel root = map.getRootNode();
+		for (int i = 0; i < nodeIDs.length; i++) {
+			NodeModel node = map.getNodeForID(nodeIDs[i]);
+			if (node != null && (node == root || node.isDescendantOf(root)))
+				nodes[i] = node;
+		}
+		return nodes;
+	}
+
+	private void restoreSelection() {
+		IMapSelection selection = currentSelection();
+		if (selection == null)
+			return;
+		NodeModel[] nodes = resolveSelection();
+		jumpOutToIncludeSelection(selection, nodes);
+		if (!Arrays.asList(nodeIDs).equals(selection.getOrderedSelectionIds()))
+			selection.replaceSelection(nodes);
 	}
 
 	@Override

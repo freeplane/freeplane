@@ -1413,14 +1413,22 @@ public class NodeView extends JComponent implements INodeView, EdgeColorContext 
 
     private void setFolded(boolean fold, boolean force) {
         boolean wasFolded = isFolded;
-        this.isFolded = fold;
-        if(wasFolded != fold || force) {
+        isFolded = fold && (wasFolded || !mustStayOpenForViewRoot());
+        if(wasFolded != isFolded || force) {
             map.preserveNodeLocationOnScreen(this);
             fireFoldingChanged();
         }
         map.foldingWasSet(this);
         if(lastSelectedChild != null && isFolded())
             lastSelectedChild = null;
+    }
+
+    private boolean mustStayOpenForViewRoot() {
+        NodeView root = map.getRoot();
+        if (root == null || !root.getNode().isDescendantOf(viewedNode))
+            return false;
+        EncryptionModel encryption = EncryptionModel.getModel(viewedNode);
+        return encryption == null || encryption.isAccessible();
     }
 
     void fireFoldingChanged() {
