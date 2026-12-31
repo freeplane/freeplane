@@ -1,6 +1,6 @@
 # Freeplane pull request reviews
 
-**Last updated:** `2026-12-31T14:32:58+01:00` · 35 open PRs · 87 linked reviews
+**Last updated:** `2026-12-31T17:35:22+01:00` · 32 open PRs · 84 linked reviews
 
 Select a priority to open the review and diagram. Priority reflects the problem or
 opportunity. Only bug fixes, memory leaks and critical performance issues can
@@ -14,11 +14,7 @@ One symbol applies to all PRs in a row. If recommendations differ, symbols follo
 
 | Pull request | Categories | Priority | Merge | Description |
 |---|---|---|:---:|---|
-| [PR #3104](https://github.com/freeplane/freeplane/pull/3104) — Fix file extensions, add-on files and filter buttons in Turkish locale | Bug fix | [High](3104-turkish-locale.md) | 👍 | High: preserve add-on state. Medium: normalize map values and image extensions. Low: restore filter button keys. |
 | [PR #3111](https://github.com/freeplane/freeplane/pull/3111) — Keep dependencies of formula nodes after cut and paste | Bug fix | [High](3111-formula-dependencies.md) | 👍 | A pasted formula can silently stop updating when its children change. |
-| [PR #3125](https://github.com/freeplane/freeplane/pull/3125) — &#35;3124 Keep the map visible after folding above the jumped-in node | Bug fix | [High](3125-folded-root-parent.md) | 👍 | Undo can leave the map blank after Jump in. Discard the obsolete parent view when an ancestor folds. |
-| [PR #3129](https://github.com/freeplane/freeplane/pull/3129) — &#35;3128 Release closed maps from the hidden Styles list | Bug fix, Memory leak | [High](3129-hidden-styles.md) | 👎 | The hidden Styles list can retain closed maps. Local HEAD already addresses this leak. |
-| [PR #3133](https://github.com/freeplane/freeplane/pull/3133) — &#35;3132 Keep the branch intact when a sibling of the jumped-in node is hidden | Bug fix | [High](3133-root-siblings.md) | 👍 | Prevent duplicate or missing node views after hiding a sibling of the current view root. |
 | [PR #2764](https://github.com/freeplane/freeplane/pull/2764) — Feature/encryption quality improvements | Bug fix, Maintenance | [Medium](2764-encryption-cleanup.md) | 👎 | Medium: release temporary decrypters on exceptions. Low: revise legacy tests and remove coverage. |
 | [PR #2992](https://github.com/freeplane/freeplane/pull/2992) — Display tag usage counts in the tag panel | New functionality, Behavior change | [Medium](2992-tag-usage.md) | 👎 | Medium: show usage counts in Tag Categories. Low: fade unused tags without hiding them. |
 | [PR #3002](https://github.com/freeplane/freeplane/pull/3002) — Display a branch as a TreeTable | New functionality | [Medium](3002-branch-table.md) | 👎 | Compare the same properties across a hierarchy without flattening the rows into a spreadsheet. |
@@ -101,19 +97,22 @@ One symbol applies to all PRs in a row. If recommendations differ, symbols follo
 | [PR #3112](https://github.com/freeplane/freeplane/pull/3112) — &#35;2163 Close map tabs with the middle mouse button | New functionality | [Low](3112-middle-click-tabs.md) | ❓ | Middle-click an inactive map tab to close it in one step instead of using its menu. |
 | [PR #3113](https://github.com/freeplane/freeplane/pull/3113) — Add option to use the Windows title bar with FlatLaf | New option | [Low](3113-windows-title-bar.md) | ❓ | Let Windows draw the FlatLaf title bar. Opting in moves the menu to a separate row. |
 | [PR #3115](https://github.com/freeplane/freeplane/pull/3115) — checkbox on/off for notes panel in Dynamic SVG (HTML) | Behavior change | [Low](3115-svg-notes.md) | 👎 | Collapse Notes to a checkbox in Dynamic SVG exports. The CSS also drops the active zoom highlight. |
+| [PR #3137](https://github.com/freeplane/freeplane/pull/3137) — Preserve font fallback in map tabs | Bug fix | [Low](3137-tab-font-fallback.md) | 👍 | On Windows with FlatLaf, a renamed tab shows the emoji instead of an empty box when a fallback font supports it. |
 
 ## Review baseline
 
-JeanGarf reviews: local HEAD `b393ec721bcc54931c7a9f2e4b185b32b1e25d70`. The [Styles integration](https://github.com/freeplane/freeplane/commit/2fd21c6038cd56a9d462ef076e822d1c037924c2)
+Snapshot: local HEAD `1029b46f6b8c3c3804e10336fa62f4e9b5058aae`.
+The 31 retained PRs have unchanged heads. Since the previous reviews,
+the locale and Jump in fixes have landed, including the change to keep
+ancestors of the view root open. Moving a branch (#3122) and opening
+a new view (#3135) still have separate effects on the view root.
+
+The [Styles integration](https://github.com/freeplane/freeplane/commit/2fd21c6038cd56a9d462ef076e822d1c037924c2)
 already covers parts of #3073 and #3075. The Spanish and Ukrainian resource formatting
 shared by #3086, #3088, #3090 and #3091 is already present locally.
 
-Earlier reviews: `eff0a438ee3532e2310e89ee2824996847bb7148`. Their merge recommendations
-were checked at `dbee4c3f1e0d97eda8bcdf093ffc76c1c7a2a11f`. Since those reviews, only
-unrelated Japanese translations and review documentation changed locally.
-
 GitHub targets:
-[`1.13.x` at `b6523072a4`](https://github.com/freeplane/freeplane/tree/b6523072a420e1d1287d98de66f6bbf9e526e7e9),
+[`1.13.x` at `1029b46f6b`](https://github.com/freeplane/freeplane/tree/1029b46f6b8c3c3804e10336fa62f4e9b5058aae),
 [`1.12.x` at `64d510ec0b`](https://github.com/freeplane/freeplane/tree/64d510ec0b661a5033b0e59b236e88c041d1bd86),
 [`1.11.x` at `66effa9440`](https://github.com/freeplane/freeplane/tree/66effa9440f7d0f5e1666d5b94c48bf45be0232f).
 
