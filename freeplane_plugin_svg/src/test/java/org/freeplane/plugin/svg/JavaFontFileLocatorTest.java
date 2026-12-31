@@ -6,6 +6,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.awt.Font;
 import java.io.ByteArrayInputStream;
 import java.io.File;
+import java.lang.reflect.Array;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -13,6 +16,8 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+
+import javax.swing.plaf.FontUIResource;
 
 import org.freeplane.view.swing.map.DynamicSvgTestMap;
 import org.junit.Rule;
@@ -92,13 +97,26 @@ public class JavaFontFileLocatorTest {
         }
 
         private static Font composite(Font font) throws Exception {
-            Class<?> utilities = Class.forName("sun.font.FontUtilities");
-            Font composite = (Font) utilities.getMethod("getCompositeFontUIResource", Font.class).invoke(null, font);
-            Object face = utilities.getMethod("getFont2D", Font.class).invoke(null, composite);
-            if (!Class.forName("sun.font.CompositeFont").isInstance(face)
-                    || font.getPSName().equals(composite.getPSName()))
-                throw new AssertionError("Expected a composite with a distinct name for " + font);
-            return composite;
+            Method getFont2D = Class.forName("sun.font.FontUtilities").getMethod("getFont2D", Font.class);
+            Object compositeFace = compositeWithPrimaryFace(getFont2D.invoke(null, font));
+            Font request = new FontUIResource(font);
+            Object handle = compositeFace.getClass().getField("handle").get(compositeFace);
+            Class<?> access = Class.forName("sun.font.FontAccess");
+            access.getMethod("setFont2D", Font.class, handle.getClass())
+                    .invoke(access.getMethod("getFontAccess").invoke(null), request, handle);
+            if (getFont2D.invoke(null, request) != compositeFace)
+                throw new AssertionError("Swing request did not retain the composite face");
+            if (font.getPSName().equals(request.getPSName()))
+                throw new AssertionError("Expected a distinct composite name for " + font);
+            return request;
+        }
+
+        private static Object compositeWithPrimaryFace(Object primaryFace) throws ReflectiveOperationException {
+            Object slots = Array.newInstance(Class.forName("sun.font.PhysicalFont"), 1);
+            Array.set(slots, 0, primaryFace);
+            Constructor<?> constructor = Class.forName("sun.font.CompositeFont").getDeclaredConstructor(slots.getClass());
+            constructor.setAccessible(true);
+            return constructor.newInstance(slots);
         }
     }
 

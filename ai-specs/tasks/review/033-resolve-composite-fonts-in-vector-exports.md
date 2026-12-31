@@ -95,10 +95,13 @@
     files. Their physical PostScript names are the keys in the Java
     inventory. The lookup already used these keys before the recent
     macOS changes. The Java locator accepts only a `PhysicalFont`.
-  - With the bundled Gentium fixture on Zulu Java 21, the Swing
-    composite reported `Gentium Basic Regular`. Slot zero reported
-    `GentiumBasic` and the same file used to create the font. This
-    reproduces the mismatch without a system font installation.
+  - A Java composite with bundled Gentium in slot zero reports
+    `Gentium Basic Regular`. The physical face reports `GentiumBasic`
+    and the same file used to create the font. On macOS with Zulu
+    21.0.13, Swing's factory instead returns the original physical face
+    because Dialog is a native font, not a Java composite. A probe
+    using the JDK's physical-slot constructor reproduced the distinct
+    names on that system without installing a font.
   - A collection path can identify several members. The current loader
     checks the selected member again after extraction. The directory
     index rejects duplicate names and is built lazily per discovery.
@@ -249,11 +252,14 @@
         the launcher's opening. Retain the closed-module check where
         enforced and reject logical Dialog even with access.
       - **+** `locatesThePrimaryFaceOfASwingComposite` — In the open
-        probe, wrap the bundled Gentium file as a Swing composite
-        using the JDK's composite font factory. Confirm the fixture
-        really is composite and its reported name differs. Require
-        the same file and physical name as the original. Do not rely
-        on installed fonts or modify the system font registry.
+        probe, construct a real `CompositeFont` from a one-element
+        `PhysicalFont` array containing bundled Gentium. Use
+        `FontAccess.setFont2D` to attach its handle to a fresh
+        `FontUIResource`. Use the existing reflective access on all
+        platforms. Verify the request is composite and its PostScript
+        name differs from the original's. Require the locator to return
+        the original file and physical PostScript name. Do not skip
+        the check, rely on installed fonts or change the font registry.
       - **±** `treatsUnavailableInternalsAndNonPathsAsMisses` — Use a
         nonlogical fixture so the reader is exercised. Cover invalid
         names, non-files, denied access, reflection and linkage failures.
