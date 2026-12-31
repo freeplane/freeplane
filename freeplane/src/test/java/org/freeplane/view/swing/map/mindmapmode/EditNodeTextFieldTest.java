@@ -65,6 +65,7 @@ public class EditNodeTextFieldTest {
     private Controller previousController;
     private MTextController textController;
     private MapView mapView;
+    private JEditorPane textfield;
 
     public EditNodeTextFieldTest(TextWritingDirection textDirection, boolean withIcon) {
         this.textDirection = textDirection;
@@ -142,8 +143,33 @@ public class EditNodeTextFieldTest {
         });
     }
 
+    @Test
+    public void emptyNodeOpensAtTheSameHeightAsOneLineOfText() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            Dimension size = new Dimension(100, 15);
+            openEditor(size, "x");
+            int lineY = textfield.getY();
+            openEditor(size, "");
+            assertThat(textfield.getY()).isEqualTo(lineY);
+        });
+    }
+
+    @Test
+    public void overlayAlignsTextEvenWhenBorderExtendsAboveNode() throws Exception {
+        when(ResourceController.getResourceController().getBooleanProperty("layout_map_on_text_change")).thenReturn(false);
+        SwingUtilities.invokeAndWait(() -> {
+            ZoomableLabel label = openEditor(new Dimension(100, 15), "x");
+            int textY = label.getUI().getTextR(label).y;
+            assertThat(textfield.getY() + textfield.getInsets().top).isEqualTo(textY);
+        });
+    }
+
     private ZoomableLabel openEditor(Dimension editorPreferredSize) {
-        NodeModel node = new NodeModel("example node text", null);
+        return openEditor(editorPreferredSize, "example node text");
+    }
+
+    private ZoomableLabel openEditor(Dimension editorPreferredSize, String text) {
+        NodeModel node = new NodeModel(text, null);
         MainView mainView = mock(MainView.class);
         when(mainView.getComponentOrientation()).thenReturn(textDirection.componentOrientation);
         NodeView nodeView = new NodeView(node, mapView) {
@@ -180,7 +206,7 @@ public class EditNodeTextFieldTest {
         parent.setText(node.getText());
         parent.setSize(220, 20);
         nodeView.add(parent);
-        JEditorPane textfield = new JEditorPane() {
+        textfield = new JEditorPane() {
             @Override
             public Dimension getPreferredSize() {
                 return new Dimension(editorPreferredSize);

@@ -475,17 +475,19 @@ public class ZoomableLabelUI extends BasicLabelUI {
 	}
 
 	public Rectangle getIconR(ZoomableLabel label) {
-		layoutZoomed(label);
+		layoutZoomed(label, label.getText());
 		return iconR;
 	}
 
 	public Rectangle getTextR(ZoomableLabel label) {
-		layoutZoomed(label);
+		layoutZoomed(label, label.getText());
 		return textR;
 	}
 
 	public Rectangle getAvailableTextR(ZoomableLabel label) {
-		layoutZoomed(label);
+		// Swing gives empty text a zero-height rectangle at the line's midpoint.
+		String text = label.getText();
+		layoutZoomed(label, text == null || text.isEmpty() ? " " : text);
 		int availableTextWidth = viewR.width;
 		if(iconR.width > 0 && label.getVerticalTextPosition() != SwingConstants.BOTTOM)
 			availableTextWidth -= iconR.width + label.getIconTextGap();
@@ -505,8 +507,8 @@ public class ZoomableLabelUI extends BasicLabelUI {
 		return availableTextR;
 	}
 
-	private void layoutZoomed(ZoomableLabel label) {
-		layoutIgnoringZoom(label);
+	private void layoutZoomed(ZoomableLabel label, String text) {
+		layoutIgnoringZoom(label, text);
 		final float zoom = label.getZoom();
 		if(zoom != 1f) {
 			viewR.x = (int)(iconR.x * zoom);
@@ -524,13 +526,12 @@ public class ZoomableLabelUI extends BasicLabelUI {
 		}
 	}
 
-	void layoutIgnoringZoom(ZoomableLabel label) {
+	private void layoutIgnoringZoom(ZoomableLabel label, String text) {
 		boolean wasPainting = isPainting;
 		try{
 			isPainting = true;
 			iconR.x = iconR.y = iconR.width = iconR.height = 0;
 			textR.x = textR.y = textR.width = textR.height = 0;
-			String text = label.getText();
 			Icon icon = (label.isEnabled()) ? label.getIcon() :
 				label.getDisabledIcon();
 			layoutCL(label, label.getFontMetrics(), text, icon, viewR, iconR,textR);
@@ -541,7 +542,7 @@ public class ZoomableLabelUI extends BasicLabelUI {
 	}
 
 	public void preserveLayout(ZoomableLabel zoomableLabel) {
-		layoutIgnoringZoom(zoomableLabel);
+		layoutIgnoringZoom(zoomableLabel, zoomableLabel.getText());
 		zoomableLabel.putClientProperty("preferredLayoutData", new LayoutData(new Rectangle(viewR),
 				new Rectangle(textR),
 				new Rectangle(iconR)));
