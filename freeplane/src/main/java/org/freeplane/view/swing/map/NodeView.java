@@ -1232,12 +1232,16 @@ public class NodeView extends JComponent implements INodeView, EdgeColorContext 
         if(isFolded())
             return;
         int index = 0;
+        int componentIndex = 0;
         for (NodeModel child : getNode().getChildren()) {
             if(isChildHidden(child))
                 return;
-            if(getComponentCount() <= index
-                    || ! (getComponent(index) instanceof NodeView))
-                addChildView(child, index);
+            if(! map.isRootTakenFrom(this, child)) {
+                if(getComponentCount() <= componentIndex
+                        || ! (getComponent(componentIndex) instanceof NodeView))
+                    addChildView(child, index);
+                componentIndex++;
+            }
             index++;
         }
     }
