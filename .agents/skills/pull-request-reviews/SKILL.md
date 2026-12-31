@@ -77,9 +77,11 @@ of each idea’s priority. This is advice, not a maintainer decision.
 - ❓ Insufficient evidence: an unresolved question prevents a recommendation
   either way. Identify the missing evidence in the review.
 
-Repeat the same symbol wherever that PR appears. For a shared idea, put
-one symbol per PR in the same order, separated by `<br>`. Give the legend
-once above the table. Keep the reasoning in the linked review.
+Keep each PR’s recommendation consistent across rows. If all PRs in a row
+have the same recommendation, show its symbol once. If recommendations
+differ, show one symbol per PR in the order listed, separated by `<br>`.
+Explain this convention in the legend above the table. Keep the reasoning
+in the linked review.
 
 ## Review files
 
