@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="365" viewBox="0 0 880 365" role="img" aria-labelledby="title description">
+<title id="title">Closing Map B while Map A stays selected</title>
+<desc id="description">Schematic tab strip. The popup menu and the proposed middle click both close the inactive map view without first switching to it.</desc>
+<defs><marker id="end" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path fill="#59768e" d="M0 0L8 4L0 8Z"/></marker></defs>
+<rect x="0" y="0" width="880" height="365" rx="0" fill="#ffffff" stroke="none"/>
+<g font-family="Arial, Helvetica, sans-serif">
+<text x="440" y="31" font-size="21" font-weight="700" fill="#152f47" text-anchor="middle">Close the inactive tab without switching maps</text>
+<rect x="265" y="45" width="350" height="68" rx="9" fill="#ebf0f5" stroke="none"/>
+<rect x="274" y="55" width="155" height="48" rx="6" fill="#ffffff" stroke="#bfcedb"/>
+<text x="342" y="85" font-size="18" font-weight="700" fill="#215684" text-anchor="middle">Map A</text>
+<text x="409" y="85" font-size="19" font-weight="500" fill="#215684" text-anchor="middle">×</text>
+<rect x="438" y="55" width="166" height="48" rx="6" fill="#e6f0fd" stroke="#215684"/>
+<text x="521" y="85" font-size="18" font-weight="500" fill="#152f47" text-anchor="middle">Map B</text>
+<text x="225" y="146" font-size="17" font-weight="700" fill="#215684" text-anchor="middle">Local HEAD</text>
+<text x="655" y="146" font-size="17" font-weight="700" fill="#006854" text-anchor="middle">PR #3112</text>
+<rect x="18" y="158" width="414" height="70" rx="9" fill="#e6f0fd" stroke="none"/>
+<text x="225" y="188" font-size="18" font-weight="700" fill="#215684" text-anchor="middle">Right-click Map B</text>
+<text x="225" y="211" font-size="16" font-weight="400" fill="#215684" text-anchor="middle">Choose Close map</text>
+<rect x="448" y="158" width="414" height="70" rx="9" fill="#e2f5ee" stroke="none"/>
+<text x="655" y="188" font-size="18" font-weight="700" fill="#006854" text-anchor="middle">Middle-click Map B</text>
+<text x="655" y="211" font-size="16" font-weight="400" fill="#006854" text-anchor="middle">InfoNode calls closeWithAbort()</text>
+<path d="M225 228 L320 267" stroke="#59768e" stroke-width="2" fill="none" marker-end="url(#end)"/>
+<path d="M655 228 L560 267" stroke="#59768e" stroke-width="2" fill="none" marker-end="url(#end)"/>
+<rect x="265" y="270" width="350" height="68" rx="9" fill="#ebf0f5" stroke="none"/>
+<rect x="274" y="280" width="155" height="48" rx="6" fill="#ffffff" stroke="#bfcedb"/>
+<text x="342" y="310" font-size="18" font-weight="700" fill="#215684" text-anchor="middle">Map A</text>
+<text x="409" y="310" font-size="19" font-weight="500" fill="#215684" text-anchor="middle">×</text>
+<text x="440" y="356" font-size="16" font-weight="400" fill="#152f47" text-anchor="middle">After closing: Map A stays selected. Cancelling leaves Map B open.</text>
+</g>
+</svg>

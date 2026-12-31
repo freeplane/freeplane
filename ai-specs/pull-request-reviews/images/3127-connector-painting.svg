@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="318" viewBox="0 0 880 318" role="img" aria-labelledby="title description">
+<title id="title">Connector visibility checks during painting</title>
+<desc id="description">MapView can translate bounds through its own component hierarchy, avoiding a detour via screen coordinates.</desc>
+<defs><marker id="end" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path fill="#59768e" d="M0 0L8 4L0 8Z"/></marker></defs>
+<rect x="0" y="0" width="880" height="318" rx="0" fill="#ffffff" stroke="none"/>
+<g font-family="Arial, Helvetica, sans-serif">
+<text x="440" y="34" font-size="21" font-weight="700" fill="#152f47" text-anchor="middle">MapView checks child bounds and connector endpoints</text>
+<text x="20" y="100" font-size="16" font-weight="700" fill="#215684" text-anchor="start">Local HEAD</text>
+<rect x="133" y="56" width="155" height="74" rx="9" fill="#f1f5f9" stroke="none"/>
+<text x="210" y="88" font-size="17" font-weight="700" fill="#152f47" text-anchor="middle">NodeView</text>
+<text x="210" y="110" font-size="16" font-weight="400" fill="#152f47" text-anchor="middle">bounds</text>
+<path d="M288 93 L323 93" stroke="#59768e" stroke-width="2" fill="none" marker-end="url(#end)"/>
+<rect x="327" y="56" width="315" height="74" rx="9" fill="#e6f0fd" stroke="none"/>
+<text x="484.5" y="88" font-size="18" font-weight="700" fill="#215684" text-anchor="middle">SwingUtilities</text>
+<text x="484.5" y="111" font-size="16" font-weight="400" fill="#215684" text-anchor="middle">Convert via screen coordinates</text>
+<path d="M642 93 L677 93" stroke="#59768e" stroke-width="2" fill="none" marker-end="url(#end)"/>
+<rect x="681" y="56" width="179" height="74" rx="9" fill="#f1f5f9" stroke="none"/>
+<text x="770" y="88" font-size="17" font-weight="700" fill="#152f47" text-anchor="middle">MapView</text>
+<text x="770" y="110" font-size="16" font-weight="400" fill="#152f47" text-anchor="middle">coordinates</text>
+<text x="20" y="195" font-size="16" font-weight="700" fill="#006854" text-anchor="start">PR #3127</text>
+<rect x="133" y="151" width="155" height="74" rx="9" fill="#f1f5f9" stroke="none"/>
+<text x="210" y="183" font-size="17" font-weight="700" fill="#152f47" text-anchor="middle">NodeView</text>
+<text x="210" y="205" font-size="16" font-weight="400" fill="#152f47" text-anchor="middle">bounds</text>
+<path d="M288 188 L323 188" stroke="#59768e" stroke-width="2" fill="none" marker-end="url(#end)"/>
+<rect x="327" y="151" width="315" height="74" rx="9" fill="#e2f5ee" stroke="none"/>
+<text x="484.5" y="183" font-size="18" font-weight="700" fill="#006854" text-anchor="middle">UITools</text>
+<text x="484.5" y="206" font-size="16" font-weight="400" fill="#006854" text-anchor="middle">Sum offsets up to MapView</text>
+<path d="M642 188 L677 188" stroke="#59768e" stroke-width="2" fill="none" marker-end="url(#end)"/>
+<rect x="681" y="151" width="179" height="74" rx="9" fill="#f1f5f9" stroke="none"/>
+<text x="770" y="183" font-size="17" font-weight="700" fill="#152f47" text-anchor="middle">MapView</text>
+<text x="770" y="205" font-size="16" font-weight="400" fill="#152f47" text-anchor="middle">coordinates</text>
+<rect x="18" y="246" width="844" height="56" rx="9" fill="#f1f5f9" stroke="none"/>
+<text x="440" y="280" font-size="17" font-weight="500" fill="#152f47" text-anchor="middle">Same traversal and visibility rules. Only the coordinate conversion changes.</text>
+</g>
+</svg>

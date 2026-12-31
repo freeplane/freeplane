@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="259" viewBox="0 0 880 259" role="img" aria-labelledby="title description">
+<title id="title">Where a translator enters the project</title>
+<desc id="description">Point contributors to Freeplane on Weblate and show translation status.</desc>
+<defs><marker id="end" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path fill="#59768e" d="M0 0L8 4L0 8Z"/></marker></defs>
+<rect x="0" y="0" width="880" height="259" rx="0" fill="#ffffff" stroke="none"/>
+<g font-family="Arial, Helvetica, sans-serif">
+<text x="440" y="32" font-size="21" font-weight="700" fill="#152f47" text-anchor="middle">Where a translator enters the project</text>
+<text x="319.5" y="65" font-size="17" font-weight="700" fill="#215684" text-anchor="middle">Local HEAD</text>
+<text x="700.5" y="65" font-size="17" font-weight="700" fill="#006854" text-anchor="middle">PR #2749</text>
+<text x="76" y="125" font-size="16" font-weight="700" fill="#152f47" text-anchor="middle">Status</text>
+<rect x="158" y="83" width="323" height="74" rx="9" fill="#e6f0fd" stroke="none"/>
+<text x="319.5" y="112" font-size="18" font-weight="700" fill="#215684" text-anchor="middle">Project badges</text>
+<text x="319.5" y="136" font-size="15" font-weight="400" fill="#215684" text-anchor="middle">No translation indicator</text>
+<path d="M489 120 L530 120" stroke="#59768e" stroke-width="2" fill="none" marker-end="url(#end)"/>
+<rect x="539" y="83" width="323" height="74" rx="9" fill="#e2f5ee" stroke="none"/>
+<text x="700.5" y="112" font-size="18" font-weight="700" fill="#006854" text-anchor="middle">Translation status badge</text>
+<text x="700.5" y="136" font-size="15" font-weight="400" fill="#006854" text-anchor="middle">Hosted Weblate image</text>
+<text x="76" y="213" font-size="16" font-weight="700" fill="#152f47" text-anchor="middle">Contribution</text>
+<rect x="158" y="171" width="323" height="74" rx="9" fill="#e6f0fd" stroke="none"/>
+<text x="319.5" y="200" font-size="18" font-weight="700" fill="#215684" text-anchor="middle">Documentation invitation</text>
+<text x="319.5" y="224" font-size="15" font-weight="400" fill="#215684" text-anchor="middle">No app translation destination</text>
+<path d="M489 208 L530 208" stroke="#59768e" stroke-width="2" fill="none" marker-end="url(#end)"/>
+<rect x="539" y="171" width="323" height="74" rx="9" fill="#e2f5ee" stroke="none"/>
+<text x="700.5" y="200" font-size="18" font-weight="700" fill="#006854" text-anchor="middle">Two text links</text>
+<text x="700.5" y="224" font-size="15" font-weight="400" fill="#006854" text-anchor="middle">Same Freeplane project on Weblate</text>
+</g>
+</svg>

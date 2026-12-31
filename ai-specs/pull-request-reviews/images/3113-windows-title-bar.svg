@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="259" viewBox="0 0 880 259" role="img" aria-labelledby="title description">
+<title id="title">FlatLaf on Windows · illustrative active window</title>
+<desc id="description">Let Windows draw the FlatLaf title bar. Opting in moves the menu to a separate row.</desc>
+<defs><marker id="end" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path fill="#59768e" d="M0 0L8 4L0 8Z"/></marker></defs>
+<rect x="0" y="0" width="880" height="259" rx="0" fill="#ffffff" stroke="none"/>
+<g font-family="Arial, Helvetica, sans-serif">
+<text x="440" y="32" font-size="21" font-weight="700" fill="#152f47" text-anchor="middle">FlatLaf on Windows · illustrative active window</text>
+<text x="319.5" y="65" font-size="17" font-weight="700" fill="#215684" text-anchor="middle">Local HEAD / option off</text>
+<text x="700.5" y="65" font-size="17" font-weight="700" fill="#006854" text-anchor="middle">PR #3113 / option on</text>
+<text x="76" y="125" font-size="16" font-weight="700" fill="#152f47" text-anchor="middle">Title bar</text>
+<rect x="158" y="83" width="323" height="74" rx="9" fill="#e6f0fd" stroke="none"/>
+<rect x="178" y="90" width="283" height="29" rx="3" fill="#fff" stroke="#bfcedb"/>
+<text x="319.5" y="110" font-size="16" font-weight="700" fill="#152f47" text-anchor="middle">Freeplane    File    Edit    View</text>
+<text x="319.5" y="136" font-size="15" font-weight="400" fill="#215684" text-anchor="middle">FlatLaf draws the title area</text>
+<path d="M489 120 L530 120" stroke="#59768e" stroke-width="2" fill="none" marker-end="url(#end)"/>
+<rect x="539" y="83" width="323" height="74" rx="9" fill="#e2f5ee" stroke="none"/>
+<rect x="559" y="90" width="283" height="29" rx="3" fill="#2162a6" stroke="#bfcedb"/>
+<text x="700.5" y="110" font-size="16" font-weight="700" fill="#fff" text-anchor="middle">Freeplane</text>
+<text x="700.5" y="136" font-size="15" font-weight="400" fill="#006854" text-anchor="middle">Windows accent if enabled</text>
+<text x="76" y="213" font-size="16" font-weight="700" fill="#152f47" text-anchor="middle">Below</text>
+<rect x="158" y="171" width="323" height="74" rx="9" fill="#e6f0fd" stroke="none"/>
+<rect x="178" y="178" width="283" height="29" rx="3" fill="#fff" stroke="#bfcedb"/>
+<text x="319.5" y="198" font-size="16" font-weight="700" fill="#152f47" text-anchor="middle">Map content</text>
+<text x="319.5" y="224" font-size="15" font-weight="400" fill="#215684" text-anchor="middle">Menu shares the title row</text>
+<path d="M489 208 L530 208" stroke="#59768e" stroke-width="2" fill="none" marker-end="url(#end)"/>
+<rect x="539" y="171" width="323" height="74" rx="9" fill="#e2f5ee" stroke="none"/>
+<rect x="559" y="178" width="283" height="29" rx="3" fill="#fff" stroke="#bfcedb"/>
+<text x="700.5" y="198" font-size="16" font-weight="700" fill="#152f47" text-anchor="middle">File    Edit    View</text>
+<text x="700.5" y="224" font-size="15" font-weight="400" fill="#006854" text-anchor="middle">Menu above the map content</text>
+</g>
+</svg>
