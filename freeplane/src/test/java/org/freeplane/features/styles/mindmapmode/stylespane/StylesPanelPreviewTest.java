@@ -7,7 +7,9 @@ import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTe
 import static org.freeplane.features.styles.mindmapmode.stylespane.StylesPanelTestSupport.styleList;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -43,6 +45,7 @@ import javax.swing.JList;
 import javax.swing.JScrollPane;
 import javax.swing.JToolTip;
 import javax.swing.JViewport;
+import javax.swing.ListCellRenderer;
 import javax.swing.SwingUtilities;
 
 import org.freeplane.api.Dash;
@@ -61,6 +64,7 @@ import org.freeplane.features.edge.EdgeModel;
 import org.freeplane.features.edge.EdgeStyle;
 import org.freeplane.features.icon.NamedIcon;
 import org.freeplane.features.map.NodeModel;
+import org.freeplane.features.mode.Controller;
 import org.freeplane.features.nodestyle.NodeBorderModel;
 import org.freeplane.features.nodestyle.NodeStyleController;
 import org.freeplane.features.nodestyle.NodeStyleModel;
@@ -836,6 +840,142 @@ public class StylesPanelPreviewTest {
             finally {
                 frame.dispose();
             }
+        });
+    }
+
+    @Test
+    public void reusesOneRowComponentBetweenPaints() throws Exception {
+        final IStyle style = fixture.addStyle("Preview");
+
+        SwingUtilities.invokeAndWait(() -> {
+            final StylesPanel uut = new StylesPanel(fixture.mode);
+            final JList<StyleListItem> list = styleList(uut);
+            final int index = rowFor(list, style);
+            assertThat(cell(list, style).height).isPositive();
+            final Component styleRowComponent = renderer(list, index);
+            for (int i = 0; i < 2; i++) {
+                ListCellRenderer<? super StyleListItem> previous = list.getCellRenderer();
+                uut.onSelect(fixture.selected);
+                assertRemeasuredWithSameComponent(list, index, previous, styleRowComponent);
+
+                previous = list.getCellRenderer();
+                uut.nodeChanged(null);
+                assertRemeasuredWithSameComponent(list, index, previous, styleRowComponent);
+
+                previous = list.getCellRenderer();
+                list.setSize(list.getWidth() - 10, list.getHeight());
+                assertRemeasuredWithSameComponent(list, index, previous, styleRowComponent);
+            }
+        });
+    }
+
+    private static void assertRemeasuredWithSameComponent(JList<StyleListItem> list, int index,
+            ListCellRenderer<? super StyleListItem> previous, Component styleRowComponent) {
+        assertThat(list.getCellRenderer()).isNotSameAs(previous);
+        assertThat(list.getCellBounds(index, index).height).isPositive();
+        assertThat(renderer(list, index)).isSameAs(styleRowComponent);
+    }
+
+    @Test
+    public void updatesExpandedDetailsAtTheSameWidth() throws Exception {
+        final IStyle style = inspectionStyle("Preview", formatted(DETAILS_TEXT, "Short"));
+
+        SwingUtilities.invokeAndWait(() -> {
+            final StylesPanel uut = new StylesPanel(fixture.mode);
+            final JList<StyleListItem> list = styleList(uut);
+            clickMark(list, style, rowImage(list, style));
+            final BufferedImage before = rowImage(list, style);
+            assertThat(colorBounds(before, DETAILS_TEXT).isEmpty()).isFalse();
+
+            DetailModel.getDetail(fixture.definition(style)).setText(longFormatted(Color.BLUE, Color.BLUE, "End"));
+            uut.nodeChanged(null);
+
+            final BufferedImage after = rowImage(list, style);
+            assertThat(after.getWidth()).isEqualTo(before.getWidth());
+            assertThat(after.getHeight()).isGreaterThan(before.getHeight());
+            assertThat(colorBounds(after, Color.BLUE).isEmpty()).isFalse();
+            assertThat(colorBounds(after, DETAILS_TEXT).isEmpty()).isTrue();
+        });
+    }
+
+    @Test
+    public void keepsExpandedDetailsSeparateAcrossRows() throws Exception {
+        when(ResourceController.getResourceController().getBooleanProperty("minimizeOtherStylesWhenExpanding")).thenReturn(false);
+        final IStyle first = inspectionStyle("First", formatted(DETAILS_TEXT, "Short"));
+        final IStyle second = inspectionStyle("Second", longFormatted(NOTE_TEXT, NOTE_TEXT, "End"));
+
+        SwingUtilities.invokeAndWait(() -> {
+            final StylesPanel uut = new StylesPanel(fixture.mode);
+            final JList<StyleListItem> list = styleList(uut);
+            clickMark(list, first, rowImage(list, first));
+            clickMark(list, second, rowImage(list, second));
+            final int firstHeight = cell(list, first).height;
+            final int secondHeight = cell(list, second).height;
+            assertThat(secondHeight).isGreaterThan(firstHeight);
+            clearInvocations(textController);
+
+            final BufferedImage secondImage = rowImage(list, second);
+            final BufferedImage firstImage = rowImage(list, first);
+
+            final Color[] detailColors = {DETAILS_TEXT, NOTE_TEXT};
+            assertThat(secondImage.getHeight()).isEqualTo(secondHeight);
+            assertThat(visibleColors(secondImage, detailColors)).containsExactly(NOTE_TEXT);
+            assertThat(firstImage.getHeight()).isEqualTo(firstHeight);
+            assertThat(visibleColors(firstImage, detailColors)).containsExactly(DETAILS_TEXT);
+            verify(textController, never()).getTransformedObjectNoFormattingNoThrow(any(), any(), any());
+        });
+    }
+
+    @Test
+    public void clearsTheLastPreviewWhenTheMapCloses() throws Exception {
+        final IStyle style = inspectionStyle("Preview", formatted(DETAILS_TEXT, "Details"));
+
+        SwingUtilities.invokeAndWait(() -> {
+            final StylesPanel uut = new StylesPanel(fixture.mode);
+            final JList<StyleListItem> list = styleList(uut);
+            clickMark(list, style, rowImage(list, style));
+            final Rectangle bounds = cell(list, style);
+            final Component styleRowComponent = renderer(list, rowFor(list, style));
+            assertThat(styleRowComponent.getAccessibleContext().getAccessibleName()).isNotEmpty();
+            assertThat(styleRowComponent.getPreferredSize().height).isPositive();
+
+            when(Controller.getCurrentController().getMap()).thenReturn(null);
+            when(fixture.selection.getSelected()).thenReturn(null);
+            uut.afterMapChange(fixture.map, null);
+
+            assertThat(list.getModel().getSize()).isZero();
+            assertThat(styleRowComponent.getAccessibleContext().getAccessibleName()).isNull();
+            assertThat(styleRowComponent.getPreferredSize()).isEqualTo(new Dimension());
+            final BufferedImage cleared = StylesPanelTestSupport.paintRow(styleRowComponent, bounds);
+            assertThat(pixels(cleared, new Rectangle(bounds.getSize()))).containsOnly(0);
+        });
+    }
+
+    @Test
+    public void doesNotCarryStyleDataIntoAHeading() throws Exception {
+        final IStyle style = fixture.addStyle("Current");
+        LogicalStyleModel.createExtension(fixture.selected).setStyle(style);
+        format(fixture.definition(style)).setFontSize(40);
+
+        SwingUtilities.invokeAndWait(() -> {
+            final StylesPanel uut = new StylesPanel(fixture.mode);
+            final JList<StyleListItem> list = styleList(uut);
+            final Rectangle bounds = list.getCellBounds(0, 0);
+            final Component heading = renderer(list, 0);
+            final String name = heading.getAccessibleContext().getAccessibleName();
+            final Dimension size = heading.getPreferredSize();
+            final BufferedImage before = StylesPanelTestSupport.paintRow(heading, bounds);
+
+            final Component current = renderer(list, rowFor(list, style));
+            assertThat(current).isSameAs(heading);
+            assertThat(current.getAccessibleContext().getAccessibleName()).isNotEqualTo(name);
+            assertThat(current.getPreferredSize().height).isGreaterThan(size.height);
+
+            assertThat(renderer(list, 0)).isSameAs(heading);
+            assertThat(heading.getAccessibleContext().getAccessibleName()).isEqualTo(name);
+            assertThat(heading.getPreferredSize()).isEqualTo(size);
+            final BufferedImage after = StylesPanelTestSupport.paintRow(heading, bounds);
+            assertThat(pixels(after, bounds)).containsExactly(pixels(before, bounds));
         });
     }
 
