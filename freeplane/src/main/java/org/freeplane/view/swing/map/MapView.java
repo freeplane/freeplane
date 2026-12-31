@@ -3472,7 +3472,13 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
     }
 
 	void scrollViewAfterLayout() {
-		if(isDisplayable() && ! selection.selectionChanged && isFrameLayoutCompleted()) {
+		if(isDisplayable() && isFrameLayoutCompleted()) {
+			if (selection.selectionChanged) {
+				// Keep the map steady for this paint. Reveal the selection once it settles.
+				if (scrollsViewAfterLayout)
+					mapScroller.restoreAnchorPosition();
+				return;
+			}
 			if(scrollsViewAfterLayout ) {
 				scrollsViewAfterLayout  = false;
 				mapScroller.scrollView();

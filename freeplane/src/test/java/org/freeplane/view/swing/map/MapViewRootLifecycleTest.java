@@ -11,6 +11,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.awt.Color;
+import java.awt.EventQueue;
 import java.awt.event.MouseAdapter;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
@@ -120,6 +121,38 @@ public class MapViewRootLifecycleTest {
         List<NodeModel> rootsHistory = (List<NodeModel>) getField(mapView, "rootsHistory");
         assertEquals(1, rootsHistory.size());
         assertSame(detachedRootNode, rootsHistory.get(0));
+    }
+
+    @Test
+    public void restoresRootPositionBeforeQueuedSelectionChangeIsProcessed() throws Exception {
+        EventQueue.invokeAndWait(() -> {
+            MapModel map = new MapModel((source, targetMap, withChildren) -> null, null, null);
+            NodeModel root = new NodeModel("root", map);
+            map.setRoot(root);
+            MapView view = new MapView(map, modeController) {
+                @Override public void setMap(MapModel model) {}
+                @Override public boolean isDisplayable() { return getParent() != null; }
+                @Override boolean isFrameLayoutCompleted() { return true; }
+            };
+            TestNodeView rootView = new TestNodeView(root, view);
+            view.attachRootViewForTest(rootView);
+            when(controller.getMapViewManager().getMapViewComponent()).thenReturn(view);
+            MapViewScrollPane.MapViewPort viewport = new MapViewScrollPane.MapViewPort();
+            viewport.setSize(400, 300);
+            viewport.setView(view);
+            view.setSize(800, 600);
+            view.setAnchorContentLocation();
+
+            view.replaceSelection(new NodeView[] {rootView});
+            rootView.getMainView().setBoundsDefault(0, 16, 40, 28);
+            view.scrollViewAfterLayout();
+            int firstPaintY = viewport.getViewPosition().y;
+
+            view.fireSelectionChanged();
+            view.scrollViewAfterLayout();
+            assertEquals(16, firstPaintY);
+            assertEquals(16, viewport.getViewPosition().y);
+        });
     }
 
     private static int countView(NodeModel node, NodeView expectedView) {
