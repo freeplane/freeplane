@@ -41,6 +41,7 @@ import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
@@ -452,7 +453,7 @@ public class MTextController extends TextController {
 			final Hyperlink link = NodeLinks.getLink(node);
 			if (link != null) {
 				final String linkString = link.toString();
-				final String lowerCase = linkString.toLowerCase();
+				final String lowerCase = linkString.toLowerCase(Locale.ENGLISH);
 				if (lowerCase.endsWith(".png") || lowerCase.endsWith(".jpg") || lowerCase.endsWith(".jpeg")
 				        || lowerCase.endsWith(".gif")) {
 					picturesAmongSelecteds = true;
