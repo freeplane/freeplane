@@ -35,11 +35,14 @@ import java.awt.Insets;
 import java.awt.KeyboardFocusManager;
 import java.awt.Point;
 import java.awt.Rectangle;
+import java.awt.RenderingHints;
 import java.awt.Stroke;
 import java.awt.dnd.Autoscroll;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.awt.event.MouseWheelEvent;
+import java.awt.geom.Area;
+import java.awt.geom.Path2D;
 import java.awt.geom.RoundRectangle2D;
 import java.awt.print.PageFormat;
 import java.awt.print.Printable;
@@ -2613,9 +2616,11 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
 	    		PaintingMode.NODES, PaintingMode.SELECTED_NODES, PaintingMode.LINKS
 	    		};
 	    final Graphics2D g2 = (Graphics2D) g;
+	    if(isSpotlightEnabled())
+	    	paintHighlightBackground(g2);
 	    paintChildren(g2, paintModes);
 	    if(isSpotlightEnabled())
-	    	paintDimmer(g2, paintModes);
+	    	paintDimmer(g2);
 		paintSelecteds(g2);
 		highlightEditor(g2);
 		paintSelectionRectangle(g);
@@ -2665,22 +2670,40 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
     }
 
 
-	private void paintDimmer(final Graphics2D g2, final PaintingMode[] paintModes) {
-		final Color color = g2.getColor();
-		try{
-			final Color dimmer = spotlightBackgroundColor;
-			g2.setColor(dimmer);
-			g2.fillRect(0, 0, getWidth(), getHeight());
-		}
-		finally{
-			g2.setColor(color);
-		}
+	private void paintHighlightBackground(final Graphics2D g2) {
+		fill(g2, highlights(g2.getClipBounds()), getBackground());
+	}
+
+	private void paintDimmer(final Graphics2D g2) {
+		final Area dimmedArea = new Area(new Rectangle(getSize()));
+		dimmedArea.subtract(new Area(highlights(g2.getClipBounds())));
+		fill(g2, dimmedArea, spotlightBackgroundColor);
+	}
+
+	private Path2D highlights(final Rectangle paintedBounds) {
+		final Path2D highlights = new Path2D.Double(Path2D.WIND_NON_ZERO);
 		if (!ConnectorView.showsControlPoints(this)) {
+			final int arcWidth = MapView.drawsRectangleForSelection ? 15 : 2;
 			for (final NodeView selected : getSelection()) {
-				highlightSelected(g2, selected, paintModes);
+				final RoundRectangle2D highlight = getRoundRectangleAround(selected, 4, arcWidth);
+				if (paintedBounds == null || highlight.intersects(paintedBounds))
+					highlights.append(highlight, false);
 			}
 		}
-    }
+		return highlights;
+	}
+
+	private void fill(final Graphics2D g2, final java.awt.Shape shape, final Color color) {
+		final Graphics2D shapeGraphics = (Graphics2D) g2.create();
+		try {
+			shapeGraphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+			shapeGraphics.setColor(color);
+			shapeGraphics.fill(shape);
+		}
+		finally {
+			shapeGraphics.dispose();
+		}
+	}
 
 	private void highlightEditor(final Graphics2D g2) {
 	    final Component editor = getComponent(0);
@@ -2875,30 +2898,6 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
 		final RoundRectangle2D.Float roundRectClip = getRoundRectangleAround(selected, 4, 15);
 		g.draw(roundRectClip);
 	}
-
-	private void highlightSelected(final Graphics2D g, final NodeView selected, final PaintingMode[] paintedModes) {
-		final java.awt.Shape highlightClip;
-		if (MapView.drawsRectangleForSelection)
-			highlightClip = getRoundRectangleAround(selected, 4, 15);
-		else
-			highlightClip = getRoundRectangleAround(selected, 4, 2);
-		final java.awt.Shape oldClip = g.getClip();
-		final Rectangle oldClipBounds = g.getClipBounds();
-		try{
-			g.setClip(highlightClip);
-			if(oldClipBounds != null)
-				g.clipRect(oldClipBounds.x, oldClipBounds.y, oldClipBounds.width, oldClipBounds.height);
-			final Rectangle clipBounds = highlightClip.getBounds();
-			final Color color = g.getColor();
-			g.setColor(getBackground());
-			g.fillRect(clipBounds.x, clipBounds.y, clipBounds.width, clipBounds.height);
-			g.setColor(color);
-			paintChildren(g, paintedModes);
-		}
-		finally{
-			g.setClip(oldClip);
-		}
-    }
 
     private UnaryOperator<Font> fontResolver;
 
