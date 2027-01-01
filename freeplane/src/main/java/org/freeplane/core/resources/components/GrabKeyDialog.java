@@ -20,16 +20,22 @@
 package org.freeplane.core.resources.components;
 
 import java.awt.AWTEvent;
+import java.awt.Color;
 import java.awt.Dimension;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
 import java.awt.GridLayout;
+import java.awt.Insets;
 import java.awt.Window;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.event.KeyEvent;
 import java.lang.reflect.Field;
+import java.util.List;
 
 import javax.swing.Box;
 import javax.swing.JButton;
+import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -55,7 +61,7 @@ public class GrabKeyDialog extends JDialog {
 					isOK = false;
 					closeDialog();
 				}
-				else if (canClose(UITools.getKeyStroke(shortcut.getText()))) {
+				else if (canClose(shortcut.getKeystroke())) {
 					isOK = true;
 					closeDialog();
 				}
@@ -64,9 +70,10 @@ public class GrabKeyDialog extends JDialog {
 				closeDialog();
 			}
 			else if (evt.getSource() == clear) {
-				shortcut.keyChar = KeyEvent.CHAR_UNDEFINED;
-				shortcut.setText(null);
-				shortcut.requestFocus();
+				shortcut.replaceKeystroke(null);
+			}
+			else if (evt.getSource() == restoreDefault) {
+				shortcut.replaceKeystroke(assignment.getDefaultKeystroke());
 			}
 		}
 
@@ -94,6 +101,23 @@ public class GrabKeyDialog extends JDialog {
 		}
 
 		private Character keyChar = null;
+		private String keystrokeDescription = "";
+
+		private void setKeystrokeDescription(final String description) {
+			keystrokeDescription = description == null ? "" : description;
+			setText(assignment == null ? keystrokeDescription : format(getKeystroke()));
+		}
+
+		private KeyStroke getKeystroke() {
+			return UITools.getKeyStroke(keystrokeDescription);
+		}
+
+		private void replaceKeystroke(final KeyStroke keystroke) {
+			keyChar = KeyEvent.CHAR_UNDEFINED;
+			setKeystrokeDescription(keystroke == null ? null : describe(keystroke));
+			updateAssignmentStatus();
+			requestFocus();
+		}
 
 		@Override
 		protected void processKeyEvent(final KeyEvent evt) {
@@ -170,8 +194,8 @@ public class GrabKeyDialog extends JDialog {
 				}
 				keyString.append(symbolicName);
 			}
-			setText(keyString.toString());
-			updateAssignedTo(keyString.toString());
+			setKeystrokeDescription(keyString.toString());
+			updateAssignmentStatus();
 		}
 
 		public Character getKeyChar() {
@@ -229,9 +253,11 @@ public class GrabKeyDialog extends JDialog {
 		        + Integer.toString(evt.getKeyChar(), 16) + ",modifiers=0x" + Integer.toString(evt.getModifiers(), 16);
 	}
 
-	private JLabel assignedTo;
+	private final KeystrokeAssignment assignment;
+	private JLabel assignmentStatus;
 	private JButton cancel;
 	private JButton clear;
+	private JButton restoreDefault;
 	private boolean isOK;
 	private int modifierMask;
 	private JButton ok;
@@ -244,13 +270,37 @@ public class GrabKeyDialog extends JDialog {
 	private IKeystrokeValidator validator;
 
 	public GrabKeyDialog(final String input, final int modifierMask) {
+		this(input, modifierMask, null);
+	}
+
+	public GrabKeyDialog(final KeystrokeAssignment assignment) {
+		this(describe(assignment.getCurrentKeystroke()), 0, assignment);
+	}
+
+	private GrabKeyDialog(final String input, final int modifierMask, final KeystrokeAssignment assignment) {
 		super((Window) UITools.getMenuComponent(), ModalityType.APPLICATION_MODAL);
+		this.assignment = assignment;
 		setTitle(GrabKeyDialog.getText("grab-key.title"));
 		init(input, modifierMask);
 	}
 
 	public GrabKeyDialog(final String input) {
 		this(input, 0);
+	}
+
+	private static String describe(final KeyStroke keystroke) {
+		return keystroke == null ? null : keystroke.toString().replaceFirst("pressed ", "");
+	}
+
+	private static String format(final KeyStroke keystroke) {
+		if (keystroke == null) {
+			return "";
+		}
+		if (keystroke.getKeyCode() != KeyEvent.VK_UNDEFINED) {
+			return UITools.keyStrokeToString(keystroke);
+		}
+		final String modifiers = KeyEvent.getKeyModifiersText(keystroke.getModifiers());
+		return modifiers.isEmpty() ? String.valueOf(keystroke.getKeyChar()) : modifiers + "+" + keystroke.getKeyChar();
 	}
 
 	public boolean canClose(final KeyStroke ks) {
@@ -274,7 +324,7 @@ public class GrabKeyDialog extends JDialog {
 	 */
 	public String getShortcut() {
 		if (isOK) {
-			return shortcut.getText();
+			return shortcut.keystrokeDescription;
 		}
 		else {
 			return null;
@@ -315,7 +365,7 @@ public class GrabKeyDialog extends JDialog {
 	private void init(final String inputText, final int modifierMask) {
 		this.modifierMask = modifierMask;
 		enableEvents(AWTEvent.KEY_EVENT_MASK);
-		final JPanel content = new JPanel(new GridLayout(0, 1, 0, 6)) {
+		final JPanel content = new JPanel(assignment == null ? new GridLayout(0, 1, 0, 6) : new GridBagLayout()) {
 			/**
 			 *
 			 */
@@ -342,19 +392,13 @@ public class GrabKeyDialog extends JDialog {
 		};
 		content.setBorder(new EmptyBorder(12, 12, 12, 12));
 		setContentPane(content);
-		final Box input = Box.createHorizontalBox();
 		shortcut = new InputPane();
 		if (inputText != null) {
-			shortcut.setText(inputText);
+			shortcut.setKeystrokeDescription(inputText);
 		}
-		input.add(shortcut);
-		input.add(Box.createHorizontalStrut(12));
 		clear = new JButton((GrabKeyDialog.getText("grab-key.clear")));
 		clear.addActionListener(new ActionHandler());
-		input.add(clear);
 		shortcut.setPreferredSize(new Dimension(200, clear.getPreferredSize().height));
-		assignedTo = new JLabel();
-		updateAssignedTo(null);
 		final Box buttons = Box.createHorizontalBox();
 		buttons.add(Box.createGlue());
 		ok = new JButton(GrabKeyDialog.getText("common.ok"));
@@ -365,12 +409,51 @@ public class GrabKeyDialog extends JDialog {
 		cancel.addActionListener(new ActionHandler());
 		buttons.add(cancel);
 		buttons.add(Box.createGlue());
-		content.add(input);
-		content.add(buttons);
+		if (assignment == null) {
+			final Box input = Box.createHorizontalBox();
+			input.add(shortcut);
+			input.add(Box.createHorizontalStrut(12));
+			input.add(clear);
+			content.add(input);
+			content.add(buttons);
+		}
+		else {
+			addAssignmentRows(content, buttons);
+		}
 		setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
 		pack();
 		setLocationRelativeTo(getParent());
 		setResizable(false);
+	}
+
+	private void addAssignmentRows(final JPanel content, final Box buttons) {
+		restoreDefault = new JButton(GrabKeyDialog.getText("grab-key.default"));
+		restoreDefault.setEnabled(assignment.getDefaultKeystroke() != null);
+		restoreDefault.addActionListener(new ActionHandler());
+		assignmentStatus = new JLabel(" ");
+
+		addAssignmentRow(content, 0, "grab-key.default", createKeystrokeLabel(assignment.getDefaultKeystroke()));
+		addAssignmentRow(content, 1, "grab-key.current", createKeystrokeLabel(assignment.getCurrentKeystroke()));
+		addAssignmentRow(content, 2, "grab-key.new", shortcut);
+		content.add(restoreDefault, constraints(2, 2, 1));
+		content.add(clear, constraints(3, 2, 1));
+		content.add(assignmentStatus, constraints(1, 3, 3));
+		content.add(buttons, constraints(0, 4, 4));
+	}
+
+	private void addAssignmentRow(final JPanel content, final int row, final String labelKey, final JComponent value) {
+		content.add(new JLabel(GrabKeyDialog.getText(labelKey)), constraints(0, row, 1));
+		content.add(value, constraints(1, row, 1));
+	}
+
+	private JLabel createKeystrokeLabel(final KeyStroke keystroke) {
+		return new JLabel(keystroke == null ? GrabKeyDialog.getText("grab-key.none") : format(keystroke));
+	}
+
+	private GridBagConstraints constraints(final int column, final int row, final int width) {
+		final int gap = (int) (4 * UITools.FONT_SCALE_FACTOR);
+		return new GridBagConstraints(column, row, width, 1, 0, 0, GridBagConstraints.LINE_START,
+		    GridBagConstraints.HORIZONTAL, new Insets(gap, gap, gap, gap), 0, 0);
 	}
 
 	/**
@@ -399,11 +482,27 @@ public class GrabKeyDialog extends JDialog {
 		this.validator = validator;
 	}
 
-	private void updateAssignedTo(final String shortcut) {
-		final String text = (GrabKeyDialog.getText("grab-key.assigned-to.none"));
-		if (ok != null) {
-			ok.setEnabled(true);
+	private void updateAssignmentStatus() {
+		if (assignment == null) {
+			return;
 		}
-		assignedTo.setText((GrabKeyDialog.getText("grab-key.assigned-to") + " " + text));
+		final KeyStroke keystroke = shortcut.getKeystroke();
+		final boolean isAssignable = assignment.isAssignable(keystroke, shortcut.keyChar);
+		final List<String> overwrittenCommands = assignment.findOverwrittenCommands(keystroke, shortcut.keyChar);
+		final boolean overwrites = isAssignable && !overwrittenCommands.isEmpty();
+		ok.setEnabled(isAssignable);
+		ok.setText(GrabKeyDialog.getText(overwrites ? "grab-key.overwrite" : "common.ok"));
+		if (overwrites) {
+			assignmentStatus.setText(GrabKeyDialog.getText("grab-key.assigned-to") + " "
+			        + String.join(", ", overwrittenCommands));
+			assignmentStatus.setForeground(Color.RED);
+		}
+		else {
+			final boolean isFree = isAssignable && keystroke != null
+			        && !keystroke.equals(assignment.getCurrentKeystroke());
+			assignmentStatus.setText(isFree ? GrabKeyDialog.getText("grab-key.assigned-to.none") : " ");
+			assignmentStatus.setForeground(getForeground());
+		}
+		pack();
 	}
 }
