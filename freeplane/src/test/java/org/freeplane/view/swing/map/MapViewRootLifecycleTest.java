@@ -14,6 +14,8 @@ import java.awt.Color;
 import java.awt.event.MouseAdapter;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
 import org.freeplane.core.resources.ResourceController;
@@ -120,6 +122,90 @@ public class MapViewRootLifecycleTest {
         List<NodeModel> rootsHistory = (List<NodeModel>) getField(mapView, "rootsHistory");
         assertEquals(1, rootsHistory.size());
         assertSame(detachedRootNode, rootsHistory.get(0));
+    }
+
+    @Test
+    public void copiesRootAndJumpOutStepsFromAnotherView() throws Exception {
+        MapModel map = mapWithBranch("outer", "middle", "inner");
+        MapView source = viewOf(map);
+        source.setRootNode(node(map, "outer"));
+        source.setRootNode(node(map, "middle"));
+        source.setRootNode(node(map, "inner"));
+        MapView copy = viewOf(map);
+
+        copy.copyRootFrom(source);
+
+        assertSame(node(map, "inner"), copy.getRoot().getNode());
+        assertEquals(Arrays.asList(node(map, "outer"), node(map, "middle")), getField(copy, "rootsHistory"));
+    }
+
+    @Test
+    public void keepsMapRootWhenCopyingFromViewWithoutJumpIn() throws Exception {
+        MapModel map = mapWithBranch("outer");
+        MapView copy = viewOf(map);
+
+        copy.copyRootFrom(viewOf(map));
+
+        assertSame(map.getRootNode(), copy.getRoot().getNode());
+        assertEquals(Collections.emptyList(), getField(copy, "rootsHistory"));
+    }
+
+    @Test
+    public void jumpingOutOfCopiedViewKeepsSourceView() throws Exception {
+        MapModel map = mapWithBranch("outer", "inner");
+        MapView source = viewOf(map);
+        source.setRootNode(node(map, "outer"));
+        source.setRootNode(node(map, "inner"));
+        MapView copy = viewOf(map);
+        copy.copyRootFrom(source);
+
+        copy.selectAsTheOnlyOneSelected(copy.getRoot(), false);
+        copy.usePreviousViewRoot();
+
+        assertSame(node(map, "outer"), copy.getRoot().getNode());
+        assertSame(node(map, "inner"), source.getRoot().getNode());
+        assertEquals(Collections.singletonList(node(map, "outer")), getField(source, "rootsHistory"));
+    }
+
+    private static MapModel mapWithBranch(String... texts) {
+        MapModel map = new MapModel((source, targetMap, withChildren) -> null, null, null);
+        NodeModel parent = new NodeModel("root", map);
+        map.setRoot(parent);
+        for (String text : texts) {
+            NodeModel child = new NodeModel(text, map);
+            parent.insert(child);
+            parent = child;
+        }
+        return map;
+    }
+
+    private static NodeModel node(MapModel map, String text) {
+        NodeModel node = map.getRootNode();
+        while (! node.getUserObject().equals(text))
+            node = node.getChildAt(0);
+        return node;
+    }
+
+    private MapView viewOf(MapModel map) throws Exception {
+        MapView mapView = new MapView(map, modeController) {
+            @Override
+            public void setMap(final MapModel viewedMap) {
+            }
+        };
+        setField(mapView, "siblingMaxLevel", -1);
+        TestNodeView root = nodeViews(map.getRootNode(), mapView);
+        setField(mapView, "mapRootView", root);
+        setField(mapView, "currentRootView", root);
+        mapView.add(root);
+        return mapView;
+    }
+
+    private static TestNodeView nodeViews(NodeModel node, MapView mapView) {
+        TestNodeView view = new TestNodeView(node, mapView);
+        node.addViewer(view);
+        for (NodeModel child : node.getChildren())
+            view.add(nodeViews(child, mapView));
+        return view;
     }
 
     private static int countView(NodeModel node, NodeView expectedView) {

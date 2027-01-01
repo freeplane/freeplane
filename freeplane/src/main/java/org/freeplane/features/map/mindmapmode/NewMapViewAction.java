@@ -22,7 +22,6 @@ package org.freeplane.features.map.mindmapmode;
 import java.awt.event.ActionEvent;
 
 import org.freeplane.core.ui.AFreeplaneAction;
-import org.freeplane.features.map.MapModel;
 import org.freeplane.features.mode.Controller;
 
 class NewMapViewAction extends AFreeplaneAction {
@@ -40,8 +39,6 @@ class NewMapViewAction extends AFreeplaneAction {
 
 	@Override
 	public void actionPerformed(final ActionEvent e) {
-		final MapModel map = Controller.getCurrentController().getMap();
-		if(map != null)
-			Controller.getCurrentModeController().getMapController().createMapView(map);
+		Controller.getCurrentController().getMapViewManager().duplicateSelectedMapView();
 	}
 }
