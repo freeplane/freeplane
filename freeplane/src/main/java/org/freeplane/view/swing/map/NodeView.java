@@ -120,7 +120,6 @@ public class NodeView extends JComponent implements INodeView, EdgeColorContext 
     final static int ALIGN_BOTTOM = -1;
     final static int ALIGN_CENTER = 0;
     final static int ALIGN_TOP = 1;
-    protected final static Color dragColor = Color.lightGray;
     private static final long serialVersionUID = 1L;
     static final int SPACE_AROUND = 50;
     public static final int MAIN_VIEWER_POSITION = 1;
