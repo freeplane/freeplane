@@ -316,6 +316,7 @@ class ApplicationViewController extends FrameController {
 		// --- Set Note Window Location ---
 		// disable all hotkeys for JSplitPane
 		mapViewWindows = new MapViewDockingWindows(this);
+		mapViewWindows.installMapViewCycleEnd();
 		final BookmarkToolbarPane mainBookmarkToolbarPane = new BookmarkToolbarPane(mapViewWindows.getRootWindow());
 		AuxiliarySplitPanes splitPanes = new AuxiliarySplitPanes(mainBookmarkToolbarPane);
 		AuxillaryEditorSplitPane splitPane = splitPanes.getRootPane();
