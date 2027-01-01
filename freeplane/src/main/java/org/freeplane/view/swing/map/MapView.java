@@ -3371,6 +3371,8 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
 
     @Override
     public void onNodeMoved(NodeMoveEvent event) {
+        if(isRootInBranch(event.child))
+            attachRootToItsParentView();
         refreshAncestorTitle();
     }
 
@@ -3738,6 +3740,34 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
 		return currentParent.getIndex(currentRoot);
 	}
 
+
+	boolean isRootInBranch(NodeModel branch) {
+		NodeModel rootNode = currentRootView.getNode();
+		return rootNode == branch || rootNode.isDescendantOf(branch);
+	}
+
+	NodeView detachRootFromParentView() {
+		NodeView parentView = currentRootParentView;
+		currentRootParentView = null;
+		return parentView;
+	}
+
+	private void attachRootToItsParentView() {
+		NodeModel rootNode = currentRootView.getNode();
+		preserveRootNodeLocationOnScreen();
+		NodeView parentView = getNodeView(rootNode.getParentNode());
+		if(parentView != null && ! parentView.isFolded()) {
+			parentView.getChildrenViews().stream()
+			        .filter(view -> view.getNode() == rootNode)
+			        .forEach(NodeView::remove);
+			currentRootParentView = parentView;
+			parentView.updateChildNumbers(calculateCurrentRootNodePosition());
+		}
+		rootsHistory.removeIf(previousRoot -> ! rootNode.isDescendantOf(previousRoot));
+		currentRootView.resetLayoutPropertiesRecursively();
+		currentRootView.updateAll();
+		revalidate();
+	}
 
 	void restoreRootNode() {
 		restoreRootNode(-1, false);

@@ -1490,11 +1490,23 @@ public class NodeView extends JComponent implements INodeView, EdgeColorContext 
 
     @Override
     public void onNodeDeleted(NodeDeletionEvent nodeDeletionEvent) {
-        NodeModel mapRootNode = map.getRoot().getNode();
-        if(mapRootNode == nodeDeletionEvent.node)
-            map.restoreRootNode(nodeDeletionEvent.index);
-        else if (mapRootNode.isDescendantOf(nodeDeletionEvent.node))
-            map.restoreRootNode();
+        final NodeModel mapRootNode = map.getRoot().getNode();
+        final NodeModel removedNode = nodeDeletionEvent.node;
+        if(map.isRootInBranch(removedNode)) {
+            final boolean isMoved = removedNode.getParentNode() != null;
+            if(isMoved) {
+                final NodeView rootParentView = map.detachRootFromParentView();
+                if(mapRootNode == removedNode && rootParentView == this) {
+                    updateChildNumbers(nodeDeletionEvent.index);
+                    revalidate();
+                    return;
+                }
+            }
+            else if(mapRootNode == removedNode)
+                map.restoreRootNode(nodeDeletionEvent.index);
+            else
+                map.restoreRootNode();
+        }
         if (getComponentCount() <= 1) {
             return;
         }
@@ -1567,16 +1579,20 @@ public class NodeView extends JComponent implements INodeView, EdgeColorContext 
     // updates children, starting from firstChangedIndex, if necessary.
     private void numberChanged(int firstChangedIndex) {
         final TextController textController = TextController.getController(getModeController());
-        if (firstChangedIndex > 0 || textController.getNodeNumbering(getNode())) {
-            final Component[] components = getComponents();
-            for (int i = firstChangedIndex; i < components.length; i++) {
-                if (components[i] instanceof NodeView) {
-                    final NodeView view = (NodeView) components[i];
-                    final MainView childMainView = view.getMainView();
-                    if(childMainView != null && textController.getNodeNumbering(view.getNode())){
-                        childMainView.updateText(view.getNode());
-                        view.numberChanged(0);
-                    }
+        if (firstChangedIndex > 0 || textController.getNodeNumbering(getNode()))
+            updateChildNumbers(firstChangedIndex);
+    }
+
+    void updateChildNumbers(int firstChangedIndex) {
+        final TextController textController = TextController.getController(getModeController());
+        final Component[] components = getComponents();
+        for (int i = firstChangedIndex; i < components.length; i++) {
+            if (components[i] instanceof NodeView) {
+                final NodeView view = (NodeView) components[i];
+                final MainView childMainView = view.getMainView();
+                if(childMainView != null && textController.getNodeNumbering(view.getNode())){
+                    childMainView.updateText(view.getNode());
+                    view.numberChanged(0);
                 }
             }
         }
