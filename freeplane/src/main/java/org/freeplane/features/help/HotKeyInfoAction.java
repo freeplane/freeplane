@@ -19,15 +19,23 @@
  */
 package org.freeplane.features.help;
 
+import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.event.ActionEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.util.ArrayList;
 import java.util.Enumeration;
 
 import javax.swing.JDialog;
 import javax.swing.JEditorPane;
+import javax.swing.JLabel;
 import javax.swing.JOptionPane;
+import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.JTextField;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.TreeNode;
 
@@ -117,12 +125,10 @@ public class HotKeyInfoAction extends AFreeplaneAction{
 	}
 
 	@Override
-	@SuppressWarnings("unchecked")
 	public void actionPerformed(ActionEvent e) {
 		final DefaultMutableTreeNode menuEntryTree = MenuUtils.createAcceleratebleMenuEntryTree("main_menu");
 		final String title = TextUtils.getText("hot_keys_table");
-		final String html = formatAsHtml(menuEntryTree.children());
-		JEditorPane refPane = new JEditorPane("text/html", html);
+		final JEditorPane refPane = new JEditorPane("text/html", formatAsHtml(menuEntryTree.children()));
 		refPane.putClientProperty(JEditorPane.HONOR_DISPLAY_PROPERTIES, false);
 		refPane.setCaretPosition(0);
 		refPane.setEditable(false);
@@ -130,11 +136,47 @@ public class HotKeyInfoAction extends AFreeplaneAction{
 		JScrollPane scrollPane = new JScrollPane(refPane, JScrollPane.VERTICAL_SCROLLBAR_ALWAYS, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
 		UITools.setScrollbarIncrement(scrollPane);
 		scrollPane.setPreferredSize(new Dimension(preferredSize.width, 600));
-		JOptionPane pane = new JOptionPane(scrollPane, JOptionPane.INFORMATION_MESSAGE);
+		final JTextField searchField = new JTextField();
+		searchField.getDocument().addDocumentListener(new DocumentListener() {
+			@Override
+			public void insertUpdate(final DocumentEvent event) {
+				showMatchingHotKeys();
+			}
+
+			@Override
+			public void removeUpdate(final DocumentEvent event) {
+				showMatchingHotKeys();
+			}
+
+			@Override
+			public void changedUpdate(final DocumentEvent event) {
+				showMatchingHotKeys();
+			}
+
+			private void showMatchingHotKeys() {
+				final DefaultMutableTreeNode matches = new HotKeyListFilter(searchField.getText()).filter(menuEntryTree);
+				refPane.setText(formatAsHtml(matches.children()));
+				refPane.setCaretPosition(0);
+			}
+		});
+		final JPanel searchPanel = new JPanel(new BorderLayout(5, 0));
+		searchPanel.add(new JLabel(TextUtils.getText("hot_keys_search")), BorderLayout.LINE_START);
+		searchPanel.add(searchField, BorderLayout.CENTER);
+		final JPanel content = new JPanel(new BorderLayout(0, 5));
+		content.add(searchPanel, BorderLayout.NORTH);
+		content.add(scrollPane, BorderLayout.CENTER);
+		JOptionPane pane = new JOptionPane(content, JOptionPane.INFORMATION_MESSAGE);
 		JDialog dialog = pane.createDialog(UITools.getMenuComponent(), title);
 		 // the line below is added to the example from the docs
 		 dialog.setModal(false); // this says not to block background components
 		dialog.setResizable(true);
+		dialog.addWindowFocusListener(new WindowAdapter() {
+			@Override
+			public void windowGainedFocus(final WindowEvent event) {
+				searchField.requestFocusInWindow();
+				dialog.removeWindowFocusListener(this);
+			}
+		});
 		dialog.setVisible(true);
     }
 }

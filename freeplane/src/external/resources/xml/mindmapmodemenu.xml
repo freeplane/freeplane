@@ -652,6 +652,7 @@
 			</Entry>
 			<Entry builder="separator" />
 			<Entry name="SetAcceleratorOnNextClickAction" />
+			<Entry name="HotKeyInfoAction" />
 			<Entry name="acceleratorPresets">
 				<Entry name="load_accelerator_presets" >
 					<Entry builder="acceleratorPresets" />

@@ -284,6 +284,11 @@ public class CommandSearchDialog extends JDialog
         whatbox.add(searchWholeWords);
         inputWithHistory.setAlignmentX(Component.CENTER_ALIGNMENT);
         whatbox.add(inputWithHistory);
+        if (!fromPreferences) {
+            JLabel hotKeyHint = new JLabel(TextUtils.getText("cmdsearch.hot_key_hint"));
+            hotKeyHint.setAlignmentX(Component.CENTER_ALIGNMENT);
+            whatbox.add(hotKeyHint);
+        }
 
         panel.add(whatbox, BorderLayout.NORTH);
         panel.add(resultListScrollPane, BorderLayout.CENTER);
