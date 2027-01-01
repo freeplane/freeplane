@@ -102,6 +102,7 @@ abstract public class FrameController implements ViewController {
 	public static final String VAQUA_LAF_NAME = "VAqua";
 	public static final String VAQUA_LAF_CLASS_NAME = "org.violetlib.aqua.AquaLookAndFeel";
     private static final String DARCULA_LAF_CLASS_NAME = "com.bulenkov.darcula.DarculaLaf";
+	public static final String USES_SYSTEM_TITLE_BAR_PROPERTY = "uses_system_title_bar";
 	private static final double DEFAULT_SCALING_FACTOR = 0.8;
 	private static final String MENU_ITEM_FONT_SIZE_PROPERTY = "menuItemFontSize";
 
@@ -770,10 +771,20 @@ abstract public class FrameController implements ViewController {
         	UIManager.put("TabbedPane.tabsOverlapBorder", false);
         	UIManager.put("TabbedPane.rotateTabRuns", false);
         	UIManager.put("EditorPaneUI", NonSelectingFlatEditorPaneUI.class.getName());
+        	configureFlatTitleBar();
          }
         else if(NonSelectingFlatEditorPaneUI.class.getName().equals(UIManager.get("EditorPaneUI"))){
         	UIManager.put("EditorPaneUI", BasicEditorPaneUI.class.getName());
         }
+	}
+
+	static void configureFlatTitleBar() {
+		boolean usesSystemTitleBar = ResourceController.getResourceController().getBooleanProperty(USES_SYSTEM_TITLE_BAR_PROPERTY);
+		UIManager.put("TitlePane.useWindowDecorations", ! usesSystemTitleBar);
+	}
+
+	public static void setUsesSystemTitleBar(boolean usesSystemTitleBar) {
+		FlatLaf.setUseNativeWindowDecorations(! usesSystemTitleBar);
 	}
 
 	private static void scaleDefaultUIFonts(double scalingFactor) {
