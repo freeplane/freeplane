@@ -43,6 +43,7 @@ import org.freeplane.features.map.NodeMoveEvent;
 import org.freeplane.features.mode.Controller;
 import org.freeplane.features.mode.ModeController;
 import org.freeplane.view.swing.map.TooltipHover.Target;
+import org.freeplane.view.swing.ui.MouseEventActor;
 
 public class NodeTooltipManager implements IExtension{
 	public static final String TOOLTIP_LOCATION_ABOVE = "above";
@@ -50,6 +51,7 @@ public class NodeTooltipManager implements IExtension{
 	private static final String TOOL_TIP_MANAGER = "toolTipManager.";
 	private static final String TOOL_TIP_MANAGER_INITIAL_DELAY = "toolTipManager.initialDelay";
 	private static final String RESOURCES_SHOW_NODE_TOOLTIPS = "show_node_tooltips";
+	private static final String SHOW_TOOLTIPS_ON_SELECTION = "show_tooltips_on_selection";
 	private static final NodeTooltipManager INSTANCE;
 	static {
 	    INSTANCE = new NodeTooltipManager();
@@ -72,6 +74,7 @@ public class NodeTooltipManager implements IExtension{
 	private JToolTip tip;
 	final private ComponentMouseListener componentMouseListener;
 	private WeakReference<Component> focusOwnerRef;
+	private Point displayedComponentLocation;
 	private MouseInsideListener mouseInsideContentListener;
 	private MouseInsideListener mouseInsideTooltipListener;
 
@@ -116,6 +119,7 @@ public class NodeTooltipManager implements IExtension{
 				if(view != null && node.equals(view.getNode()))
 					return;
 				INSTANCE.hideTipWindow();
+				INSTANCE.showAfterSelection(node);
 			}
 
 			@Override
@@ -163,6 +167,21 @@ public class NodeTooltipManager implements IExtension{
 	}
 
 
+    private void showAfterSelection(NodeModel node) {
+        if (MouseEventActor.INSTANCE.isActive()
+                || !ResourceController.getResourceController().getBooleanProperty(SHOW_TOOLTIPS_ON_SELECTION))
+            return;
+        Component mapView = Controller.getCurrentController().getMapViewManager().getMapViewComponent();
+        NodeView selected = mapView instanceof MapView ? ((MapView) mapView).getSelected() : null;
+        if (selected != null && node.equals(selected.getNode()) && isEnabledFor(selected.getMainView()))
+            showAfterDelay(selected.getMainView());
+    }
+
+    private void showAfterDelay(JComponent selectedComponent) {
+        hover.select(selectedComponent);
+        enterTimer.restart();
+    }
+
     private void showTipWindow(Target target, String text) {
         JComponent component = target.component;
         KeyboardFocusManager focusManager = KeyboardFocusManager.getCurrentKeyboardFocusManager();
@@ -188,6 +207,7 @@ public class NodeTooltipManager implements IExtension{
         tip = newTip;
         tipPopup = popup;
         focusOwnerRef = new WeakReference<>(focusOwner);
+        displayedComponentLocation = origin;
         JComponent content = TooltipHover.nodeContent(component);
         trackMouse(content != null ? content : component, target.event);
         mouseInsideTooltipListener = new MouseInsideListener(popup) {
@@ -392,7 +412,8 @@ public class NodeTooltipManager implements IExtension{
 
     private void trackMouse(JComponent content, MouseEvent event) {
         mouseInsideContentListener = new MouseInsideListener(content);
-        mouseInsideContentListener.mouseEntered(event);
+        if (event != null)
+            mouseInsideContentListener.mouseEntered(event);
     }
 
     protected boolean isMouseOverComponent() {
@@ -405,9 +426,9 @@ public class NodeTooltipManager implements IExtension{
             Target target = hover.pending();
             if (target == null)
                 return;
-            if (isMouseOverComponent() && target.component.isShowing() && isEnabledFor(target.component)
+            if (isActive(target) && target.component.isShowing() && isEnabledFor(target.component)
                     && !editorActive() && (hover.displayed() == null || tipPopup.isShowing() && !isMouseOverTip())) {
-                Point pointer = target.event.getPoint();
+                Point pointer = target.isSelected() ? null : target.event.getPoint();
                 if (hover.displayed() != null) {
                     pointer = target.event.getLocationOnScreen();
                     SwingUtilities.convertPointFromScreen(pointer, target.component);
@@ -420,6 +441,10 @@ public class NodeTooltipManager implements IExtension{
             }
             if (hover.displayed() == null && hover.pending() == target)
                 hideTipWindow();
+        }
+
+        private boolean isActive(Target target) {
+            return target.isSelected() ? target.component.isFocusOwner() : isMouseOverComponent();
         }
 
         private boolean isPopupMenuOpen() {
@@ -450,7 +475,15 @@ public class NodeTooltipManager implements IExtension{
                 return;
             }
 
-			if(isMouseOverTip() || isMouseOverComponent()){
+            Target displayed = hover.displayed();
+            boolean isSelectedNodeFocused = displayed.isSelected() && displayed.component.isFocusOwner();
+            if (isSelectedNodeFocused && !displayed.component.getLocationOnScreen().equals(displayedComponentLocation)) {
+                hideTipWindow();
+                showAfterDelay(displayed.component);
+                return;
+            }
+
+			if(isSelectedNodeFocused || isMouseOverTip() || isMouseOverComponent()){
 				exitTimer.restart();
 				return;
 			}
