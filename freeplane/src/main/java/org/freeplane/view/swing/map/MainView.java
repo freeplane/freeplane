@@ -108,7 +108,23 @@ public class MainView extends ZoomableLabel {
     private static MainView lastMouseEventTarget = null;
 
     public enum DragOverRelation {
-        NOT_AVAILABLE, CHILD_BEFORE, CHILD_AFTER, SIBLING_BEFORE, SIBLING_AFTER, TAG;
+        NOT_AVAILABLE(Color.LIGHT_GRAY),
+        CHILD_BEFORE(new Color(0x4A74F5)),
+        CHILD_AFTER(CHILD_BEFORE.color),
+        SIBLING_BEFORE(new Color(0xE8562A)),
+        SIBLING_AFTER(new Color(0x43E08F)),
+        TAG(Color.LIGHT_GRAY);
+
+        private final Color color;
+
+        DragOverRelation(Color color) {
+            this.color = color;
+        }
+
+        Color getColor() {
+            return color;
+        }
+
         public boolean isChild() {
             return this == CHILD_BEFORE || this == CHILD_AFTER;
         }
@@ -132,7 +148,7 @@ public class MainView extends ZoomableLabel {
             @Override
             void paint(MainView view, final Graphics2D graphics) {
                 graphics.setPaint(new GradientPaint(0, view.getHeight() * 3 / 5, view.getMap().getBackground(), 0, view.getHeight() / 5,
-                        NodeView.dragColor));
+                        view.getDragOverColor()));
                 graphics.fillRect(0, 0, view.getWidth() - 1, view.getHeight() - 1);
             }
             @Override
@@ -145,8 +161,8 @@ public class MainView extends ZoomableLabel {
         DROP_DOWN {
             @Override
             void paint(MainView view, final Graphics2D graphics) {
-                graphics.setPaint(new GradientPaint(0, view.getHeight() * 2 / 5, view.getMap().getBackground(), 0, view.getHeight() * 4 / 5,
-                        NodeView.dragColor));
+                graphics.setPaint(new GradientPaint(0, view.getHeight() - 1 - view.getHeight() * 3 / 5, view.getMap().getBackground(), 0, view.getHeight() - 1 - view.getHeight() / 5,
+                        view.getDragOverColor()));
                 graphics.fillRect(0, 0, view.getWidth() - 1, view.getHeight() - 1);
             }
             @Override
@@ -160,7 +176,7 @@ public class MainView extends ZoomableLabel {
             @Override
             void paint(MainView view, final Graphics2D graphics) {
                 graphics.setPaint(new GradientPaint(view.getWidth() * 3 / 4, 0, view.getMap().getBackground(), view.getWidth() / 4, 0,
-                        NodeView.dragColor));
+                        view.getDragOverColor()));
                 graphics.fillRect(0, 0, view.getWidth() * 3 / 4, view.getHeight() - 1);
             }
             @Override
@@ -176,7 +192,7 @@ public class MainView extends ZoomableLabel {
             @Override
             void paint(MainView view, final Graphics2D graphics) {
                 graphics.setPaint(new GradientPaint(view.getWidth() / 4, 0, view.getMap().getBackground(), view.getWidth() * 3 / 4, 0,
-                        NodeView.dragColor));
+                        view.getDragOverColor()));
                 graphics.fillRect(view.getWidth() / 4, 0, view.getWidth() - 1, view.getHeight() - 1);
 
             }
@@ -194,7 +210,7 @@ public class MainView extends ZoomableLabel {
             void paint(MainView view, final Graphics2D graphics) {
             	Stroke stroke = graphics.getStroke();
             	graphics.setStroke(THICK_STROKE);
-            	graphics.setColor(NodeView.dragColor);
+            	graphics.setColor(view.getDragOverColor());
             	graphics.draw(TagIcon.createTagIconShape(view.getWidth()* 1 / 3, view.getHeight() / 6, view.getWidth() / 3, view.getHeight()  * 4 / 6));
             	graphics.setStroke(stroke);
              }
@@ -367,6 +383,11 @@ public class MainView extends ZoomableLabel {
 
 	public void paintDragOver(final Graphics2D graphics) {
 	    dragOverDirection.paint(this, graphics);
+	}
+
+	private Color getDragOverColor() {
+	    NodeView nodeView = getNodeView();
+	    return dragOverDirection.relation(nodeView.layoutOrientation(), nodeView.side()).getColor();
 	}
 
 	public FoldingMark foldingMarkType(MapController mapController, NodeView nodeView) {
