@@ -1300,6 +1300,10 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
 						mapView.repaint();
 						continue;
 					}
+					if (FoldedNodeCount.isPreference(propertyName)) {
+						mapView.repaint();
+						continue;
+					}
 					if(propertyName.equals(OUTLINE_VIEW_FITS_WINDOW_WIDTH)) {
 						outlineViewFitsWindowWidth = ResourceController.getResourceController().getBooleanProperty(OUTLINE_VIEW_FITS_WINDOW_WIDTH);
 						if (mapView.isOutlineLayoutSet()) {
@@ -3362,16 +3366,24 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
     @Override
     public void onNodeDeleted(NodeDeletionEvent event) {
         refreshAncestorTitle();
+        repaintFoldedNodeCounts();
     }
 
     @Override
     public void onNodeInserted(NodeModel parent, NodeModel child, int newIndex) {
         refreshAncestorTitle();
+        repaintFoldedNodeCounts();
     }
 
     @Override
     public void onNodeMoved(NodeMoveEvent event) {
         refreshAncestorTitle();
+        repaintFoldedNodeCounts();
+    }
+
+    private void repaintFoldedNodeCounts() {
+        if (FoldedNodeCount.isShown())
+            repaint();
     }
 
     private void refreshAncestorTitle() {
