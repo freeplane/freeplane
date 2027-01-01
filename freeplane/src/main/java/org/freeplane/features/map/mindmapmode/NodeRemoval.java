@@ -1,11 +1,17 @@
 package org.freeplane.features.map.mindmapmode;
 
+import java.awt.AWTKeyStroke;
 import java.awt.GraphicsEnvironment;
+import java.awt.KeyboardFocusManager;
+import java.awt.event.KeyEvent;
 import java.util.Collection;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.ToIntBiFunction;
 import java.util.function.ToIntFunction;
 
+import javax.swing.JDialog;
 import javax.swing.JOptionPane;
 
 import org.freeplane.core.ui.components.OptionalDontShowMeAgainDialog;
@@ -47,12 +53,27 @@ public enum NodeRemoval {
             return JOptionPane.CANCEL_OPTION;
         }
         final String ok = TextUtils.getText("ok");
-        final String cancel = TextUtils.getText("cancel");
-        return JOptionPane.showOptionDialog(UITools.getCurrentFrame(),
-            warningText(warning, TextUtils::format),
-            TextUtils.getText(OptionalDontShowMeAgainDialog.CONFIRMATION),
-            JOptionPane.OK_CANCEL_OPTION, JOptionPane.QUESTION_MESSAGE, null,
-            new Object[] { ok, cancel }, cancel);
+        final JOptionPane question = createQuestion(warningText(warning, TextUtils::format), ok,
+            TextUtils.getText("cancel"));
+        final JDialog dialog = question.createDialog(UITools.getCurrentFrame(),
+            TextUtils.getText(OptionalDontShowMeAgainDialog.CONFIRMATION));
+        dialog.setVisible(true);
+        dialog.dispose();
+        return ok.equals(question.getValue()) ? JOptionPane.OK_OPTION : JOptionPane.CANCEL_OPTION;
+    }
+
+    static JOptionPane createQuestion(String text, String ok, String cancel) {
+        final JOptionPane question = new JOptionPane(text, JOptionPane.QUESTION_MESSAGE,
+            JOptionPane.OK_CANCEL_OPTION, null, new Object[] { ok, cancel }, ok);
+        addFocusTraversalKey(question, KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, KeyEvent.VK_RIGHT);
+        addFocusTraversalKey(question, KeyboardFocusManager.BACKWARD_TRAVERSAL_KEYS, KeyEvent.VK_LEFT);
+        return question;
+    }
+
+    private static void addFocusTraversalKey(JOptionPane question, int traversal, int keyCode) {
+        final Set<AWTKeyStroke> keys = new HashSet<>(question.getFocusTraversalKeys(traversal));
+        keys.add(AWTKeyStroke.getAWTKeyStroke(keyCode, 0));
+        question.setFocusTraversalKeys(traversal, keys);
     }
 
     String warningText(NodeRemovalWarning warning, BiFunction<String, Object, String> formatter) {

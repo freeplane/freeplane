@@ -5,6 +5,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.awt.AWTKeyStroke;
+import java.awt.KeyboardFocusManager;
+import java.awt.event.KeyEvent;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -64,6 +67,21 @@ public class NodeRemovalTest {
             Collections.emptyMap());
 
         assertThat(warningText(warning)).isEqualTo("confirm_node_deletion 1\nprotection_filter_not_found Birthdays");
+    }
+
+    @Test
+    public void preselectsRemoval() {
+        assertThat(NodeRemoval.createQuestion("question", "ok", "cancel").getInitialValue()).isEqualTo("ok");
+    }
+
+    @Test
+    public void movesBetweenAnswersWithArrowKeys() {
+        final JOptionPane question = NodeRemoval.createQuestion("question", "ok", "cancel");
+
+        assertThat(question.getFocusTraversalKeys(KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS))
+            .contains(AWTKeyStroke.getAWTKeyStroke(KeyEvent.VK_RIGHT, 0), AWTKeyStroke.getAWTKeyStroke(KeyEvent.VK_TAB, 0));
+        assertThat(question.getFocusTraversalKeys(KeyboardFocusManager.BACKWARD_TRAVERSAL_KEYS))
+            .contains(AWTKeyStroke.getAWTKeyStroke(KeyEvent.VK_LEFT, 0));
     }
 
     private String warningText(NodeRemovalWarning warning) {
