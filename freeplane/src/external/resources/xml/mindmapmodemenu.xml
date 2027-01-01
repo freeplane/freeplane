@@ -205,6 +205,10 @@
 					<Entry name="NodeDownAction" accelerator="control DOWN" />
 					<Entry name="ChangeNodeLevelLeftsAction" accelerator="control LEFT" />
 					<Entry name="ChangeNodeLevelRightsAction" accelerator="control RIGHT" />
+					<Entry name="NodeUpAsFirstChildAction" accelerator="control shift UP" />
+					<Entry name="NodeDownAsFirstChildAction" accelerator="control shift DOWN" />
+					<Entry name="ChangeNodeLevelLeftsAsFirstChildAction" accelerator="control shift LEFT" />
+					<Entry name="ChangeNodeLevelRightsAsFirstChildAction" accelerator="control shift RIGHT" />
 					<Entry name="SortNodes" />
 				</Entry>
 				<Entry name="FreeNodeAction" />
@@ -575,8 +579,8 @@
 	        </Entry>
 			<Entry name="NextNodeAction.BACK" accelerator="control alt LEFT" />
 			<Entry name="NextNodeAction.FORWARD" accelerator="control alt RIGHT" />
-			<Entry name="NextNodeAction.BACK_N_FOLD" accelerator="control shift LEFT" />
-			<Entry name="NextNodeAction.FORWARD_N_FOLD" accelerator="control shift RIGHT" />
+			<Entry name="NextNodeAction.BACK_N_FOLD" accelerator="alt shift LEFT" />
+			<Entry name="NextNodeAction.FORWARD_N_FOLD" accelerator="alt shift RIGHT" />
 			<Entry name="NotFoldingNextPresentationItemAction" accelerator="control alt SPACE" />
 			<Entry name="NextPresentationItemAction" accelerator="control shift SPACE" />
 			<Entry name="BackAction" accelerator="alt LEFT" />

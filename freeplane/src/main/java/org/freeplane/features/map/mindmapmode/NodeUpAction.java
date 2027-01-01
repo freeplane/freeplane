@@ -35,8 +35,11 @@ class NodeUpAction extends AFreeplaneAction {
 	 */
     private static final long serialVersionUID = 1L;
 
-    public NodeUpAction() {
-        super("NodeUpAction");
+    private final InsertionRelation childInsertionRelation;
+
+    NodeUpAction(String key, InsertionRelation childInsertionRelation) {
+        super(key);
+        this.childInsertionRelation = childInsertionRelation;
     }
 
     @Override
@@ -52,7 +55,7 @@ class NodeUpAction extends AFreeplaneAction {
         boolean selectionUsesHorizontalLayout = layoutController.getEffectiveLayoutOrientation(selectedNode.getParentNode()) == LayoutOrientation.LEFT_TO_RIGHT;
         if(selectionUsesHorizontalLayout) {
             ChangeNodeLevelController levelController = modeController.getExtension(ChangeNodeLevelController.class);
-            levelController.changeNodeLevelLefts(selectionRoot, selectedNode);
+            levelController.changeNodeLevelLefts(selectionRoot, selectedNode, childInsertionRelation);
         }
         else {
             MMapController mapController = (MMapController) modeController.getMapController();

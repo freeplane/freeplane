@@ -185,9 +185,15 @@ public class MMapClipboardController extends MapClipboardController implements M
 
     private class MindMapNodesFlavorHandler implements IDataFlavorHandler {
         private final String textFromClipboard;
+        private final InsertionRelation childInsertionRelation;
 
         public MindMapNodesFlavorHandler(final String textFromClipboard) {
+            this(textFromClipboard, InsertionRelation.AS_CHILD);
+        }
+
+        MindMapNodesFlavorHandler(final String textFromClipboard, final InsertionRelation childInsertionRelation) {
             this.textFromClipboard = textFromClipboard;
+            this.childInsertionRelation = childInsertionRelation;
         }
 
         @Override
@@ -201,7 +207,9 @@ public class MMapClipboardController extends MapClipboardController implements M
             final ArrayList<String> textLines = new ArrayList<>(Arrays.asList(textFromClipboard.split(MapClipboardController.NODESEPARATOR)));
             final MMapController mapController = (MMapController) Controller.getCurrentModeController().getMapController();
             final MapReader mapReader = mapController.getMapReader();
-            if(! side.isSibling()  && mapController.placesNewChildFirst(target))
+            final InsertionRelation insertionRelation = side.isSibling() ? InsertionRelation.bySide(side) : childInsertionRelation;
+            if(insertionRelation == InsertionRelation.AS_FIRST_CHILD
+                    || insertionRelation == InsertionRelation.AS_CHILD && mapController.placesNewChildFirst(target))
                 Collections.reverse(textLines);
             synchronized(mapReader) {
                 final NodeTreeCreator nodeTreeCreator = mapReader.nodeTreeCreator(target.getMap());
@@ -211,7 +219,7 @@ public class MMapClipboardController extends MapClipboardController implements M
                         final NodeModel newModel = nodeTreeCreator.create(new StringReader(textLines.get(i)));
                         newModel.removeExtension(FreeNode.class);
                         newModel.setSide(side.isSibling() ? target.getSide() : side);
-                        mapController.insertNode(newModel, target, InsertionRelation.bySide(side));
+                        mapController.insertNode(newModel, target, insertionRelation);
                         if(side == Side.AS_SIBLING_AFTER)
                         	target = newModel;
                     }
@@ -829,6 +837,12 @@ public class MMapClipboardController extends MapClipboardController implements M
 
 		final IDataFlavorHandler handler = getFlavorHandler(t);
 		paste(t, handler, target, side, dropAction);
+	}
+
+	public void pasteNodesAsFirstChildren(final Transferable t, final NodeModel target, final Side side)
+			throws UnsupportedFlavorException, IOException {
+		final String nodes = t.getTransferData(MindMapNodesSelection.mindMapNodesFlavor).toString();
+		paste(t, new MindMapNodesFlavorHandler(nodes, InsertionRelation.AS_FIRST_CHILD), target, side);
 	}
 
 	void paste(final Transferable t, final IDataFlavorHandler handler, final NodeModel target, final Side side) {

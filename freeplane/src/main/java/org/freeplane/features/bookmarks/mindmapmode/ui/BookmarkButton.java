@@ -9,18 +9,25 @@ import javax.swing.JToolTip;
 
 import org.freeplane.api.TextWritingDirection;
 import org.freeplane.features.bookmarks.mindmapmode.NodeBookmark;
+import org.freeplane.features.layout.LayoutController;
 import org.freeplane.features.map.ITooltipProvider.TooltipTrigger;
 import org.freeplane.features.map.NodeModel;
 import org.freeplane.features.mode.ModeController;
 import org.freeplane.features.nodestyle.NodeStyleController;
 import org.freeplane.view.swing.map.FreeplaneTooltip;
+import org.freeplane.view.swing.ui.ChildInsertion;
+import org.freeplane.view.swing.ui.InsertionMark;
 
 import java.awt.Component;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.Rectangle;
 
 @SuppressWarnings("serial")
 class BookmarkButton extends JButton {
 	private final NodeBookmark bookmark;
 	private int bookmarkListIndex = -1;
+	private ChildInsertion childInsertion = ChildInsertion.NONE;
 	public NodeBookmark getBookmark() {
 		return bookmark;
 	}
@@ -76,7 +83,27 @@ class BookmarkButton extends JButton {
 		return bookmark.getNode();
 	}
 
+	void showChildInsertion(ChildInsertion childInsertion) {
+		if (this.childInsertion != childInsertion) {
+			this.childInsertion = childInsertion;
+			repaint();
+		}
+	}
+
+	@Override
+	protected void paintComponent(Graphics g) {
+		super.paintComponent(g);
+		if (childInsertion != ChildInsertion.NONE) {
+			int edgeWidth = Math.min(getWidth(), getHeight());
+			Rectangle area = new Rectangle(getWidth() - edgeWidth, 0, edgeWidth, getHeight());
+			InsertionMark.paint((Graphics2D) g, area, childInsertion,
+				LayoutController.getController(modeController).getEffectiveLayoutOrientation(getNode()),
+				getForeground(), getBackground());
+		}
+	}
+
 	public void clearVisualFeedback() {
+		showChildInsertion(ChildInsertion.NONE);
 		BookmarkToolbar toolbar = getBookmarkToolbar();
 		if (toolbar != null) {
 			toolbar.clearVisualFeedback();

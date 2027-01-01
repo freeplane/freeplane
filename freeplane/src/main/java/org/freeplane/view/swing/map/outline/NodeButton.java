@@ -38,6 +38,7 @@ import javax.swing.plaf.ButtonUI;
 import javax.swing.plaf.UIResource;
 import javax.swing.plaf.basic.BasicButtonUI;
 
+import org.freeplane.api.LayoutOrientation;
 import org.freeplane.core.ui.AntiAliasingConfigurator;
 import org.freeplane.core.ui.components.DoubleTextIcon;
 import org.freeplane.core.ui.components.TextIcon;
@@ -49,6 +50,8 @@ import org.freeplane.features.map.clipboard.MapClipboardController;
 import org.freeplane.features.map.clipboard.MapClipboardController.CopiedNodeSet;
 import org.freeplane.features.map.clipboard.MindMapNodesSelection;
 import org.freeplane.features.map.mindmapmode.clipboard.MMapClipboardController;
+import org.freeplane.view.swing.ui.ChildInsertion;
+import org.freeplane.view.swing.ui.InsertionMark;
 import org.freeplane.view.swing.ui.NodeDropUtils;
 
 class NodeButton extends JButton {
@@ -101,6 +104,7 @@ class NodeButton extends JButton {
 
     private final TreeNode node;
     private boolean dropFeedbackVisible;
+    private ChildInsertion childInsertion = ChildInsertion.NONE;
 	private final boolean usesColoredOutlineItems;
 	private final boolean showsFoldingStatus;
 
@@ -215,7 +219,15 @@ class NodeButton extends JButton {
         }
     }
 
+    void showChildInsertion(ChildInsertion childInsertion) {
+        if (this.childInsertion != childInsertion) {
+            this.childInsertion = childInsertion;
+            repaint();
+        }
+    }
+
     void clearDropFeedback() {
+        showChildInsertion(ChildInsertion.NONE);
         if (dropFeedbackVisible) {
             dropFeedbackVisible = false;
             repaint();
@@ -310,6 +322,14 @@ class NodeButton extends JButton {
     		super.paintComponent(graphics);
         if (dropFeedbackVisible) {
         	paintDropFeedback(graphics);
+        }
+        if (childInsertion != ChildInsertion.NONE) {
+            Rectangle area = getVisibleRect();
+            int edgeWidth = Math.min(area.width, area.height);
+            area.x += area.width - edgeWidth;
+            area.width = edgeWidth;
+            InsertionMark.paint((Graphics2D) graphics, area, childInsertion, LayoutOrientation.TOP_TO_BOTTOM,
+                getForeground(), getBackground());
         }
     }
 

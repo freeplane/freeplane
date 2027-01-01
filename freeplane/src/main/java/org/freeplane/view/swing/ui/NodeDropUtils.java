@@ -9,6 +9,7 @@ import java.awt.dnd.DropTargetDropEvent;
 import java.io.IOException;
 import java.util.Collection;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import javax.swing.JOptionPane;
@@ -212,6 +213,25 @@ public class NodeDropUtils {
 
 
 
+	public static void trackChildInsertion(DropTargetDragEvent event, NodeModel targetNode, Consumer<ChildInsertion> display) {
+		Transferable transferable = event.getTransferable();
+		int dropAction = getDropAction(transferable, event.getDropAction());
+		ChildInsertion withoutShift = ChildInsertion.of(transferable, targetNode, dropAction, false);
+		ChildInsertion withShift = ChildInsertion.of(transferable, targetNode, dropAction, true);
+		Runnable update = () -> display.accept(DragShiftKey.INSTANCE.isPressed() ? withShift : withoutShift);
+		DragShiftKey.INSTANCE.setChangeListener(update);
+		update.run();
+	}
+
+	public static void stopTrackingChildInsertion() {
+		DragShiftKey.INSTANCE.removeChangeListener();
+	}
+
+	public static InsertionRelation getChildInsertionRelation(DropTargetDropEvent event, NodeModel targetNode) {
+		return ChildInsertion.of(event.getTransferable(), targetNode, getDropAction(event), DragShiftKey.INSTANCE.isPressed())
+				.insertionRelation();
+	}
+
 	public static void handleLinkAction(Transferable transferable, NodeModel targetNode,
 			Controller controller, ModeController modeController) throws UnsupportedFlavorException, IOException {
 		int yesorno = JOptionPane.YES_OPTION;
@@ -238,7 +258,7 @@ public class NodeDropUtils {
 		if (DnDConstants.ACTION_MOVE == dropAction && isLocalTransfer && areFromSameMap(transferable, targetNode)) {
 			final List<NodeModel> movedNodes = getNodeObjects(transferable);
 			MouseEventActor.INSTANCE.withMouseEvent(() -> {
-				if (insertionRelation != InsertionRelation.AS_CHILD) {
+				if (insertionRelation.isSibling()) {
 					mapController.moveNodes(movedNodes, targetNode, insertionRelation);
 					mapController.setSide(movedNodes, targetNode.getSide());
 				} else {
@@ -251,8 +271,17 @@ public class NodeDropUtils {
 			});
 		}
 		else if (DnDConstants.ACTION_COPY == dropAction || DnDConstants.ACTION_MOVE == dropAction) {
-			((MMapClipboardController) MapClipboardController.getController()).paste(transferable, targetNode, side, dropAction);
+			copyNodes(transferable, targetNode, dropAction, insertionRelation, side);
 		}
+	}
+
+	public static void copyNodes(Transferable transferable, NodeModel targetNode, int dropAction,
+			InsertionRelation insertionRelation, Side side) throws UnsupportedFlavorException, IOException {
+		MMapClipboardController clipboardController = (MMapClipboardController) MapClipboardController.getController();
+		if (insertionRelation == InsertionRelation.AS_FIRST_CHILD)
+			clipboardController.pasteNodesAsFirstChildren(transferable, targetNode, side);
+		else
+			clipboardController.paste(transferable, targetNode, side, dropAction);
 	}
 
 

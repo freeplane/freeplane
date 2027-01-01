@@ -52,8 +52,11 @@ public class ChangeNodeLevelController implements IExtension {
 		 */
 		private static final long serialVersionUID = 1L;
 
-		public ChangeNodeLevelLeftsAction() {
-			super("ChangeNodeLevelLeftsAction");
+		private final InsertionRelation childInsertionRelation;
+
+		ChangeNodeLevelLeftsAction(String key, InsertionRelation childInsertionRelation) {
+			super(key);
+			this.childInsertionRelation = childInsertionRelation;
 		}
 
 		@Override
@@ -72,7 +75,7 @@ public class ChangeNodeLevelController implements IExtension {
             }
             else {
                 ChangeNodeLevelController levelController = controller.getModeController().getExtension(ChangeNodeLevelController.class);
-                levelController.changeNodeLevelLefts(selectionRoot, selectedNode);
+                levelController.changeNodeLevelLefts(selectionRoot, selectedNode, childInsertionRelation);
             }
 		}
 	}
@@ -83,8 +86,11 @@ public class ChangeNodeLevelController implements IExtension {
 		 */
 		private static final long serialVersionUID = 1L;
 
-		public ChangeNodeLevelRightsAction() {
-			super("ChangeNodeLevelRightsAction");
+		private final InsertionRelation childInsertionRelation;
+
+		ChangeNodeLevelRightsAction(String key, InsertionRelation childInsertionRelation) {
+			super(key);
+			this.childInsertionRelation = childInsertionRelation;
 		}
 
 		@Override
@@ -103,7 +109,7 @@ public class ChangeNodeLevelController implements IExtension {
             }
             else {
                 ChangeNodeLevelController levelController = controller.getModeController().getExtension(ChangeNodeLevelController.class);
-                levelController.changeNodeLevelRights(selectionRoot, selectedNode);
+                levelController.changeNodeLevelRights(selectionRoot, selectedNode, childInsertionRelation);
             }
 		}
 
@@ -114,8 +120,10 @@ public class ChangeNodeLevelController implements IExtension {
 	public ChangeNodeLevelController(MModeController modeController) {
 //		this.controller = controller;
 	    modeController.addExtension(ChangeNodeLevelController.class, this);
-		modeController.addAction(new ChangeNodeLevelLeftsAction());
-		modeController.addAction(new ChangeNodeLevelRightsAction());
+		modeController.addAction(new ChangeNodeLevelLeftsAction("ChangeNodeLevelLeftsAction", InsertionRelation.AS_CHILD));
+		modeController.addAction(new ChangeNodeLevelLeftsAction("ChangeNodeLevelLeftsAsFirstChildAction", InsertionRelation.AS_FIRST_CHILD));
+		modeController.addAction(new ChangeNodeLevelRightsAction("ChangeNodeLevelRightsAction", InsertionRelation.AS_CHILD));
+		modeController.addAction(new ChangeNodeLevelRightsAction("ChangeNodeLevelRightsAsFirstChildAction", InsertionRelation.AS_FIRST_CHILD));
 	}
 
 	private boolean checkSelection() {
@@ -137,7 +145,8 @@ public class ChangeNodeLevelController implements IExtension {
 		return true;
 	}
 
-	private void moveDownwards(final NodeModel selectionRoot, final NodeModel selectedNode) {
+	private void moveDownwards(final NodeModel selectionRoot, final NodeModel selectedNode,
+			final InsertionRelation childInsertionRelation) {
 		if (!checkSelection()) {
 			return;
 		}
@@ -166,7 +175,8 @@ public class ChangeNodeLevelController implements IExtension {
 			for (final NodeModel node : selectedNodes) {
 				(Controller.getCurrentModeController().getExtension(FreeNode.class)).undoableDeactivateHook(node);
 			}
-			mapController.moveNodes(selectedNodes, directSibling, directSibling.getChildCount());
+			final int position = childInsertionRelation == InsertionRelation.AS_FIRST_CHILD ? 0 : directSibling.getChildCount();
+			mapController.moveNodes(selectedNodes, directSibling, position);
 			Controller.getCurrentModeController().getMapController().selectMultipleNodes(selectedNode, selectedNodes);
 		}
 	}
@@ -232,25 +242,25 @@ public class ChangeNodeLevelController implements IExtension {
         return movedChildren;
     }
 
-    void changeNodeLevelLefts(NodeModel selectionRoot, NodeModel selectedNode) {
+    void changeNodeLevelLefts(NodeModel selectionRoot, NodeModel selectedNode, InsertionRelation childInsertionRelation) {
         final IMapViewManager mapViewManager = Controller.getCurrentController().getMapViewManager();
         final Component mapViewComponent = mapViewManager.getMapViewComponent();
         if (mapViewManager.isLeftTreeSupported(mapViewComponent) && selectedNode.isTopOrLeft(selectionRoot)) {
-        	moveDownwards(selectionRoot, selectedNode);
+        	moveDownwards(selectionRoot, selectedNode, childInsertionRelation);
         }
         else {
         	moveUpwards(selectionRoot, selectedNode);
         }
     }
 
-    void changeNodeLevelRights(NodeModel selectionRoot, NodeModel selectedNode) {
+    void changeNodeLevelRights(NodeModel selectionRoot, NodeModel selectedNode, InsertionRelation childInsertionRelation) {
         final IMapViewManager mapViewManager = Controller.getCurrentController().getMapViewManager();
         final Component mapViewComponent = mapViewManager.getMapViewComponent();
         if (mapViewManager.isLeftTreeSupported(mapViewComponent) && selectedNode.isTopOrLeft(selectionRoot)) {
             moveUpwards(selectionRoot, selectedNode);
         }
         else {
-            moveDownwards(selectionRoot, selectedNode);
+            moveDownwards(selectionRoot, selectedNode, childInsertionRelation);
         }
     }
 }

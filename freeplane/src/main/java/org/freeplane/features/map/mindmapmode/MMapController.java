@@ -399,8 +399,10 @@ public class MMapController extends MapController {
         modeController.addAction(new NewSummaryAction());
         modeController.addAction(new NewFreeNodeAction());
         modeController.addAction(new DeleteAction());
-        modeController.addAction(new NodeUpAction());
-        modeController.addAction(new NodeDownAction());
+        modeController.addAction(new NodeUpAction("NodeUpAction", InsertionRelation.AS_CHILD));
+        modeController.addAction(new NodeUpAction("NodeUpAsFirstChildAction", InsertionRelation.AS_FIRST_CHILD));
+        modeController.addAction(new NodeDownAction("NodeDownAction", InsertionRelation.AS_CHILD));
+        modeController.addAction(new NodeDownAction("NodeDownAsFirstChildAction", InsertionRelation.AS_FIRST_CHILD));
         modeController.addAction(new ConvertCloneToIndependentNodeAction());
         modeController.addAction(new OpenSelectionAsNewViewRootAction());
     }
@@ -525,7 +527,7 @@ public class MMapController extends MapController {
 
     public void insertNode(final NodeModel node, final NodeModel target, final InsertionRelation insertionRelation) {
         NodeModel parent;
-        if (insertionRelation != InsertionRelation.AS_CHILD) {
+        if (insertionRelation.isSibling()) {
             parent = target.getParentNode();
         }
         else {
@@ -540,6 +542,9 @@ public class MMapController extends MapController {
 			break;
 		case AS_CHILD:
 			insertNode(node, parent, findNewNodePosition(target));
+			break;
+		case AS_FIRST_CHILD:
+			insertNode(node, parent, 0);
 			break;
 		}
     }
@@ -737,7 +742,7 @@ public class MMapController extends MapController {
     }
 
     public void moveNodes(final List<NodeModel> children, final NodeModel target, InsertionRelation insertionRelation) {
-    	if(insertionRelation == InsertionRelation.AS_CHILD) {
+    	if(! insertionRelation.isSibling()) {
     		FreeNode r = Controller.getCurrentModeController().getExtension(FreeNode.class);
     		for(NodeModel node : children){
     			final IExtension extension = node.getExtension(FreeNode.class);
@@ -747,7 +752,7 @@ public class MMapController extends MapController {
     					((MLogicalStyleController)MLogicalStyleController.getController(getMModeController())).setStyle(node, null);
     			}
     		}
-    		int position = target.getChildCount();
+    		int position = insertionRelation == InsertionRelation.AS_FIRST_CHILD ? 0 : target.getChildCount();
     		moveNodes(children, target, position);
     	}
     	else {

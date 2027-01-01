@@ -23,6 +23,7 @@ import org.freeplane.features.map.clipboard.MindMapNodesSelection;
 import org.freeplane.features.map.mindmapmode.InsertionRelation;
 import org.freeplane.features.mode.Controller;
 import org.freeplane.features.mode.ModeController;
+import org.freeplane.view.swing.ui.ChildInsertion;
 import org.freeplane.view.swing.ui.NodeDropUtils;
 
 class BookmarkDropTargetListener extends DropTargetAdapter {
@@ -112,11 +113,14 @@ class BookmarkDropTargetListener extends DropTargetAdapter {
 					}
 				}
 				dtde.acceptDrag(dragActionType);
+				NodeDropUtils.stopTrackingChildInsertion();
+				targetButton.showChildInsertion(ChildInsertion.NONE);
 				targetButton.showDropZoneIndicator(dropZone.isAfter());
 				hoverTimer.cancelHoverTimer();
 			} else {
 				dtde.acceptDrag(dragActionType);
 				targetButton.showFeedback(BookmarkToolbar.DropIndicatorType.HOVER_FEEDBACK);
+				NodeDropUtils.trackChildInsertion(dtde, targetButton.getBookmark().getNode(), targetButton::showChildInsertion);
 				hoverTimer.startHoverTimer(targetButton);
 			}
 
@@ -128,6 +132,7 @@ class BookmarkDropTargetListener extends DropTargetAdapter {
 
 	@Override
 	public void dragExit(DropTargetEvent dte) {
+		NodeDropUtils.stopTrackingChildInsertion();
 		Component targetComponent = dte.getDropTargetContext().getComponent();
 		if (targetComponent instanceof BookmarkButton) {
 			BookmarkButton button = (BookmarkButton) targetComponent;
@@ -143,6 +148,7 @@ class BookmarkDropTargetListener extends DropTargetAdapter {
 	public void drop(DropTargetDropEvent dtde) {
 		Component targetComponent = dtde.getDropTargetContext().getComponent();
 		hoverTimer.cancelHoverTimer();
+		NodeDropUtils.stopTrackingChildInsertion();
 
 		try {
 			if (targetComponent instanceof BookmarkButton) {
@@ -229,7 +235,8 @@ class BookmarkDropTargetListener extends DropTargetAdapter {
 					final ModeController modeController = controller.getModeController();
 					NodeDropUtils.handleLinkAction(t, targetNode, controller, modeController);
 				} else {
-					NodeDropUtils.handleMoveOrCopyAction(t, targetNode, dropAction, dtde.isLocalTransfer(), InsertionRelation.AS_CHILD, Side.DEFAULT);
+					NodeDropUtils.handleMoveOrCopyAction(t, targetNode, dropAction, dtde.isLocalTransfer(),
+						NodeDropUtils.getChildInsertionRelation(dtde, targetNode), Side.DEFAULT);
 				}
 				dtde.dropComplete(true);
 			}

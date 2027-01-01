@@ -47,11 +47,9 @@ import org.freeplane.core.util.LogUtils;
 import org.freeplane.core.util.TextUtils;
 import org.freeplane.features.map.NodeModel;
 import org.freeplane.features.map.NodeModel.Side;
-import org.freeplane.features.map.clipboard.MapClipboardController;
 import org.freeplane.features.map.clipboard.MindMapNodesSelection;
 import org.freeplane.features.map.mindmapmode.InsertionRelation;
 import org.freeplane.features.map.mindmapmode.MMapController;
-import org.freeplane.features.map.mindmapmode.clipboard.MMapClipboardController;
 import org.freeplane.features.mode.Controller;
 import org.freeplane.features.mode.ModeController;
 import org.freeplane.view.swing.map.MainView;
@@ -61,6 +59,7 @@ import org.freeplane.view.swing.map.MapView;
 import org.freeplane.view.swing.map.MapViewIconListComponent;
 import org.freeplane.view.swing.map.NodeView;
 import org.freeplane.view.swing.map.NodeViewFolder;
+import org.freeplane.view.swing.ui.ChildInsertion;
 import org.freeplane.view.swing.ui.MouseEventActor;
 import org.freeplane.view.swing.ui.NodeDropUtils;
 
@@ -122,6 +121,7 @@ public class MNodeDropListener implements DropTargetListener {
 	@Override
 	public void dragExit(final DropTargetEvent e) {
 		final MainView mainView = getMainView(e);
+		NodeDropUtils.stopTrackingChildInsertion();
 		mainView.stopDragOver();
 		mainView.repaint();
 		if(isInFoldingRegion(mainView)) {
@@ -173,6 +173,13 @@ public class MNodeDropListener implements DropTargetListener {
 		if(isDragAcceptable(dtde)) {
 			final MainView dropTarget = getMainView(dtde.getDropTargetContext());
 			dropTarget.setDragOverDirection(dtde);
+			if (dropTarget.isDraggedOverForChild()) {
+				NodeDropUtils.trackChildInsertion(dtde, dropTarget.getNodeView().getNode(), dropTarget::setChildInsertion);
+			}
+			else {
+				NodeDropUtils.stopTrackingChildInsertion();
+				dropTarget.setChildInsertion(ChildInsertion.NONE);
+			}
 		}
 	}
 
@@ -259,13 +266,16 @@ public class MNodeDropListener implements DropTargetListener {
 			this.dropAsSibling = dragOverRelation.isSibling();
 			this.isTopOrLeft = dragOverRelation == DragOverRelation.CHILD_BEFORE;
 			this.side = dropAsSibling ? sides.get(dragOverRelation) : isTopOrLeft ? Side.TOP_OR_LEFT : Side.BOTTOM_OR_RIGHT;
-			this.insertionRelation = insertionRelations.getOrDefault(dragOverRelation, InsertionRelation.AS_CHILD);
+			this.insertionRelation = dragOverRelation.isChild()
+					? NodeDropUtils.getChildInsertionRelation(dtde, targetNode)
+					: insertionRelations.getOrDefault(dragOverRelation, InsertionRelation.AS_CHILD);
 		}
 	}
 
 	private DropContext prepareDropContext(final DropTargetDropEvent dtde) {
 		DropContext context = new DropContext(dtde, this);
 		context.mapView.select();
+		NodeDropUtils.stopTrackingChildInsertion();
 		context.mainView.stopDragOver();
 		context.mainView.repaint();
 		return context;
@@ -359,8 +369,8 @@ public class MNodeDropListener implements DropTargetListener {
 
 	private void handleClipboardContentDrop(final DropTargetDropEvent dtde, DropContext context) throws Exception {
 		dtde.acceptDrop(context.dropAction);
-		((MMapClipboardController) MapClipboardController.getController())
-			.paste(context.transferable, context.targetNode, context.side, context.dropAction);
+		NodeDropUtils.copyNodes(context.transferable, context.targetNode, context.dropAction,
+			context.insertionRelation, context.side);
 		MouseEventActor.INSTANCE.withMouseEvent(() ->
 			context.controller.getSelection().selectAsTheOnlyOneSelected(context.targetNode));
 	}

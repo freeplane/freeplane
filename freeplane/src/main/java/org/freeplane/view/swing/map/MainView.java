@@ -93,6 +93,8 @@ import org.freeplane.features.styles.LogicalStyleController.StyleOption;
 import org.freeplane.features.styles.MapViewLayout;
 import org.freeplane.features.text.HighlightedTransformedObject;
 import org.freeplane.features.text.TextController;
+import org.freeplane.view.swing.ui.ChildInsertion;
+import org.freeplane.view.swing.ui.InsertionMark;
 import java.text.AttributedString;
 
 import java.awt.im.InputMethodRequests;
@@ -223,6 +225,7 @@ public class MainView extends ZoomableLabel {
     private final static Stroke THICK_STROKE =  new BasicStroke(3f);
 
 	private DragOverDirection dragOverDirection = DragOverDirection.OFF;
+	private ChildInsertion childInsertion = ChildInsertion.NONE;
 	private boolean isShortened;
 	private TextModificationState textModified = TextModificationState.NONE;
 	private MouseArea mouseArea = MouseArea.OUT;
@@ -490,6 +493,32 @@ public class MainView extends ZoomableLabel {
 
     public void stopDragOver() {
         dragOverDirection = DragOverDirection.OFF;
+        childInsertion = ChildInsertion.NONE;
+    }
+
+    public boolean isDraggedOverForChild() {
+        NodeView nodeView = getNodeView();
+        return dragOverDirection.relation(nodeView.layoutOrientation(), nodeView.side()).isChild();
+    }
+
+    public void setChildInsertion(ChildInsertion childInsertion) {
+        if (this.childInsertion != childInsertion) {
+            this.childInsertion = childInsertion;
+            repaint();
+        }
+    }
+
+    private void paintInsertionMark(Graphics2D graphics) {
+        Rectangle area = new Rectangle(0, 0, getWidth(), getHeight());
+        int edgeWidth = Math.min(area.width, area.height);
+        if (dragOverDirection == DragOverDirection.DROP_LEFT)
+            area.width = edgeWidth;
+        else if (dragOverDirection == DragOverDirection.DROP_RIGHT) {
+            area.x = area.width - edgeWidth;
+            area.width = edgeWidth;
+        }
+        InsertionMark.paint(graphics, area, childInsertion, getNodeView().layoutOrientation(),
+                UITools.getTextColorForBackground(NodeView.dragColor), NodeView.dragColor);
     }
 
     private void setDraggedOver(final DragOverDirection draggedOver) {
@@ -1063,6 +1092,8 @@ public class MainView extends ZoomableLabel {
 		}
 		else
 			painter.paintComponent(graphics);
+		if (childInsertion != ChildInsertion.NONE)
+			paintInsertionMark(g2);
 	}
 
 	@Override
