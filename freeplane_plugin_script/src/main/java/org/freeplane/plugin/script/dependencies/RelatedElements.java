@@ -21,6 +21,10 @@ public class RelatedElements {
 		relatedElements = new HashMap<Object, NodeModel>();
 	}
 
+	public boolean belongTo(final NodeModel node) {
+		return relatedNode == node;
+	}
+
 	public void relateAttribute(final NodeModel relatedNode, final Attribute attribute) {
 		if (this.relatedNode.getMap() == relatedNode.getMap())
 			relatedElements.put(attribute, relatedNode);
