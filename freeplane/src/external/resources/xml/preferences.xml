@@ -305,6 +305,7 @@
 				<maybe_boolean name="remind_use_rich_text_in_new_nodes" />
 				<boolean name="delete_nodes_without_question" />
 				<boolean name="cut_nodes_without_question" />
+				<number name="node_removal_limit" min="0" />
 				<boolean name="remove_notes_without_question" />
 			</separator>
 			<separator name="mouse_over_behavior">

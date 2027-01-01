@@ -19,10 +19,6 @@
  */
 package org.freeplane.features.filter;
 
-import java.util.HashSet;
-
-import javax.swing.DefaultComboBoxModel;
-
 import org.freeplane.core.ui.IUserInputListenerFactory;
 import org.freeplane.core.ui.menubuilders.generic.Entry;
 import org.freeplane.core.ui.menubuilders.generic.EntryAccessor;
@@ -43,16 +39,10 @@ public class FilterMenuBuilder implements EntryVisitor {
 	}
 	@Override
 	public void visit(Entry target) {
-		final DefaultComboBoxModel filterConditions = filterController.getFilterConditions();
-		final HashSet<String> usedNames = new HashSet<String>();
-		for(int i = 0; i < filterConditions.getSize(); i++){
-			final ASelectableCondition condition = (ASelectableCondition) filterConditions.getElementAt(i);
-			final String conditionName = condition.getUserName();
-			if(conditionName != null && usedNames.add(conditionName)){
-				final ApplyNamedFilterAction action = new ApplyNamedFilterAction(filterController, condition);
-				controller.addActionIfNotAlreadySet(action);
-				new EntryAccessor().addChildAction(target, action);
-			}
+		for(final ASelectableCondition condition : filterController.getNamedConditions().values()){
+			final ApplyNamedFilterAction action = new ApplyNamedFilterAction(filterController, condition);
+			controller.addActionIfNotAlreadySet(action);
+			new EntryAccessor().addChildAction(target, action);
 		}
 
 	}

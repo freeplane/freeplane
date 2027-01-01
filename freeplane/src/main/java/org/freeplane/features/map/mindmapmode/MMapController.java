@@ -52,6 +52,7 @@ import org.freeplane.api.Quantity;
 import org.freeplane.core.extension.IExtension;
 import org.freeplane.core.resources.ResourceController;
 import org.freeplane.core.ui.AFreeplaneAction;
+import org.freeplane.core.ui.IndexedTree;
 import org.freeplane.core.ui.components.UITools;
 import org.freeplane.core.ui.menubuilders.generic.UserRole;
 import org.freeplane.core.undo.IActor;
@@ -125,6 +126,9 @@ public class MMapController extends MapController {
     public MMapController(ModeController modeController) {
         super(modeController);
         createActions(modeController);
+        ((MModeController) modeController).getOptionPanelBuilder().addCreator(
+            "Behaviour/notifications/" + NodeRemovalWarning.NODE_REMOVAL_LIMIT_PROPERTY,
+            new ProtectionFilterPropertyCreator(), IndexedTree.AFTER);
             addNodeSelectionListener(new INodeSelectionListener() {
                 @Override
                 public void onSelect(final NodeModel node) {
