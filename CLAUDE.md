@@ -23,7 +23,7 @@ Freeplane uses Gradle as its primary build system. **Always use `gradle` command
 Freeplane is a Java-based mind mapping application built with OSGi architecture and Swing UI.
 
 ### Core Architecture
-- **OSGi Framework**: Uses Knopflerfish OSGi framework for modular plugin system
+- **OSGi Framework**: Uses Apache Felix OSGi framework for modular plugin system
 - **Multi-module Gradle project**: 17+ submodules with clear separation of concerns
 - **Java 8 compatibility**: Targets Java 8 for broad compatibility - avoid Java 9+ features
 - **Plugin system**: Extensible through OSGi plugins for features like LaTeX, scripting, SVG support

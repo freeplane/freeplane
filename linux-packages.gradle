@@ -5,7 +5,7 @@ task freeplaneDeb(type: Deb) {
     version = distVersion + "~upstream"
     release = 1
     
-    requires('default-jre | java7-runtime')
+    requires('java11-runtime')
 
     from(rootDir.path + "/freeplane_framework/script/") {
       include("freeplane.svg")

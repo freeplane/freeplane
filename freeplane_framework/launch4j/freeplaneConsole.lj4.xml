@@ -16,7 +16,7 @@
   <icon></icon>
   <jre>
     <path>runtime;%FREEPLANE_JAVA_HOME%;%JAVA_HOME%</path>
-    <minVersion>1.8.0</minVersion>
+    <minVersion>11</minVersion>
     <maxVersion>23.999</maxVersion>
     <opt>-Dorg.freeplane.userfpdir=&quot;%APPDATA%\\Freeplane&quot;</opt>
     <opt>-Djava.security.manager=allow</opt>
