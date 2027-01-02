@@ -86,6 +86,7 @@ public class Launcher {
 		checkForCompatibleJavaVersion();
 		workAroundForDataFlavorComparator_JDK8130242();
 		configureUiScaling(System.getProperties());
+		disableDirect3DOnWindows(System.getProperties());
 		new Launcher().launchWithoutUICheck(args);
 	}
 
@@ -101,6 +102,12 @@ public class Launcher {
             if (!osName.startsWith("Mac")) {
                 properties.setProperty("sun.java2d.uiScale", "1");
             }
+        }
+    }
+
+    static void disableDirect3DOnWindows(Properties properties) {
+        if (properties.getProperty("os.name").startsWith("Windows")) {
+            properties.putIfAbsent("sun.java2d.d3d", "false");
         }
     }
 
