@@ -53,6 +53,7 @@ public class AccelerateableAction implements IFreeplaneAction {
 	}
 
 	private static final String SET_ACCELERATOR_ON_NEXT_CLICK_ACTION = "set_accelerator_on_next_click_helpmessage";
+	private static final String SET_DETECTED_ACCELERATOR_ON_NEXT_CLICK_ACTION = "set_detected_accelerator_on_next_click_helpmessage";
 
 	public static void setNewAcceleratorOnNextClick(KeyStroke accelerator) {
 		if (AccelerateableAction.isNewAcceleratorOnNextClickEnabled()) {
@@ -60,9 +61,10 @@ public class AccelerateableAction implements IFreeplaneAction {
 		}
         acceleratorForNextClickedAction = accelerator;
         String title = TextUtils.getText("SetAccelerator.dialogTitle");
-        String text = TextUtils.getText(SET_ACCELERATOR_ON_NEXT_CLICK_ACTION);
-		if(accelerator != null)
-			text = TextUtils.format("SetAccelerator.keystrokeDetected", toString(accelerator)) + "\n" + text;
+        final String text = accelerator == null
+                ? TextUtils.getText(SET_ACCELERATOR_ON_NEXT_CLICK_ACTION)
+                : TextUtils.format("SetAccelerator.keystrokeDetected", toString(accelerator)) + "\n\n"
+                        + TextUtils.getText(SET_DETECTED_ACCELERATOR_ON_NEXT_CLICK_ACTION);
 		final Component frame = Controller.getCurrentController().getViewController().getMenuComponent();
 		setAcceleratorOnNextClickActionDialog = UITools.createCancelDialog(frame, title, text);
 		setAcceleratorOnNextClickActionDialog.addComponentListener(new ComponentAdapter() {
