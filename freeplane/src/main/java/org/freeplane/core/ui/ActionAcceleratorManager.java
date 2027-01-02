@@ -1,6 +1,5 @@
 package org.freeplane.core.ui;
 
-import java.awt.Event;
 import java.awt.event.KeyEvent;
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
@@ -19,6 +18,7 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Properties;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
 import javax.swing.JOptionPane;
@@ -29,6 +29,7 @@ import org.freeplane.core.resources.ResourceController;
 import org.freeplane.core.resources.components.GrabKeyDialog;
 import org.freeplane.core.resources.components.IKeystrokeValidator;
 import org.freeplane.core.resources.components.KeyEventTranslator;
+import org.freeplane.core.resources.components.KeystrokeAssignment;
 import org.freeplane.core.ui.IEditHandler.FirstAction;
 import org.freeplane.core.ui.components.FreeplaneMenuBar;
 import org.freeplane.core.ui.components.UITools;
@@ -174,12 +175,13 @@ public class ActionAcceleratorManager implements IKeyStrokeProcessor, IAccelerat
 	public void setDefaultAccelerator(final AFreeplaneAction action, String accelerator) {
 		final String shortcutKey = getPropertyKey(action.getKey());
 		String registeredAccelerator = getShortcut(shortcutKey);
-        if (null == registeredAccelerator) {
+		if (! defaultProps.containsKey(shortcutKey)) {
 			if(overwritttenDefaultProps.containsKey(shortcutKey))
 				accelerator = overwritttenDefaultProps.getProperty(shortcutKey);
-			accelerator = replaceModifiersForMac(accelerator);
-			defaultProps.setProperty(shortcutKey, accelerator);
-			KeyStroke ks = KeyStroke.getKeyStroke(accelerator);
+			defaultProps.setProperty(shortcutKey, replaceModifiersForMac(accelerator));
+		}
+        if (null == registeredAccelerator) {
+			KeyStroke ks = KeyStroke.getKeyStroke(defaultProps.getProperty(shortcutKey));
 			setAccelerator(action, ks);
 		}
         else if(getAccelerator(action) == null) {
@@ -271,9 +273,9 @@ public class ActionAcceleratorManager implements IKeyStrokeProcessor, IAccelerat
 			oldShortcut = getShortcut(shortcutKey);
 		else
 			oldShortcut = null;
-		if (newAccelerator == null || !new KeystrokeValidator(action).isValid(newAccelerator, newAccelerator.getKeyChar())) {
-			final GrabKeyDialog grabKeyDialog = new GrabKeyDialog(oldShortcut);
-			final IKeystrokeValidator validator = new KeystrokeValidator(action);
+		if (newAccelerator == null || !new KeystrokeValidator(action, ActionAcceleratorManager::askForReplaceShortcutViaDialog).isValid(newAccelerator, newAccelerator.getKeyChar())) {
+			final GrabKeyDialog grabKeyDialog = new GrabKeyDialog(createKeystrokeAssignment(action));
+			final IKeystrokeValidator validator = new KeystrokeValidator(action, oldCommand -> true);
 			grabKeyDialog.setValidator(validator);
 			grabKeyDialog.setVisible(true);
 			if (grabKeyDialog.isOK()) {
@@ -297,6 +299,26 @@ public class ActionAcceleratorManager implements IKeyStrokeProcessor, IAccelerat
 			LogUtils.info("created shortcut '" + toString(newAccelerator) + "' for action '" + action+ "', shortcutKey '" + shortcutKey + "' (" + ActionUtils.getActionTitle(action) + ")");
 		}
 		saveAcceleratorPresets();
+	}
+
+	private KeystrokeAssignment createKeystrokeAssignment(final AFreeplaneAction action) {
+		final KeyStroke defaultKeystroke = UITools.getKeyStroke(defaultProps.getProperty(getPropertyKey(action.getKey())));
+		return new KeystrokeAssignment(defaultKeystroke, getAccelerator(action), typingStartsEditing(),
+			keystroke -> {
+				final AFreeplaneAction otherAction = findOtherAction(action, keystroke);
+				return otherAction == null ? null : ActionUtils.getActionTitle(otherAction);
+			});
+	}
+
+	private boolean typingStartsEditing() {
+		final String keyTypeAction = ResourceController.getResourceController().getProperty("key_type_action",
+				FirstAction.EDIT_CURRENT.toString());
+		return ! FirstAction.IGNORE.equals(FirstAction.valueOf(keyTypeAction));
+	}
+
+	private AFreeplaneAction findOtherAction(final AFreeplaneAction action, final KeyStroke keystroke) {
+		final AFreeplaneAction assignedAction = accelerators.get(key(keystroke));
+		return assignedAction == null || action.getKey().equals(assignedAction.getKey()) ? null : assignedAction;
 	}
 
 	public void saveAcceleratorPresets() {
@@ -461,20 +483,23 @@ public class ActionAcceleratorManager implements IKeyStrokeProcessor, IAccelerat
 	private class KeystrokeValidator implements IKeystrokeValidator {
 		private final AFreeplaneAction action;
 
-		private KeystrokeValidator(AFreeplaneAction action) {
+		private final Predicate<String> overwriteConfirmation;
+
+		private KeystrokeValidator(AFreeplaneAction action, Predicate<String> overwriteConfirmation) {
 			this.action = action;
+			this.overwriteConfirmation = overwriteConfirmation;
 		}
 
 		private boolean checkForOverwriteShortcut(final KeyStroke keystroke) {
-			final AFreeplaneAction priorAssigned = accelerators.get(key(keystroke));
-			if (priorAssigned == null || action.getKey().equals(priorAssigned.getKey())) {
+			final AFreeplaneAction priorAssigned = findOtherAction(action, keystroke);
+			if (priorAssigned == null) {
 				return true;
 			}
 			return replaceOrCancel(priorAssigned, ActionUtils.getActionTitle(priorAssigned));
 		}
 
 		private boolean replaceOrCancel(AFreeplaneAction action, String oldMenuItemTitle) {
-			if (askForReplaceShortcutViaDialog(oldMenuItemTitle)) {
+			if (overwriteConfirmation.test(oldMenuItemTitle)) {
 				setAccelerator(action, null);
 				final String shortcutKey = getPropertyKey(action.getKey());
 				keysetProps.remove(shortcutKey);
@@ -489,12 +514,8 @@ public class ActionAcceleratorManager implements IKeyStrokeProcessor, IAccelerat
 		    if (keystroke == null) {
 				return true;
 			}
-			if (keyChar != KeyEvent.CHAR_UNDEFINED && (keystroke.getModifiers() & (Event.ALT_MASK | Event.CTRL_MASK | Event.META_MASK)) == 0) {
-				final String keyTypeActionString = ResourceController.getResourceController().getProperty("key_type_action",
-						FirstAction.EDIT_CURRENT.toString());
-				FirstAction keyTypeAction = FirstAction.valueOf(keyTypeActionString);
-				if(! FirstAction.IGNORE.equals(keyTypeAction))
-				    return false;
+			if (!createKeystrokeAssignment(action).isAssignable(keystroke, keyChar)) {
+				return false;
 			}
 			if (!checkForOverwriteShortcut(keystroke)) {
 				return false;
