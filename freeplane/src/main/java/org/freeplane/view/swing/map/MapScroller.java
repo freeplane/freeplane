@@ -340,7 +340,18 @@ class MapScroller {
 		scrollNode(map.getRoot(), ScrollingDirective.SCROLL_TO_BEST_ROOT_POSITION, false);
 	}
 
-	void scrollView() {
+	void scrollViewKeepingRequest() {
+		withPreservedState(() -> {
+			if(slowScroll)
+				restoreAnchorPosition();
+			else
+				scrollView();
+			return null;
+		});
+		anchorContentLocation = getAnchorCenterPoint();
+	}
+
+	private void restoreAnchorPosition() {
 		final JViewport vp = (JViewport) map.getParent();
 		final Point viewPosition = vp.getViewPosition();
 		final Point oldAnchorContentLocation = anchorContentLocation;
@@ -357,6 +368,10 @@ class MapScroller {
 				vp.setViewPosition(viewPosition);
 			}
 		}
+	}
+
+	void scrollView() {
+		restoreAnchorPosition();
 		final NodeView scrolledNode = this.scrolledNode;
 		if(scrolledNode != null && scrollingDirective != ScrollingDirective.MAKE_NODE_VISIBLE
 				&& scrollingDirective != ScrollingDirective.ANCHOR){
