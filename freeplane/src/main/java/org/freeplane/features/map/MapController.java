@@ -890,6 +890,10 @@ implements IExtension, NodeChangeAnnouncer{
 		return node.isFolded();
 	}
 
+	boolean isFoldedOnCurrentView(final NodeModel node) {
+		return Controller.getCurrentController().getMapViewManager().isFoldedOnCurrentView(node);
+	}
+
 	/**@throws XMLException
 	 * @deprecated -- use MapIO*/
 	@Deprecated

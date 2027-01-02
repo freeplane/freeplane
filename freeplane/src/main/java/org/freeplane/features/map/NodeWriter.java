@@ -121,7 +121,7 @@ public class NodeWriter implements IElementWriter, IAttributeWriter {
         	}
         }
 		if (mayWriteChildren && (writeFolded || !mode(writer).equals(Mode.FILE))) {
-			if(mapController.isFolded(node)){
+			if(isFolded(node, mode)){
 				writer.addAttribute("FOLDED", "true");
 			}
 			else if(node.isRoot() && ! Mode.STYLE.equals(mode)){
@@ -154,6 +154,10 @@ public class NodeWriter implements IElementWriter, IAttributeWriter {
 			writer.addExtensionAttributes(node, node.getSharedExtensions().values());
 		}
 		writer.addExtensionAttributes(node, node.getIndividualExtensionValues());
+	}
+
+	private boolean isFolded(final NodeModel node, final Object mode) {
+		return Mode.CLIPBOARD.equals(mode) ? mapController.isFoldedOnCurrentView(node) : mapController.isFolded(node);
 	}
 
 	private void writeIconSize(final ITreeWriter writer, final NodeModel node) {
