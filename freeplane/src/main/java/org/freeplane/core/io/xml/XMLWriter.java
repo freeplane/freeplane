@@ -218,56 +218,58 @@ class XMLWriter {
 	 * Writes a string encoding reserved characters.
 	 */
 	private void writeEncoded(final String str, final boolean atributeValue, final boolean xmlInclude) {
+		final StringBuilder encoded = new StringBuilder(str.length());
 		for (int i = 0; i < str.length(); i++) {
 			final char c = str.charAt(i);
 			if (c > 0x7E) {
 				if (restrictedCharset) {
-					writer.print("&#x");
-					writer.print(Integer.toString(c, 16));
-					writer.print(';');
+					encoded.append("&#x");
+					encoded.append(Integer.toString(c, 16));
+					encoded.append(';');
 				}
 				else {
-					writer.print(c);
+					encoded.append(c);
 				}
 				continue;
 			}
 			else if (xmlInclude) {
-				writer.print(c);
+				encoded.append(c);
 				continue;
 			}
 			switch (c) {
 				case '<':
-					writer.print("&lt;");
+					encoded.append("&lt;");
 					continue;
 				case '>':
-					writer.print("&gt;");
+					encoded.append("&gt;");
 					continue;
 				case '&':
-					writer.print("&amp;");
+					encoded.append("&amp;");
 					continue;
 				case '\'':
-					writer.print("&apos;");
+					encoded.append("&apos;");
 					continue;
 				case '"':
-					writer.print("&quot;");
+					encoded.append("&quot;");
 					continue;
 				case 0x0A:
 					if (atributeValue) {
-						writer.print("&#xa;");
+						encoded.append("&#xa;");
 					}
 					else {
-						writer.print(c);
+						encoded.append(c);
 					}
 					continue;
 				default:
 					if (c < ' ') {
-						writer.print("&#x");
-						writer.print(Integer.toString(c, 16));
-						writer.print(';');
+						encoded.append("&#x");
+						encoded.append(Integer.toString(c, 16));
+						encoded.append(';');
 						continue;
 					}
-					writer.print(c);
+					encoded.append(c);
 			}
 		}
+		writer.print(encoded);
 	}
 }
