@@ -950,6 +950,7 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
 	final private ComponentAdapter viewportSizeChangeListener;
 	private final INodeChangeListener connectorChangeListener;
 	private boolean scrollsViewAfterLayout = true;
+	private boolean repeatsScrolling = false;
 	private boolean allowsCompactLayout;
 	private boolean isAutoCompactLayoutEnabled;
     private TagLocation tagLocation;
@@ -2929,6 +2930,7 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
         PaintingMode savedMode = paintingMode;
         boolean savedPrepared = isPreparedForPrinting;
         boolean savedScrollsAfterLayout = scrollsViewAfterLayout;
+        boolean savedRepeatsScrolling = repeatsScrolling;
         boolean savedSelectedsValid = selectedsValid;
         FitMap savedFitMap = fitMap;
         Rectangle savedPrintingBounds = boundingRectangle == null ? null : new Rectangle(boundingRectangle);
@@ -2941,6 +2943,7 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
         try {
             selectedsValid = true;
             scrollsViewAfterLayout = false;
+            repeatsScrolling = false;
             fontResolver = resolver;
             return operation.get();
         } finally {
@@ -2972,6 +2975,7 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
                 pendingSelectionUnfoldNodeModels.addAll(savedPendingUnfold);
                 selectedsValid = savedSelectedsValid;
                 scrollsViewAfterLayout = savedScrollsAfterLayout;
+                repeatsScrolling = savedRepeatsScrolling;
             }
         }
     }
@@ -3470,16 +3474,29 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
     }
 
 	void scrollViewAfterLayout() {
-		if(isDisplayable() && ! selection.selectionChanged && isFrameLayoutCompleted()) {
-			if(scrollsViewAfterLayout ) {
-				scrollsViewAfterLayout  = false;
-				mapScroller.scrollView();
-				repaint();
+		if(isDisplayable() && ! isFoldingBySelectionPending() && isFrameLayoutCompleted()) {
+			final boolean layoutChanged = scrollsViewAfterLayout;
+			if(layoutChanged || repeatsScrolling) {
+				scrollsViewAfterLayout = false;
+				repeatsScrolling = selection.selectionChanged;
+				if(repeatsScrolling)
+					mapScroller.scrollViewKeepingRequest();
+				else
+					mapScroller.scrollView();
+				if(layoutChanged)
+					repaint();
 			}
 			else
 				setAnchorContentLocation();
 		}
 	}
+
+	private boolean isFoldingBySelectionPending() {
+		return selection.selectionChanged
+				&& (isClientPropertyTrue(FOLDING_FOLLOWS_SELECTION)
+						|| selectionDrivenFoldingState != SelectionDrivenFoldingState.INACTIVE);
+	}
+
 	public void scrollBy(final int x, final int y) {
 		mapScroller.scrollBy(x, y);
 	}

@@ -316,7 +316,7 @@ public class MapViewExportTest extends MapViewTitleTestSupport {
     private Map<String, Object> snapshot() throws Exception {
         Map<String, Object> state = new LinkedHashMap<>();
         for (String name : Arrays.asList("zoom", "paintingPurpose", "paintingMode", "isPreparedForPrinting",
-                "fitMap", "boundingRectangle", "scrollsViewAfterLayout", "selectionDrivenFoldingState",
+                "fitMap", "boundingRectangle", "scrollsViewAfterLayout", "repeatsScrolling", "selectionDrivenFoldingState",
                 "currentRootView", "currentRootParentView", "rootsHistory", "filter", "selectedsValid"))
             state.put(name, copy(field(view, name)));
         state.put("selection", new ArrayList<>(view.getSelection()));
