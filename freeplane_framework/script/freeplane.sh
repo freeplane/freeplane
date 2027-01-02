@@ -207,6 +207,18 @@ if [ $JAVA_MAJOR_VERSION -ge 18 ]; then
 	JAVA_OPTS="-Djava.security.manager=allow $JAVA_OPTS"
 fi
 
+class_archive=
+if [ $JAVA_MAJOR_VERSION -ge 19 ] && [ -z "${FREEPLANE_NO_CLASS_ARCHIVE}" ]; then
+	cachedir="${XDG_CACHE_HOME:-$HOME/.cache}/freeplane"
+	if mkdir -p "$cachedir" && [ -w "$cachedir" ]; then
+		class_archive="$cachedir/classes.jsa"
+		if [ -e "$class_archive" ] && ! "$JAVACMD" -Xshare:on -XX:+VerifySharedSpaces "-XX:SharedArchiveFile=$class_archive"\
+			-cp "${freedir}/freeplanelauncher.jar" -version >/dev/null 2>&1; then
+			_debug "Class archive '${class_archive}' is not usable, it is created again."
+			rm -f "$class_archive"
+		fi
+	fi
+fi
 
 if [ "$(uname)" = "Darwin" ]; then
 	JAVA_OPTS="-Xdock:icon=${freedir}/freeplane256.png $JAVA_OPTS"
@@ -227,6 +239,7 @@ _debug "Calling: "\
  "-Dorg.freeplane.old_userfpdir=$old_userfpdir"\
  "-Dorg.freeplane.globalresourcedir=${freedir}/resources"\
  "-Dswing.systemlaf=javax.swing.plaf.metal.MetalLookAndFeel"\
+ ${class_archive:+-XX:+AutoCreateSharedArchive "-XX:SharedArchiveFile=$class_archive"}\
  $JAVA_OPTS\
  $xdockname\
  -jar "${freedir}/freeplanelauncher.jar"\
@@ -239,6 +252,7 @@ _debug "Calling: "\
  "-Dorg.freeplane.old_userfpdir=$old_userfpdir"\
  "-Dorg.freeplane.globalresourcedir=${freedir}/resources"\
  "-Dswing.systemlaf=javax.swing.plaf.metal.MetalLookAndFeel"\
+ ${class_archive:+-XX:+AutoCreateSharedArchive "-XX:SharedArchiveFile=$class_archive"}\
  $JAVA_OPTS\
  $xdockname\
  -jar "${freedir}/freeplanelauncher.jar"\
