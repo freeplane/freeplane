@@ -914,7 +914,10 @@ public class EditNodeTextField extends EditNodeBase {
 		textFieldMinimumSize.width = Math.max(textFieldMinimumSize.width, textR.width + 2 * textFieldBorderWidth);
 		textFieldMinimumSize.height = Math.max(textFieldMinimumSize.height, textR.height + 2 * textFieldBorderWidth);
 		int textFieldX = Math.max(0, textR.x  - textFieldBorderWidth);
-		int textFieldY = Math.max(0, textR.y  - textFieldBorderWidth);
+		int textFieldY = textR.y - textFieldBorderWidth;
+		// Only an editor embedded in the label would clip a negative border offset.
+		if (layoutMapOnTextChange)
+			textFieldY = Math.max(0, textFieldY);
         verticalSpace = Math.max(textFieldY, parent.getHeight() - textFieldMinimumSize.height);
 		final int editorBorderSpace = 2 * textFieldBorderWidth;
 		final Dimension newParentSize = new Dimension(
