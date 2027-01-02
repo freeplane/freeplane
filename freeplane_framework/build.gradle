@@ -81,16 +81,9 @@ task copyLauncherStuff(type: Copy) {
          exclude('freeplane.sh')
      }
 
-     def knopflerfishJarFile = project.configurations.runtimeClasspath.files.find {
-         isKnopflerfishJar(it.name)
-     }
-     from(knopflerfishJarFile)
-     // rename [knopflerfish-]framework-*.jar to framework.jar
-     rename { String fileName ->
-         if (isKnopflerfishJar(fileName))
-            return "framework.jar"
-         else
-            return fileName
+     from(configurations.runtimeClasspath) {
+         include 'org.apache.felix.framework-*.jar'
+         rename { 'framework.jar' }
      }
 
      from('windows-icons/') {

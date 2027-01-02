@@ -55,7 +55,6 @@ import org.osgi.framework.BundleContext;
 import org.osgi.framework.BundleException;
 import org.osgi.framework.InvalidSyntaxException;
 import org.osgi.framework.ServiceReference;
-import org.osgi.framework.launch.Framework;
 import org.osgi.service.url.URLConstants;
 import org.osgi.service.url.URLStreamHandlerService;
 
@@ -93,7 +92,6 @@ class ActivatorImpl implements BundleActivator {
 			if(userDirectory != null)
 				System.setProperty("user.dir", userDirectory);
 			startFramework(context);
-	        addShutdownHook(context);
 		}
 		catch (final Exception e) {
 			e.printStackTrace();
@@ -104,27 +102,6 @@ class ActivatorImpl implements BundleActivator {
 			throw e;
 		}
 	}
-
-    private void addShutdownHook(final BundleContext context) {
-        Thread hook = new Thread() {
-            @Override
-            public void run() {
-                System.out.println("Shutdown hook invoked, stopping OSGi Framework.");
-                try {
-                    Framework systemBundle = context.getBundle(0).adapt(Framework.class);
-                    systemBundle.stop();
-                    systemBundle.waitForStop(20000);
-                    System.out.println("Done");
-
-                } catch (Exception e) {
-                    System.err.println("Failed to cleanly shutdown OSGi Framework: " + e.getMessage());
-                    e.printStackTrace();
-                }
-            }
-        };
-        System.out.println("Installing shutdown hook.");
-        Runtime.getRuntime().addShutdownHook(hook);
-    }
 
 	private void loadPlugins(final BundleContext context) {
 		final String installationBaseDir = ApplicationResourceController.INSTALLATION_BASE_DIRECTORY;
@@ -171,7 +148,7 @@ class ActivatorImpl implements BundleActivator {
 						return;
 					}
 				}
-				final String location = "reference:file:" + file.getAbsolutePath();
+				final String location = "reference:" + file.toURI().toASCIIString();
 				final Bundle bundle = context.installBundle(location);
 				System.out.println("Installed: " + location + " (id#" + bundle.getBundleId() + ")");
 				loadedPlugins.add(bundle);

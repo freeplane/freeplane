@@ -25,8 +25,15 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Properties;
+import java.util.ServiceLoader;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Stream;
 
 import javax.swing.JDialog;
 import javax.swing.JOptionPane;
@@ -34,11 +41,14 @@ import javax.swing.SwingUtilities;
 
 import org.freeplane.api.Controller;
 import org.freeplane.api.HeadlessMapCreator;
-import org.knopflerfish.framework.Main;
 import org.osgi.framework.BundleContext;
 import org.osgi.framework.BundleException;
+import org.osgi.framework.Constants;
+import org.osgi.framework.FrameworkEvent;
 import org.osgi.framework.ServiceReference;
 import org.osgi.framework.launch.Framework;
+import org.osgi.framework.launch.FrameworkFactory;
+
 /**
  * This class can be used to run freeplane instance from an application and to obtain its {@link Controller} object.
  *
@@ -80,7 +90,8 @@ public class Launcher {
 	private boolean disableSecurityManager;
 	private boolean freeplaneLaunched;
 	private static AtomicBoolean launcherCreated = new AtomicBoolean(false);
-	private Framework framework;
+	private volatile Framework framework;
+	private Path frameworkStorage;
 
 	public static void main(String[] args) {
 		checkForCompatibleJavaVersion();
@@ -112,7 +123,9 @@ public class Launcher {
     }
 
 	private static void checkForCompatibleJavaVersion() {
-	    exitOnNonCompatibleJavaVersion("10");
+        exitOnNonCompatibleJavaVersion("1.8");
+        exitOnNonCompatibleJavaVersion("9");
+        exitOnNonCompatibleJavaVersion("10");
 	}
 
     private static void exitOnNonCompatibleJavaVersion(String version) {
@@ -215,16 +228,28 @@ public class Launcher {
      * No Freeplane objects may be used after the shutdown is called.
      * It destroys some class loaders and invalidates all related classes and objects.
      */
-	public void shutdown(){
-		if(framework != null)
-			try {
-				framework.stop();
-			}
-		catch (BundleException e) {
-			throw new RuntimeException(e);
-		}
-	}
-
+    public synchronized void shutdown() {
+        try {
+            if (framework != null) {
+                framework.stop();
+                if (framework.waitForStop(20000).getType() == FrameworkEvent.WAIT_TIMEDOUT)
+                    throw new IllegalStateException("Timed out stopping the OSGi framework");
+                framework = null;
+            }
+            if (frameworkStorage != null) {
+                try (Stream<Path> paths = Files.walk(frameworkStorage)) {
+                    for (Path path : paths.sorted(Comparator.reverseOrder()).toArray(Path[]::new))
+                        Files.delete(path);
+                }
+                frameworkStorage = null;
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        } catch (BundleException | IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
 
     /**
      * Disables security manager for launched Freeplane instance.
@@ -323,9 +348,6 @@ public class Launcher {
 	}
 
 	private void setDefines() {
-		// Utils.setDefine("org.osgi.framework.system.capabilities", "osgi.ee; osgi.ee=\"JavaSE\";version:List=\"1.8,15\"");
-		Utils.setDefine("org.knopflerfish.framework.readonly", "true");
-		Utils.setDefine("org.knopflerfish.gosg.jars", "reference:file:" + getAbsolutePath("core") + '/');
 		Utils.setDefine("org.freeplane.user.dir", System.getProperty("user.dir"));
 		String freeplaneAbsolutePath = getFreeplaneAbsolutePath();
         Utils.setDefine(BASEDIRECTORY_PROPERTY, freeplaneAbsolutePath);
@@ -336,29 +358,41 @@ public class Launcher {
 		Utils.setDefineIfNeeded("org.freeplane.globalresourcedir", getAbsolutePath("resources"));
 		Utils.setDefineIfNeeded("org.freeplane.export.fontDiscovery", "AUTO");
 		Utils.setDefineIfNeeded("java.security.policy", getAbsolutePath("freeplane.policy"));
-		Utils.setDefine("org.osgi.framework.storage", getAbsolutePath("fwdir"));
 	}
 
-	private Controller startFramework() {
-		String[] args = new String[]{
-				"-xargs",
-				getAbsolutePath("props.xargs"),
-				"-xargs",
-				getAbsolutePath("init.xargs"),
-				"-bg"
-		};
-		Main main = new Main();
-
-		System.out.println(main.bootText);
-
-		framework = main.start(args);
-		final BundleContext bundleContext = framework.getBundleContext();
-		final ServiceReference<Controller> controller = bundleContext.getServiceReference(Controller.class);
-		if(controller == null)
-			return null;
-		final Controller service = bundleContext.getService(controller);
-		return service;
-	}
+    private Controller startFramework() {
+        FrameworkFactory factory = ServiceLoader.load(FrameworkFactory.class, Launcher.class.getClassLoader())
+                .iterator().next();
+        try {
+            frameworkStorage = Files.createTempDirectory("freeplane-osgi-");
+            Runtime.getRuntime().addShutdownHook(new Thread(this::shutdown, "Freeplane OSGi shutdown"));
+            Map<String, String> config = new HashMap<>();
+            config.put(Constants.FRAMEWORK_STORAGE, frameworkStorage.toString());
+            config.put(Constants.FRAMEWORK_BOOTDELEGATION, "*");
+            config.put(Constants.FRAMEWORK_BUNDLE_PARENT, Constants.FRAMEWORK_BUNDLE_PARENT_APP);
+            config.put(Constants.FRAMEWORK_SYSTEMPACKAGES_EXTRA, "org.freeplane.api,org.freeplane.api.swing");
+            config.put("felix.cache.locking", "false");
+            Framework startingFramework = factory.newFramework(config);
+            BundleContext context;
+            try {
+                startingFramework.start();
+                context = startingFramework.getBundleContext();
+                File core = new File(freeplaneInstallationDirectory, "core/org.freeplane.core");
+                context.installBundle("reference:" + core.toURI().toASCIIString()).start();
+            } finally {
+                framework = startingFramework;
+            }
+            ServiceReference<Controller> controller = context.getServiceReference(Controller.class);
+            return controller == null ? null : context.getService(controller);
+        } catch (IOException | BundleException | RuntimeException e) {
+            try {
+                shutdown();
+            } catch (RuntimeException shutdownFailure) {
+                e.addSuppressed(shutdownFailure);
+            }
+            throw new IllegalStateException("Could not start Freeplane", e);
+        }
+    }
 
 	private String getFreeplaneAbsolutePath() {
 		return freeplaneInstallationDirectory.getAbsolutePath();
