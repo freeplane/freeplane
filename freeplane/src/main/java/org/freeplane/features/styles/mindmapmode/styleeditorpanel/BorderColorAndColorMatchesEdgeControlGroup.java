@@ -80,8 +80,8 @@ public class BorderColorAndColorMatchesEdgeControlGroup implements ControlGroup 
 
         @Override
         void adjustForStyle(NodeModel node) {
-            StylePropertyAdjuster.adjustPropertyControl(node, mSetBorderColor);
-            StylePropertyAdjuster.adjustPropertyControl(node, mBorderColor);
+            StylePropertyAdjuster.adjustPropertyControl(node, mSetBorderColor, false);
+            StylePropertyAdjuster.adjustPropertyControl(node, mBorderColor, false);
             if(!MapStyleModel.isStyleNode(node) || mBorderColor.isEnabled())
                 enableOrDisableBorderColorControls();
         }
@@ -111,8 +111,8 @@ public class BorderColorAndColorMatchesEdgeControlGroup implements ControlGroup 
 
 		@Override
 		void adjustForStyle(NodeModel node) {
-		    StylePropertyAdjuster.adjustPropertyControl(node, mSetBorderColorMatchesEdgeColor);
-		    StylePropertyAdjuster.adjustPropertyControl(node, mBorderColorMatchesEdgeColor);
+		    StylePropertyAdjuster.adjustPropertyControl(node, mSetBorderColorMatchesEdgeColor, false);
+		    StylePropertyAdjuster.adjustPropertyControl(node, mBorderColorMatchesEdgeColor, false);
 		}
 	}
 	

@@ -9,13 +9,13 @@ import org.freeplane.core.ui.menubuilders.generic.Entry;
 import org.freeplane.core.ui.menubuilders.generic.EntryAccessor;
 import org.freeplane.core.ui.menubuilders.generic.EntryVisitor;
 import org.freeplane.core.ui.menubuilders.generic.ResourceAccessor;
-import org.freeplane.core.util.TextUtils;
 
 public class EmptyMenuItemBuilder implements EntryVisitor {
-	private static final String GENERAL_NO_ACTIONS_TEXT = TextUtils.getText("menu.noActions");
+    private final ResourceAccessor resources;
     private final EntryAccessor entryAccessor;
 
 	public EmptyMenuItemBuilder(ResourceAccessor resourceAccessor) {
+        this.resources = resourceAccessor;
 		this.entryAccessor = new EntryAccessor(resourceAccessor);
 	}
 	@Override
@@ -32,8 +32,7 @@ public class EmptyMenuItemBuilder implements EntryVisitor {
 	}
 	
     private String getMenuItemText(String menuName) {
-        String menuSpecificText = TextUtils.getText(menuName + ".noActions", GENERAL_NO_ACTIONS_TEXT);
-        return menuSpecificText;
+        return resources.getText(menuName + ".noActions", resources.getText("menu.noActions"));
     }
 	
 	private Container getMenuItemContainer(Entry target) {

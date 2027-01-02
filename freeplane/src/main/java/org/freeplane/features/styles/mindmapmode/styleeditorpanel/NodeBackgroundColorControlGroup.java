@@ -71,8 +71,8 @@ public class NodeBackgroundColorControlGroup implements ControlGroup {
 
         @Override
         void adjustForStyle(NodeModel node) {
-            StylePropertyAdjuster.adjustPropertyControl(node, mSetNodeBackgroundColor);
-            StylePropertyAdjuster.adjustPropertyControl(node, mNodeBackgroundColor);
+            StylePropertyAdjuster.adjustPropertyControl(node, mSetNodeBackgroundColor, false);
+            StylePropertyAdjuster.adjustPropertyControl(node, mNodeBackgroundColor, false);
         }
 	}
 

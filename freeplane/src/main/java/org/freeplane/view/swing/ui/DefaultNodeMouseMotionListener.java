@@ -38,6 +38,7 @@ public class DefaultNodeMouseMotionListener implements IMouseListener {
 	 */
 	protected final DoubleClickTimer doubleClickTimer;
     private boolean popupMenuIsShown;
+    private boolean foldingHandledOnPress;
 
 	public DefaultNodeMouseMotionListener() {
 //		mc = modeController;
@@ -69,7 +70,7 @@ public class DefaultNodeMouseMotionListener implements IMouseListener {
 		final MapController mapController = mc.getMapController();
 		if(e.getButton() == MouseEvent.BUTTON1
 		        && Compat.isPlainEvent(e)
-		        && isInFoldingRegion(e)) {
+		        && (foldingHandledOnPress || isInFoldingRegion(e))) {
 		    return;
 		}
 
@@ -270,6 +271,7 @@ public class DefaultNodeMouseMotionListener implements IMouseListener {
 			mapView.select();
 		doubleClickTimer.cancel();
 		popupMenuIsShown = false;
+        foldingHandledOnPress = false;
 		if (Compat.isPopupTrigger(e)) {
 			showPopupMenu(e);
 		} else
@@ -281,6 +283,7 @@ public class DefaultNodeMouseMotionListener implements IMouseListener {
 				if (nodeView == null)
 					return;
 
+                foldingHandledOnPress = true;
 				final NodeModel node = nodeView.getNode();
 				if (nodeFolder.isPreviewUnfolded(node)) {
 					nodeFolder.makePreviewUnfoldingPermanent();

@@ -50,6 +50,7 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -156,20 +157,17 @@ public class MFileManager extends UrlManager implements IMapViewChangeListener {
 	private static final String BACKUP_FILE_NUMBER = "backup_file_number";
 	private static File singleBackupDirectory;
     private final MMapController mapController;
+    private final Consumer<Exception> onWriteFailure;
 	private File[] findFileRevisions(final File file, final File backupDir, final AlternativeFileMode mode) {
 		final String fileExtensionPattern = mode.fileExtension;
 		final Pattern pattern = Pattern
 		    .compile("^" + Pattern.quote(backupFileName(file)) + "\\.+\\d+\\." + fileExtensionPattern);
 		if (backupDir.exists()) {
-			final File[] fileList = backupDir.listFiles(new java.io.FileFilter() {
-				@Override
-				public boolean accept(final File f) {
-					final String name = f.getName();
-					return pattern.matcher(name).matches() && f.isFile()
-					// && (f.lastModified() > (file.lastModified() - DEBUG_OFFSET) || name.endsWith(BACKUP_EXTENSION))
-					        && (mode == AlternativeFileMode.ALL
-					                || f.lastModified() > (file.lastModified() - DEBUG_OFFSET));
-				}
+			final File[] fileList = backupDir.listFiles(fileEntry -> {
+				final String name = fileEntry.getName();
+				return pattern.matcher(name).matches() && fileEntry.isFile()
+				        && (mode == AlternativeFileMode.ALL
+				                || fileEntry.lastModified() > (file.lastModified() - DEBUG_OFFSET));
 			});
 			return fileList;
 		}
@@ -280,10 +278,15 @@ public class MFileManager extends UrlManager implements IMapViewChangeListener {
 		return backupFile(backupDir, file, backupFileNumber, mode);
 	}
 
-	public MFileManager(MMapController mapController) {
-		super(new File(getDefaultSaveDirFromPrefs()));
+    public MFileManager(MMapController mapController) {
+        this(mapController, failure -> LogUtils.severe("Error in MapModel.save(): ", failure));
+    }
+
+    MFileManager(MMapController mapController, Consumer<Exception> onWriteFailure) {
+        super(new File(getDefaultSaveDirFromPrefs()));
         this.mapController = mapController;
-	}
+        this.onWriteFailure = onWriteFailure;
+    }
 
 	private static String getDefaultSaveDirFromPrefs() {
 		String saveDirProperty = ResourceController.getResourceController().getProperty(DEFAULT_SAVE_DIR_PROPERTY);
@@ -795,7 +798,7 @@ public class MFileManager extends UrlManager implements IMapViewChangeListener {
 		File mapFile = map.getFile();
         if (mapFile == null || mapFile.getParentFile() == null) {
 			File defaultFile = new File(getFileNameProposal(map)
-			        + org.freeplane.features.url.UrlManager.FREEPLANE_FILE_EXTENSION);
+			        + UrlManager.FREEPLANE_FILE_EXTENSION);
 			chooser.setSelectedFile(defaultFile);
 		}
 		else {
@@ -809,9 +812,9 @@ public class MFileManager extends UrlManager implements IMapViewChangeListener {
 		}
 		File f = chooser.getSelectedFile();
 		final String ext = FileUtils.getExtension(f.getName());
-		if (!ext.equals(org.freeplane.features.url.UrlManager.FREEPLANE_FILE_EXTENSION_WITHOUT_DOT)) {
+		if (!ext.equals(UrlManager.FREEPLANE_FILE_EXTENSION_WITHOUT_DOT)) {
 			f = new File(f.getParent(), f.getName()
-			        + org.freeplane.features.url.UrlManager.FREEPLANE_FILE_EXTENSION);
+			        + UrlManager.FREEPLANE_FILE_EXTENSION);
 		}
 		if (f.exists()) {
 			final int overwriteMap = JOptionPane.showConfirmDialog(Controller.getCurrentController()
@@ -869,7 +872,7 @@ public class MFileManager extends UrlManager implements IMapViewChangeListener {
 			}
 		}
 		catch (final Exception e) {
-			LogUtils.severe("Error in MapModel.save(): ", e);
+			onWriteFailure.accept(e);
 		}
 		map.scheduleTimerForAutomaticSaving();
 		return false;

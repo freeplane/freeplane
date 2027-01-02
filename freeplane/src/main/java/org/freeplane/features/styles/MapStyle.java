@@ -608,6 +608,10 @@ public class MapStyle extends PersistentNodeHook implements IExtension, IMapLife
 	        });
 	}
 
+    public void copyStyleToAssociatedTemplate(MapModel map, IStyle styleKey) {
+        undoableCopyStyleToAssociatedExternalTemplate(map, styleKey);
+    }
+
     private void undoableCopyStyleToAssociatedExternalTemplate(MapModel map, IStyle styleKey){
         final TemplateManager templateManager = TemplateManager.INSTANCE;
         String templateLocationPropertyValue = getProperty(map, MapStyleModel.ASSOCIATED_TEMPLATE_LOCATION_PROPERTY);
@@ -616,7 +620,7 @@ public class MapStyle extends PersistentNodeHook implements IExtension, IMapLife
             MindMapPreviewWithOptions previewWithOptions = MindMapPreviewWithOptions.createFileOpenDialogAndOptions(
                     TextUtils.getText("select_associated_template"));
             JFileChooser fileChooser = previewWithOptions.getFileChooser();
-            final int returnVal = fileChooser.showOpenDialog(UITools.getCurrentFrame());
+            final int returnVal = previewWithOptions.showOpenDialog(UITools.getCurrentFrame());
             if (returnVal != JFileChooser.APPROVE_OPTION) {
                 return;
             }
@@ -1030,7 +1034,10 @@ public class MapStyle extends PersistentNodeHook implements IExtension, IMapLife
     }
 
     public void redefineStyle(final NodeModel node, boolean copyToExternalTemplate) {
-        final IStyle style = LogicalStyleController.getController().getFirstStyle(node);
+        redefineStyle(node, LogicalStyleController.getController().getFirstStyle(node), copyToExternalTemplate);
+    }
+
+    public void redefineStyle(final NodeModel node, final IStyle style, boolean copyToExternalTemplate) {
         MapModel map = node.getMap();
 		final MapStyleModel extension = MapStyleModel.getExtension(map);
         final NodeModel styleNode = extension.getStyleNode(style);
@@ -1038,7 +1045,8 @@ public class MapStyle extends PersistentNodeHook implements IExtension, IMapLife
             return;
         styleNode.getMap().putExtension(IUndoHandler.class, map.getExtension(IUndoHandler.class));
         Controller.getCurrentModeController().undoableCopyExtensions(LogicalStyleKeys.NODE_STYLE, node, styleNode);
-        Controller.getCurrentModeController().undoableRemoveExtensions(LogicalStyleKeys.NODE_STYLE, node, node);
+        if(style.equals(LogicalStyleController.getController().getFirstStyle(node)))
+            Controller.getCurrentModeController().undoableRemoveExtensions(LogicalStyleKeys.NODE_STYLE, node, node);
         LogicalStyleController.getController().refreshMapLaterUndoable(map);
         if(copyToExternalTemplate)
             undoableCopyStyleToAssociatedExternalTemplate(map, style);

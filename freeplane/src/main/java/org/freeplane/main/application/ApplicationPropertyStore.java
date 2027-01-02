@@ -139,6 +139,10 @@ class ApplicationPropertyStore {
 		securedForReadingPropertyKeys.add(key);
 	}
 
+	boolean isPropertyPersistedInSecretsFile(String key) {
+		return persistedInSecretsFilePropertyKeys.contains(key);
+	}
+
 	void persistPropertyInSecretsFile(String key) {
 		if (props.containsKey(key)) {
 			checkSecurityPermission();

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="284" viewBox="0 0 920 284" role="img" aria-labelledby="title description">
+<title id="title">Browse styles as node previews</title>
+<desc id="description">Choose a style   /   before applying it. Choose and apply styles from a grouped Styles tab. The feature is already available locally.</desc>
+<g font-family="Arial, Helvetica, sans-serif">
+<rect x="0" y="0" width="920" height="284" rx="0" fill="white" stroke="none" stroke-width="1"/>
+<rect x="14" y="10" width="892" height="46" rx="9" fill="#f1f5f9" stroke="none" stroke-width="1"/>
+<text x="460" y="40" text-anchor="middle" font-size="20" font-weight="700" fill="#16324b" xml:space="preserve">Choose a style   /   before applying it</text>
+<rect x="18" y="76" width="426" height="191" rx="10" fill="#fbfcfe" stroke="#cfdae4" stroke-width="1"/>
+<rect x="19" y="77" width="424" height="35" rx="8" fill="#e6f0fc" stroke="none" stroke-width="1"/>
+<text x="231" y="101" text-anchor="middle" font-size="18" font-weight="700" fill="#215684" xml:space="preserve">Earlier workflow</text>
+<text x="231" y="170" text-anchor="middle" font-size="18" font-weight="700" fill="#16324b" xml:space="preserve">Name → apply → inspect</text>
+<path d="M37 219 L425 219" fill="none" stroke="#d7e3ed" stroke-width="1" stroke-linecap="round"/>
+<text x="231" y="248" text-anchor="middle" font-size="16" font-weight="400" fill="#16324b" xml:space="preserve">Repeat to compare choices</text>
+<rect x="476" y="76" width="426" height="191" rx="10" fill="#fbfcfe" stroke="#cfdae4" stroke-width="1"/>
+<rect x="477" y="77" width="424" height="35" rx="8" fill="#e0f5ed" stroke="none" stroke-width="1"/>
+<text x="689" y="101" text-anchor="middle" font-size="18" font-weight="700" fill="#086451" xml:space="preserve">Styles tab   •   already local</text>
+<rect x="570" y="140" width="238" height="48" rx="21" fill="#fff1c8" stroke="#8c4d04" stroke-width="2"/>
+<text x="689" y="171" text-anchor="middle" font-size="19" font-weight="700" fill="#8c4d04" xml:space="preserve">Review</text>
+<path d="M495 219 L883 219" fill="none" stroke="#d7e3ed" stroke-width="1" stroke-linecap="round"/>
+<text x="689" y="248" text-anchor="middle" font-size="16" font-weight="400" fill="#16324b" xml:space="preserve">Preview → select style</text>
+</g></svg>

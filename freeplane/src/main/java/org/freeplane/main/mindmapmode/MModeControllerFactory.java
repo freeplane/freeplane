@@ -46,6 +46,7 @@ import org.freeplane.core.ui.SetAcceleratorOnNextClickAction;
 import org.freeplane.core.ui.commandtonode.NewNodeLinkedToMenuItemOnNextClickAction;
 import org.freeplane.core.ui.components.FButtonBar;
 import org.freeplane.core.ui.components.FreeplaneToolBar;
+import org.freeplane.core.ui.components.TabbedPanelSelectionMemory;
 import org.freeplane.core.ui.components.UITools;
 import org.freeplane.core.ui.components.resizer.CollapseableBoxBuilder;
 import org.freeplane.core.ui.components.resizer.JResizer.Direction;
@@ -116,6 +117,7 @@ import org.freeplane.features.styles.MapStyle;
 import org.freeplane.features.styles.mindmapmode.MLogicalStyleController;
 import org.freeplane.features.styles.mindmapmode.MUIFactory;
 import org.freeplane.features.styles.mindmapmode.ShowFormatPanelAction;
+import org.freeplane.features.styles.mindmapmode.stylespane.StylesPanel;
 import org.freeplane.features.styles.mindmapmode.styleeditorpanel.StyleEditorPanel;
 import org.freeplane.features.text.mindmapmode.MTextController;
 import org.freeplane.features.text.mindmapmode.SortNodes;
@@ -177,6 +179,14 @@ public class MModeControllerFactory {
 		final JTabbedPane tabs = UITools.getFreeplaneTabbedPanel();
 		tabs.addTab("", ResourceController.getResourceController().getIcon("/images/panelTabs/formatTab.svg?useAccentColor=true"),
 		        styleScrollPane, TextUtils.getText("format_panel"));
+		final StylesPanel stylesPanel = new StylesPanel(modeController);
+		final MMapController styleListenersController = (MMapController) modeController.getMapController();
+		styleListenersController.addNodeSelectionListener(stylesPanel);
+		styleListenersController.addUINodeChangeListener(stylesPanel);
+		styleListenersController.addUIMapChangeListener(stylesPanel);
+		modeController.getController().getMapViewManager().addMapSelectionListener(stylesPanel);
+		tabs.addTab("", ResourceController.getResourceController().getIcon("/images/panelTabs/stylesTab.svg?useAccentColor=true"),
+		        stylesPanel, TextUtils.getText("styles_panel"));
 		tabs.addTab("", ResourceController.getResourceController().getIcon("/images/panelTabs/attributeTab.svg?useAccentColor=true"),
 		        createAttributesPanel(), TextUtils.getText("attributes_and_tags"));
         HierarchicalIcons.install(modeController);
@@ -322,6 +332,10 @@ public class MModeControllerFactory {
 		userInputListenerFactory.addToolBar("/status", ViewController.BOTTOM, frameController
 		    .getStatusBar());
 		final JTabbedPane formattingPanel = UITools.getFreeplaneTabbedPanel();
+		final ResourceController panelResourceController = ResourceController.getResourceController();
+		TabbedPanelSelectionMemory.install(formattingPanel,
+		    () -> panelResourceController.getProperty("formatPanelSelectedTab", ""),
+		    tab -> panelResourceController.setProperty("formatPanelSelectedTab", tab));
 		Box resisableTabs = new CollapseableBoxBuilder("styleScrollPaneVisible").createBox(formattingPanel, Direction.RIGHT);
 		userInputListenerFactory.addToolBar("/format", ViewController.RIGHT, resisableTabs);
 		final JRootPane rootPane = ((RootPaneContainer)frameController.getMenuComponent()).getRootPane();

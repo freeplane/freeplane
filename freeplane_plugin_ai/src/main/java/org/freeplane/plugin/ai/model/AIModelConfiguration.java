@@ -93,8 +93,6 @@ public class AIModelConfiguration {
 
     private static AIModelSelection normalizeModelSelection(AIModelSelection modelSelection) {
         if (modelSelection == null
-            || modelSelection.getProviderName() == null
-            || modelSelection.getProviderName().trim().isEmpty()
             || modelSelection.getModelName() == null
             || modelSelection.getModelName().trim().isEmpty()) {
             return null;

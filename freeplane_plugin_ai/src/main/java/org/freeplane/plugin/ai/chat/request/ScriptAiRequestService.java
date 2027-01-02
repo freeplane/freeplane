@@ -217,7 +217,7 @@ public class ScriptAiRequestService implements AiRequestService {
         AiModelConfiguration.Builder builder = AiModelConfiguration.builder();
         if (modelConfiguration.getModelSelection() != null) {
             org.freeplane.plugin.ai.model.AIModelSelection selection = modelConfiguration.getModelSelection();
-            builder.modelSelection(AiModelSelection.explicit(selection.getProviderName(), selection.getModelName()));
+            builder.modelSelection(AiModelSelection.explicit(selection.getConfigurationId().toString(), selection.getModelName()));
         }
         builder.thinkingEffort(modelConfiguration.getThinkingEffort());
         builder.temperature(modelConfiguration.getTemperature());

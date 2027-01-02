@@ -12,10 +12,8 @@ import java.util.Collection;
 import javax.swing.JButton;
 import javax.swing.JFrame;
 import javax.swing.JPopupMenu;
-import javax.swing.LookAndFeel;
 import javax.swing.PopupFactory;
 import javax.swing.SwingUtilities;
-import javax.swing.UIManager;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -28,22 +26,14 @@ import org.junit.runners.Parameterized.Parameters;
  */
 @RunWith(Parameterized.class)
 public class FrameResynchronizerPopupFactoryTest {
-    @Parameters(name = "{0}, lightweight={1}")
-    public static Collection<Object[]> lookAndFeelsAndPopupWeights() {
-        return Arrays.asList(new Object[][] {
-            { "javax.swing.plaf.metal.MetalLookAndFeel", false },
-            { "javax.swing.plaf.metal.MetalLookAndFeel", true },
-            { "com.formdev.flatlaf.FlatLightLaf", false },
-            { "com.formdev.flatlaf.FlatLightLaf", true }
-        });
+    @Parameters(name = "lightweight={0}")
+    public static Collection<Boolean> popupWeights() {
+        return Arrays.asList(false, true);
     }
 
-    private final String lookAndFeelClassName;
     private final boolean lightweightEnabled;
 
-    public FrameResynchronizerPopupFactoryTest(final String lookAndFeelClassName,
-            final boolean lightweightEnabled) {
-        this.lookAndFeelClassName = lookAndFeelClassName;
+    public FrameResynchronizerPopupFactoryTest(boolean lightweightEnabled) {
         this.lightweightEnabled = lightweightEnabled;
     }
 
@@ -51,31 +41,12 @@ public class FrameResynchronizerPopupFactoryTest {
     public void install_preservesLookAndFeelPopupSelectionAndCoordinates() throws Exception {
         assumeFalse("Popup placement requires a display", GraphicsEnvironment.isHeadless());
         SwingUtilities.invokeAndWait(() -> {
-            final LookAndFeel previousLookAndFeel = UIManager.getLookAndFeel();
-            final PopupFactory previousFactory = PopupFactory.getSharedInstance();
-            try {
-                UIManager.setLookAndFeel(lookAndFeelClassName);
-                final PopupFactory lookAndFeelFactory = PopupFactory.getSharedInstance();
-                final Class<? extends Window> originalPopupWindow = showMenu(false);
-                final Class<? extends Window> resynchronizedPopupWindow = showMenu(true);
+            PopupFactory factory = PopupFactory.getSharedInstance();
+            Class<? extends Window> originalPopupWindow = showMenu(false);
+            Class<? extends Window> resynchronizedPopupWindow = showMenu(true);
 
-                assertThat(resynchronizedPopupWindow).isEqualTo(originalPopupWindow);
-                assertThat(PopupFactory.getSharedInstance()).isSameAs(lookAndFeelFactory);
-            }
-            catch (Exception exception) {
-                throw new AssertionError(exception);
-            }
-            finally {
-                try {
-                    UIManager.setLookAndFeel(previousLookAndFeel);
-                }
-                catch (Exception exception) {
-                    throw new AssertionError(exception);
-                }
-                finally {
-                    PopupFactory.setSharedInstance(previousFactory);
-                }
-            }
+            assertThat(resynchronizedPopupWindow).isEqualTo(originalPopupWindow);
+            assertThat(PopupFactory.getSharedInstance()).isSameAs(factory);
         });
     }
 

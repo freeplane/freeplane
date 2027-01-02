@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="284" viewBox="0 0 920 284" role="img" aria-labelledby="title description">
+<title id="title">Show shortcuts in toolbar dropdowns</title>
+<desc id="description">Toolbar dropdown   /   same action and binding. Discover current key bindings directly in the dropdown instead of looking in the main menu.</desc>
+<g font-family="Arial, Helvetica, sans-serif">
+<rect x="0" y="0" width="920" height="284" rx="0" fill="white" stroke="none" stroke-width="1"/>
+<rect x="14" y="10" width="892" height="46" rx="9" fill="#f1f5f9" stroke="none" stroke-width="1"/>
+<text x="460" y="40" text-anchor="middle" font-size="20" font-weight="700" fill="#16324b" xml:space="preserve">Toolbar dropdown   /   same action and binding</text>
+<rect x="18" y="76" width="426" height="191" rx="10" fill="#fbfcfe" stroke="#cfdae4" stroke-width="1"/>
+<rect x="19" y="77" width="424" height="35" rx="8" fill="#e6f0fc" stroke="none" stroke-width="1"/>
+<text x="231" y="101" text-anchor="middle" font-size="18" font-weight="700" fill="#215684" xml:space="preserve">Without accelerator labels</text>
+<rect x="63" y="132" width="336" height="64" rx="2" fill="white" stroke="#aac1d2" stroke-width="1"/>
+<text x="77" y="170" text-anchor="start" font-size="17" font-weight="400" fill="#16324b" xml:space="preserve">Screen capture</text>
+<path d="M37 219 L425 219" fill="none" stroke="#d7e3ed" stroke-width="1" stroke-linecap="round"/>
+<text x="231" y="248" text-anchor="middle" font-size="16" font-weight="400" fill="#16324b" xml:space="preserve">Shortcut not displayed</text>
+<rect x="476" y="76" width="426" height="191" rx="10" fill="#fbfcfe" stroke="#cfdae4" stroke-width="1"/>
+<rect x="477" y="77" width="424" height="35" rx="8" fill="#e0f5ed" stroke="none" stroke-width="1"/>
+<text x="689" y="101" text-anchor="middle" font-size="18" font-weight="700" fill="#086451" xml:space="preserve">With accelerator labels</text>
+<rect x="521" y="132" width="336" height="64" rx="2" fill="white" stroke="#aac1d2" stroke-width="1"/>
+<text x="535" y="170" text-anchor="start" font-size="17" font-weight="400" fill="#16324b" xml:space="preserve">Screen capture</text>
+<text x="842" y="170" text-anchor="end" font-size="16" font-weight="700" fill="#086451" xml:space="preserve">Ctrl+Shift+I</text>
+<path d="M495 219 L883 219" fill="none" stroke="#d7e3ed" stroke-width="1" stroke-linecap="round"/>
+<text x="689" y="248" text-anchor="middle" font-size="16" font-weight="400" fill="#16324b" xml:space="preserve">Resolved when the popup opens</text>
+</g></svg>

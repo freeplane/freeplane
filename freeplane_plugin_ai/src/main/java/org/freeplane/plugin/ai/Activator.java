@@ -42,6 +42,7 @@ import org.freeplane.plugin.ai.maps.AvailableMaps;
 import org.freeplane.plugin.ai.maps.ControllerMapModelProvider;
 import org.freeplane.plugin.ai.mcpserver.ModelContextProtocolAiCodeHostService;
 import org.freeplane.plugin.ai.model.AIModelListPreferenceMigration;
+import org.freeplane.plugin.ai.model.AIProviderConfiguration;
 import org.freeplane.plugin.ai.mcpserver.ModelContextProtocolServer;
 import org.freeplane.plugin.ai.prompt.AiPromptActionRegistry;
 import org.freeplane.plugin.ai.prompt.AiPromptMenuInstaller;
@@ -58,12 +59,6 @@ public class Activator implements BundleActivator {
 
     private static final String PREFERENCES_RESOURCE = "preferences.xml";
     private static final String SYSTEM_MESSAGE_PROPERTY = MessageBuilder.SYSTEM_MESSAGE_PROPERTY;
-    private static final String OPENAI_KEY_PROPERTY = "ai_openai_key";
-    private static final String OPENROUTER_KEY_PROPERTY = "ai_openrouter_key";
-    private static final String REQUESTY_KEY_PROPERTY = "ai_requesty_key";
-    private static final String CUSTOM_KEY_PROPERTY = "ai_custom_key";
-    private static final String GEMINI_KEY_PROPERTY = "ai_gemini_key";
-    private static final String OLLAMA_API_KEY_PROPERTY = "ai_ollama_api_key";
     private static final String MCP_TOKEN_PROPERTY = "ai_mcp_token";
     private ModelContextProtocolServer modelContextProtocolServer;
     private AIChatPanel aiChatPanel;
@@ -118,6 +113,7 @@ public class Activator implements BundleActivator {
                     final Controller controller = Controller.getCurrentController();
                     MModeController modeController = (MModeController) controller.getModeController();
                     modeController.getOptionPanelBuilder().load(preferences);
+                    AIProviderConfigurationControl.register(modeController.getOptionPanelBuilder());
                 }
 
                 private void addPluginDefaults() {
@@ -137,18 +133,9 @@ public class Activator implements BundleActivator {
                         else
                             resourceController.securePropertyForReadingAndModification(key);
                         });
-                    markSecretsForSeparatePersistence(resourceController);
-                    setSystemMessageDefault(resourceController);
-                }
-
-                private void markSecretsForSeparatePersistence(ResourceController resourceController) {
-                    resourceController.persistPropertyInSecretsFile(OPENAI_KEY_PROPERTY);
-                    resourceController.persistPropertyInSecretsFile(OPENROUTER_KEY_PROPERTY);
-                    resourceController.persistPropertyInSecretsFile(REQUESTY_KEY_PROPERTY);
-                    resourceController.persistPropertyInSecretsFile(CUSTOM_KEY_PROPERTY);
-                    resourceController.persistPropertyInSecretsFile(GEMINI_KEY_PROPERTY);
-                    resourceController.persistPropertyInSecretsFile(OLLAMA_API_KEY_PROPERTY);
                     resourceController.persistPropertyInSecretsFile(MCP_TOKEN_PROPERTY);
+                    new AIProviderConfiguration(resourceController).migrate();
+                    setSystemMessageDefault(resourceController);
                 }
 
                 private void setSystemMessageDefault(ResourceController resourceController) {

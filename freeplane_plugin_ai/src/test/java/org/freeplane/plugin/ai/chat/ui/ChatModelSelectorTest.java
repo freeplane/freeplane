@@ -1,5 +1,7 @@
 package org.freeplane.plugin.ai.chat.ui;
 
+import static org.freeplane.plugin.ai.model.ProviderTestAccounts.accountId;
+
 import java.awt.Component;
 import java.awt.Dimension;
 import java.util.Arrays;
@@ -27,15 +29,16 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 public class ChatModelSelectorTest {
     @Test
-    public void renderer_showsTextAfterFirstSlash_forSelectedValue() {
+    public void rendererShowsConfigurationAndModelForSelectedValue() {
         ChatModelSelector uut = newController();
         JComboBox<AIModelDescriptor> selector = uut.getModelSelectionComboBox();
         AIModelDescriptor descriptor = new AIModelDescriptor(
-            "openrouter",
+            accountId("openrouter"),
             "openai/gpt-4.1-mini",
             "OpenRouter: openai/gpt-4.1-mini",
             false
@@ -43,20 +46,20 @@ public class ChatModelSelectorTest {
 
         JLabel label = renderLabel(selector, descriptor, -1);
 
-        assertThat(label.getText()).isEqualTo("gpt-4.1-mini");
+        assertThat(label.getText()).isEqualTo("OpenRouter: openai/gpt-4.1-mini");
     }
 
     @Test
-    public void selectedModelDisplay_remainsShortened() {
+    public void selectedModelDisplayIncludesTheConfiguration() {
         AIProviderConfiguration configuration = mock(AIProviderConfiguration.class);
         when(configuration.hasConfiguredProvider()).thenReturn(true);
         when(configuration.getStoredSelectedModelValue())
-            .thenReturn("openrouter|openai/gpt-4.1-mini");
+            .thenReturn(accountId("openrouter") + "|openai/gpt-4.1-mini");
         when(configuration.getSelectedModelValue())
-            .thenReturn("openrouter|openai/gpt-4.1-mini");
+            .thenReturn(accountId("openrouter") + "|openai/gpt-4.1-mini");
         ChatModelSelector uut = newSelector(configuration, mock(AIModelCatalog.class));
         AIModelDescriptor descriptor = new AIModelDescriptor(
-            "openrouter",
+            accountId("openrouter"),
             "openai/gpt-4.1-mini",
             "OpenRouter: openai/gpt-4.1-mini",
             false
@@ -66,24 +69,68 @@ public class ChatModelSelectorTest {
 
         JTextField editor = (JTextField) uut.getModelSelectionComboBox()
             .getEditor().getEditorComponent();
-        assertThat(editor.getText()).isEqualTo("gpt-4.1-mini");
+        assertThat(editor.getText()).isEqualTo("OpenRouter: openai/gpt-4.1-mini");
         assertThat(uut.getModelSelectionComboBox().getItemAt(0).getDisplayName())
             .isEqualTo("OpenRouter: openai/gpt-4.1-mini");
     }
 
     @Test
+    public void hidingProviderNameKeepsTheCompleteSelectedModelId() throws Exception {
+        String model = "openai/gpt-4.1-mini:free";
+        AIModelDescriptor first = new AIModelDescriptor(accountId("first"), model, "First: " + model + " (free)", true);
+        AIModelDescriptor second = new AIModelDescriptor(accountId("second"), model, "Second: " + model + " (free)", true);
+        AIProviderConfiguration configuration = mock(AIProviderConfiguration.class);
+        when(configuration.hasConfiguredProvider()).thenReturn(true);
+        when(configuration.getSelectedModelValue()).thenReturn(first.getSelectionValue());
+        when(configuration.getStoredSelectedModelValue()).thenReturn(first.getSelectionValue());
+        AIModelCatalog catalog = mock(AIModelCatalog.class);
+        ChatModelSelector uut = newSelector(configuration, catalog);
+        @SuppressWarnings("unchecked")
+        Consumer<AIModelDescriptor> listener = mock(Consumer.class);
+        SwingUtilities.invokeAndWait(() -> {
+            uut.applyModelSelectionList(Arrays.asList(first, second));
+            uut.setModelSelectionChangeListener(listener);
+            uut.setExplicitUserModelSelectionChangeListener(listener);
+            JComboBox<AIModelDescriptor> combo = uut.getModelSelectionComboBox();
+            assertThat(combo.getEditor().getItem()).isEqualTo(first.getDisplayName());
+            assertThat(renderLabel(combo, first, 0).getText()).isEqualTo(first.getDisplayName());
+
+            when(configuration.showsProviderNameInModelSelector()).thenReturn(false);
+            uut.refreshModelDisplay();
+
+            assertThat(combo.getEditor().getItem()).isEqualTo(model + " (free)");
+            assertThat(combo.getSelectedItem()).isSameAs(first);
+            assertThat(combo.getItemCount()).isEqualTo(2);
+            assertThat(renderLabel(combo, combo.getItemAt(0), 0).getText()).isEqualTo(model + " (free)");
+            assertThat(renderLabel(combo, combo.getItemAt(1), 1).getText()).isEqualTo(model + " (free)");
+            verifyNoInteractions(listener, catalog);
+            verify(configuration, never()).setSelectedModelValue(org.mockito.ArgumentMatchers.anyString());
+
+            combo.setSelectedIndex(1);
+            verify(configuration).setSelectedModelValue(second.getSelectionValue());
+            org.mockito.Mockito.clearInvocations(listener);
+            when(configuration.showsProviderNameInModelSelector()).thenReturn(true);
+            uut.refreshModelDisplay();
+
+            assertThat(combo.getSelectedItem()).isSameAs(second);
+            assertThat(combo.getEditor().getItem()).isEqualTo(second.getDisplayName());
+            assertThat(renderLabel(combo, second, 1).getText()).isEqualTo(second.getDisplayName());
+            verifyNoInteractions(listener, catalog);
+        });
+    }
+
+    @Test
     public void hasAvailableSelectedModel_rejectsUnavailableSelection() {
         AIProviderConfiguration configuration = mock(AIProviderConfiguration.class);
-        when(configuration.getStoredSelectedModelValue()).thenReturn("openrouter|missing/model");
-        when(configuration.getSelectedModelValue()).thenReturn("openrouter|missing/model");
+        when(configuration.getStoredSelectedModelValue()).thenReturn(accountId("openrouter") + "|missing/model");
+        when(configuration.getSelectedModelValue()).thenReturn(accountId("openrouter") + "|missing/model");
         ChatModelSelector uut = newSelector(configuration, mock(AIModelCatalog.class));
 
         try (MockedStatic<TextUtils> textUtils = mockStatic(TextUtils.class)) {
             textUtils.when(() -> TextUtils.format(
                 "ai_unavailable_format",
-                "OpenRouter: missing/model"
-            )).thenReturn("OpenRouter: missing/model unavailable");
-            textUtils.when(() -> TextUtils.getText("ai_unknown_model")).thenReturn("unknown");
+                "missing/model"
+            )).thenReturn("missing/model unavailable");
 
             uut.applyModelSelectionList(Collections.emptyList());
 
@@ -95,12 +142,12 @@ public class ChatModelSelectorTest {
     public void hasAvailableSelectedModel_acceptsCatalogSelection() {
         AIProviderConfiguration configuration = mock(AIProviderConfiguration.class);
         when(configuration.getStoredSelectedModelValue())
-            .thenReturn("openrouter|openai/gpt-4.1-mini");
+            .thenReturn(accountId("openrouter") + "|openai/gpt-4.1-mini");
         when(configuration.getSelectedModelValue())
-            .thenReturn("openrouter|openai/gpt-4.1-mini");
+            .thenReturn(accountId("openrouter") + "|openai/gpt-4.1-mini");
         ChatModelSelector uut = newSelector(configuration, mock(AIModelCatalog.class));
         AIModelDescriptor descriptor = new AIModelDescriptor(
-            "openrouter",
+            accountId("openrouter"),
             "openai/gpt-4.1-mini",
             "OpenRouter: openai/gpt-4.1-mini",
             false
@@ -114,18 +161,18 @@ public class ChatModelSelectorTest {
     @Test
     public void hasAvailableModelSelection_resolvesCurrentAndExplicitValuesAgainstCatalog() {
         AIProviderConfiguration configuration = mock(AIProviderConfiguration.class);
-        when(configuration.getStoredSelectedModelValue()).thenReturn("gemini|gemini-2.5-flash");
-        when(configuration.getSelectedModelValue()).thenReturn("gemini|gemini-2.5-flash");
+        when(configuration.getStoredSelectedModelValue()).thenReturn(accountId("gemini") + "|gemini-2.5-flash");
+        when(configuration.getSelectedModelValue()).thenReturn(accountId("gemini") + "|gemini-2.5-flash");
         ChatModelSelector uut = newSelector(configuration, mock(AIModelCatalog.class));
         AIModelDescriptor gemini = new AIModelDescriptor(
-            "gemini", "gemini-2.5-flash", "Gemini: gemini-2.5-flash", false);
+            accountId("gemini"), "gemini-2.5-flash", "Gemini: gemini-2.5-flash", false);
         AIModelDescriptor openRouter = new AIModelDescriptor(
-            "openrouter", "openai/gpt-4.1-mini", "OpenRouter: openai/gpt-4.1-mini", false);
+            accountId("openrouter"), "openai/gpt-4.1-mini", "OpenRouter: openai/gpt-4.1-mini", false);
         uut.applyModelSelectionList(Arrays.asList(gemini, openRouter));
 
         assertThat(uut.hasAvailableModelSelection(null)).isTrue();
         assertThat(uut.hasAvailableModelSelection(openRouter.getSelectionValue())).isTrue();
-        assertThat(uut.hasAvailableModelSelection("openrouter|missing/model")).isFalse();
+        assertThat(uut.hasAvailableModelSelection(accountId("openrouter") + "|missing/model")).isFalse();
     }
 
     @Test
@@ -133,7 +180,7 @@ public class ChatModelSelectorTest {
         ChatModelSelector uut = newController();
         JComboBox<AIModelDescriptor> selector = uut.getModelSelectionComboBox();
         AIModelDescriptor descriptor = new AIModelDescriptor(
-            "openrouter",
+            accountId("openrouter"),
             "openai/gpt-4.1-mini",
             "OpenRouter: openai/gpt-4.1-mini",
             false
@@ -145,11 +192,11 @@ public class ChatModelSelectorTest {
     }
 
     @Test
-    public void renderer_usesDisplayNameForPreferredSize_whenSelectedValueIsShortened() {
+    public void rendererUsesDisplayNameForPreferredSize() {
         ChatModelSelector uut = newController();
         JComboBox<AIModelDescriptor> selector = uut.getModelSelectionComboBox();
         AIModelDescriptor descriptor = new AIModelDescriptor(
-            "openrouter",
+            accountId("openrouter"),
             "openai/gpt-4.1-mini",
             "OpenRouter: openai/gpt-4.1-mini",
             false
@@ -161,7 +208,7 @@ public class ChatModelSelectorTest {
         JLabel dropdownLabel = renderLabel(selector, descriptor, 0);
         Dimension dropdownPreferredSize = dropdownLabel.getPreferredSize();
 
-        assertThat(selectedText).isEqualTo("gpt-4.1-mini");
+        assertThat(selectedText).isEqualTo("OpenRouter: openai/gpt-4.1-mini");
         assertThat(selectedPreferredSize.width).isGreaterThanOrEqualTo(dropdownPreferredSize.width);
     }
 
@@ -181,24 +228,23 @@ public class ChatModelSelectorTest {
     }
 
     @Test
-    public void renderer_showsUnknown_forSelectedUnavailableValueAndFullNameInDropdown() {
+    public void rendererShowsUnavailableModelInSelectionAndDropdown() {
         ChatModelSelector uut = newController();
         JComboBox<AIModelDescriptor> selector = uut.getModelSelectionComboBox();
         try (MockedStatic<TextUtils> textUtils = mockStatic(TextUtils.class)) {
             textUtils.when(() -> TextUtils.format(
                 "ai_unavailable_format",
-                "OpenRouter: openai/gpt-4.1-mini"
-            )).thenReturn("OpenRouter: openai/gpt-4.1-mini unavailable");
-            textUtils.when(() -> TextUtils.getText("ai_unknown_model")).thenReturn("unknown");
+                "openai/gpt-4.1-mini"
+            )).thenReturn("openai/gpt-4.1-mini unavailable");
             AIModelDescriptor descriptor = AIModelDescriptor.unavailable(
-                "openrouter", "openai/gpt-4.1-mini");
+                accountId("openrouter"), "openai/gpt-4.1-mini");
 
             String selectedValue = renderLabel(selector, descriptor, -1).getText();
             String dropdownValue = renderLabel(selector, descriptor, 0).getText();
 
-            assertThat(selectedValue).isEqualTo("unknown");
+            assertThat(selectedValue).isEqualTo("openai/gpt-4.1-mini unavailable");
             assertThat(dropdownValue)
-                .isEqualTo("OpenRouter: openai/gpt-4.1-mini unavailable");
+                .isEqualTo("openai/gpt-4.1-mini unavailable");
         }
     }
 
@@ -214,19 +260,18 @@ public class ChatModelSelectorTest {
     @Test
     public void applyModelSelectionList_keepsUnavailableStoredSelectionSelected() {
         AIProviderConfiguration configuration = mock(AIProviderConfiguration.class);
-        when(configuration.getStoredSelectedModelValue()).thenReturn("openrouter|openai/gpt-4.1-mini");
-        when(configuration.getSelectedModelValue()).thenReturn("openrouter|openai/gpt-4.1-mini");
+        when(configuration.getStoredSelectedModelValue()).thenReturn(accountId("openrouter") + "|openai/gpt-4.1-mini");
+        when(configuration.getSelectedModelValue()).thenReturn(accountId("openrouter") + "|openai/gpt-4.1-mini");
         ChatModelSelector uut = newSelector(configuration, mock(AIModelCatalog.class));
 
         try (MockedStatic<TextUtils> textUtils = mockStatic(TextUtils.class)) {
             textUtils.when(() -> TextUtils.format(
                 "ai_unavailable_format",
-                "OpenRouter: openai/gpt-4.1-mini"
-            )).thenReturn("OpenRouter: openai/gpt-4.1-mini unavailable");
-            textUtils.when(() -> TextUtils.getText("ai_unknown_model")).thenReturn("unknown");
+                "openai/gpt-4.1-mini"
+            )).thenReturn("openai/gpt-4.1-mini unavailable");
 
             uut.applyModelSelectionList(Collections.singletonList(new AIModelDescriptor(
-                "gemini",
+                accountId("gemini"),
                 "gemini-2.5-flash",
                 "Gemini: gemini-2.5-flash",
                 false
@@ -235,7 +280,7 @@ public class ChatModelSelectorTest {
 
         AIModelDescriptor selectedItem = (AIModelDescriptor) uut.getModelSelectionComboBox().getSelectedItem();
         assertThat(selectedItem).isNotNull();
-        assertThat(selectedItem.getSelectionValue()).isEqualTo("openrouter|openai/gpt-4.1-mini");
+        assertThat(selectedItem.getSelectionValue()).isEqualTo(accountId("openrouter") + "|openai/gpt-4.1-mini");
         assertThat(selectedItem.isUnavailable()).isTrue();
         verify(configuration, never()).setSelectedModelValue("");
     }
@@ -244,35 +289,34 @@ public class ChatModelSelectorTest {
     public void applyModelSelectionList_persistsLegacySelectionWhenUnavailable() {
         AIProviderConfiguration configuration = mock(AIProviderConfiguration.class);
         when(configuration.getStoredSelectedModelValue()).thenReturn(null);
-        when(configuration.getSelectedModelValue()).thenReturn("openrouter|openai/gpt-4.1-mini");
+        when(configuration.getSelectedModelValue()).thenReturn(accountId("openrouter") + "|openai/gpt-4.1-mini");
         ChatModelSelector uut = newSelector(configuration, mock(AIModelCatalog.class));
 
         try (MockedStatic<TextUtils> textUtils = mockStatic(TextUtils.class)) {
             textUtils.when(() -> TextUtils.format(
                 "ai_unavailable_format",
-                "OpenRouter: openai/gpt-4.1-mini"
-            )).thenReturn("OpenRouter: openai/gpt-4.1-mini unavailable");
-            textUtils.when(() -> TextUtils.getText("ai_unknown_model")).thenReturn("unknown");
+                "openai/gpt-4.1-mini"
+            )).thenReturn("openai/gpt-4.1-mini unavailable");
 
             uut.applyModelSelectionList(Collections.singletonList(new AIModelDescriptor(
-                "gemini",
+                accountId("gemini"),
                 "gemini-2.5-flash",
                 "Gemini: gemini-2.5-flash",
                 false
             )));
         }
 
-        verify(configuration).setSelectedModelValue("openrouter|openai/gpt-4.1-mini");
+        verify(configuration).setSelectedModelValue(accountId("openrouter") + "|openai/gpt-4.1-mini");
     }
 
     @Test
     public void selectionChange_fromUnavailableToAvailable_persistsNewSelectionValue() {
         AIProviderConfiguration configuration = mock(AIProviderConfiguration.class);
-        when(configuration.getStoredSelectedModelValue()).thenReturn("openrouter|openai/gpt-4.1-mini");
-        when(configuration.getSelectedModelValue()).thenReturn("openrouter|openai/gpt-4.1-mini");
+        when(configuration.getStoredSelectedModelValue()).thenReturn(accountId("openrouter") + "|openai/gpt-4.1-mini");
+        when(configuration.getSelectedModelValue()).thenReturn(accountId("openrouter") + "|openai/gpt-4.1-mini");
         ChatModelSelector uut = newSelector(configuration, mock(AIModelCatalog.class));
         AIModelDescriptor availableDescriptor = new AIModelDescriptor(
-            "gemini",
+            accountId("gemini"),
             "gemini-2.5-flash",
             "Gemini: gemini-2.5-flash",
             false
@@ -281,49 +325,48 @@ public class ChatModelSelectorTest {
         try (MockedStatic<TextUtils> textUtils = mockStatic(TextUtils.class)) {
             textUtils.when(() -> TextUtils.format(
                 "ai_unavailable_format",
-                "OpenRouter: openai/gpt-4.1-mini"
-            )).thenReturn("OpenRouter: openai/gpt-4.1-mini unavailable");
-            textUtils.when(() -> TextUtils.getText("ai_unknown_model")).thenReturn("unknown");
+                "openai/gpt-4.1-mini"
+            )).thenReturn("openai/gpt-4.1-mini unavailable");
 
             uut.applyModelSelectionList(Collections.singletonList(availableDescriptor));
         }
         uut.getModelSelectionComboBox().setSelectedItem(availableDescriptor);
 
-        verify(configuration, atLeastOnce()).setSelectedModelValue("gemini|gemini-2.5-flash");
+        verify(configuration, atLeastOnce()).setSelectedModelValue(accountId("gemini") + "|gemini-2.5-flash");
     }
 
     @Test
     public void setDisplayedSelectionValueOverride_showsOverrideWithoutPersistingConfiguration() {
         AIProviderConfiguration configuration = mock(AIProviderConfiguration.class);
-        when(configuration.getStoredSelectedModelValue()).thenReturn("gemini|gemini-2.5-flash");
-        when(configuration.getSelectedModelValue()).thenReturn("gemini|gemini-2.5-flash");
+        when(configuration.getStoredSelectedModelValue()).thenReturn(accountId("gemini") + "|gemini-2.5-flash");
+        when(configuration.getSelectedModelValue()).thenReturn(accountId("gemini") + "|gemini-2.5-flash");
         ChatModelSelector uut = newSelector(configuration, mock(AIModelCatalog.class));
         AIModelDescriptor geminiDescriptor = new AIModelDescriptor(
-            "gemini",
+            accountId("gemini"),
             "gemini-2.5-flash",
             "Gemini: gemini-2.5-flash",
             false
         );
         AIModelDescriptor openRouterDescriptor = new AIModelDescriptor(
-            "openrouter",
+            accountId("openrouter"),
             "openai/gpt-4.1-mini",
             "OpenRouter: openai/gpt-4.1-mini",
             false
         );
 
         uut.applyModelSelectionList(java.util.Arrays.asList(geminiDescriptor, openRouterDescriptor));
-        uut.setDisplayedSelectionValueOverride("openrouter|openai/gpt-4.1-mini");
+        uut.setDisplayedSelectionValueOverride(accountId("openrouter") + "|openai/gpt-4.1-mini");
 
         AIModelDescriptor selectedItem = (AIModelDescriptor) uut.getModelSelectionComboBox().getSelectedItem();
         assertThat(selectedItem).isEqualTo(openRouterDescriptor);
-        verify(configuration, never()).setSelectedModelValue("openrouter|openai/gpt-4.1-mini");
+        verify(configuration, never()).setSelectedModelValue(accountId("openrouter") + "|openai/gpt-4.1-mini");
     }
 
     @Test
     public void selectionChange_withDisplayedSelectionOverride_notifiesExplicitUserListener() {
         AIProviderConfiguration configuration = mock(AIProviderConfiguration.class);
-        when(configuration.getStoredSelectedModelValue()).thenReturn("gemini|gemini-2.5-flash");
-        when(configuration.getSelectedModelValue()).thenReturn("gemini|gemini-2.5-flash");
+        when(configuration.getStoredSelectedModelValue()).thenReturn(accountId("gemini") + "|gemini-2.5-flash");
+        when(configuration.getSelectedModelValue()).thenReturn(accountId("gemini") + "|gemini-2.5-flash");
         AIModelCatalog modelCatalog = mock(AIModelCatalog.class);
         ChatModelSelector uut = newSelector(configuration, modelCatalog);
         @SuppressWarnings("unchecked")
@@ -331,23 +374,23 @@ public class ChatModelSelectorTest {
         uut.setExplicitUserModelSelectionChangeListener(listener);
         JComboBox<AIModelDescriptor> selector = uut.getModelSelectionComboBox();
         AIModelDescriptor geminiDescriptor = new AIModelDescriptor(
-            "gemini",
+            accountId("gemini"),
             "gemini-2.5-flash",
             "Gemini: gemini-2.5-flash",
             false
         );
         AIModelDescriptor openRouterDescriptor = new AIModelDescriptor(
-            "openrouter",
+            accountId("openrouter"),
             "openai/gpt-4.1-mini",
             "OpenRouter: openai/gpt-4.1-mini",
             false
         );
 
         uut.applyModelSelectionList(java.util.Arrays.asList(geminiDescriptor, openRouterDescriptor));
-        uut.setDisplayedSelectionValueOverride("openrouter|openai/gpt-4.1-mini");
+        uut.setDisplayedSelectionValueOverride(accountId("openrouter") + "|openai/gpt-4.1-mini");
         selector.setSelectedItem(geminiDescriptor);
 
-        verify(configuration, atLeastOnce()).setSelectedModelValue("gemini|gemini-2.5-flash");
+        verify(configuration, atLeastOnce()).setSelectedModelValue(accountId("gemini") + "|gemini-2.5-flash");
         verify(listener).accept(geminiDescriptor);
     }
 
@@ -355,8 +398,8 @@ public class ChatModelSelectorTest {
     public void filteredSelection_persistsModelAndRetainsSessionOverrideContract() throws Exception {
         AIProviderConfiguration configuration = mock(AIProviderConfiguration.class);
         when(configuration.hasConfiguredProvider()).thenReturn(true);
-        when(configuration.getStoredSelectedModelValue()).thenReturn("gemini|gemini-2.5-flash");
-        when(configuration.getSelectedModelValue()).thenReturn("gemini|gemini-2.5-flash");
+        when(configuration.getStoredSelectedModelValue()).thenReturn(accountId("gemini") + "|gemini-2.5-flash");
+        when(configuration.getSelectedModelValue()).thenReturn(accountId("gemini") + "|gemini-2.5-flash");
         AIModelFilterState filterState = new AIModelFilterState();
         filterState.setFilterText("gpt");
         ChatModelSelector uut = newSelector(
@@ -368,9 +411,9 @@ public class ChatModelSelectorTest {
         uut.setModelSelectionChangeListener(normalListener);
         uut.setExplicitUserModelSelectionChangeListener(explicitListener);
         AIModelDescriptor geminiDescriptor = new AIModelDescriptor(
-            "gemini", "gemini-2.5-flash", "Gemini: gemini-2.5-flash", false);
+            accountId("gemini"), "gemini-2.5-flash", "Gemini: gemini-2.5-flash", false);
         AIModelDescriptor openRouterDescriptor = new AIModelDescriptor(
-            "openrouter", "openai/gpt-4.1-mini", "OpenRouter: openai/gpt-4.1-mini", false);
+            accountId("openrouter"), "openai/gpt-4.1-mini", "OpenRouter: openai/gpt-4.1-mini", false);
         uut.applyModelSelectionList(Arrays.asList(geminiDescriptor, openRouterDescriptor));
         JComboBox<AIModelDescriptor> comboBox = uut.getModelSelectionComboBox();
         SwingUtilities.invokeAndWait(() -> {
@@ -381,7 +424,7 @@ public class ChatModelSelectorTest {
             comboBox.setSelectedItem(openRouterDescriptor);
         });
 
-        verify(configuration).setSelectedModelValue("openrouter|openai/gpt-4.1-mini");
+        verify(configuration).setSelectedModelValue(accountId("openrouter") + "|openai/gpt-4.1-mini");
         verify(normalListener).accept(openRouterDescriptor);
         verify(explicitListener).accept(openRouterDescriptor);
         assertThat(filterState.getFilterText()).isEqualTo("gpt");
@@ -394,7 +437,7 @@ public class ChatModelSelectorTest {
         ChatModelSelector uut = newSelector(configuration, modelCatalog);
         JComboBox<AIModelDescriptor> selector = uut.getModelSelectionComboBox();
         AIModelDescriptor descriptor = new AIModelDescriptor(
-            "openrouter",
+            accountId("openrouter"),
             "openai/gpt-4.1-mini",
             "OpenRouter: openai/gpt-4.1-mini",
             false
@@ -403,7 +446,7 @@ public class ChatModelSelectorTest {
         selector.addItem(descriptor);
         selector.setSelectedItem(descriptor);
 
-        verify(configuration, atLeastOnce()).setSelectedModelValue("openrouter|openai/gpt-4.1-mini");
+        verify(configuration, atLeastOnce()).setSelectedModelValue(accountId("openrouter") + "|openai/gpt-4.1-mini");
     }
 
     private ChatModelSelector newSelector(AIProviderConfiguration configuration,
@@ -414,6 +457,7 @@ public class ChatModelSelectorTest {
     private ChatModelSelector newSelector(AIProviderConfiguration configuration,
                                           AIModelCatalog modelCatalog,
                                           AIModelFilterState filterState) {
+        when(configuration.showsProviderNameInModelSelector()).thenReturn(true);
         return new ChatModelSelector(
             configuration,
             modelCatalog,

@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="288" viewBox="0 0 880 288" role="img" aria-labelledby="title description">
+  <title id="title">Rename tab · Windows with FlatLaf</title>
+  <desc id="description">Illustration. The same title displays a missing glyph before Home when InfoNode copies the font by name. Deriving the font keeps the fallback that draws the house.</desc>
+  <rect width="880" height="288" fill="white"/>
+  <g font-family="Arial, Helvetica, sans-serif" fill="#152f47" text-anchor="middle">
+    <text x="440" y="32" font-size="21" font-weight="700">Rename tab · Windows with FlatLaf</text>
+    <path d="M440 56V229" stroke="#d1dce5"/>
+    <g font-size="17" font-weight="700">
+      <text x="222" y="75" fill="#215684">Local HEAD</text>
+      <text x="658" y="75" fill="#006854">PR #3137</text>
+    </g>
+    <g id="tabs">
+      <rect x="54" y="94" width="336" height="54" rx="5" fill="#edf1f5"/>
+      <path d="M55 147V99Q55 95 59 95H232V147Z" fill="#fff" stroke="#c3cfda"/>
+      <path d="M55 147H232" stroke="#216bb1" stroke-width="3"/>
+      <text x="137" y="128" font-size="20">Home</text>
+      <text x="302" y="128" font-size="19" fill="#4a6074">Work</text>
+      <path d="M204 116l10 10m0-10-10 10m154-10 10 10m0-10-10 10" fill="none" stroke="#526778" stroke-width="1.6"/>
+    </g>
+    <use href="#tabs" x="436"/>
+    <rect x="77" y="111" width="14" height="18" fill="none" stroke="#152f47" stroke-width="1.6"/>
+    <g transform="translate(508 108)">
+      <path d="M3 11V23H21V11L12 3Z" fill="#efc673"/>
+      <path d="M1 12L12 2L23 12" fill="none" stroke="#bf4935" stroke-width="4" stroke-linejoin="round"/>
+      <path d="M9 23V14H15V23" fill="#284c66"/>
+    </g>
+    <g font-size="16">
+      <text x="222" y="183">Rebuild by name, style and size</text>
+      <text x="658" y="183">Derive from the original tab font</text>
+      <text x="222" y="210" fill="#215684">The house glyph is missing.</text>
+      <text x="658" y="210" fill="#006854">The fallback font supplies the house.</text>
+    </g>
+    <text x="440" y="264" font-size="14" fill="#526778">Illustration · The saved tab name is identical.</text>
+  </g>
+</svg>

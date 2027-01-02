@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Freeplane AI provider configuration",
+  "description": "One configuration for Paste JSON or Update from JSON. Do not include an API key or UUID.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["chatApiFormat", "serviceAddress"],
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Initial display name. Ignored on update."
+    },
+    "chatApiFormat": { "enum": ["openai", "gemini", "ollama"] },
+    "serviceAddress": { "$ref": "#/$defs/address" },
+    "apiKeyRequired": {
+      "type": "boolean",
+      "description": "Defaults to true on creation. Omit on update to preserve the current setting."
+    },
+    "models": {
+      "type": "array",
+      "description": "One ID or wildcard pattern per element. An empty array clears Models.",
+      "items": { "type": "string", "pattern": "^(?![\\s\\S]*[,\\r\\n])\\s*\\S" }
+    },
+    "modelDiscovery": {
+      "type": "object",
+      "description": "Replaces all discovery settings. Omission disables discovery.",
+      "additionalProperties": false,
+      "required": ["url"],
+      "properties": {
+        "url": { "$ref": "#/$defs/address" },
+        "headers": { "$ref": "#/$defs/headers" },
+        "match": { "$ref": "#/$defs/match" },
+        "capabilitySource": {
+          "enum": ["openrouter", "discovery", "ollama", "supplementaryMetadata", "none"]
+        },
+        "modelIdPrefix": { "type": "string" },
+        "supplementaryMetadata": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["url", "match"],
+          "properties": {
+            "url": { "$ref": "#/$defs/address" },
+            "headers": { "$ref": "#/$defs/headers" },
+            "match": { "$ref": "#/$defs/match", "minProperties": 1 }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["supplementaryMetadata"] },
+          "then": { "properties": { "capabilitySource": { "const": "supplementaryMetadata" } } },
+          "else": { "properties": { "capabilitySource": { "not": { "const": "supplementaryMetadata" } } } }
+        },
+        {
+          "if": {
+            "required": ["capabilitySource"],
+            "properties": { "capabilitySource": { "const": "discovery" } }
+          },
+          "then": {
+            "required": ["match"],
+            "properties": { "match": { "minProperties": 1 } }
+          }
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "address": {
+      "type": "string",
+      "format": "uri",
+      "description": "HTTPS, or HTTP to localhost or a loopback address. Freeplane checks the parsed host.",
+      "pattern": "^[Hh][Tt][Tt][Pp](?:[Ss]://[^/?#\\s]+|://(?:[^/?#@\\s]*@)?(?:[Ll][Oo][Cc][Aa][Ll][Hh][Oo][Ss][Tt]|127(?:\\.[0-9]{1,3}){3}|\\[[0:]+0*1\\])(?=[:/?#]|$))"
+    },
+    "headers": {
+      "type": "object",
+      "description": "Public request headers. Freeplane also checks reserved names and case-insensitive duplicates.",
+      "propertyNames": { "pattern": "^[!#$%&'*+.^_\u0060|~0-9A-Za-z-]+$" },
+      "additionalProperties": { "type": "string", "not": { "pattern": "[\\r\\n]" } }
+    },
+    "operand": { "type": ["boolean", "string"] },
+    "match": {
+      "type": "object",
+      "propertyNames": { "pattern": "^(?!\\s*(?:\\.|$))(?!.*\\.\\s*(?:\\.|$))" },
+      "additionalProperties": {
+        "oneOf": [
+          { "$ref": "#/$defs/operand" },
+          {
+            "type": "object",
+            "required": ["contains"],
+            "additionalProperties": false,
+            "properties": { "contains": { "$ref": "#/$defs/operand" } }
+          }
+        ]
+      }
+    }
+  }
+}

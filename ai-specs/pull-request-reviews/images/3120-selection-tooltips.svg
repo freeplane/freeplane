@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="347" viewBox="0 0 880 347" role="img" aria-labelledby="title description">
+<title id="title">Select a minimized node with the arrow keys</title>
+<desc id="description">Show delayed tooltips after non-mouse selection by default, including bookmark and script navigation.</desc>
+<defs><marker id="end" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path fill="#59768e" d="M0 0L8 4L0 8Z"/></marker></defs>
+<rect x="0" y="0" width="880" height="347" rx="0" fill="#ffffff" stroke="none"/>
+<g font-family="Arial, Helvetica, sans-serif">
+<text x="440" y="32" font-size="21" font-weight="700" fill="#152f47" text-anchor="middle">Select a minimized node with the arrow keys</text>
+<text x="319.5" y="65" font-size="17" font-weight="700" fill="#215684" text-anchor="middle">Local HEAD</text>
+<text x="700.5" y="65" font-size="17" font-weight="700" fill="#006854" text-anchor="middle">PR #3120</text>
+<text x="76" y="125" font-size="16" font-weight="700" fill="#152f47" text-anchor="middle">Selection</text>
+<rect x="158" y="83" width="323" height="74" rx="9" fill="#e6f0fd" stroke="none"/>
+<text x="319.5" y="112" font-size="18" font-weight="700" fill="#215684" text-anchor="middle">Project status…</text>
+<text x="319.5" y="136" font-size="15" font-weight="400" fill="#215684" text-anchor="middle">Requires hover or expansion</text>
+<path d="M489 120 L530 120" stroke="#59768e" stroke-width="2" fill="none" marker-end="url(#end)"/>
+<rect x="539" y="83" width="323" height="74" rx="9" fill="#e2f5ee" stroke="none"/>
+<text x="700.5" y="112" font-size="18" font-weight="700" fill="#006854" text-anchor="middle">Project status…</text>
+<text x="700.5" y="136" font-size="15" font-weight="400" fill="#006854" text-anchor="middle">Wait for focus and the normal delay</text>
+<text x="76" y="213" font-size="16" font-weight="700" fill="#152f47" text-anchor="middle">Tooltip</text>
+<rect x="158" y="171" width="323" height="74" rx="9" fill="#e6f0fd" stroke="none"/>
+<text x="319.5" y="200" font-size="18" font-weight="700" fill="#215684" text-anchor="middle">No popup from selection</text>
+<text x="319.5" y="224" font-size="15" font-weight="400" fill="#215684" text-anchor="middle">Arrow keys continue to work</text>
+<path d="M489 208 L530 208" stroke="#59768e" stroke-width="2" fill="none" marker-end="url(#end)"/>
+<rect x="539" y="171" width="323" height="74" rx="9" fill="#e2f5ee" stroke="none"/>
+<rect x="566" y="178" width="269" height="29" rx="3" fill="#fff8d9" stroke="#c7b569"/>
+<text x="700.5" y="198" font-size="16" font-weight="500" fill="#152f47" text-anchor="middle">Project status: ready for review</text>
+<text x="700.5" y="224" font-size="15" font-weight="400" fill="#006854" text-anchor="middle">Shown while the node stays focused</text>
+<text x="76" y="301" font-size="16" font-weight="700" fill="#152f47" text-anchor="middle">Mouse moves</text>
+<rect x="158" y="259" width="323" height="74" rx="9" fill="#e6f0fd" stroke="none"/>
+<text x="319.5" y="288" font-size="18" font-weight="700" fill="#215684" text-anchor="middle">Hover follows the pointer</text>
+<text x="319.5" y="312" font-size="15" font-weight="400" fill="#215684" text-anchor="middle">Existing behavior</text>
+<path d="M489 296 L530 296" stroke="#59768e" stroke-width="2" fill="none" marker-end="url(#end)"/>
+<rect x="539" y="259" width="323" height="74" rx="9" fill="#e2f5ee" stroke="none"/>
+<text x="700.5" y="288" font-size="18" font-weight="700" fill="#006854" text-anchor="middle">Pointer takes over</text>
+<text x="700.5" y="312" font-size="15" font-weight="400" fill="#006854" text-anchor="middle">Ignore a resting pointer</text>
+</g>
+</svg>

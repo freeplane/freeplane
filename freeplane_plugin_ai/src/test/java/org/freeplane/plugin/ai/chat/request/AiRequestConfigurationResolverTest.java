@@ -1,13 +1,13 @@
 package org.freeplane.plugin.ai.chat.request;
 
+import static org.freeplane.plugin.ai.model.ProviderTestAccounts.accountId;
+
+import static org.freeplane.plugin.ai.model.ProviderTestAccounts.settings;
+
+import java.util.Map;
 import org.freeplane.api.ai.AiRequestStatus;
 import org.freeplane.core.util.TextUtils;
-import org.freeplane.plugin.ai.model.AIChatModelFactory;
-import org.freeplane.plugin.ai.model.AIModelSelection;
 import org.freeplane.plugin.ai.model.AIProviderConfiguration;
-import org.freeplane.plugin.ai.model.AIModelListConfiguration;
-import org.freeplane.plugin.ai.model.OpenAICompatibleProvider;
-import org.freeplane.plugin.ai.model.OpenAICompatibleProviderConfiguration;
 import org.junit.Test;
 import org.mockito.MockedStatic;
 
@@ -40,8 +40,7 @@ public class AiRequestConfigurationResolverTest {
     public void reportsMissingProviderCredentialAsConfigurationError() {
         AIProviderConfiguration configuration = mock(AIProviderConfiguration.class);
         whenOpenRouterConfiguration(configuration, "");
-        String modelSelection = AIModelSelection.createSelectionValue(AIChatModelFactory.PROVIDER_NAME_OPENROUTER,
-            "openai/gpt-4.1-mini");
+        String modelSelection = accountId("openrouter") + "|openai/gpt-4.1-mini";
 
         AiRequestConfigurationResolver.Issue issue = new AiRequestConfigurationResolver(configuration).resolve(modelSelection);
 
@@ -54,23 +53,31 @@ public class AiRequestConfigurationResolverTest {
     public void acceptsConfiguredExplicitModelSelection() {
         AIProviderConfiguration configuration = mock(AIProviderConfiguration.class);
         whenOpenRouterConfiguration(configuration, "key");
-        String modelSelection = AIModelSelection.createSelectionValue(AIChatModelFactory.PROVIDER_NAME_OPENROUTER,
-            "openai/gpt-4.1-mini");
+        String modelSelection = accountId("openrouter") + "|openai/gpt-4.1-mini";
 
         AiRequestConfigurationResolver.Issue issue = new AiRequestConfigurationResolver(configuration).resolve(modelSelection);
 
         assertThat(issue).isNull();
     }
 
+    @Test
+    public void customConfigurationReportsMissingRequiredKey() {
+        AIProviderConfiguration configuration = mock(AIProviderConfiguration.class);
+        when(configuration.getConfiguration(accountId("custom"))).thenReturn(
+            settings("custom", Map.of("key", " ", "api_key_required", "true")),
+            settings("custom", Map.of("key", "", "api_key_required", "false")));
+        var resolver = new AiRequestConfigurationResolver(configuration);
+        String selection = accountId("custom") + "|model";
+
+        var issue = resolver.resolve(selection);
+
+        assertThat(issue.getStatus()).isEqualTo(AiRequestStatus.CONFIGURATION_ERROR);
+        assertThat(issue.getDetail()).contains("key").doesNotContain("address");
+        assertThat(resolver.resolve(selection)).isNull();
+    }
+
     private void whenOpenRouterConfiguration(AIProviderConfiguration configuration, String key) {
-        OpenAICompatibleProviderConfiguration providerConfiguration =
-            new OpenAICompatibleProviderConfiguration(
-                OpenAICompatibleProvider.OPENROUTER,
-                AIChatModelFactory.DEFAULT_OPENROUTER_SERVICE_ADDRESS,
-                AIChatModelFactory.DEFAULT_OPENROUTER_SERVICE_ADDRESS + "/models",
-                key,
-                AIModelListConfiguration.parse(""));
-        when(configuration.getOpenAICompatibleConfiguration(AIChatModelFactory.PROVIDER_NAME_OPENROUTER))
-            .thenReturn(providerConfiguration);
+        when(configuration.getConfiguration(accountId("openrouter")))
+            .thenReturn(settings("openrouter", Map.of("key", key)));
     }
 }

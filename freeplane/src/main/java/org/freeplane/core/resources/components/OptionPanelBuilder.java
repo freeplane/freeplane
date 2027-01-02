@@ -356,35 +356,30 @@ public class OptionPanelBuilder {
 		}
 	}
 
-	private class LengthOptionCreator extends PropertyCreator {
-		private IPropertyControlCreator createNumberPropertyCreator(
-				final String name, final String defaultUnit, final double min, final double step, final double max) {
-			return new IPropertyControlCreator() {
-				@Override
-				public IPropertyControl createControl() {
-					return new QuantityProperty<LengthUnit>(name, min, max, step, LengthUnit.valueOf(defaultUnit));
-				}
+    private class LengthOptionCreator extends PropertyCreator {
+        @Override
+        public IPropertyControlCreator getCreator(String name, XMLElement data) {
+            return lengthCreator(name, data);
+        }
+    }
 
-				@Override
-				public String getPropertyName() {
-					return name;
-				}
-			};
-		}
+    static IPropertyControlCreator lengthCreator(String name, XMLElement data) {
+        double min = Double.parseDouble(data.getAttribute("min", "0"));
+        double max = Double.parseDouble(data.getAttribute("max", "100000"));
+        double step = Double.parseDouble(data.getAttribute("step", "0.1"));
+        String defaultUnit = data.getAttribute("defaultUnit", "px");
+        return new IPropertyControlCreator() {
+            @Override
+            public IPropertyControl createControl() {
+                return new QuantityProperty<>(name, min, max, step, LengthUnit.valueOf(defaultUnit));
+            }
 
-		@Override
-		public IPropertyControlCreator getCreator(final String name, final XMLElement data) {
-			final String minString = data.getAttribute("min", "0");
-			final String maxString = data.getAttribute("max", "100000");
-			final String stepString = data.getAttribute("step", "0.1");
-			final String defaultUnit = data.getAttribute("defaultUnit", "px");
-			return createNumberPropertyCreator(name,
-					defaultUnit,
-					Double.parseDouble(minString),
-					Double.parseDouble(stepString),
-					Double.parseDouble(maxString));
-		}
-	}
+            @Override
+            public String getPropertyName() {
+                return name;
+            }
+        };
+    }
 
 	private class TimePeriodOptionCreator extends PropertyCreator {
 		private IPropertyControlCreator createNumberPropertyCreator(

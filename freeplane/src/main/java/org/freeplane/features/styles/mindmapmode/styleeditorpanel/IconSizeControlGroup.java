@@ -34,8 +34,8 @@ class IconSizeControlGroup implements ControlGroup{
 
         @Override
         void adjustForStyle(NodeModel node) {
-            StylePropertyAdjuster.adjustPropertyControl(node, mSetIconSize);
-            StylePropertyAdjuster.adjustPropertyControl(node, mIconSize);
+            StylePropertyAdjuster.adjustPropertyControl(node, mSetIconSize, false);
+            StylePropertyAdjuster.adjustPropertyControl(node, mIconSize, false);
         }
 	}
 	private static final String ICON_SIZE = "icon_size";

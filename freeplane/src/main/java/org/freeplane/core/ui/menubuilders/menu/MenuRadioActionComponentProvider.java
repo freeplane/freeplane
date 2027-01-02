@@ -16,6 +16,7 @@ import org.freeplane.core.ui.menubuilders.action.IAcceleratorMap;
 import org.freeplane.core.ui.menubuilders.generic.Entry;
 import org.freeplane.core.ui.menubuilders.generic.EntryAccessor;
 import org.freeplane.core.ui.menubuilders.generic.ResourceAccessor;
+import org.freeplane.core.ui.svgicons.DisabledButtonIcon;
 
 public class MenuRadioActionComponentProvider implements ComponentProvider {
 
@@ -54,6 +55,7 @@ public class MenuRadioActionComponentProvider implements ComponentProvider {
                 actionComponent.setIcon(null);
             else
                 IconReplacer.replaceByScaledImageIcon(actionComponent);
+			DisabledButtonIcon.install(actionComponent);
 			return actionComponent;
 		}
 		else if(entry.builders().contains("separator")){

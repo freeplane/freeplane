@@ -43,6 +43,19 @@ public class ApplicationPropertyStoreTest {
 	}
 
 	@Test
+	public void secretRegistrationDoesNotRequireASavedValue() {
+		uut.persistPropertyInSecretsFile("key");
+		uut.securePropertyForReadingAndModification("protected");
+		assertThat(uut.isPropertyPersistedInSecretsFile("key")).isTrue();
+		assertThat(uut.isPropertyPersistedInSecretsFile("protected")).isFalse();
+
+		uut.setProperty("key", "secret");
+		uut.removeUserProperty("key");
+
+		assertThat(uut.isPropertyPersistedInSecretsFile("key")).isTrue();
+	}
+
+	@Test
 	public void secretPropertyIsVisibleThroughTwoArgGetPropertyAndUnsecuredProperties() {
 		uut.setProperty("id", "secret-value");
 		uut.persistPropertyInSecretsFile("id");

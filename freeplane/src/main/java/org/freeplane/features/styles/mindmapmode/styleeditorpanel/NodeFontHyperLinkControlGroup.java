@@ -66,8 +66,8 @@ class NodeFontHyperLinkControlGroup implements ControlGroup {
 
         @Override
         void adjustForStyle(NodeModel node) {
-            StylePropertyAdjuster.adjustPropertyControl(node, mSetNodeFontHyperlink);
-            StylePropertyAdjuster.adjustPropertyControl(node, mNodeFontHyperlink);
+            StylePropertyAdjuster.adjustPropertyControl(node, mSetNodeFontHyperlink, false);
+            StylePropertyAdjuster.adjustPropertyControl(node, mNodeFontHyperlink, false);
         }
 	}
 	

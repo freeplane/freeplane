@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="354" viewBox="0 0 880 354" role="img" aria-labelledby="title description">
+<title id="title">Formula evaluation after cut and paste</title>
+<desc id="description">The new node has the same ID but needs its own dependency tracking. The count diverges only after the child is deleted.</desc>
+<defs><marker id="end" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path fill="#59768e" d="M0 0L8 4L0 8Z"/></marker></defs>
+<rect x="0" y="0" width="880" height="354" rx="0" fill="#ffffff" stroke="none"/>
+<g font-family="Arial, Helvetica, sans-serif">
+<rect x="18" y="12" width="844" height="66" rx="9" fill="#f1f5f9" stroke="none"/>
+<text x="440" y="40" font-size="18" font-weight="700" fill="#152f47" text-anchor="middle">Cut and paste  =children.size()  with one child</text>
+<text x="440" y="63" font-size="16" font-weight="400" fill="#152f47" text-anchor="middle">Same node ID and formula, different NodeModel instance</text>
+<text x="225" y="110" font-size="18" font-weight="700" fill="#215684" text-anchor="middle">Local HEAD</text>
+<rect x="18" y="125" width="414" height="68" rx="9" fill="#e6f0fd" stroke="none"/>
+<text x="225" y="154" font-size="18" font-weight="700" fill="#152f47" text-anchor="middle">FormulaCache returns the old result</text>
+<text x="225" y="177" font-size="16" font-weight="400" fill="#152f47" text-anchor="middle">Only the original node is tracked.</text>
+<path d="M225 193 L225 214" stroke="#59768e" stroke-width="2" fill="none" marker-end="url(#end)"/>
+<rect x="18" y="217" width="414" height="44" rx="9" fill="#f1f5f9" stroke="none"/>
+<text x="225" y="245" font-size="17" font-weight="500" fill="#152f47" text-anchor="middle">Count: 1   →   Delete the only child</text>
+<path d="M225 261 L225 282" stroke="#59768e" stroke-width="2" fill="none" marker-end="url(#end)"/>
+<rect x="18" y="285" width="414" height="52" rx="9" fill="#fff0e4" stroke="none"/>
+<text x="225" y="318" font-size="20" font-weight="700" fill="#8d3c16" text-anchor="middle">Stale count: 1</text>
+<text x="655" y="110" font-size="18" font-weight="700" fill="#006854" text-anchor="middle">PR #3111</text>
+<rect x="448" y="125" width="414" height="68" rx="9" fill="#e2f5ee" stroke="none"/>
+<text x="655" y="154" font-size="18" font-weight="700" fill="#152f47" text-anchor="middle">FormulaCache rejects the old entry</text>
+<text x="655" y="177" font-size="16" font-weight="400" fill="#152f47" text-anchor="middle">Evaluation registers the pasted node.</text>
+<path d="M655 193 L655 214" stroke="#59768e" stroke-width="2" fill="none" marker-end="url(#end)"/>
+<rect x="448" y="217" width="414" height="44" rx="9" fill="#f1f5f9" stroke="none"/>
+<text x="655" y="245" font-size="17" font-weight="500" fill="#152f47" text-anchor="middle">Count: 1   →   Delete the only child</text>
+<path d="M655 261 L655 282" stroke="#59768e" stroke-width="2" fill="none" marker-end="url(#end)"/>
+<rect x="448" y="285" width="414" height="52" rx="9" fill="#e2f5ee" stroke="none"/>
+<text x="655" y="318" font-size="20" font-weight="700" fill="#006854" text-anchor="middle">Recalculated count: 0</text>
+</g>
+</svg>

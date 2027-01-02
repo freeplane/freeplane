@@ -66,8 +66,8 @@ public class NodeNumberingControlGroup implements ControlGroup {
 
         @Override
         void adjustForStyle(NodeModel node) {
-            StylePropertyAdjuster.adjustPropertyControl(node, mSetNodeNumbering);
-            StylePropertyAdjuster.adjustPropertyControl(node, mNodeNumbering);
+            StylePropertyAdjuster.adjustPropertyControl(node, mSetNodeNumbering, false);
+            StylePropertyAdjuster.adjustPropertyControl(node, mNodeNumbering, false);
         }
 	}
 

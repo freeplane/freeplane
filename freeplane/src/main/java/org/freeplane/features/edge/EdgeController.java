@@ -237,7 +237,8 @@ public class EdgeController implements IExtension {
 
 	private ObjectRule<Color, Rules> getStyleEdgeColorRule(NodeModel node, StyleOption option) {
 		MapModel map = node.getMap();
-		Collection<IStyle> collection = LogicalStyleController.getController(modeController).getStyles(node, option);
+		final LogicalStyleController logicalStyles = LogicalStyleController.getController(modeController);
+		Collection<IStyle> collection = logicalStyles.getStyles(node, option);
 		final MapStyleModel styles = MapStyleModel.getExtension(map);
 		for(IStyle styleKey : collection){
 			final NodeModel styleNode = styles.getStyleNode(styleKey);

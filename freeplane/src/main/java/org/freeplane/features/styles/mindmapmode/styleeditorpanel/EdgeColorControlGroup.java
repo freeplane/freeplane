@@ -67,8 +67,8 @@ class EdgeColorControlGroup implements ControlGroup {
         
         @Override
         void adjustForStyle(NodeModel node) {
-            StylePropertyAdjuster.adjustPropertyControl(node, mSetEdgeColor);
-            StylePropertyAdjuster.adjustPropertyControl(node, mEdgeColor);
+            StylePropertyAdjuster.adjustPropertyControl(node, mSetEdgeColor, true);
+            StylePropertyAdjuster.adjustPropertyControl(node, mEdgeColor, false);
         }
 	}
 	public void addControlGroup(DefaultFormBuilder formBuilder) {

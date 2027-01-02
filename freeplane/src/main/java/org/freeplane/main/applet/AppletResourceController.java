@@ -123,5 +123,10 @@ class AppletResourceController extends ResourceController {
     public void securePropertyForReadingAndModification(String key) {/**/}
 
     @Override
+    public boolean isPropertyPersistedInSecretsFile(String key) {
+        return false;
+    }
+
+    @Override
     public void persistPropertyInSecretsFile(String key) {/**/}
 }

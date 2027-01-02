@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="347" viewBox="0 0 880 347" role="img" aria-labelledby="title description">
+<title id="title">Move X and Y into Inbox · existing children A, B, C</title>
+<desc id="description">Medium: Shift-drop first and preview placement. Low: keyboard variant reassigns two navigation shortcuts.</desc>
+<defs><marker id="end" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path fill="#59768e" d="M0 0L8 4L0 8Z"/></marker></defs>
+<rect x="0" y="0" width="880" height="347" rx="0" fill="#ffffff" stroke="none"/>
+<g font-family="Arial, Helvetica, sans-serif">
+<text x="440" y="32" font-size="21" font-weight="700" fill="#152f47" text-anchor="middle">Move X and Y into Inbox · existing children A, B, C</text>
+<text x="319.5" y="65" font-size="17" font-weight="700" fill="#215684" text-anchor="middle">Local HEAD</text>
+<text x="700.5" y="65" font-size="17" font-weight="700" fill="#006854" text-anchor="middle">PR #3117</text>
+<text x="76" y="125" font-size="16" font-weight="700" fill="#152f47" text-anchor="middle">Move</text>
+<rect x="158" y="83" width="323" height="74" rx="9" fill="#e6f0fd" stroke="none"/>
+<rect x="222.5" y="91" width="34" height="27" rx="5" fill="#fff" stroke="none"/>
+<text x="239.5" y="111" font-size="16" font-weight="700" fill="#152f47" text-anchor="middle">A</text>
+<rect x="262.5" y="91" width="34" height="27" rx="5" fill="#fff" stroke="none"/>
+<text x="279.5" y="111" font-size="16" font-weight="700" fill="#152f47" text-anchor="middle">B</text>
+<rect x="302.5" y="91" width="34" height="27" rx="5" fill="#fff" stroke="none"/>
+<text x="319.5" y="111" font-size="16" font-weight="700" fill="#152f47" text-anchor="middle">C</text>
+<rect x="342.5" y="91" width="34" height="27" rx="5" fill="#215684" stroke="none"/>
+<text x="359.5" y="111" font-size="16" font-weight="700" fill="#fff" text-anchor="middle">X</text>
+<rect x="382.5" y="91" width="34" height="27" rx="5" fill="#215684" stroke="none"/>
+<text x="399.5" y="111" font-size="16" font-weight="700" fill="#fff" text-anchor="middle">Y</text>
+<text x="319.5" y="136" font-size="15" font-weight="400" fill="#215684" text-anchor="middle">Ordinary same-map drop</text>
+<path d="M489 120 L530 120" stroke="#59768e" stroke-width="2" fill="none" marker-end="url(#end)"/>
+<rect x="539" y="83" width="323" height="74" rx="9" fill="#e2f5ee" stroke="none"/>
+<rect x="603.5" y="91" width="34" height="27" rx="5" fill="#006854" stroke="none"/>
+<text x="620.5" y="111" font-size="16" font-weight="700" fill="#fff" text-anchor="middle">X</text>
+<rect x="643.5" y="91" width="34" height="27" rx="5" fill="#006854" stroke="none"/>
+<text x="660.5" y="111" font-size="16" font-weight="700" fill="#fff" text-anchor="middle">Y</text>
+<rect x="683.5" y="91" width="34" height="27" rx="5" fill="#fff" stroke="none"/>
+<text x="700.5" y="111" font-size="16" font-weight="700" fill="#152f47" text-anchor="middle">A</text>
+<rect x="723.5" y="91" width="34" height="27" rx="5" fill="#fff" stroke="none"/>
+<text x="740.5" y="111" font-size="16" font-weight="700" fill="#152f47" text-anchor="middle">B</text>
+<rect x="763.5" y="91" width="34" height="27" rx="5" fill="#fff" stroke="none"/>
+<text x="780.5" y="111" font-size="16" font-weight="700" fill="#152f47" text-anchor="middle">C</text>
+<text x="700.5" y="136" font-size="15" font-weight="400" fill="#006854" text-anchor="middle">Hold Shift while dropping</text>
+<text x="76" y="213" font-size="16" font-weight="700" fill="#152f47" text-anchor="middle">Preview</text>
+<rect x="158" y="171" width="323" height="74" rx="9" fill="#e6f0fd" stroke="none"/>
+<text x="319.5" y="200" font-size="18" font-weight="700" fill="#215684" text-anchor="middle">Target highlighted</text>
+<text x="319.5" y="224" font-size="15" font-weight="400" fill="#215684" text-anchor="middle">No first / last indicator</text>
+<path d="M489 208 L530 208" stroke="#59768e" stroke-width="2" fill="none" marker-end="url(#end)"/>
+<rect x="539" y="171" width="323" height="74" rx="9" fill="#e2f5ee" stroke="none"/>
+<path d="M660.5 193l10 -8 10 8 m-20 8 l10 -8 10 8 M720.5 184l10 8 10 -8 m-20 8 l10 8 10 -8" fill="none" stroke="#006854" stroke-width="3"/>
+<text x="700.5" y="224" font-size="15" font-weight="400" fill="#006854" text-anchor="middle">Up: first   ·   Down: last</text>
+<text x="76" y="301" font-size="14" font-weight="700" fill="#152f47" text-anchor="middle">Ctrl+Shift+Right</text>
+<rect x="158" y="259" width="323" height="74" rx="9" fill="#e6f0fd" stroke="none"/>
+<text x="319.5" y="288" font-size="18" font-weight="700" fill="#215684" text-anchor="middle">Next node with folding</text>
+<text x="319.5" y="312" font-size="15" font-weight="400" fill="#215684" text-anchor="middle">Current default</text>
+<path d="M489 296 L530 296" stroke="#59768e" stroke-width="2" fill="none" marker-end="url(#end)"/>
+<rect x="539" y="259" width="323" height="74" rx="9" fill="#e2f5ee" stroke="none"/>
+<text x="700.5" y="288" font-size="18" font-weight="700" fill="#006854" text-anchor="middle">Move right · first if a child</text>
+<text x="700.5" y="312" font-size="15" font-weight="400" fill="#006854" text-anchor="middle">Navigation: Alt+Shift+Right</text>
+</g>
+</svg>

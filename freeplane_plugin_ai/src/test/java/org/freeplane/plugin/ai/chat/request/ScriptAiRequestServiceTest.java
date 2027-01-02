@@ -1,5 +1,7 @@
 package org.freeplane.plugin.ai.chat.request;
 
+import static org.freeplane.plugin.ai.model.ProviderTestAccounts.accountId;
+
 import java.time.Duration;
 import java.util.Collections;
 import java.util.concurrent.CountDownLatch;
@@ -112,7 +114,7 @@ public class ScriptAiRequestServiceTest {
             "Rewrite",
             "Rewrite the selection",
             false,
-            "openrouter|openai/gpt-4.1-mini",
+            accountId("openrouter") + "|openai/gpt-4.1-mini",
             "reading");
         savedPrompt.setThinkingEffort(AiThinkingEffort.LOW);
         savedPrompt.setTemperature(AiTemperature.of(0.2));
@@ -133,7 +135,7 @@ public class ScriptAiRequestServiceTest {
         assertThat(seenRequest.get().getTimeout()).isEqualTo(Duration.ofSeconds(30));
         assertThat(seenRequest.get().getMode()).isEqualTo(AiRequestMode.HIDDEN_WITH_CANCEL_DIALOG);
         assertThat(seenRequest.get().getModelConfiguration().getModelSelection())
-            .isEqualTo(AiModelSelection.explicit("openrouter", "openai/gpt-4.1-mini"));
+            .isEqualTo(AiModelSelection.explicit(accountId("openrouter").toString(), "openai/gpt-4.1-mini"));
         assertThat(seenRequest.get().getModelConfiguration().getThinkingEffort())
             .isEqualTo(AiThinkingEffort.LOW);
         assertThat(seenRequest.get().getModelConfiguration().getTemperature()).isEqualTo(AiTemperature.of(0.2));
@@ -150,7 +152,7 @@ public class ScriptAiRequestServiceTest {
             "Rewrite",
             "Rewrite the selection",
             true,
-            "openrouter|openai/gpt-4.1-mini",
+            accountId("openrouter") + "|openai/gpt-4.1-mini",
             "disabled");
         savedPrompt.setThinkingEffort(AiThinkingEffort.LOW);
         savedPrompt.setTemperature(AiTemperature.of(0.2));
@@ -198,7 +200,7 @@ public class ScriptAiRequestServiceTest {
             "Rewrite",
             "Rewrite the selection",
             true,
-            "openrouter|openai/gpt-4.1-mini",
+            accountId("openrouter") + "|openai/gpt-4.1-mini",
             "disabled");
         savedPrompt.setTemperature(AiTemperature.of(0.2));
         ScriptAiRequestService uut = new ScriptAiRequestService(

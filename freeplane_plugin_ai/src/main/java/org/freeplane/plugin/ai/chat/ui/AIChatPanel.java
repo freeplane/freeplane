@@ -2,7 +2,6 @@ package org.freeplane.plugin.ai.chat.ui;
 
 import dev.langchain4j.data.message.ChatMessage;
 import dev.langchain4j.memory.ChatMemory;
-import dev.langchain4j.model.output.TokenUsage;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
@@ -132,7 +131,6 @@ import org.freeplane.plugin.ai.edits.AiEditsSettings;
 import org.freeplane.plugin.ai.edits.ClearAiMarkersInMapAction;
 import org.freeplane.plugin.ai.edits.ClearAiMarkersInSelectionAction;
 import org.freeplane.plugin.ai.maps.AvailableMaps;
-import org.freeplane.plugin.ai.model.AIChatModelFactory;
 import org.freeplane.plugin.ai.text.NodeTextPreviewFormatter;
 import org.freeplane.plugin.ai.model.AIModelCatalog;
 import org.freeplane.plugin.ai.model.AIModelConfiguration;
@@ -495,7 +493,6 @@ public class AIChatPanel extends JPanel {
         assistantProfilePaneBuilder.initialize();
         liveChatController.initialize(chatMemory);
         modelSelectionController.loadInitialModelSelectionList();
-        registerProviderConfigurationListener();
         registerModelSelectionRefreshListener();
         registerTokenCounterModeListener();
         registerChatMemoryMaximumTokenCountListener();
@@ -697,29 +694,12 @@ public class AIChatPanel extends JPanel {
     }
 
     private void registerModelSelectionRefreshListener() {
-        ResourceController.getResourceController().addPropertyChangeListener(
-            new IFreeplanePropertyListener() {
-                @Override
-                public void propertyChanged(String propertyName, String newValue, String oldValue) {
-                    if (!isModelSelectionRefreshProperty(propertyName)) {
-                        return;
-                    }
-                    SwingUtilities.invokeLater(() -> modelSelectionController.loadInitialModelSelectionList());
-                }
-            });
-    }
-
-    private void registerProviderConfigurationListener() {
-        ResourceController.getResourceController().addPropertyChangeListener(
-            new IFreeplanePropertyListener() {
-                @Override
-                public void propertyChanged(String propertyName, String newValue, String oldValue) {
-                    if (!isProviderConfigurationProperty(propertyName)) {
-                        return;
-                    }
-                    SwingUtilities.invokeLater(() -> updateInputState());
-                }
-            });
+        ResourceController.getResourceController().addPropertyChangeListener((propertyName, newValue, oldValue) -> {
+            if (AIProviderConfiguration.AI_SHOW_PROVIDER_NAME_IN_MODEL_SELECTOR.equals(propertyName))
+                SwingUtilities.invokeLater(modelSelectionController::refreshModelDisplay);
+            else if (AIProviderConfiguration.isConfigurationProperty(propertyName) || "ai_selected_model".equals(propertyName))
+                modelSelectionController.scheduleRefresh(this::updateInputState);
+        });
     }
 
     private void registerTokenCounterModeListener() {
@@ -802,36 +782,6 @@ public class AIChatPanel extends JPanel {
                 baseFontSize,
                 aiChatMessageStyleSettings.getChatFontScaling());
         }
-    }
-
-    private boolean isModelSelectionRefreshProperty(String propertyName) {
-        return "ai_provider_name".equals(propertyName)
-            || "ai_model_name".equals(propertyName)
-            || "ai_selected_model".equals(propertyName)
-            || isOpenAICompatibleModelProperty(propertyName)
-            || "ai_gemini_key".equals(propertyName)
-            || "ai_gemini_service_address".equals(propertyName)
-            || "ai_gemini_models".equals(propertyName)
-            || "ai_ollama_api_key".equals(propertyName)
-            || "ai_ollama_service_address".equals(propertyName)
-            || "ai_ollama_models".equals(propertyName);
-    }
-
-    private boolean isOpenAICompatibleModelProperty(String propertyName) {
-        return propertyName != null
-            && (propertyName.startsWith("ai_openai_")
-                || propertyName.startsWith("ai_openrouter_")
-                || propertyName.startsWith("ai_requesty_")
-                || propertyName.startsWith("ai_custom_"));
-    }
-
-    private boolean isProviderConfigurationProperty(String propertyName) {
-        return "ai_openai_key".equals(propertyName)
-            || "ai_openrouter_key".equals(propertyName)
-            || "ai_requesty_key".equals(propertyName)
-            || "ai_custom_service_address".equals(propertyName)
-            || "ai_gemini_key".equals(propertyName)
-            || "ai_ollama_service_address".equals(propertyName);
     }
 
     private void sendMessage() {
@@ -957,9 +907,9 @@ public class AIChatPanel extends JPanel {
             return;
         }
         AIModelConfiguration requestModelConfiguration = internalModelConfiguration(request);
-        String selectedModelOverride = AiRequestMappings.toSelectedModelOverride(request.getModelConfiguration());
+        String selectedModelOverride = selectedModelOverride(requestModelConfiguration);
         AiRequestConfigurationResolver.Issue configurationIssue =
-            aiRequestConfigurationResolver.resolve(selectedModelOverride);
+            requestConfigurationIssue(request, requestModelConfiguration, selectedModelOverride);
         if (configurationIssue != null) {
             handle.complete(new AiRequestResult(configurationIssue.getStatus(), null,
                 configurationIssue.getDetail()));
@@ -1042,9 +992,9 @@ public class AIChatPanel extends JPanel {
         AIModelConfiguration requestModelConfiguration = internalModelConfiguration(request);
         String selectedModelOverride = requestUsesDefaultModel(request)
             ? (appendToSelectedSession ? liveChatController.sessionSelectedModelOverride(selectedSessionId) : null)
-            : AiRequestMappings.toSelectedModelOverride(request.getModelConfiguration());
+            : selectedModelOverride(requestModelConfiguration);
         AiRequestConfigurationResolver.Issue configurationIssue =
-            aiRequestConfigurationResolver.resolve(selectedModelOverride);
+            requestConfigurationIssue(request, requestModelConfiguration, selectedModelOverride);
         if (configurationIssue != null) {
             handle.complete(new AiRequestResult(configurationIssue.getStatus(), null,
                 configurationIssue.getDetail()));
@@ -1056,7 +1006,7 @@ public class AIChatPanel extends JPanel {
         if (sessionId == null || handle.isDone()) {
             return null;
         }
-        applyAddToChatSessionOverrides(sessionId, request);
+        applyAddToChatSessionOverrides(sessionId, request, requestModelConfiguration);
         ToolAvailabilityLevel resolvedToolAvailability = resolveAddToToolAvailabilityLevel(
             sessionId,
             request.getToolAvailability());
@@ -1104,9 +1054,9 @@ public class AIChatPanel extends JPanel {
             return;
         }
         AIModelConfiguration requestModelConfiguration = internalModelConfiguration(request);
-        String selectedModelOverride = AiRequestMappings.toSelectedModelOverride(request.getModelConfiguration());
+        String selectedModelOverride = selectedModelOverride(requestModelConfiguration);
         AiRequestConfigurationResolver.Issue configurationIssue =
-            aiRequestConfigurationResolver.resolve(selectedModelOverride);
+            requestConfigurationIssue(request, requestModelConfiguration, selectedModelOverride);
         if (configurationIssue != null) {
             handle.complete(new AiRequestResult(configurationIssue.getStatus(), null,
                 configurationIssue.getDetail()));
@@ -1258,7 +1208,15 @@ public class AIChatPanel extends JPanel {
     }
 
     private AIModelConfiguration internalModelConfiguration(ResolvedAiRequest request) {
-        return request == null ? null : AiRequestMappings.toModelConfiguration(request.getModelConfiguration());
+        return request == null ? null : AiRequestMappings.toModelConfiguration(request.getModelConfiguration(), configuration);
+    }
+
+    private AiRequestConfigurationResolver.Issue requestConfigurationIssue(ResolvedAiRequest request,
+            AIModelConfiguration resolved, String selection) {
+        if (resolved == null && !requestUsesDefaultModel(request))
+            return new AiRequestConfigurationResolver.Issue(AiRequestStatus.CONFIGURATION_ERROR,
+                TextUtils.format("ai_unavailable_format", request.getModelConfiguration().getModelSelection().getModelName()));
+        return aiRequestConfigurationResolver.resolve(selection);
     }
 
     private String selectedModelOverride(AIModelConfiguration modelConfiguration) {
@@ -1266,7 +1224,7 @@ public class AIChatPanel extends JPanel {
             return null;
         }
         AIModelSelection selection = modelConfiguration.getModelSelection();
-        return AIModelSelection.createSelectionValue(selection.getProviderName(), selection.getModelName());
+        return selection.getSelectionValue();
     }
 
     private AIModelConfiguration activeProfileModelConfiguration(LiveChatSessionId sessionId) {
@@ -1313,9 +1271,8 @@ public class AIChatPanel extends JPanel {
         return mappedAvailability == null ? resolveEffectiveToolAvailability(sessionId) : mappedAvailability;
     }
 
-    private void applyAddToChatSessionOverrides(LiveChatSessionId sessionId,
-                                                ResolvedAiRequest request) {
-        AIModelConfiguration requestModelConfiguration = internalModelConfiguration(request);
+    private void applyAddToChatSessionOverrides(LiveChatSessionId sessionId, ResolvedAiRequest request,
+                                                AIModelConfiguration requestModelConfiguration) {
         if (requestModelConfiguration != null) {
             AIModelConfiguration existingModelConfiguration =
                 liveChatController.sessionModelConfigurationOverride(sessionId);

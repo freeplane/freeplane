@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="284" viewBox="0 0 920 284" role="img" aria-labelledby="title description">
+<title id="title">Edit and follow links on images</title>
+<desc id="description">Same image file   /   different destination. Turn a picture into a clickable reference and change its destination without editing HTML.</desc>
+<g font-family="Arial, Helvetica, sans-serif">
+<rect x="0" y="0" width="920" height="284" rx="0" fill="white" stroke="none" stroke-width="1"/>
+<rect x="14" y="10" width="892" height="46" rx="9" fill="#f1f5f9" stroke="none" stroke-width="1"/>
+<text x="460" y="40" text-anchor="middle" font-size="20" font-weight="700" fill="#16324b" xml:space="preserve">Same image file   /   different destination</text>
+<rect x="18" y="76" width="426" height="191" rx="10" fill="#fbfcfe" stroke="#cfdae4" stroke-width="1"/>
+<rect x="19" y="77" width="424" height="35" rx="8" fill="#e6f0fc" stroke="none" stroke-width="1"/>
+<text x="231" y="101" text-anchor="middle" font-size="18" font-weight="700" fill="#215684" xml:space="preserve">Unlinked image</text>
+<rect x="179" y="128" width="104" height="70" rx="2" fill="#e1f3fc" stroke="#215684" stroke-width="1"/>
+<circle cx="251.8" cy="147.6" r="8.4" fill="#e49c2b"/>
+<path d="M180 197 l33.28 -46.2 l20.8 28.0 l15.6 -12.6 L282 197 Z" fill="#438785"/>
+<path d="M37 219 L425 219" fill="none" stroke="#d7e3ed" stroke-width="1" stroke-linecap="round"/>
+<text x="231" y="248" text-anchor="middle" font-size="16" font-weight="400" fill="#16324b" xml:space="preserve">No anchor on the image</text>
+<rect x="476" y="76" width="426" height="191" rx="10" fill="#fbfcfe" stroke="#cfdae4" stroke-width="1"/>
+<rect x="477" y="77" width="424" height="35" rx="8" fill="#e0f5ed" stroke="none" stroke-width="1"/>
+<text x="689" y="101" text-anchor="middle" font-size="18" font-weight="700" fill="#086451" xml:space="preserve">Linked image</text>
+<rect x="637" y="128" width="104" height="70" rx="2" fill="#e1f3fc" stroke="#215684" stroke-width="1"/>
+<circle cx="709.8" cy="147.6" r="8.4" fill="#e49c2b"/>
+<path d="M638 197 l33.28 -46.2 l20.8 28.0 l15.6 -12.6 L740 197 Z" fill="#438785"/>
+<rect x="729" y="176" width="27" height="26" rx="4" fill="#215684" stroke="none" stroke-width="1"/>
+<text x="742" y="195" text-anchor="middle" font-size="19" font-weight="700" fill="white" xml:space="preserve">↗</text>
+<path d="M495 219 L883 219" fill="none" stroke="#d7e3ed" stroke-width="1" stroke-linecap="round"/>
+<text x="689" y="248" text-anchor="middle" font-size="16" font-weight="400" fill="#16324b" xml:space="preserve">Double-click → destination</text>
+</g></svg>

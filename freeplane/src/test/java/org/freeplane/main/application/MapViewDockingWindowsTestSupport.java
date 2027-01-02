@@ -36,6 +36,9 @@ import org.freeplane.view.swing.ui.UserInputListenerFactory;
 import org.freeplane.view.swing.map.MapViewTitleTestSupport;
 import org.junit.After;
 import org.junit.Before;
+import org.junit.Rule;
+import org.junit.rules.TestRule;
+import org.junit.runners.model.Statement;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import net.infonode.docking.DockingWindow;
@@ -49,6 +52,25 @@ import net.infonode.tabbedpanel.titledtab.TitledTabProperties;
 import net.infonode.tabbedpanel.titledtab.TitledTabStateProperties;
 
 public class MapViewDockingWindowsTestSupport extends MapViewTitleTestSupport {
+    // InfoNode also updates tab buttons via invokeLater. Keep fixture setup, tests, and teardown on the EDT.
+    @Rule
+    public final TestRule dockingEventDispatchThread = (test, description) -> new Statement() {
+        @Override
+        public void evaluate() throws Throwable {
+            AtomicReference<Throwable> failure = new AtomicReference<>();
+            SwingUtilities.invokeAndWait(() -> {
+                try {
+                    test.evaluate();
+                } catch (Throwable thrown) {
+                    failure.set(thrown);
+                }
+            });
+            if (failure.get() != null) {
+                throw failure.get();
+            }
+        }
+    };
+
     protected MapViewDockingWindows windows;
     protected MockedConstruction<javax.swing.Timer> timers;
     protected MockedConstruction<DropTarget> dropTargets;

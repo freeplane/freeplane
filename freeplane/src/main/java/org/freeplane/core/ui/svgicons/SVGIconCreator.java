@@ -1,10 +1,14 @@
 package org.freeplane.core.ui.svgicons;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
+
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Graphics2D;
 import java.awt.Image;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.MalformedURLException;
@@ -34,6 +38,7 @@ import com.kitfox.svg.SVGDiagram;
 import com.kitfox.svg.SVGUniverse;
 import com.kitfox.svg.app.beans.SVGIcon;
 import com.kitfox.svg.util.FontSystem;
+import com.kitfox.svg.xml.ColorTable;
 
 class SVGIconCreator {
 
@@ -204,10 +209,31 @@ class SVGIconCreator {
 	private InputStream openStream(boolean urlContainsAccentColorReplacementQuery) throws IOException {
 		initializeAccentColorReplacements();
 		InputStream stream = (urlContainsAccentColorReplacementQuery ? urlWithoutQuery() : url).openStream();
-		if(!uiColorReplacements.isEmpty() && urlContainsAccentColorReplacementQuery)
-			return ReplacingInputStream.replace(stream, uiColorReplacements);
-		else
-			return stream;
+		return urlContainsAccentColorReplacementQuery ? applyAccentColorReplacements(stream) : stream;
+	}
+
+	static Color resolveSVGAccentColor(Color color) {
+		initializeAccentColorReplacements();
+		// Some SVG replacement rules include the closing attribute quote.
+		final String original = ColorUtils.colorToString(color) + '"';
+		final ByteArrayOutputStream result = new ByteArrayOutputStream();
+		try (InputStream stream = applyAccentColorReplacements(new ByteArrayInputStream(original.getBytes(UTF_8)))) {
+			for (int value; (value = stream.read()) != -1;) {
+				result.write(value);
+			}
+		}
+		catch (IOException e) {
+			throw new IllegalStateException("Cannot read SVG color replacement", e);
+		}
+		final String replacement = new String(result.toByteArray(), UTF_8);
+		if (replacement.equals(original) || !replacement.endsWith("\""))
+			return color;
+		final Color resolved = ColorTable.parseColor(replacement.substring(0, replacement.length() - 1));
+		return resolved != null ? resolved : color;
+	}
+
+	private static InputStream applyAccentColorReplacements(InputStream stream) {
+		return uiColorReplacements.isEmpty() ? stream : ReplacingInputStream.replace(stream, uiColorReplacements);
 	}
 
 	private URL urlWithoutQuery() throws MalformedURLException {

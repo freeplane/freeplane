@@ -48,6 +48,7 @@ package org.freeplane.core.ui;
 import java.io.File;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
+import java.util.Locale;
 import java.util.stream.Collectors;
 
 import javax.swing.filechooser.FileFilter;
@@ -128,7 +129,7 @@ public class CaseSensitiveFileNameExtensionFilter extends FileFilter {
 		if (mainExtension == null) {
 			mainExtension = extension;
 		}
-		extensions.add(extension.toLowerCase());
+		extensions.add(extension.toLowerCase(Locale.ENGLISH));
 		fullDescription = null;
 	}
 
@@ -159,7 +160,7 @@ public class CaseSensitiveFileNameExtensionFilter extends FileFilter {
 			final String filename = f.getName();
 			final int i = filename.lastIndexOf('.');
 			if (i > 0 && i < filename.length() - 1) {
-				return filename.substring(i + 1).toLowerCase();
+				return filename.substring(i + 1).toLowerCase(Locale.ENGLISH);
 			};
 		}
 		return null;

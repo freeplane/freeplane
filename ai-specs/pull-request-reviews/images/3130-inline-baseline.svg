@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="347" viewBox="0 0 880 347" role="img" aria-labelledby="title description">
+<title id="title">Inline editor · baseline illustration, not to scale</title>
+<desc id="description">Keep text on the same baseline when an inline edit is committed, especially in empty nodes.</desc>
+<defs><marker id="end" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path fill="#59768e" d="M0 0L8 4L0 8Z"/></marker></defs>
+<rect x="0" y="0" width="880" height="347" rx="0" fill="#ffffff" stroke="none"/>
+<g font-family="Arial, Helvetica, sans-serif">
+<text x="440" y="32" font-size="21" font-weight="700" fill="#152f47" text-anchor="middle">Inline editor · baseline illustration, not to scale</text>
+<text x="319.5" y="65" font-size="17" font-weight="700" fill="#215684" text-anchor="middle">Local HEAD</text>
+<text x="700.5" y="65" font-size="17" font-weight="700" fill="#006854" text-anchor="middle">PR #3130</text>
+<text x="76" y="125" font-size="16" font-weight="700" fill="#152f47" text-anchor="middle">Empty node</text>
+<rect x="158" y="83" width="323" height="74" rx="9" fill="#e6f0fd" stroke="none"/>
+<text x="319.5" y="112" font-size="18" font-weight="700" fill="#215684" text-anchor="middle">Empty text rectangle</text>
+<text x="319.5" y="136" font-size="15" font-weight="400" fill="#215684" text-anchor="middle">No first-line height</text>
+<path d="M489 120 L530 120" stroke="#59768e" stroke-width="2" fill="none" marker-end="url(#end)"/>
+<rect x="539" y="83" width="323" height="74" rx="9" fill="#e2f5ee" stroke="none"/>
+<text x="700.5" y="112" font-size="18" font-weight="700" fill="#006854" text-anchor="middle">Measure one space</text>
+<text x="700.5" y="136" font-size="15" font-weight="400" fill="#006854" text-anchor="middle">Content stays empty</text>
+<text x="76" y="213" font-size="16" font-weight="700" fill="#152f47" text-anchor="middle">Overlay</text>
+<rect x="158" y="171" width="323" height="74" rx="9" fill="#e6f0fd" stroke="none"/>
+<text x="319.5" y="200" font-size="18" font-weight="700" fill="#215684" text-anchor="middle">Border clamped to node top</text>
+<text x="319.5" y="224" font-size="15" font-weight="400" fill="#215684" text-anchor="middle">Text pushed down</text>
+<path d="M489 208 L530 208" stroke="#59768e" stroke-width="2" fill="none" marker-end="url(#end)"/>
+<rect x="539" y="171" width="323" height="74" rx="9" fill="#e2f5ee" stroke="none"/>
+<text x="700.5" y="200" font-size="18" font-weight="700" fill="#006854" text-anchor="middle">Border may extend above node</text>
+<text x="700.5" y="224" font-size="15" font-weight="400" fill="#006854" text-anchor="middle">Inset aligns with label</text>
+<text x="76" y="301" font-size="16" font-weight="700" fill="#152f47" text-anchor="middle">Press Enter</text>
+<rect x="158" y="259" width="323" height="74" rx="9" fill="#e6f0fd" stroke="none"/>
+<path d="M223.5 286h192" stroke="#7894a4" stroke-dasharray="4 4"/>
+<text x="259.5" y="296" font-size="22" font-weight="700" fill="#215684" text-anchor="middle">d</text>
+<path d="M292.5 280 L347.5 280" stroke="#59768e" stroke-width="2" fill="none" marker-end="url(#end)"/>
+<text x="379.5" y="286" font-size="22" font-weight="700" fill="#215684" text-anchor="middle">d</text>
+<text x="319.5" y="312" font-size="15" font-weight="400" fill="#215684" text-anchor="middle">Position changes on commit</text>
+<path d="M489 296 L530 296" stroke="#59768e" stroke-width="2" fill="none" marker-end="url(#end)"/>
+<rect x="539" y="259" width="323" height="74" rx="9" fill="#e2f5ee" stroke="none"/>
+<path d="M604.5 286h192" stroke="#7894a4" stroke-dasharray="4 4"/>
+<text x="640.5" y="286" font-size="22" font-weight="700" fill="#006854" text-anchor="middle">d</text>
+<path d="M673.5 280 L728.5 280" stroke="#59768e" stroke-width="2" fill="none" marker-end="url(#end)"/>
+<text x="760.5" y="286" font-size="22" font-weight="700" fill="#006854" text-anchor="middle">d</text>
+<text x="700.5" y="312" font-size="15" font-weight="400" fill="#006854" text-anchor="middle">Same line before and after</text>
+</g>
+</svg>

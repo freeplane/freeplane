@@ -23,6 +23,7 @@ package org.freeplane.plugin.svg;
 import org.apache.batik.svggen.SVGGraphics2D;
 import org.freeplane.core.resources.ResourceController;
 import org.freeplane.core.ui.components.UITools;
+import org.freeplane.core.util.LogUtils;
 import org.freeplane.features.export.mindmapmode.ExportController;
 import org.freeplane.features.map.MapModel;
 import org.freeplane.features.map.NodeModel;
@@ -38,8 +39,21 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStreamWriter;
 import java.util.List;
+import java.util.function.BiConsumer;
 
 class ExportSvg extends ExportVectorGraphic {
+    private final BiConsumer<String, Exception> onFailure;
+
+    ExportSvg() {
+        this((message, failure) -> {
+            LogUtils.warn(failure);
+            UITools.errorMessage(message);
+        });
+    }
+
+    ExportSvg(BiConsumer<String, Exception> onFailure) {
+        this.onFailure = onFailure;
+    }
 
 	public void export(List<NodeModel> branches, File chosenFile) {
 		MapModel map = branches.get(0).getMap();
@@ -53,6 +67,8 @@ class ExportSvg extends ExportVectorGraphic {
 			}
 			Controller.getCurrentController().getViewController().setWaitingCursor(true);
             SvgExportText text = SvgExportText.fromPreferences(ResourceController.getResourceController());
+            if (text != null && text.embedsFonts())
+                text.trackSelectableText();
             SVGGraphics2D graphics = text == null ? createSVGGraphics2D(view) : capture(view, text);
             try {
                 Element root = text == null ? graphics.getRoot()
@@ -67,8 +83,7 @@ class ExportSvg extends ExportVectorGraphic {
             }
 		}
 		catch (final Exception ex) {
-			org.freeplane.core.util.LogUtils.warn(ex);
-			UITools.errorMessage(ex.getLocalizedMessage());
+			onFailure.accept(ex.getLocalizedMessage(), ex);
 		}
 		finally{
 			Controller.getCurrentController().getViewController().setWaitingCursor(false);

@@ -73,9 +73,10 @@ class AssistantProfile {
             return "";
         }
         AIModelSelection selection = modelConfiguration.getModelSelection();
-        return AIModelSelection.createSelectionValue(selection.getProviderName(), selection.getModelName());
+        return selection.getSelectionValue();
     }
 
+    @com.fasterxml.jackson.annotation.JsonSetter("modelSelectionValue")
     public void setModelSelectionValue(String modelSelectionValue) {
         AIModelSelection modelSelection = AIModelSelection.fromSelectionValue(normalizeOptional(modelSelectionValue));
         AiThinkingEffort thinkingEffort = modelConfiguration == null ? null : modelConfiguration.getThinkingEffort();

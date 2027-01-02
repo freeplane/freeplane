@@ -31,6 +31,7 @@ import java.awt.Graphics2D;
 import java.awt.Insets;
 import java.awt.Point;
 import java.awt.Rectangle;
+import java.awt.Shape;
 import java.awt.Stroke;
 import java.awt.dnd.DropTargetDragEvent;
 import java.awt.dnd.DropTargetDropEvent;
@@ -1039,6 +1040,11 @@ public class MainView extends ZoomableLabel {
 
 	public NodeGeometryModel getShapeConfiguration() {
 		return painter.getShapeConfiguration();
+	}
+
+	/** The closed node border in local coordinates, or the node bounds for a Fork. */
+	public Shape getPaintedShape() {
+		return painter.getPaintedShape();
 	}
 
 	@Override

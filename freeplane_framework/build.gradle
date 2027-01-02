@@ -28,6 +28,7 @@ task freeplanelauncherJar(type: Jar) {
      manifest {
           attributes("Manifest-Version": "1.0",
                      "Main-Class": "org.freeplane.launcher.Launcher",
+                     "Add-Opens": "java.desktop/sun.font",
                      "Class-Path": "framework.jar")
      }
 

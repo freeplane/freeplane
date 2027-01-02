@@ -15,6 +15,7 @@ import org.freeplane.core.ui.menubuilders.action.IAcceleratorMap;
 import org.freeplane.core.ui.menubuilders.generic.Entry;
 import org.freeplane.core.ui.menubuilders.generic.EntryAccessor;
 import org.freeplane.core.ui.menubuilders.generic.ResourceAccessor;
+import org.freeplane.core.ui.svgicons.DisabledButtonIcon;
 import org.freeplane.core.util.Compat;
 import org.freeplane.core.util.HtmlUtils;
 
@@ -58,6 +59,7 @@ public class MenuActionComponentProvider implements ComponentProvider {
             		actionComponent.setToolTipText(HtmlUtils.htmlToPlain(toolTipText, true, true));
             	}
             }
+            DisabledButtonIcon.install(actionComponent);
             return actionComponent;
         }
         else if(entry.builders().contains("separator")){

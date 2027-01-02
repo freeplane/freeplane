@@ -2,7 +2,6 @@ package org.freeplane.plugin.svg;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
-import static org.junit.Assume.assumeTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -13,18 +12,17 @@ import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.GradientPaint;
 import java.awt.Graphics2D;
-import java.awt.GraphicsEnvironment;
 import java.awt.RenderingHints;
 import java.awt.Shape;
 import java.awt.font.GlyphVector;
 import java.awt.font.TextAttribute;
+import java.awt.font.TextHitInfo;
 import java.awt.font.TextLayout;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Path2D;
 import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
-import java.awt.image.DataBufferInt;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -115,7 +113,7 @@ public class ExportVectorGraphicTest {
                 .getGeneratorContext().isEmbeddedFontsOn()).isFalse();
         when(resources.getBooleanProperty("org.freeplane.plugin.svg.export.pdf.convert_text_to_shapes")).thenReturn(true);
         assertThat(new ExportPdf().createSVGGraphics2D(new Dimension(1, 1), null)
-                .getGeneratorContext().isEmbeddedFontsOn()).isTrue();
+                .getGeneratorContext().isEmbeddedFontsOn()).isFalse();
     }
 
     @Test
@@ -197,8 +195,9 @@ public class ExportVectorGraphicTest {
     public void capturesEmbeddedFontsAcrossChildGraphics() throws Exception {
         byte[] bytes = DynamicSvgTestMap.gentiumBytes();
         Font font = Font.createFont(Font.TRUETYPE_FONT, new ByteArrayInputStream(bytes)).deriveFont(12f);
-        SvgExportText export = new SvgExportText(new SvgExportFonts(Collections.singleton(
-                Files.write(temporary.newFile("gentium.ttf").toPath(), bytes).toUri())), "");
+        SvgExportFonts fonts = new SvgExportFonts(Collections.singleton(
+                Files.write(temporary.newFile("gentium.ttf").toPath(), bytes).toUri()), Collections.singleton(font));
+        SvgExportText export = new SvgExportText(fonts, "");
         SVGGraphics2D graphics = new ExportSvg().createSVGGraphics2D(new Dimension(300, 120), export);
         graphics.setFont(export.resolve(font));
         graphics.drawString("alpha", 3f, 15f);
@@ -230,8 +229,132 @@ public class ExportVectorGraphicTest {
     }
 
     @Test
+    public void positionsSyntheticStylesFromTheWholeLine() throws Exception {
+        FontFixture fixture = FontFixture.inter();
+        Font font = fixture.font().deriveFont(24f);
+        SvgExportText text = embeddedText(fixture);
+        SVGGraphics2D uut = new ExportSvg().createSVGGraphics2D(new Dimension(320, 130), text);
+        uut.setColor(new Color(10, 20, 30, 128));
+        uut.translate(3, 7);
+        uut.setClip(0, 0, 300, 120);
+        uut.setFont(text.resolve(font.deriveFont(Font.BOLD)));
+        uut.drawString("alpha", 8f, 30f);
+        AttributedString line = new AttributedString("ab 18");
+        line.addAttribute(TextAttribute.FONT, text.resolve(font.deriveFont(Font.BOLD | Font.ITALIC)), 0, 3);
+        line.addAttribute(TextAttribute.FOREGROUND, Color.RED, 0, 3);
+        line.addAttribute(TextAttribute.FONT, text.resolve(font), 3, 5);
+        TextLayout layout = new TextLayout(line.getIterator(), uut.getFontRenderContext());
+
+        uut.drawString(line.getIterator(), 8f, 75f);
+
+        NodeList labels = uut.getRoot().getElementsByTagName("text");
+        assertThat(labels.getLength()).isEqualTo(3);
+        Element bold = (Element) labels.item(0);
+        assertThat(bold.getAttribute("stroke")).isEqualTo("rgb(10,20,30)");
+        assertThat(Float.parseFloat(bold.getAttribute("stroke-opacity"))).isCloseTo(128 / 255f, within(0.001f));
+        assertThat(Float.parseFloat(bold.getAttribute("stroke-width"))).isCloseTo(24 / 35f, within(0.001f));
+        assertThat(bold.getAttribute("stroke-linejoin")).isEqualTo("round");
+        assertThat(isStyled(bold, "clip-path", "url(#clipPath1)")).isTrue();
+        assertThat(isStyled(bold, "transform", "translate(3,7)")).isTrue();
+        Element both = (Element) labels.item(1);
+        assertThat(both.getAttribute("stroke")).isEqualTo("rgb(255,0,0)");
+        AffineTransform shear = AWTTransformProducer.createAffineTransform(both.getAttribute("transform"));
+        assertThat(shear.getShearX()).isCloseTo(-0.2125, within(0.001));
+        assertThat(shear.transform(new Point2D.Float(8, 75), null).getX()).isCloseTo(8, within(0.001));
+        String[] x = both.getAttribute("x").split(" ");
+        assertThat(x).hasSize(3);
+        for (int i = 0; i < x.length; i++)
+            assertThat(Float.parseFloat(x[i])).isCloseTo(8 + layout.getCaretInfo(TextHitInfo.leading(i))[0], within(0.001f));
+        Element plain = (Element) labels.item(2);
+        assertThat(plain.getTextContent()).isEqualTo("18");
+        assertThat(plain.getAttribute("stroke")).isIn("", "none");
+        assertThat(plain.getAttribute("transform")).doesNotContain("matrix");
+        assertThat(Float.parseFloat(plain.getAttribute("x"))).isCloseTo(
+                8 + layout.getCaretInfo(TextHitInfo.leading(3))[0], within(0.001f));
+        assertThat(text.fontFaces()).hasSize(1);
+    }
+
+    private SvgExportText embeddedText(FontFixture fixture) throws Exception {
+        SvgExportFonts fonts = new SvgExportFonts(Collections.singleton(
+                Files.write(temporary.newFolder().toPath().resolve("face.otf"), fixture.standalone()).toUri()),
+                Collections.singleton(fixture.font()));
+        return new SvgExportText(fonts, "");
+    }
+
+    @Test
+    public void keepsDesignedItalicWithoutAnExtraShear() throws Exception {
+        FontFixture fixture = FontFixture.italic();
+        SvgExportText text = embeddedText(fixture);
+        SVGGraphics2D uut = new ExportSvg().createSVGGraphics2D(new Dimension(200, 80), text);
+        uut.setFont(text.resolve(fixture.font().deriveFont(Font.ITALIC, 24f)));
+
+        uut.drawString("alpha", 8f, 42f);
+
+        Element label = (Element) uut.getRoot().getElementsByTagName("text").item(0);
+        assertThat(label.getAttribute("font-style")).isEqualTo("italic");
+        assertThat(label.getAttribute("transform")).doesNotContain("matrix");
+    }
+
+    @Test
+    public void outlinesUnsafeSyntheticRunsWithoutSplittingClusters() throws Exception {
+        FontFixture fixture = FontFixture.inter();
+        Font bold = fixture.font().deriveFont(Font.BOLD, 24f);
+        for (String value : Arrays.asList("e\u0301", "office", "\u202e1234\u202c")) {
+            SvgExportText text = embeddedText(fixture);
+            SVGGraphics2D uut = new ExportSvg().createSVGGraphics2D(new Dimension(240, 80), text);
+            Font requested = value.equals("office")
+                    ? bold.deriveFont(Collections.singletonMap(TextAttribute.LIGATURES, TextAttribute.LIGATURES_ON)) : bold;
+            uut.setFont(text.resolve(requested));
+            TextLayout layout = new TextLayout(value, uut.getFont(), uut.getFontRenderContext());
+
+            uut.drawString(value, 8f, 40f);
+
+            Element root = uut.getRoot();
+            assertThat(root.getElementsByTagName("text").getLength()).isZero();
+            assertThat(text.fontFaces()).isEmpty();
+            NodeList uses = root.getElementsByTagName("use");
+            assertThatOutlineMatches(layout.getOutline(AffineTransform.getTranslateInstance(8, 40)),
+                    capturedOutline(text, uses, 0, uses.getLength()));
+        }
+    }
+
+    @Test
+    public void keepsPlainTextSelectableNextToAnOutlinedCluster() throws Exception {
+        FontFixture fixture = FontFixture.inter();
+        Font font = fixture.font().deriveFont(24f);
+        SvgExportText text = embeddedText(fixture);
+        SVGGraphics2D uut = new ExportSvg().createSVGGraphics2D(new Dimension(240, 80), text);
+        AttributedString line = new AttributedString("alphae\u0301");
+        line.addAttribute(TextAttribute.FONT, text.resolve(font), 0, 5);
+        line.addAttribute(TextAttribute.FONT, text.resolve(font.deriveFont(Font.BOLD)), 5, 7);
+
+        uut.drawString(line.getIterator(), 8f, 40f);
+
+        Element root = uut.getRoot();
+        NodeList labels = root.getElementsByTagName("text");
+        assertThat(labels.getLength()).isOne();
+        assertThat(labels.item(0).getTextContent()).isEqualTo("alpha");
+        assertThat(root.getElementsByTagName("use").getLength()).isPositive();
+    }
+
+    @Test
+    public void keepsSyntheticBoldOutOfUnsupportedPaints() throws Exception {
+        FontFixture fixture = FontFixture.inter();
+        SvgExportText text = embeddedText(fixture);
+        SVGGraphics2D uut = new ExportSvg().createSVGGraphics2D(new Dimension(240, 80), text);
+        uut.setFont(text.resolve(fixture.font().deriveFont(Font.BOLD, 24f)));
+        uut.setPaint(new GradientPaint(0, 0, Color.RED, 80, 0, Color.BLUE));
+
+        uut.drawString("alpha", 8f, 40f);
+
+        Element root = uut.getRoot();
+        assertThat(root.getElementsByTagName("use").getLength()).isEqualTo(5);
+        assertThat(text.fontFaces()).isEmpty();
+    }
+
+    @Test
     public void sharesGlyphPathsWithoutChangingPlacements() throws Exception {
-        SvgExportText export = new SvgExportText(new SvgExportFonts(Collections.emptyList()), "");
+        SvgExportText export = new SvgExportText(new SvgExportFonts(Collections.emptyList(), Collections.emptyList()), "");
         SVGGraphics2D graphics = new ExportSvg().createSVGGraphics2D(new Dimension(300, 120), export);
         graphics.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
         graphics.setClip(0, 0, 100, 100);
@@ -262,7 +385,7 @@ public class ExportVectorGraphicTest {
 
     @Test
     public void keepsSpacesWithoutAddingPaths() {
-        SvgExportText export = new SvgExportText(new SvgExportFonts(Collections.emptyList()), "");
+        SvgExportText export = new SvgExportText(new SvgExportFonts(Collections.emptyList(), Collections.emptyList()), "");
         SVGGraphics2D graphics = new ExportSvg().createSVGGraphics2D(new Dimension(300, 120), export);
         graphics.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
         GlyphVector glyphs = graphics.getFont().createGlyphVector(graphics.getFontRenderContext(), " A");
@@ -280,21 +403,19 @@ public class ExportVectorGraphicTest {
 
     @Test
     public void preservesVisibleGlyphsWithoutOutlinesAsImages() throws Exception {
-        PathlessGlyph glyph = findPathlessGlyph();
-        assumeTrue("BLOCKED: No Java font paints the test emoji without an outline on this runtime", glyph != null);
-        SvgExportText export = new SvgExportText(new SvgExportFonts(Collections.emptyList()), "");
+        SvgExportText export = new SvgExportText(new SvgExportFonts(Collections.emptyList(), Collections.emptyList()), "");
         int width = 160;
         int height = 120;
         SVGGraphics2D graphics = new ExportSvg().createSVGGraphics2D(new Dimension(width, height), export);
         graphics.translate(17.5, 9.25);
         graphics.scale(1.25, 1.25);
-        graphics.setClip(0, 0, 26, 87);
+        graphics.setClip(0, 0, 18, 87);
         graphics.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.5f));
         graphics.setColor(Color.BLUE);
-        GlyphVector positionedGlyph = glyph.glyphs(graphics);
+        GlyphVector positionedGlyph = TestFonts.gentium(32f).createGlyphVector(graphics.getFontRenderContext(), "a");
         positionedGlyph.setGlyphPosition(0, new Point2D.Float(3.25f, 2.5f));
 
-        graphics.drawGlyphVector(positionedGlyph, 10, 55);
+        graphics.drawGlyphVector(TestFonts.withoutOutline(positionedGlyph), 10, 55);
 
         Element root = graphics.getRoot(graphics.getDOMFactory().getDocumentElement());
         NodeList images = root.getElementsByTagName("image");
@@ -312,11 +433,17 @@ public class ExportVectorGraphicTest {
         } finally {
             composite.dispose();
         }
+        assertThat(visiblePixelCount(reference)).as("partially clipped glyph")
+                .isPositive().isLessThan(visiblePixelCount(nativeGlyph));
         ByteArrayOutputStream png = new ByteArrayOutputStream();
         new PNGTranscoder().transcode(new TranscoderInput(root.getOwnerDocument()), new TranscoderOutput(png));
         BufferedImage rendered = ImageIO.read(new ByteArrayInputStream(png.toByteArray()));
         // Applying opacity to an image can round premultiplied colors differently in Batik and Java2D.
         assertThat(maximumPixelDelta(pixels(reference), pixels(rendered))).isLessThanOrEqualTo(1);
+    }
+
+    private long visiblePixelCount(BufferedImage image) {
+        return Arrays.stream(pixels(image)).filter(pixel -> (pixel >>> 24) != 0).count();
     }
 
     static BufferedImage paintGlyph(Graphics2D source, GlyphVector glyphs, int x, int y, int width, int height) {
@@ -399,49 +526,6 @@ public class ExportVectorGraphicTest {
 
     private static int[] pixels(BufferedImage image) {
         return image.getRGB(0, 0, image.getWidth(), image.getHeight(), null, 0, image.getWidth());
-    }
-
-    static PathlessGlyph findPathlessGlyph() {
-        String emoji = "\uD83D\uDE00";
-        BufferedImage image = new BufferedImage(96, 96, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D graphics = image.createGraphics();
-        int[] pixels = ((DataBufferInt) image.getRaster().getDataBuffer()).getData();
-        try {
-            for (Font available : GraphicsEnvironment.getLocalGraphicsEnvironment().getAllFonts()) {
-                Font font = available.deriveFont(32f);
-                if (font.canDisplayUpTo(emoji) >= 0)
-                    continue;
-                PathlessGlyph candidate = new PathlessGlyph(font, emoji);
-                GlyphVector glyphs = candidate.glyphs(graphics);
-                if (glyphs.getNumGlyphs() != 1 || !glyphs.getGlyphOutline(0).getPathIterator(null).isDone())
-                    continue;
-                Arrays.fill(pixels, 0);
-                candidate.paint(graphics, 10, 55);
-                if (Arrays.stream(pixels).anyMatch(pixel -> pixel >>> 24 != 0))
-                    return candidate;
-            }
-            return null;
-        } finally {
-            graphics.dispose();
-        }
-    }
-
-    static final class PathlessGlyph {
-        final Font font;
-        final char[] characters;
-
-        PathlessGlyph(Font font, String text) {
-            this.font = font;
-            this.characters = text.toCharArray();
-        }
-
-        GlyphVector glyphs(Graphics2D graphics) {
-            return font.layoutGlyphVector(graphics.getFontRenderContext(), characters, 0, characters.length, Font.LAYOUT_LEFT_TO_RIGHT);
-        }
-
-        void paint(Graphics2D graphics, int x, int y) {
-            graphics.drawGlyphVector(glyphs(graphics), x, y);
-        }
     }
 
     private boolean isStyled(Element element, String name, String value) {

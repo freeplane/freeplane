@@ -5,7 +5,7 @@ import org.freeplane.features.map.NodeModel;
 import org.freeplane.features.styles.MapStyleModel;
 
 class StylePropertyAdjuster {
-    static void adjustPropertyControl(NodeModel node, IPropertyControl control) {
+    static void adjustPropertyControl(NodeModel node, IPropertyControl control, boolean canRevertOnDefaultStyle) {
         if(!MapStyleModel.isStyleNode(node))
             return;
         final boolean enable;
@@ -14,9 +14,9 @@ class StylePropertyAdjuster {
             String propertyName = control.getName();
             if(style.equals(MapStyleModel.DEFAULT_STYLE)) {
                 if(propertyName.equals(RevertingProperty.NAME)) {
-                    enable = false;
-                    RevertingProperty property = (RevertingProperty) control;
-                    property.setValue(true);
+                    enable = canRevertOnDefaultStyle;
+                    if (!enable)
+                        ((RevertingProperty) control).setValue(true);
                 } else
                     enable = ! propertyName.contains("cloud");
             }

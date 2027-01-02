@@ -1,5 +1,7 @@
 package org.freeplane.plugin.ai.chat.ui;
 
+import static org.freeplane.plugin.ai.model.ProviderTestAccounts.accountId;
+
 import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.data.message.ChatMessage;
 import dev.langchain4j.data.message.UserMessage;
@@ -25,6 +27,7 @@ import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JTabbedPane;
 import javax.swing.JTextArea;
+import javax.swing.SwingUtilities;
 import javax.swing.text.html.HTMLEditorKit;
 import org.freeplane.api.ai.AiModelConfiguration;
 import org.freeplane.api.ai.AiModelSelection;
@@ -80,7 +83,9 @@ import org.freeplane.plugin.ai.tools.availability.ToolAvailabilityLevel;
 import org.freeplane.plugin.ai.tools.availability.ToolAvailabilityLevelSettings;
 import org.freeplane.plugin.ai.code.RoutingAiCodeHostService;
 import org.freeplane.plugin.ai.maps.AvailableMaps;
+import org.freeplane.plugin.ai.model.AIModelCatalog;
 import org.freeplane.plugin.ai.model.AIModelConfiguration;
+import org.freeplane.plugin.ai.model.AIModelDescriptor;
 import org.freeplane.plugin.ai.prompt.AiPrompt;
 import org.freeplane.plugin.ai.prompt.AiPromptActionRegistry;
 import org.freeplane.plugin.ai.prompt.AiPromptRequestComposer;
@@ -89,6 +94,8 @@ import org.freeplane.plugin.ai.tools.AIToolSetBuilder;
 import org.freeplane.plugin.ai.tools.utilities.ToolCallSummary;
 import org.freeplane.plugin.ai.tools.utilities.ToolCallSummaryHandler;
 import org.freeplane.plugin.ai.tools.utilities.ToolCaller;
+import org.freeplane.main.application.ProviderTestProperties;
+import org.junit.Rule;
 import org.junit.Test;
 import org.mockito.InOrder;
 import org.mockito.MockedConstruction;
@@ -108,6 +115,34 @@ import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
 public class AIChatPanelScriptRequestTest {
+    @Rule public ProviderTestProperties app = new ProviderTestProperties();
+
+    @Test
+    public void providerNamePreferenceRefreshesOnlyTheChatDisplay() throws Exception {
+        PanelHarness harness = newPanelHarness(true);
+        AIModelCatalog catalog = mock(AIModelCatalog.class);
+        AIModelDescriptor model = new AIModelDescriptor(accountId("openrouter"), "same", "Work: same", false);
+        app.configuration.setSelectedModelValue(model.getSelectionValue());
+        ChatModelSelector selector = new ChatModelSelector(app.configuration, catalog);
+        setField(harness.panel, "modelSelectionController", selector);
+        Method register = AIChatPanel.class.getDeclaredMethod("registerModelSelectionRefreshListener");
+        register.setAccessible(true);
+        register.invoke(harness.panel);
+
+        SwingUtilities.invokeAndWait(() -> {
+            selector.applyModelSelectionList(java.util.List.of(model));
+            assertThat(selector.getModelSelectionComboBox().getEditor().getItem()).isEqualTo("Work: same");
+            app.resources.setProperty("ai_show_provider_name_in_model_selector", "false");
+        });
+
+        SwingUtilities.invokeAndWait(() -> {
+            var combo = selector.getModelSelectionComboBox();
+            assertThat(combo.getEditor().getItem()).isEqualTo("same");
+            assertThat(combo.getSelectedItem()).isSameAs(model);
+            assertThat(combo.isEnabled()).isEqualTo(app.configuration.hasConfiguredProvider());
+        });
+        org.mockito.Mockito.verifyNoInteractions(catalog);
+    }
 
     @Test
     public void showAndFocusInputSelectsTabAndRequestsInputFocus() throws Exception {
@@ -566,7 +601,10 @@ public class AIChatPanelScriptRequestTest {
         AtomicReference<ToolAvailabilityLevel> seenToolAvailability = new AtomicReference<ToolAvailabilityLevel>();
         harness.liveChatController.setCurrentSessionThinkingEffortOverride(AiThinkingEffort.LOW);
         LiveChatSessionId originalSessionId = harness.sessionId;
-        String explicitSelection = "openrouter|openai/gpt-4.1-mini";
+        app.migrate();
+        String explicitSelection = app.add("openrouter", "Work", "", "key", "openai/gpt-4.1-mini")
+            + "|openai/gpt-4.1-mini";
+        setField(harness.panel, "configuration", app.configuration);
         ResolvedAiRequest request = new ResolvedAiRequest(
             "Prompt",
             null,
@@ -1060,7 +1098,7 @@ public class AIChatPanelScriptRequestTest {
     @Test
     public void addToChatWithCurrentSelectionsResolvesTargetSessionValuesAtDispatchStart() throws Exception {
         PanelHarness harness = newPanelHarness(true);
-        harness.liveChatController.setCurrentSessionSelectedModelOverride("openrouter|openai/gpt-4.1-mini");
+        harness.liveChatController.setCurrentSessionSelectedModelOverride(accountId("openrouter") + "|openai/gpt-4.1-mini");
         harness.liveChatController.setCurrentSessionToolAvailabilityOverride(ToolAvailabilityLevel.READING);
         when(harness.chatToolAvailabilitySettings.getToolAvailability()).thenReturn(ToolAvailabilityLevel.EDITING);
         ChatRequestFlow requestFlow = mock(ChatRequestFlow.class);
@@ -1130,8 +1168,28 @@ public class AIChatPanelScriptRequestTest {
             assertThat(started).isSameAs(requestFlow);
         }
 
-        assertThat(seenSelectedModel.get()).isEqualTo("openrouter|openai/gpt-4.1-mini");
+        assertThat(seenSelectedModel.get()).isEqualTo(accountId("openrouter") + "|openai/gpt-4.1-mini");
         assertThat(seenToolAvailability.get()).isEqualTo(ToolAvailabilityLevel.READING);
+    }
+
+    @Test
+    public void unknownScriptAccountDoesNotUseTheConfiguredDefault() throws Exception {
+        PanelHarness harness = newPanelHarness(true);
+        app.migrate();
+        String id = app.add("openrouter", "Work", "", "key", "same").toString();
+        app.configuration.setSelectedModelValue(id + "|same");
+        setField(harness.panel, "configuration", app.configuration);
+        AtomicReference<AiRequestStatus> status = new AtomicReference<>();
+        AiRequestHandleImpl handle = new AiRequestHandleImpl(Runnable::run, result -> status.set(result.getStatus()));
+        AiModelConfiguration choice = AiModelConfiguration.builder()
+            .modelSelection(AiModelSelection.explicit("Unknown", "same")).build();
+        ResolvedAiRequest request = new ResolvedAiRequest("Prompt", null, Duration.ofSeconds(10),
+            AiRequestMode.ADD_TO_CHAT, choice, AiToolAvailability.CURRENT, null, null, false, null, null);
+
+        assertThat(harness.panel.startAddToChatAiRequestAtDispatch(request, handle)).isNull();
+
+        assertThat(status.get()).isEqualTo(AiRequestStatus.CONFIGURATION_ERROR);
+        org.mockito.Mockito.verifyNoInteractions(harness.aiRequestConfigurationResolver);
     }
 
     @Test
@@ -1199,11 +1257,11 @@ public class AIChatPanelScriptRequestTest {
         PanelHarness harness = newPanelHarness(true);
         ChatModelSelector modelSelector = (ChatModelSelector) getField(
             harness.panel, "modelSelectionController");
-        when(modelSelector.hasAvailableModelSelection("openrouter|missing/model")).thenReturn(false);
+        when(modelSelector.hasAvailableModelSelection(accountId("openrouter") + "|missing/model")).thenReturn(false);
         ChatPromptRunnerFactory chatPromptRunnerFactory = mock(ChatPromptRunnerFactory.class);
         setField(harness.panel, "chatPromptRunnerFactory", chatPromptRunnerFactory);
         AiPrompt prompt = new AiPrompt(
-            "Unavailable model", "Prompt body", false, "openrouter|missing/model");
+            "Unavailable model", "Prompt body", false, accountId("openrouter") + "|missing/model");
         JPanel owner = new JPanel();
 
         try (MockedStatic<TextUtils> textUtils = mockStatic(TextUtils.class);
@@ -1218,7 +1276,7 @@ public class AIChatPanelScriptRequestTest {
                 owner, message, "Freeplane", JOptionPane.ERROR_MESSAGE));
         }
 
-        verify(modelSelector).hasAvailableModelSelection("openrouter|missing/model");
+        verify(modelSelector).hasAvailableModelSelection(accountId("openrouter") + "|missing/model");
         org.mockito.Mockito.verifyNoInteractions(chatPromptRunnerFactory);
     }
 
@@ -1748,9 +1806,7 @@ public class AIChatPanelScriptRequestTest {
             return null;
         }
         org.freeplane.plugin.ai.model.AIModelSelection selection = modelConfiguration.getModelSelection();
-        return org.freeplane.plugin.ai.model.AIModelSelection.createSelectionValue(
-            selection.getProviderName(),
-            selection.getModelName());
+        return selection.getSelectionValue();
     }
 
     private static class PanelHarness {

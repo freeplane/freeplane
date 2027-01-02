@@ -68,10 +68,14 @@ public class MLocationController extends LocationController {
 			if (!key.equals(LogicalStyleKeys.NODE_STYLE)) {
 				return;
 			}
-			LocationModel model = which.getExtension(LocationModel.class);
-			if(model != null && model.getVGap() != LocationModel.DEFAULT_VGAP ){
-				remove(key, from);
-			}
+			final LocationModel style = which.getExtension(LocationModel.class);
+			final LocationModel target = from.getExtension(LocationModel.class);
+			if (style == null || target == null)
+				return;
+			if (style.getBaseHGap() != LocationModel.DEFAULT_HGAP)
+				target.setBaseHGap(LocationModel.DEFAULT_HGAP);
+			if (style.getVGap() != LocationModel.DEFAULT_VGAP)
+				target.setVGap(LocationModel.DEFAULT_VGAP);
 		}
 	}
 

@@ -42,7 +42,9 @@ public enum LengthUnit implements PhysicalUnit{
 		}
 
         public static void setScalingFactor(double newFactor) {
-           double factor = newFactor / pt.factor;
-           Stream.of(values()).skip(1).forEach(unit -> unit.factor *= factor);
+            if (newFactor <= 0)
+                return;
+            double factor = newFactor / pt.factor;
+            Stream.of(values()).skip(1).forEach(unit -> unit.factor *= factor);
         }
 	}

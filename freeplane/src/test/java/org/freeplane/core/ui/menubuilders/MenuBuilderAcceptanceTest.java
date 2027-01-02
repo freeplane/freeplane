@@ -1,10 +1,10 @@
 package org.freeplane.core.ui.menubuilders;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.io.BufferedReader;
-import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
@@ -13,45 +13,47 @@ import javax.swing.JPopupMenu;
 import javax.swing.JToolBar;
 
 import org.freeplane.core.ui.IUserInputListenerFactory;
+import org.freeplane.core.ui.components.FreeplaneMenuBar;
 import org.freeplane.core.ui.menubuilders.action.EntriesForAction;
 import org.freeplane.core.ui.menubuilders.action.IAcceleratorMap;
 import org.freeplane.core.ui.menubuilders.generic.BuildPhaseListener;
 import org.freeplane.core.ui.menubuilders.generic.Entry;
+import org.freeplane.core.ui.menubuilders.generic.EntryAccessor;
 import org.freeplane.core.ui.menubuilders.generic.PhaseProcessor;
 import org.freeplane.core.ui.menubuilders.menu.MenuBuildProcessFactory;
 import org.freeplane.core.ui.menubuilders.menu.TestMenuBarFactory;
 import org.freeplane.features.mode.Controller;
-import org.junit.BeforeClass;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
 public class MenuBuilderAcceptanceTest {
-	private static Entry menuStructure;
+    @Rule public TemporaryFolder userDirectory = new TemporaryFolder();
 
-	static{
-		new HeadlessFreeplaneRunner();
-	}
-	
-	@BeforeClass
-	static public void setup() {
-		final IUserInputListenerFactory userInputListenerFactory = mock(IUserInputListenerFactory.class);
-		when(userInputListenerFactory.getToolBar("/main_toolbar")).thenReturn(new JToolBar());
-		when(userInputListenerFactory.getNodePopupMenu()).thenReturn(new JPopupMenu());
-		when(userInputListenerFactory.getMapPopup()).thenReturn(new JPopupMenu());
-		when(userInputListenerFactory.getMenuBar()).thenReturn(TestMenuBarFactory.createFreeplaneMenuBar());
-		final PhaseProcessor buildProcessor = new MenuBuildProcessFactory(
-		    userInputListenerFactory, Controller.getCurrentModeController(), new FreeplaneResourceAccessor(),
-		    mock(IAcceleratorMap.class), 
-		    new EntriesForAction(), Collections.<BuildPhaseListener>emptyList()).getBuildProcessor();
-		final String menuResource = "/xml/mindmapmodemenu.xml";
-		final InputStream resource = MenuBuilderAcceptanceTest.class.getResourceAsStream(menuResource);
-		final BufferedReader reader = new BufferedReader(new InputStreamReader(resource, StandardCharsets.UTF_8));
-		menuStructure = XmlEntryStructureBuilder.buildMenuStructure(reader);
-		buildProcessor.build(menuStructure);
-	}
+    @Test
+    public void test() throws Exception {
+        try (HeadlessFreeplaneRunner freeplane = new HeadlessFreeplaneRunner(userDirectory.getRoot())) {
+            freeplane.start();
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(
+                    getClass().getResourceAsStream("/xml/mindmapmodemenu.xml"), StandardCharsets.UTF_8))) {
+                Entry menuStructure = XmlEntryStructureBuilder.buildMenuStructure(reader);
+                freeplane.onEventThread(() -> buildMenu(menuStructure));
+            }
+        }
+    }
 
-
-	@Test
-	public void test() {
-	}
-
+    private void buildMenu(Entry menuStructure) {
+        FreeplaneMenuBar menuBar = TestMenuBarFactory.createFreeplaneMenuBar();
+        IUserInputListenerFactory input = mock(IUserInputListenerFactory.class);
+        when(input.getToolBar("/main_toolbar")).thenReturn(new JToolBar());
+        when(input.getNodePopupMenu()).thenReturn(new JPopupMenu());
+        when(input.getMapPopup()).thenReturn(new JPopupMenu());
+        when(input.getMenuBar()).thenReturn(menuBar);
+        PhaseProcessor uut = new MenuBuildProcessFactory(input, Controller.getCurrentModeController(),
+                new FreeplaneResourceAccessor(), mock(IAcceleratorMap.class), new EntriesForAction(),
+                Collections.<BuildPhaseListener>emptyList()).getBuildProcessor();
+        uut.build(menuStructure);
+        assertThat(new EntryAccessor().getComponent(menuStructure.findEntry("main_menu"))).isSameAs(menuBar);
+        assertThat(menuBar.getMenuCount()).isPositive();
+    }
 }

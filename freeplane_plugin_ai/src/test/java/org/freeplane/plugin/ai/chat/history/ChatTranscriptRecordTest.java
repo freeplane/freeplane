@@ -1,5 +1,7 @@
 package org.freeplane.plugin.ai.chat.history;
 
+import static org.freeplane.plugin.ai.model.ProviderTestAccounts.accountId;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.freeplane.api.ai.AiTemperature;
 import org.freeplane.api.ai.AiThinkingEffort;
@@ -10,6 +12,10 @@ import org.junit.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 public class ChatTranscriptRecordTest {
+    @org.junit.Rule
+    public org.freeplane.plugin.ai.model.ProviderTestAccounts accounts =
+        new org.freeplane.plugin.ai.model.ProviderTestAccounts();
+
     @Test
     public void deserializesLegacySelectedModelOverrideIntoModelConfigurationOverride() throws Exception {
         ObjectMapper objectMapper = new ObjectMapper();
@@ -18,9 +24,9 @@ public class ChatTranscriptRecordTest {
             "{\"selectedModelOverride\":\"openrouter|openai/gpt-4.1-mini\"}",
             ChatTranscriptRecord.class);
 
-        assertThat(record.getSelectedModelOverride()).isEqualTo("openrouter|openai/gpt-4.1-mini");
+        assertThat(record.getSelectedModelOverride()).isEqualTo(accountId("openrouter") + "|openai/gpt-4.1-mini");
         assertThat(record.getModelConfigurationOverride().getModelSelection())
-            .isEqualTo(AIModelSelection.fromSelectionValue("openrouter|openai/gpt-4.1-mini"));
+            .isEqualTo(AIModelSelection.fromSelectionValue(accountId("openrouter") + "|openai/gpt-4.1-mini"));
     }
 
     @Test
@@ -52,7 +58,7 @@ public class ChatTranscriptRecordTest {
         ObjectMapper objectMapper = new ObjectMapper();
         ChatTranscriptRecord record = new ChatTranscriptRecord();
         record.setModelConfigurationOverride(AIModelConfiguration.of(
-            AIModelSelection.fromSelectionValue("openrouter|openai/gpt-4.1-mini"),
+            AIModelSelection.fromSelectionValue(accountId("openrouter") + "|openai/gpt-4.1-mini"),
             AiThinkingEffort.LOW,
             AiTemperature.of(0.2)));
 

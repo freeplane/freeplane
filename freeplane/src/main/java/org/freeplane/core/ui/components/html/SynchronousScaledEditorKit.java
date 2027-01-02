@@ -12,79 +12,80 @@ import com.lightdev.app.shtm.SHTMLEditorKit;
 
 @SuppressWarnings("serial")
 public class SynchronousScaledEditorKit extends ScaledEditorKit {
-	private static ViewFactory synchronousFactory;
-	private static ScaledEditorKit kit;
-	static public ScaledEditorKit create() {
-		if (kit == null) {
-			synchronousFactory = new SHTMLEditorKit.SHTMLFactory(){
-				public View create(Element elem) {
-					View view = super.create(elem);
-					if(elem.getName().equals("br"))
-						return view;
-                    if(view instanceof InlineView){
-                        return new InlineView(elem){
-                            public View breakView(int axis, int p0, float pos, float len) {
-                                View fragment = super.breakView(axis, p0, pos, len);
-                                if(this != fragment)
-                                    return fragment;
-                                if(axis == View.X_AXIS) {
-                                    checkPainter();
-                                    int p1 = getGlyphPainter().getBoundedPosition(this, p0, pos, len);
-                                    if(p0 == getStartOffset() && p1 == getEndOffset()) {
-                                        return this;
-                                    }
-                                    return createFragment(p0, p1);
-                                }
-                                return this;
-                              }
-                          };
-                    }
-                    else
-					if (view instanceof ParagraphView) {
-                        return new ParagraphView(elem) {
-                            protected SizeRequirements calculateMinorAxisRequirements(int axis, SizeRequirements r) {
-                            	if(isContainedInTableCell(elem) )
-                            		return super.calculateMinorAxisRequirements(axis, r);
-                                if (r == null) {
-                                      r = new SizeRequirements();
-                                }
-                                float pref = layoutPool.getPreferredSpan(axis);
-                                float min = layoutPool.getMinimumSpan(axis);
-                                // Don't include insets, Box.getXXXSpan will include them.
-                                  r.minimum = (int)min;
-                                  r.preferred = Math.max(r.minimum, (int) pref);
-                                  r.maximum = Integer.MAX_VALUE;
-                                  r.alignment = 0.5f;
-                                return r;
-                              }
+    private static final ScaledEditorKit kit = new SynchronousScaledEditorKit(createViewFactory(0));
+    private final ViewFactory factory;
 
-							private boolean isContainedInTableCell(Element elem) {
-								Element parentElement = elem.getParentElement();
-								if(parentElement == null)
-									return false;
-								String name = parentElement.getName();
-								return name.equals("td") || name.equals("th");
-							}
+    private SynchronousScaledEditorKit(ViewFactory factory) {
+        this.factory = factory;
+    }
 
-                          };
-                      }
-                    else
-                    	if (view instanceof ImageView) {
-						((ImageView)view).setLoadsSynchronously(true);
-					}
-					return view;
-			    }
-			};
-			kit = new SynchronousScaledEditorKit();
-		}
-		return kit;
-	}
+    private SynchronousScaledEditorKit(ViewFactory factory, float fontScale) {
+        super(fontScale);
+        this.factory = factory;
+    }
 
-	@Override
-	public ViewFactory getViewFactory() {
-		return synchronousFactory;
-	}
+    public static ScaledEditorKit createForTooltip(int availableWidth, float fontScale) {
+        return new SynchronousScaledEditorKit(createViewFactory(availableWidth), fontScale);
+    }
 
+    public static ScaledEditorKit create() {
+        return kit;
+    }
 
+    @Override
+    public ViewFactory getViewFactory() {
+        return factory;
+    }
 
+    static ViewFactory createViewFactory(int wrappingWidth) {
+        return new SHTMLEditorKit.SHTMLFactory() {
+            @Override
+            public View create(Element elem) {
+                View view = super.create(elem);
+                if (view instanceof InlineView && !"br".equals(elem.getName()))
+                    return breakableText(elem);
+                if (view instanceof ParagraphView && !isInTableCell(elem))
+                    return wrappingWidth > 0 ? new WrappingParagraphView(elem, wrappingWidth) : defaultParagraph(elem);
+                if (view instanceof ImageView)
+                    ((ImageView) view).setLoadsSynchronously(true);
+                return view;
+            }
+        };
+    }
+
+    private static boolean isInTableCell(Element elem) {
+        Element parent = elem.getParentElement();
+        return parent != null && ("td".equals(parent.getName()) || "th".equals(parent.getName()));
+    }
+
+    private static ParagraphView defaultParagraph(Element elem) {
+        return new ParagraphView(elem) {
+            @Override
+            protected SizeRequirements calculateMinorAxisRequirements(int axis, SizeRequirements r) {
+                if (r == null)
+                    r = new SizeRequirements();
+                r.minimum = (int) layoutPool.getMinimumSpan(axis);
+                r.preferred = Math.max(r.minimum, (int) layoutPool.getPreferredSpan(axis));
+                r.maximum = Integer.MAX_VALUE;
+                r.alignment = 0.5f;
+                return r;
+            }
+        };
+    }
+
+    private static InlineView breakableText(Element elem) {
+        return new InlineView(elem) {
+            @Override
+            public View breakView(int axis, int p0, float pos, float len) {
+                View fragment = super.breakView(axis, p0, pos, len);
+                if (this != fragment || axis != View.X_AXIS)
+                    return fragment;
+                checkPainter();
+                int p1 = getGlyphPainter().getBoundedPosition(this, p0, pos, len);
+                if (p0 == getStartOffset() && p1 == getEndOffset())
+                    return this;
+                return createFragment(p0, p1);
+            }
+        };
+    }
 }

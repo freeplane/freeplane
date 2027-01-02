@@ -23,6 +23,9 @@ import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Graphics2D;
 import java.awt.Point;
+import java.awt.Rectangle;
+import java.awt.Shape;
+import java.awt.geom.Ellipse2D;
 
 import org.freeplane.features.nodestyle.NodeGeometryModel;
 import org.freeplane.view.swing.map.MainView.ConnectorLocation;
@@ -44,9 +47,15 @@ class OvalPainter extends VariableInsetsPainter {
 	}
 
 	@Override
+	Shape getPaintedShape() {
+		final Rectangle bounds = borderBounds();
+		return new Ellipse2D.Double(bounds.x, bounds.y, bounds.width, bounds.height);
+	}
+
+	@Override
 	void paintNodeShape(final Graphics2D g) {
-		final int zoomedBorderWidth = mainView.getPaintedBorderWidth();
-		g.drawOval(zoomedBorderWidth / 2, zoomedBorderWidth / 2, mainView.getWidth() - zoomedBorderWidth, mainView.getHeight() - zoomedBorderWidth);
+		final Rectangle bounds = borderBounds();
+		g.drawOval(bounds.x, bounds.y, bounds.width, bounds.height);
 	}
 
 	@Override

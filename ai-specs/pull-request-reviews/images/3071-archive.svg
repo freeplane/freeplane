@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="284" viewBox="0 0 920 284" role="img" aria-labelledby="title description">
+<title id="title">Save a map and its images in one archive</title>
+<desc id="description">Send a map with two references to one image. Share a single .fpmx file instead of keeping a map and a companion image folder together.</desc>
+<g font-family="Arial, Helvetica, sans-serif">
+<rect x="0" y="0" width="920" height="284" rx="0" fill="white" stroke="none" stroke-width="1"/>
+<rect x="14" y="10" width="892" height="46" rx="9" fill="#f1f5f9" stroke="none" stroke-width="1"/>
+<text x="460" y="40" text-anchor="middle" font-size="20" font-weight="700" fill="#16324b" xml:space="preserve">Send a map with two references to one image</text>
+<rect x="18" y="76" width="426" height="191" rx="10" fill="#fbfcfe" stroke="#cfdae4" stroke-width="1"/>
+<rect x="19" y="77" width="424" height="35" rx="8" fill="#e6f0fc" stroke="none" stroke-width="1"/>
+<text x="231" y="101" text-anchor="middle" font-size="18" font-weight="700" fill="#215684" xml:space="preserve">Linked map</text>
+<rect x="61" y="121" width="340" height="86" rx="5" fill="white" stroke="#aac1d2" stroke-width="1"/>
+<rect x="84.0" y="146" width="138" height="36" rx="7" fill="white" stroke="#215684" stroke-width="1"/>
+<text x="153" y="170" text-anchor="middle" font-size="17" font-weight="700" fill="#215684" xml:space="preserve">Trip.mm</text>
+<rect x="240.0" y="146" width="138" height="36" rx="7" fill="white" stroke="#215684" stroke-width="1"/>
+<text x="309" y="170" text-anchor="middle" font-size="17" font-weight="700" fill="#215684" xml:space="preserve">Trip_files/</text>
+<path d="M37 219 L425 219" fill="none" stroke="#d7e3ed" stroke-width="1" stroke-linecap="round"/>
+<text x="231" y="248" text-anchor="middle" font-size="16" font-weight="400" fill="#16324b" xml:space="preserve">Both must travel together</text>
+<rect x="476" y="76" width="426" height="191" rx="10" fill="#fbfcfe" stroke="#cfdae4" stroke-width="1"/>
+<rect x="477" y="77" width="424" height="35" rx="8" fill="#e0f5ed" stroke="none" stroke-width="1"/>
+<text x="689" y="101" text-anchor="middle" font-size="18" font-weight="700" fill="#086451" xml:space="preserve">Trip.fpmx   •   ZIP</text>
+<rect x="519" y="121" width="340" height="86" rx="5" fill="white" stroke="#aac1d2" stroke-width="1"/>
+<rect x="532" y="129" width="314" height="70" rx="5" fill="#e0f5ed" stroke="#086451" stroke-width="1"/>
+<rect x="542.0" y="146" width="138" height="36" rx="7" fill="white" stroke="#086451" stroke-width="1"/>
+<text x="611" y="170" text-anchor="middle" font-size="17" font-weight="700" fill="#086451" xml:space="preserve">map.mm</text>
+<rect x="698.0" y="146" width="138" height="36" rx="7" fill="white" stroke="#086451" stroke-width="1"/>
+<text x="767" y="170" text-anchor="middle" font-size="17" font-weight="700" fill="#086451" xml:space="preserve">images/</text>
+<path d="M495 219 L883 219" fill="none" stroke="#d7e3ed" stroke-width="1" stroke-linecap="round"/>
+<text x="689" y="248" text-anchor="middle" font-size="16" font-weight="400" fill="#16324b" xml:space="preserve">One stored copy of the embedded image</text>
+</g></svg>

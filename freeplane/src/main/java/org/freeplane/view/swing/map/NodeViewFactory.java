@@ -19,7 +19,6 @@
  */
 package org.freeplane.view.swing.map;
 
-import java.awt.Color;
 import java.awt.Container;
 import java.awt.event.HierarchyEvent;
 import java.awt.event.HierarchyListener;
@@ -37,7 +36,6 @@ import org.freeplane.features.mode.ModeController;
 import org.freeplane.features.nodestyle.NodeCss;
 import org.freeplane.features.nodestyle.NodeGeometryModel;
 import org.freeplane.features.nodestyle.NodeStyleController;
-import org.freeplane.features.nodestyle.NodeStyleShape;
 import org.freeplane.features.note.NoteController;
 import org.freeplane.features.note.NoteModel;
 import org.freeplane.features.styles.LogicalStyleController.StyleOption;
@@ -121,32 +119,16 @@ class NodeViewFactory {
 	private NodeGeometryModel shapeConfiguration(NodeView node, StyleOption styleOption) {
 	    final ModeController modeController = node.getMap().getModeController();
 	    final NodeModel model = node.getNode();
-	    NodeStyleController styleController = NodeStyleController.getController(modeController);
-	    NodeGeometryModel shapeConfiguration = styleController.getShapeConfiguration(model, styleOption);
-	    if (shapeConfiguration.getShape().equals(NodeStyleShape.combined)) {
-	        if (node.isFolded()) {
-	            shapeConfiguration= shapeConfiguration.withShape(NodeStyleShape.bubble);
-	        }
-	        else {
-	            shapeConfiguration = NodeGeometryModel.FORK;
-	        }
-	    }
-	    else if(shapeConfiguration.getShape().equals(NodeStyleShape.as_parent)){
-	        NodeView parent = node.getParentNodeView();
-	        if(parent == null)
-	            shapeConfiguration = NodeGeometryModel.DEFAULT_ROOT_OVAL;
-	        else {
-	            if(parent.isSelected())
-	                shapeConfiguration = shapeConfiguration(parent, StyleOption.FOR_UNSELECTED_NODE);
-	            else
-	                shapeConfiguration = parent.getMainView().getShapeConfiguration();
-	            if(shapeConfiguration == NodeGeometryModel.DEFAULT_ROOT_OVAL) {
-	                shapeConfiguration = NodeGeometryModel.FORK;
-	            }
-	        }
-	    }
-	    return shapeConfiguration;
+	    final NodeStyleController styleController = NodeStyleController.getController(modeController);
+	    return styleController.getShapeConfiguration(model, styleOption).resolveShape(node.isFolded(), () -> {
+	        final NodeView parent = node.getParentNodeView();
+	        if (parent == null)
+	            return null;
+	        return parent.isSelected() ? shapeConfiguration(parent, StyleOption.FOR_UNSELECTED_NODE)
+	                : parent.getMainView().getShapeConfiguration();
+	    });
 	}
+
     NodeView newNodeView(final NodeModel model, final MapView map) {
         return newNodeView(model, map, null, 0);
     }
@@ -195,11 +177,10 @@ class NodeViewFactory {
 	private static final IMouseListener NOTE_MOUSE_LISTENER = new NoteViewMouseListener();
 
 	public ZoomableLabel createNoteViewer() {
-		final ZoomableLabel label = new ZoomableLabel();
+		final ZoomableLabel label = new DetailsView();
 		label.addMouseListener(NOTE_MOUSE_LISTENER);
 		label.addMouseMotionListener(NOTE_MOUSE_LISTENER);
 		label.setIcon(NoteController.bwNoteIcon);
-		label.setHorizontalTextPosition(SwingConstants.RIGHT);
 		label.setVerticalTextPosition(SwingConstants.TOP);
 		return label;
 	}
@@ -225,8 +206,7 @@ class NodeViewFactory {
 						noteView.setViewFont(map.getNoteFont());
 						noteView.setComponentOrientation(nodeView.getMainView().getComponentOrientation());
 						noteView.setForeground(map.getNoteForeground());
-						final Color noteBackground = map.getNoteBackground();
-						noteView.setBackground(noteBackground != null ? noteBackground : map.getBackground());
+						noteView.setBackground(map.getNoteBackground());
 						noteView.setHorizontalAlignment(map.getNoteHorizontalAlignment());
 						NodeCss noteCss = map.getNoteCss();
 						noteView.setStyleSheet(noteCss.css, noteCss.getStyleSheet());

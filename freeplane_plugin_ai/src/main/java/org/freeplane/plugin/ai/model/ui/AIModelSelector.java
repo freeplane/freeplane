@@ -1,7 +1,6 @@
 package org.freeplane.plugin.ai.model.ui;
 
 import java.awt.Component;
-import java.awt.Dimension;
 import java.awt.event.ActionEvent;
 import java.awt.event.ItemEvent;
 import java.awt.event.KeyEvent;
@@ -11,7 +10,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
-import java.util.function.Function;
 import java.util.function.Supplier;
 
 import javax.accessibility.Accessible;
@@ -46,7 +44,6 @@ public class AIModelSelector {
     private final AIProviderConfiguration configuration;
     private final AIModelFilterState filterState;
     private final List<AIModelDescriptor> alwaysVisibleOptions;
-    private final Function<AIModelDescriptor, String> selectedModelText;
     private final Supplier<String> noModelSelectedText;
     private final DefaultComboBoxModel<AIModelDescriptor> modelSelectionModel;
     private final JComboBox<AIModelDescriptor> modelSelectionComboBox;
@@ -60,26 +57,18 @@ public class AIModelSelector {
 
     public AIModelSelector(AIProviderConfiguration configuration,
                            AIModelFilterState filterState,
-                           List<AIModelDescriptor> alwaysVisibleOptions,
-                           Function<AIModelDescriptor, String> selectedModelText) {
-        this(
-            configuration,
-            filterState,
-            alwaysVisibleOptions,
-            selectedModelText,
-            () -> TextUtils.getText("ai_no_model_selected"));
+                           List<AIModelDescriptor> alwaysVisibleOptions) {
+        this(configuration, filterState, alwaysVisibleOptions, () -> TextUtils.getText("ai_no_model_selected"));
     }
 
     public AIModelSelector(AIProviderConfiguration configuration,
                            AIModelFilterState filterState,
                            List<AIModelDescriptor> alwaysVisibleOptions,
-                           Function<AIModelDescriptor, String> selectedModelText,
                            Supplier<String> noModelSelectedText) {
         this.configuration = configuration;
         this.filterState = filterState;
         this.alwaysVisibleOptions = Collections.unmodifiableList(
             new ArrayList<AIModelDescriptor>(alwaysVisibleOptions));
-        this.selectedModelText = selectedModelText;
         this.noModelSelectedText = noModelSelectedText;
         modelSelectionModel = new DefaultComboBoxModel<AIModelDescriptor>();
         modelSelectionComboBox = JComboBoxFactory.create(modelSelectionModel);
@@ -97,6 +86,11 @@ public class AIModelSelector {
 
     public JComboBox<AIModelDescriptor> getModelSelectionComboBox() {
         return modelSelectionComboBox;
+    }
+
+    public void refreshModelDisplay() {
+        modelSelectionComboBox.getEditor().setItem(selectedModel);
+        modelSelectionComboBox.repaint();
     }
 
     public void setAvailableModelDescriptors(List<AIModelDescriptor> descriptors,
@@ -136,7 +130,7 @@ public class AIModelSelector {
             return false;
         }
         for (AIModelDescriptor descriptor : availableModelDescriptors) {
-            if (selection.getProviderName().equalsIgnoreCase(descriptor.getProviderName())
+            if (selection.getConfigurationId().equals(descriptor.getConfigurationId())
                 && selection.getModelName().equals(descriptor.getModelName())) {
                 return true;
             }
@@ -368,12 +362,12 @@ public class AIModelSelector {
             return null;
         }
         for (AIModelDescriptor descriptor : availableModelDescriptors) {
-            if (selection.getProviderName().equalsIgnoreCase(descriptor.getProviderName())
+            if (selection.getConfigurationId().equals(descriptor.getConfigurationId())
                 && selection.getModelName().equals(descriptor.getModelName())) {
                 return descriptor;
             }
         }
-        return AIModelDescriptor.unavailable(selection.getProviderName(), selection.getModelName());
+        return AIModelDescriptor.unavailable(selection.getConfigurationId(), selection.getModelName());
     }
 
     private void explicitSelectionChanged() {
@@ -394,6 +388,13 @@ public class AIModelSelector {
         return configuration.hasConfiguredProvider();
     }
 
+    private String modelText(AIModelDescriptor descriptor) {
+        if (descriptor.usesCurrentModel() || descriptor.isUnavailable() || configuration.showsProviderNameInModelSelector()) {
+            return descriptor.getDisplayName();
+        }
+        return descriptor.getModelName() + (descriptor.isFreeModel() ? AIModelDescriptor.FREE_MODEL_SUFFIX : "");
+    }
+
     private class ModelComboBoxEditor extends BasicComboBoxEditor {
         @Override
         public void setItem(Object item) {
@@ -404,7 +405,7 @@ public class AIModelSelector {
             updateInProgress = true;
             try {
                 if (item instanceof AIModelDescriptor) {
-                    super.setItem(selectedModelText.apply((AIModelDescriptor) item));
+                    super.setItem(modelText((AIModelDescriptor) item));
                 }
                 else if (item == null) {
                     super.setItem(noModelSelectedText.get());
@@ -420,43 +421,11 @@ public class AIModelSelector {
     }
 
     private class ModelSelectionRenderer extends DefaultListCellRenderer {
-        private String preferredSizeText;
-        private boolean measuringPreferredSize;
-
         @Override
         public Component getListCellRendererComponent(JList<?> list, Object value, int index,
                                                       boolean isSelected, boolean cellHasFocus) {
-            Component component = super.getListCellRendererComponent(
-                list, value, index, isSelected, cellHasFocus);
-            preferredSizeText = null;
-            if (value instanceof AIModelDescriptor) {
-                AIModelDescriptor descriptor = (AIModelDescriptor) value;
-                preferredSizeText = descriptor.getDisplayName();
-                setText(index < 0
-                    ? selectedModelText.apply(descriptor)
-                    : descriptor.getDisplayName());
-            }
-            return component;
-        }
-
-        @Override
-        public Dimension getPreferredSize() {
-            boolean previousMeasuringState = measuringPreferredSize;
-            measuringPreferredSize = true;
-            try {
-                return super.getPreferredSize();
-            }
-            finally {
-                measuringPreferredSize = previousMeasuringState;
-            }
-        }
-
-        @Override
-        public String getText() {
-            if (measuringPreferredSize && preferredSizeText != null) {
-                return preferredSizeText;
-            }
-            return super.getText();
+            Object text = value instanceof AIModelDescriptor ? modelText((AIModelDescriptor) value) : value;
+            return super.getListCellRendererComponent(list, text, index, isSelected, cellHasFocus);
         }
     }
 }

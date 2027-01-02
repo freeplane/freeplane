@@ -18,6 +18,7 @@ import java.nio.channels.FileChannel;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 
@@ -183,7 +184,7 @@ public class FileUtils {
 			if (c == File.separatorChar || c == '/')
 				return "";
 			if (c == '.') {
-				return s.substring(i + 1).trim().toLowerCase();
+				return s.substring(i + 1).trim().toLowerCase(Locale.ENGLISH);
 			}
 		}
 		return "";

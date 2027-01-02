@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="284" viewBox="0 0 920 284" role="img" aria-labelledby="title description">
+<title id="title">Switch maps in recent-use order</title>
+<desc id="description">Tabs A · B · C   /   last used B, now C. Toggle between two working maps without rearranging tabs. Tab order stays the default.</desc>
+<g font-family="Arial, Helvetica, sans-serif">
+<rect x="0" y="0" width="920" height="284" rx="0" fill="white" stroke="none" stroke-width="1"/>
+<rect x="14" y="10" width="892" height="46" rx="9" fill="#f1f5f9" stroke="none" stroke-width="1"/>
+<text x="460" y="40" text-anchor="middle" font-size="20" font-weight="700" fill="#16324b" xml:space="preserve">Tabs A · B · C   /   last used B, now C</text>
+<rect x="18" y="76" width="426" height="191" rx="10" fill="#fbfcfe" stroke="#cfdae4" stroke-width="1"/>
+<rect x="19" y="77" width="424" height="35" rx="8" fill="#e6f0fc" stroke="none" stroke-width="1"/>
+<text x="231" y="101" text-anchor="middle" font-size="18" font-weight="700" fill="#215684" xml:space="preserve">Next Map</text>
+<rect x="78" y="136" width="98" height="40" rx="6" fill="#e6f0fc" stroke="#215684" stroke-width="1"/>
+<text x="127" y="162" text-anchor="middle" font-size="18" font-weight="700" fill="#215684" xml:space="preserve">A</text>
+<path d="M82 175 L172 175" fill="none" stroke="#215684" stroke-width="3" stroke-linecap="round"/>
+<rect x="182" y="136" width="98" height="40" rx="6" fill="white" stroke="#aac1d2" stroke-width="1"/>
+<text x="231" y="162" text-anchor="middle" font-size="18" font-weight="400" fill="#16324b" xml:space="preserve">B</text>
+<rect x="286" y="136" width="98" height="40" rx="6" fill="white" stroke="#aac1d2" stroke-width="1"/>
+<text x="335" y="162" text-anchor="middle" font-size="18" font-weight="400" fill="#16324b" xml:space="preserve">C</text>
+<text x="231" y="204" text-anchor="middle" font-size="17" font-weight="700" fill="#215684" xml:space="preserve">C  →  A</text>
+<path d="M37 219 L425 219" fill="none" stroke="#d7e3ed" stroke-width="1" stroke-linecap="round"/>
+<text x="231" y="248" text-anchor="middle" font-size="16" font-weight="400" fill="#16324b" xml:space="preserve">Adjacent tab, wrapping at end</text>
+<rect x="476" y="76" width="426" height="191" rx="10" fill="#fbfcfe" stroke="#cfdae4" stroke-width="1"/>
+<rect x="477" y="77" width="424" height="35" rx="8" fill="#e0f5ed" stroke="none" stroke-width="1"/>
+<text x="689" y="101" text-anchor="middle" font-size="18" font-weight="700" fill="#086451" xml:space="preserve">Next Map   •   option on</text>
+<rect x="536" y="136" width="98" height="40" rx="6" fill="white" stroke="#aac1d2" stroke-width="1"/>
+<text x="585" y="162" text-anchor="middle" font-size="18" font-weight="400" fill="#16324b" xml:space="preserve">A</text>
+<rect x="640" y="136" width="98" height="40" rx="6" fill="#e0f5ed" stroke="#086451" stroke-width="1"/>
+<text x="689" y="162" text-anchor="middle" font-size="18" font-weight="700" fill="#086451" xml:space="preserve">B</text>
+<path d="M644 175 L734 175" fill="none" stroke="#086451" stroke-width="3" stroke-linecap="round"/>
+<rect x="744" y="136" width="98" height="40" rx="6" fill="white" stroke="#aac1d2" stroke-width="1"/>
+<text x="793" y="162" text-anchor="middle" font-size="18" font-weight="400" fill="#16324b" xml:space="preserve">C</text>
+<text x="689" y="204" text-anchor="middle" font-size="17" font-weight="700" fill="#086451" xml:space="preserve">C  →  B</text>
+<path d="M495 219 L883 219" fill="none" stroke="#d7e3ed" stroke-width="1" stroke-linecap="round"/>
+<text x="689" y="248" text-anchor="middle" font-size="16" font-weight="400" fill="#16324b" xml:space="preserve">Release, then Next returns to C</text>
+</g></svg>

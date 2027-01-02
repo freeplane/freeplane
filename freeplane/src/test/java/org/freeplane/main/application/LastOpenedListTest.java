@@ -2,30 +2,42 @@ package org.freeplane.main.application;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.awt.Color;
 import java.awt.Component;
 import java.io.File;
+import java.io.FileNotFoundException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.net.URL;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
 
 import org.freeplane.core.resources.ResourceController;
 import org.freeplane.core.ui.IUserInputListenerFactory;
+import org.freeplane.core.util.Compat;
 import org.freeplane.core.util.ConfigurationUtils;
 import org.freeplane.features.filter.Filter;
+import org.freeplane.features.map.DocuMapAttribute;
 import org.freeplane.features.map.IMapSelection;
+import org.freeplane.features.map.MapController;
 import org.freeplane.features.map.MapModel;
 import org.freeplane.features.map.NodeModel;
 import org.freeplane.features.mode.Controller;
@@ -46,6 +58,7 @@ public class LastOpenedListTest {
     private ModeController modeController;
     private IUserInputListenerFactory userInputListenerFactory;
     private IMapViewManager mapViewManager;
+    private MapController mapController;
     private Map<String, String> properties;
 
     @Before
@@ -56,6 +69,7 @@ public class LastOpenedListTest {
         modeController = mock(ModeController.class);
         userInputListenerFactory = mock(IUserInputListenerFactory.class);
         mapViewManager = mock(IMapViewManager.class);
+        mapController = mock(MapController.class);
         properties = new HashMap<>();
 
         when(controller.getResourceController()).thenReturn(resourceController);
@@ -63,6 +77,7 @@ public class LastOpenedListTest {
         when(controller.getMapViewManager()).thenReturn(mapViewManager);
         when(modeController.getUserInputListenerFactory()).thenReturn(userInputListenerFactory);
         when(modeController.getModeName()).thenReturn(MModeController.MODENAME);
+        when(modeController.getMapController()).thenReturn(mapController);
         when(resourceController.getProperty(anyString())).thenAnswer(invocation -> properties.getOrDefault(invocation.getArgument(0), ""));
         when(resourceController.getProperty(anyString(), anyString())).thenAnswer(invocation ->
             properties.getOrDefault(invocation.getArgument(0), invocation.getArgument(1)));
@@ -72,7 +87,7 @@ public class LastOpenedListTest {
         when(resourceController.getLengthProperty(anyString())).thenReturn(10);
         when(mapViewManager.getMapViewComponent()).thenReturn(null);
 
-        org.mockito.Mockito.doAnswer(invocation -> {
+        doAnswer(invocation -> {
             properties.put(invocation.getArgument(0), invocation.getArgument(1));
             return null;
         }).when(resourceController).setProperty(anyString(), anyString());
@@ -83,6 +98,77 @@ public class LastOpenedListTest {
     @After
     public void tearDown() {
         Controller.setCurrentController(previousController);
+    }
+
+    @Test
+    public void reopensNetworkMapThatWasNotSelectedWhenFreeplaneClosed() throws Exception {
+        final File selectedMap = new File("selected.mm").getAbsoluteFile();
+        final File networkMap = new File("//localhost/freeplane-test/network.mm");
+        final URL savedNetworkUrl = new URL("file://localhost/freeplane-test/network.mm");
+        final LastOpenedList subject = lastOpenedList(selectedMap, networkMap);
+        final List<File> reopened = new ArrayList<>();
+        when(mapViewManager.tryToChangeToMapView(any(URL.class))).thenReturn(true);
+
+        subject.openLastMapOnStart(Collections.singletonList(savedNetworkUrl), reopened::add);
+
+        assertEquals(Arrays.asList(networkMap, selectedMap), reopened);
+    }
+
+    @Test
+    public void reselectsLastSelectedMapAfterRetryingAnotherMap() throws Exception {
+        final File selectedMap = new File("selected.mm").getAbsoluteFile();
+        final File unavailableMap = new File("unavailable.mm").getAbsoluteFile();
+        final URL selectedUrl = Compat.fileToUrl(selectedMap);
+        final URL unavailableUrl = Compat.fileToUrl(unavailableMap);
+        final LastOpenedList uut = lastOpenedList(selectedMap, unavailableMap);
+        final AtomicReference<URL> selection = new AtomicReference<>();
+        when(mapViewManager.tryToChangeToMapView(selectedUrl)).thenAnswer(call -> {
+            selection.set(selectedUrl);
+            return true;
+        });
+        when(mapViewManager.tryToChangeToMapView(unavailableUrl)).thenReturn(false);
+        FileNotFoundException failure = new FileNotFoundException(unavailableMap.getPath());
+        doThrow(failure).doAnswer(call -> {
+            selection.set(unavailableUrl);
+            return null;
+        }).when(mapController).openMap(unavailableUrl);
+
+        List<Exception> failures = new ArrayList<>();
+        uut.openLastMapOnStart(Collections.singletonList(unavailableUrl), file -> {}, (file, cause) -> {
+            failures.add(cause);
+            return RecentFileOpening.Choice.RETRY;
+        });
+
+        assertEquals(Collections.singletonList(failure), failures);
+        assertEquals(selectedUrl, selection.get());
+        verify(mapController, times(2)).openMap(unavailableUrl);
+    }
+
+    @Test
+    public void doesNotRetryLastSelectedMapAfterKeep() throws Exception {
+        final File unavailableMap = new File("selected.mm").getAbsoluteFile();
+        final File availableMap = new File("other.mm").getAbsoluteFile();
+        final URL unavailableUrl = Compat.fileToUrl(unavailableMap);
+        final URL availableUrl = Compat.fileToUrl(availableMap);
+        final LastOpenedList uut = lastOpenedList(unavailableMap, availableMap);
+        final AtomicReference<URL> selection = new AtomicReference<>();
+        when(mapViewManager.tryToChangeToMapView(unavailableUrl)).thenReturn(false);
+        when(mapViewManager.tryToChangeToMapView(availableUrl)).thenAnswer(call -> {
+            selection.set(availableUrl);
+            return true;
+        });
+        FileNotFoundException failure = new FileNotFoundException(unavailableMap.getPath());
+        doThrow(failure).when(mapController).openMap(unavailableUrl);
+
+        List<Exception> failures = new ArrayList<>();
+        uut.openLastMapOnStart(Collections.singletonList(availableUrl), file -> {}, (file, cause) -> {
+            failures.add(cause);
+            return RecentFileOpening.Choice.KEEP;
+        });
+
+        assertEquals(Collections.singletonList(failure), failures);
+        assertEquals(availableUrl, selection.get());
+        verify(mapController).openMap(unavailableUrl);
     }
 
     @Test
@@ -170,8 +256,8 @@ public class LastOpenedListTest {
 
         MapModel mapA = mock(MapModel.class);
         MapModel mapB = mock(MapModel.class);
-        when(mapA.containsExtension(org.freeplane.features.map.DocuMapAttribute.class)).thenReturn(false);
-        when(mapB.containsExtension(org.freeplane.features.map.DocuMapAttribute.class)).thenReturn(false);
+        when(mapA.containsExtension(DocuMapAttribute.class)).thenReturn(false);
+        when(mapB.containsExtension(DocuMapAttribute.class)).thenReturn(false);
         when(mapA.getFile()).thenReturn(mapAFile);
         when(mapB.getFile()).thenReturn(mapBFile);
 
@@ -211,8 +297,8 @@ public class LastOpenedListTest {
 
         MapModel mapA = mock(MapModel.class);
         MapModel mapB = mock(MapModel.class);
-        when(mapA.containsExtension(org.freeplane.features.map.DocuMapAttribute.class)).thenReturn(false);
-        when(mapB.containsExtension(org.freeplane.features.map.DocuMapAttribute.class)).thenReturn(false);
+        when(mapA.containsExtension(DocuMapAttribute.class)).thenReturn(false);
+        when(mapB.containsExtension(DocuMapAttribute.class)).thenReturn(false);
         when(mapA.getFile()).thenReturn(mapAFile);
         when(mapB.getFile()).thenReturn(mapBFile);
 
@@ -232,6 +318,14 @@ public class LastOpenedListTest {
         assertEquals("ID_SELECTED_A2", recentFileA.lastVisitedNodeId);
         assertEquals("ID_ROOT_A2", recentFileA.lastRootNodeId);
         assertEquals(Arrays.asList("ID_H2"), recentFileA.lastRootHistoryNodeIds);
+    }
+
+    private LastOpenedList lastOpenedList(File... files) {
+        final List<String> entries = Arrays.stream(files)
+                .map(file -> MModeController.MODENAME + ":" + file.getAbsolutePath())
+                .collect(Collectors.toList());
+        properties.put("lastOpened_1.0.20", ConfigurationUtils.encodeListValue(entries, true));
+        return new LastOpenedList();
     }
 
     @SuppressWarnings("unchecked")

@@ -297,27 +297,21 @@ public class ZoomableLabel extends JLabel {
 		this.minimumWidth = minimumWidth;
 	}
 
-	protected int limitWidth(int width, int borderWidth) {
-		final int minimumWidth = getMinimumWidth() + 2 * borderWidth;
-		final int maximumWidth = getMaximumWidth();
-		if(width < minimumWidth)
-			return Math.min(minimumWidth, maximumWidth);
-		else if(width > maximumWidth)
-			return maximumWidth;
-		else
-			return width;
-	}
+    protected int limitWidth(int width, int borderWidth) {
+        return (int) limitWidth((double) width, borderWidth);
+    }
 
-	protected double limitWidth(double width, int borderWidth) {
-		final int minimumWidth = getMinimumWidth() + 2 * borderWidth;
-		final int maximumWidth = getMaximumWidth();
-		if(width < minimumWidth)
-			return Math.min(minimumWidth, maximumWidth);
-		else if(width > maximumWidth)
-			return maximumWidth;
-		else
-			return width;
-	}
+    protected double limitWidth(double width, int borderWidth) {
+        double preferred = Math.max(width, getMinimumWidth() + 2 * borderWidth);
+        return preferred > getMaximumWidth() && requiresMoreThanWrappingWidth()
+                ? preferred : Math.min(preferred, getMaximumWidth());
+    }
+
+    boolean requiresMoreThanWrappingWidth() {
+        Object renderer = getClientProperty(BasicHTML.propertyKey);
+        return !isPreferredSizeSet() && getTextRenderingIcon() == null && renderer instanceof ScaledHTML.Renderer
+                && ((ScaledHTML.Renderer) renderer).requiresMoreThanWrappingWidth();
+    }
 
 	public Color getUnselectedForeground() {
 		return super.getForeground();

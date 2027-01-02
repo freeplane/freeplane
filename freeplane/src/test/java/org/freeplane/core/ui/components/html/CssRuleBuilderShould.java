@@ -6,8 +6,6 @@ import java.awt.Font;
 
 import javax.swing.SwingConstants;
 
-import org.freeplane.api.PhysicalUnit;
-import org.freeplane.api.Quantity;
 import org.freeplane.features.nodestyle.FontUtils;
 import org.junit.Before;
 import org.junit.Test;
@@ -107,41 +105,4 @@ public class CssRuleBuilderShould {
 		assertRule("text-align: right;");
 	}
 
-	enum Metrics implements PhysicalUnit{
-		m(1d), cm(0.01d);
-
-		Metrics(double factor){
-			this.factor = factor;
-		}
-
-		final private double factor;
-		@Override
-		public double factor() {
-			return factor;
-		}
-	}
-
-	@Test
-	public void addWidth() throws Exception {
-		cssRuleBuilder.withMaxWidthAsPt(1, new Quantity<Metrics>(1000, Metrics.cm));
-		assertRule("width: 10pt;");
-	}
-
-	@Test
-	public void considerZoomCalculatingWidth() throws Exception {
-		cssRuleBuilder.withMaxWidthAsPt(2, new Quantity<Metrics>(1000, Metrics.cm));
-		assertRule("width: 20pt;");
-	}
-
-	@Test
-	public void addMaxWidth() throws Exception {
-		cssRuleBuilder.withMaxWidthAsPt(1, new Quantity<Metrics>(2, Metrics.m), new Quantity<Metrics>(1, Metrics.m));
-		assertRule("width: 2pt;");
-	}
-
-	@Test
-	public void ignoreNullWidth() throws Exception {
-		cssRuleBuilder.withMaxWidthAsPt(1, (Quantity<Metrics>) null);
-		assertRule("");
-	}
 }

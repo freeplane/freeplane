@@ -27,6 +27,7 @@ import javax.swing.Icon;
 import org.freeplane.core.extension.IExtension;
 import org.freeplane.core.io.WriteManager;
 import org.freeplane.core.resources.ResourceController;
+import org.freeplane.core.ui.components.html.TooltipHtml;
 import org.freeplane.core.util.HtmlUtils;
 import org.freeplane.core.util.TextUtils;
 import org.freeplane.features.icon.IStateIconProvider;
@@ -44,7 +45,6 @@ import org.freeplane.features.styles.LogicalStyleController.StyleOption;
 import org.freeplane.features.styles.MapStyle;
 import org.freeplane.features.styles.MapStyleModel;
 import org.freeplane.features.text.TextController;
-import org.freeplane.view.swing.map.MainView;
 
 /**
  * @author Dimitry Polivaev
@@ -133,11 +133,9 @@ public class NoteController implements IExtension {
 				final String data = NoteModel.getNoteText(node);
 				if (data == null)
 					return null;
-				float zoom = (view instanceof MainView) ?  ((MainView)view).getNodeView().getMap().getZoom() : 1f;
-				final String rule = new NoteStyleAccessor(modeController, node, zoom, true).getNoteCSSStyle();
-				final StringBuilder tooltipBodyBegin = new StringBuilder("<body><div style=\"");
-				tooltipBodyBegin.append(rule);
-				tooltipBodyBegin.append("\">");
+                final NoteStyleAccessor style = new NoteStyleAccessor(modeController, true);
+                final StringBuilder tooltipBodyBegin = new StringBuilder("<body>")
+                        .append(TooltipHtml.openDiv(style.getNoteCSSStyle()));
 				if(ResourceController.getResourceController().getBooleanProperty(SHOW_NOTE_ICON_IN_TOOLTIP)) {
 					tooltipBodyBegin.append("<img src =\"");
 					tooltipBodyBegin.append(bwNoteIconUrl);

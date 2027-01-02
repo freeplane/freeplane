@@ -1,5 +1,7 @@
 package org.freeplane.features.nodestyle;
 
+import java.util.function.Supplier;
+
 import org.freeplane.api.LengthUnit;
 import org.freeplane.api.Quantity;
 
@@ -71,6 +73,19 @@ public class NodeGeometryModel {
 	public boolean isUniform() {
 		return isUniform;
 	}
+
+	public NodeGeometryModel resolveShape(boolean folded, Supplier<NodeGeometryModel> parentGeometry) {
+		if (shape == NodeStyleShape.combined)
+			return folded ? withShape(NodeStyleShape.bubble) : FORK;
+		if (shape != NodeStyleShape.as_parent)
+			return this;
+		final NodeGeometryModel parent = parentGeometry.get();
+		if (parent == null)
+			return DEFAULT_ROOT_OVAL;
+		// Only the implicit root oval becomes a fork. An explicitly configured oval is inherited.
+		return parent == DEFAULT_ROOT_OVAL ? FORK : parent;
+	}
+
 	public NodeGeometryModel withShape(NodeStyleShape shape) {
 		return new NodeGeometryModel(shape, horizontalMargin, verticalMargin, isUniform);
 	}

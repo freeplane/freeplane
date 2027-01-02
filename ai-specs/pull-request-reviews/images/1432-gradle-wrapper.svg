@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="259" viewBox="0 0 880 259" role="img" aria-labelledby="title description">
+<title id="title">Which Gradle installation would change?</title>
+<desc id="description">Schedule Gradle Wrapper update PRs, but neither branch tracks a wrapper.</desc>
+<defs><marker id="end" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path fill="#59768e" d="M0 0L8 4L0 8Z"/></marker></defs>
+<rect x="0" y="0" width="880" height="259" rx="0" fill="#ffffff" stroke="none"/>
+<g font-family="Arial, Helvetica, sans-serif">
+<text x="440" y="32" font-size="21" font-weight="700" fill="#152f47" text-anchor="middle">Which Gradle installation would change?</text>
+<text x="319.5" y="65" font-size="17" font-weight="700" fill="#215684" text-anchor="middle">Freeplane</text>
+<text x="700.5" y="65" font-size="17" font-weight="700" fill="#006854" text-anchor="middle">PR #1432</text>
+<text x="76" y="125" font-size="16" font-weight="700" fill="#152f47" text-anchor="middle">Trigger</text>
+<rect x="158" y="83" width="323" height="74" rx="9" fill="#e6f0fd" stroke="none"/>
+<text x="319.5" y="112" font-size="18" font-weight="700" fill="#215684" text-anchor="middle">Installed Gradle</text>
+<text x="319.5" y="136" font-size="15" font-weight="400" fill="#215684" text-anchor="middle">CI runs the gradle command</text>
+<path d="M489 120 L530 120" stroke="#59768e" stroke-width="2" fill="none" marker-end="url(#end)"/>
+<rect x="539" y="83" width="323" height="74" rx="9" fill="#e2f5ee" stroke="none"/>
+<text x="700.5" y="112" font-size="18" font-weight="700" fill="#006854" text-anchor="middle">Monday 06:00 UTC or manual</text>
+<text x="700.5" y="136" font-size="15" font-weight="400" fill="#006854" text-anchor="middle">Run wrapper update action</text>
+<text x="76" y="213" font-size="16" font-weight="700" fill="#152f47" text-anchor="middle">Outcome</text>
+<rect x="158" y="171" width="323" height="74" rx="9" fill="#e6f0fd" stroke="none"/>
+<text x="319.5" y="200" font-size="18" font-weight="700" fill="#215684" text-anchor="middle">No tracked wrapper</text>
+<text x="319.5" y="224" font-size="15" font-weight="400" fill="#215684" text-anchor="middle">Build uses installed Gradle</text>
+<path d="M489 208 L530 208" stroke="#59768e" stroke-width="2" fill="none" marker-end="url(#end)"/>
+<rect x="539" y="171" width="323" height="74" rx="9" fill="#e2f5ee" stroke="none"/>
+<text x="700.5" y="200" font-size="18" font-weight="700" fill="#006854" text-anchor="middle">If a wrapper update exists</text>
+<text x="700.5" y="224" font-size="15" font-weight="400" fill="#006854" text-anchor="middle">Open a PR, not an automatic merge</text>
+</g>
+</svg>

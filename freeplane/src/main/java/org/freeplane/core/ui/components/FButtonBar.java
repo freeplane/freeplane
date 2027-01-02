@@ -35,6 +35,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 import javax.swing.Action;
+import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JFrame;
@@ -129,22 +130,25 @@ public class FButtonBar extends JComponent implements IAcceleratorChangeListener
 		final JButton[] buttons = new JButton[BUTTON_NUMBER];
 		for (int i = 0; i < BUTTON_NUMBER; i++) {
 			final String name = "f" + (i + 1) + ".svg";
-			final JButton button = buttons[i] = new JButton(toImageIcon(IconStoreFactory.ICON_STORE.getUIIcon(name).getIcon())) {
-				/**
-				 *
-				 */
-				private static final long serialVersionUID = 1L;
-
-				@Override
-				protected void configurePropertiesFromAction(final Action a) {
-				}
-			};
+			final JButton button = buttons[i] = new FunctionKeyButton(toImageIcon(IconStoreFactory.ICON_STORE.getUIIcon(name).getIcon()));
 			button.setFocusable(false);
             KeyStroke ks = KeyStroke.getKeyStroke(KeyEvent.VK_F1 + i, modifiers);
             assignSetAcceleratorOnNextClickAction(button, ks);
 
 		}
 		return buttons;
+	}
+
+	private static class FunctionKeyButton extends JButton {
+		private static final long serialVersionUID = 1L;
+
+		FunctionKeyButton(Icon icon) {
+			super(icon);
+		}
+
+		@Override
+		protected void configurePropertiesFromAction(final Action a) {
+		}
 	}
 
 	private JButton[] createButtons(final int modifiers) {

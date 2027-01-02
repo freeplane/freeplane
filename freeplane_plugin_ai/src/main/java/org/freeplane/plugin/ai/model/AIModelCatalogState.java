@@ -3,13 +3,17 @@ package org.freeplane.plugin.ai.model;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import java.util.function.LongSupplier;
 
 public class AIModelCatalogState {
     static final long REFRESH_INTERVAL_MILLISECONDS = 30L * 60L * 1000L;
     private static final AIModelCatalogState SHARED = new AIModelCatalogState();
 
-    private final Map<AIModelCatalogCacheKey, CacheEntry<?>> entries = new HashMap<>();
+    private record CacheEntry(AIModelCatalogCacheKey key, long timestamp, AIModelDiscoveryResult result) {}
+
+    private final Map<UUID, CacheEntry> entries = new HashMap<>();
     private final LongSupplier currentTime;
     private final long refreshIntervalMilliseconds;
 
@@ -26,42 +30,45 @@ public class AIModelCatalogState {
         return SHARED;
     }
 
-    public synchronized AIModelDiscoveryResult getFresh(AIModelCatalogCacheKey cacheKey) {
-        return getFreshValue(cacheKey, AIModelDiscoveryResult.class);
+    synchronized AIModelCatalogCacheKey activate(AIModelCatalogCacheKey key) {
+        CacheEntry entry = entries.get(key.configurationId);
+        if (entry != null && entry.key.equals(key))
+            return entry.key;
+        entries.put(key.configurationId, new CacheEntry(key, 0, null));
+        return key;
     }
 
-    public synchronized void recordSuccess(AIModelCatalogCacheKey cacheKey,
-                                           List<DiscoveredAIModel> models) {
-        recordValue(cacheKey, AIModelDiscoveryResult.success(models));
+    synchronized void invalidate(UUID id) {
+        entries.remove(id);
     }
 
-    public synchronized void recordFailure(AIModelCatalogCacheKey cacheKey) {
-        entries.remove(cacheKey);
+    synchronized void retain(Set<UUID> ids) {
+        entries.keySet().retainAll(ids);
     }
 
-    synchronized <T> T getFreshValue(AIModelCatalogCacheKey cacheKey, Class<T> valueType) {
-        CacheEntry<?> entry = entries.get(cacheKey);
-        if (entry == null || currentTime.getAsLong() - entry.timestamp >= refreshIntervalMilliseconds) {
+    synchronized boolean isActive(AIModelCatalogCacheKey key) {
+        CacheEntry entry = entries.get(key.configurationId);
+        return entry != null && entry.key == key;
+    }
+
+    public synchronized AIModelDiscoveryResult getFresh(AIModelCatalogCacheKey key) {
+        CacheEntry entry = entries.get(key.configurationId);
+        if (entry == null || entry.key != key || currentTime.getAsLong() - entry.timestamp >= refreshIntervalMilliseconds)
             return null;
-        }
-        return valueType.isInstance(entry.value) ? valueType.cast(entry.value) : null;
+        return entry.result;
     }
 
-    synchronized void recordValue(AIModelCatalogCacheKey cacheKey, Object value) {
-        entries.put(cacheKey, new CacheEntry<>(currentTime.getAsLong(), value));
+    public synchronized void recordSuccess(AIModelCatalogCacheKey key, List<DiscoveredAIModel> models) {
+        record(key, AIModelDiscoveryResult.success(models));
     }
 
-    synchronized void clear() {
-        entries.clear();
+    public synchronized void recordFailure(AIModelCatalogCacheKey key) {
+        record(key, null);
     }
 
-    private static class CacheEntry<T> {
-        private final long timestamp;
-        private final T value;
-
-        private CacheEntry(long timestamp, T value) {
-            this.timestamp = timestamp;
-            this.value = value;
-        }
+    private void record(AIModelCatalogCacheKey key, AIModelDiscoveryResult result) {
+        // Identity, not equality: an older request may have used the same settings before a change.
+        if (isActive(key))
+            entries.put(key.configurationId, new CacheEntry(key, currentTime.getAsLong(), result));
     }
 }

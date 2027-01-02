@@ -21,6 +21,9 @@ package org.freeplane.view.swing.map;
 
 import java.awt.Color;
 import java.awt.Graphics2D;
+import java.awt.Rectangle;
+import java.awt.Shape;
+import java.awt.geom.RoundRectangle2D;
 
 import org.freeplane.api.Dash;
 import org.freeplane.features.nodestyle.NodeGeometryModel;
@@ -33,10 +36,17 @@ class BubblePainter extends RectanglePainter {
 	}
 
 	@Override
+	Shape getPaintedShape() {
+		final Rectangle bounds = borderBounds();
+		final int arcWidth = getArcWidth();
+		return new RoundRectangle2D.Double(bounds.x, bounds.y, bounds.width, bounds.height, arcWidth, arcWidth);
+	}
+
+	@Override
 	void paintNodeShape(final Graphics2D g) {
-		final int zoomedBorderWidth = mainView.getPaintedBorderWidth();
-		int arcWidth = getArcWidth();
-        g.drawRoundRect(zoomedBorderWidth / 2, zoomedBorderWidth / 2, mainView.getWidth() - zoomedBorderWidth, mainView.getHeight() - zoomedBorderWidth, arcWidth, arcWidth);
+		final Rectangle bounds = borderBounds();
+		final int arcWidth = getArcWidth();
+		g.drawRoundRect(bounds.x, bounds.y, bounds.width, bounds.height, arcWidth, arcWidth);
 	}
 
     private int getArcWidth() {

@@ -70,8 +70,8 @@ class NodeColorControlGroup implements ControlGroup {
 
         @Override
         void adjustForStyle(NodeModel node) {
-            StylePropertyAdjuster.adjustPropertyControl(node, mSetNodeColor);
-            StylePropertyAdjuster.adjustPropertyControl(node, mNodeColor);
+            StylePropertyAdjuster.adjustPropertyControl(node, mSetNodeColor, false);
+            StylePropertyAdjuster.adjustPropertyControl(node, mNodeColor, false);
         }
 	}
 	

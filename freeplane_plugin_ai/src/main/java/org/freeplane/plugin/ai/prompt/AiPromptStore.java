@@ -10,6 +10,7 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Consumer;
 import org.freeplane.core.resources.ResourceController;
 import org.freeplane.core.util.LogUtils;
 
@@ -29,6 +30,10 @@ public class AiPromptStore {
     }
 
     PersistedState loadState() {
+        return loadState(LogUtils::severe);
+    }
+
+    PersistedState loadState(Consumer<IOException> onFailure) {
         if (!Files.exists(promptsPath)) {
             return emptyState();
         }
@@ -37,7 +42,7 @@ public class AiPromptStore {
             return loaded == null ? emptyState() : loaded.copy();
         }
         catch (IOException error) {
-            LogUtils.severe(error);
+            onFailure.accept(error);
             return emptyState();
         }
     }

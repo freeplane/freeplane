@@ -76,8 +76,8 @@ public class FontSizeControlGroup implements ControlGroup {
 
         @Override
         void adjustForStyle(NodeModel node) {
-            StylePropertyAdjuster.adjustPropertyControl(node, mSetNodeFontSize);
-            StylePropertyAdjuster.adjustPropertyControl(node, mNodeFontSize);
+            StylePropertyAdjuster.adjustPropertyControl(node, mSetNodeFontSize, false);
+            StylePropertyAdjuster.adjustPropertyControl(node, mNodeFontSize, false);
         }
 	}
 

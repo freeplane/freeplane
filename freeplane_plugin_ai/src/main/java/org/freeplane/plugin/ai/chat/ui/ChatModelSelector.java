@@ -8,8 +8,8 @@ import java.util.function.Supplier;
 
 import javax.swing.JComboBox;
 import javax.swing.SwingWorker;
+import javax.swing.SwingUtilities;
 
-import org.freeplane.core.util.TextUtils;
 import org.freeplane.plugin.ai.model.AIModelCatalog;
 import org.freeplane.plugin.ai.model.AIModelDescriptor;
 import org.freeplane.plugin.ai.model.AIProviderConfiguration;
@@ -21,6 +21,8 @@ class ChatModelSelector {
     private final AIModelCatalog modelCatalog;
     private final AIModelSelector modelSelector;
     private boolean isModelListLoadInProgress;
+    private boolean refreshScheduled;
+    private boolean refreshPending;
     private Consumer<AIModelDescriptor> modelSelectionChangeListener;
     private Consumer<AIModelDescriptor> explicitUserModelSelectionChangeListener;
     private String displayedSelectionValueOverride;
@@ -38,8 +40,7 @@ class ChatModelSelector {
             new AIModelSelector(
                 configuration,
                 filterState,
-                Collections.emptyList(),
-                ChatModelSelector::renderSelectedModelName));
+                Collections.emptyList()));
     }
 
     ChatModelSelector(AIProviderConfiguration configuration,
@@ -53,7 +54,6 @@ class ChatModelSelector {
                 configuration,
                 filterState,
                 Collections.emptyList(),
-                ChatModelSelector::renderSelectedModelName,
                 noModelSelectedText));
     }
 
@@ -105,12 +105,22 @@ class ChatModelSelector {
         modelSelector.setSelectedModelSelectionValue(effectiveSelectionValue());
     }
 
-    void loadInitialModelSelectionList() {
-        updateModelSelectionList(true);
+    void scheduleRefresh(Runnable updateInputState) {
+        if (refreshScheduled)
+            return;
+        refreshScheduled = true;
+        SwingUtilities.invokeLater(() -> {
+            refreshScheduled = false;
+            loadInitialModelSelectionList();
+            updateInputState.run();
+        });
     }
 
-    private void updateModelSelectionList(boolean allowsRefresh) {
+    void loadInitialModelSelectionList() {
         if (isModelListLoadInProgress) {
+            refreshPending = true;
+            // Activate changed settings now, before the running worker can start a capability lookup.
+            modelCatalog.getAvailableModels(false);
             return;
         }
         isModelListLoadInProgress = true;
@@ -118,7 +128,7 @@ class ChatModelSelector {
         new SwingWorker<List<AIModelDescriptor>, Void>() {
             @Override
             protected List<AIModelDescriptor> doInBackground() {
-                return modelCatalog.getAvailableModels(allowsRefresh);
+                return modelCatalog.getAvailableModels(true);
             }
 
             @Override
@@ -130,8 +140,15 @@ class ChatModelSelector {
                 catch (Exception exception) {
                     modelDescriptors = Collections.emptyList();
                 }
-                applyModelSelectionList(modelDescriptors);
                 isModelListLoadInProgress = false;
+                if (refreshScheduled)
+                    return;
+                if (refreshPending) {
+                    refreshPending = false;
+                    loadInitialModelSelectionList();
+                }
+                else
+                    applyModelSelectionList(modelDescriptors);
             }
         }.execute();
     }
@@ -140,7 +157,7 @@ class ChatModelSelector {
         modelSelector.setAvailableModelDescriptors(modelDescriptors, effectiveSelectionValue());
         AIModelDescriptor selectedModel = modelSelector.getSelectedModel();
         if (selectedModel != null) {
-            persistLegacySelectionIfNeeded(selectedModel.getSelectionValue());
+            persistMissingDefault(selectedModel.getSelectionValue());
             notifyModelSelectionChange(selectedModel);
         }
     }
@@ -158,7 +175,7 @@ class ChatModelSelector {
         return configuration.getSelectedModelValue();
     }
 
-    private void persistLegacySelectionIfNeeded(String selectionValue) {
+    private void persistMissingDefault(String selectionValue) {
         if (displayedSelectionValueOverride != null) {
             return;
         }
@@ -188,15 +205,7 @@ class ChatModelSelector {
         }
     }
 
-    private static String renderSelectedModelName(AIModelDescriptor modelDescriptor) {
-        if (modelDescriptor.isUnavailable()) {
-            return TextUtils.getText("ai_unknown_model");
-        }
-        String modelName = modelDescriptor.getModelName();
-        int separatorIndex = modelName.indexOf('/');
-        if (separatorIndex >= 0 && separatorIndex < modelName.length() - 1) {
-            return modelName.substring(separatorIndex + 1);
-        }
-        return modelName;
+    void refreshModelDisplay() {
+        modelSelector.refreshModelDisplay();
     }
 }

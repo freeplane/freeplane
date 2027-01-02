@@ -8591,13 +8591,13 @@ node alias can not be a number</pre>
   </head>
   <body>
     <p>
-      Set up a provider first, then choose how much access AI should have to your maps. Start with ordinary chat before enabling stronger editing or script features.
+      Set up a provider first: In Preferences &gt; Plugins &gt; AI, click Configure next to AI providers.
     </p>
   </body>
 </html>
 </richcontent>
 </node>
-<node TEXT="Configure AI in Preferences for OpenRouter, Gemini, or Ollama." ID="ID_1465664050"/>
+<node TEXT="Choose how much access AI should have to your maps. Start with ordinary chat before enabling stronger editing or script features." ID="ID_1465664050"/>
 <node TEXT="AI tool availability controls whether AI can only read, can edit, or can also execute scripts." ID="ID_84202638"/>
 <node TEXT="Open the AI panel, send a first request, and use New chat, Chats, Edit profiles..., the model selector, the thinking-effort selector, or Temperature as needed." ID="ID_1831090603"/>
 <node TEXT="If AI chat shows tool calls is enabled, chat can show what the AI inspected or changed." ID="ID_1465206260"/>

@@ -138,7 +138,6 @@ public class NodeView extends JComponent implements INodeView, EdgeColorContext 
         catch(Exception e){/**/}
         PAINT_DEBUG_INFO = paintDebugInfo;
     }
-    static private int maxToolTipWidth;
     private AttributeView attributeView;
     private JComponent contentPane;
     private MainView mainView;
@@ -745,19 +744,6 @@ public class NodeView extends JComponent implements INodeView, EdgeColorContext 
         return map;
     }
 
-    public int getMaxToolTipWidth() {
-        if (maxToolTipWidth == 0) {
-            try {
-                maxToolTipWidth = ResourceController.getResourceController().getIntProperty(
-                    "toolTipManager.max_tooltip_width", 600);
-            }
-            catch (final NumberFormatException e) {
-                maxToolTipWidth = 600;
-            }
-        }
-        return maxToolTipWidth;
-    }
-
     public NodeModel getNode() {
         return viewedNode;
     }
@@ -1246,12 +1232,16 @@ public class NodeView extends JComponent implements INodeView, EdgeColorContext 
         if(isFolded())
             return;
         int index = 0;
+        int componentIndex = 0;
         for (NodeModel child : getNode().getChildren()) {
             if(isChildHidden(child))
                 return;
-            if(getComponentCount() <= index
-                    || ! (getComponent(index) instanceof NodeView))
-                addChildView(child, index);
+            if(! map.isRootTakenFrom(this, child)) {
+                if(getComponentCount() <= componentIndex
+                        || ! (getComponent(componentIndex) instanceof NodeView))
+                    addChildView(child, index);
+                componentIndex++;
+            }
             index++;
         }
     }
@@ -1423,14 +1413,22 @@ public class NodeView extends JComponent implements INodeView, EdgeColorContext 
 
     private void setFolded(boolean fold, boolean force) {
         boolean wasFolded = isFolded;
-        this.isFolded = fold;
-        if(wasFolded != fold || force) {
+        isFolded = fold && (wasFolded || !mustStayOpenForViewRoot());
+        if(wasFolded != isFolded || force) {
             map.preserveNodeLocationOnScreen(this);
             fireFoldingChanged();
         }
         map.foldingWasSet(this);
         if(lastSelectedChild != null && isFolded())
             lastSelectedChild = null;
+    }
+
+    private boolean mustStayOpenForViewRoot() {
+        NodeView root = map.getRoot();
+        if (root == null || !root.getNode().isDescendantOf(viewedNode))
+            return false;
+        EncryptionModel encryption = EncryptionModel.getModel(viewedNode);
+        return encryption == null || encryption.isAccessible();
     }
 
     void fireFoldingChanged() {

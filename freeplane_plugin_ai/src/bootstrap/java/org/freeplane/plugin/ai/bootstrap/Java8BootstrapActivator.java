@@ -3,6 +3,7 @@ package org.freeplane.plugin.ai.bootstrap;
 import java.awt.BorderLayout;
 import java.text.MessageFormat;
 import java.util.Hashtable;
+import java.util.function.Consumer;
 
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -36,6 +37,10 @@ public class Java8BootstrapActivator implements BundleActivator {
 
     @Override
     public void start(BundleContext context) throws Exception {
+        start(context, failure -> LogUtils.severe("AI runtime activator failed to start", failure));
+    }
+
+    void start(BundleContext context, Consumer<Exception> onFailure) {
         bootstrapMessageProvider = createBootstrapMessageProvider();
         int runtimeJavaMajorVersion = resolveRuntimeJavaMajorVersion();
         if (runtimeJavaMajorVersion < MINIMUM_SUPPORTED_JAVA_MAJOR_VERSION) {
@@ -51,7 +56,7 @@ public class Java8BootstrapActivator implements BundleActivator {
             runtimeActivator = delegate;
         }
         catch (Exception failure) {
-            LogUtils.severe("AI runtime activator failed to start", failure);
+            onFailure.accept(failure);
             String message = bootstrapMessageProvider.runtimeActivationFailed(
                 runtimeJavaMajorVersionString(runtimeJavaMajorVersion));
             registerIncompatibleModeExtension(context, message);

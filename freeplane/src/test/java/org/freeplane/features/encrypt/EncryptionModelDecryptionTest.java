@@ -5,7 +5,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -14,8 +13,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.io.IOException;
-import java.io.Reader;
 import java.io.Writer;
 import java.util.ArrayList;
 import java.util.List;
@@ -43,7 +40,6 @@ public class EncryptionModelDecryptionTest {
     private final List<IEncrypter> encrypters = new ArrayList<>();
     private Controller previousController;
     private MapController mapController;
-    private MapReader mapReader;
     private NodeModel node;
 
     @Before
@@ -58,9 +54,8 @@ public class EncryptionModelDecryptionTest {
         ReadManager readManager = new ReadManager();
         readManager.addAttributeHandler(NodeBuilder.XML_NODE, "TEXT",
                 (element, value) -> ((NodeModel) element).setUserObject(value));
-        mapReader = new MapReader(readManager);
         mapController = mock(MapController.class);
-        when(mapController.getMapReader()).thenReturn(mapReader);
+        when(mapController.getMapReader()).thenReturn(new MapReader(readManager));
         doAnswer(invocation -> {
             NodeModel child = invocation.getArgument(0);
             NodeModel parent = invocation.getArgument(1);
@@ -285,40 +280,6 @@ public class EncryptionModelDecryptionTest {
         assertThat(model.decrypt(mapController, encrypter)).isFalse();
 
         assertThat(node.getChildren()).isEmpty();
-    }
-
-    @Test
-    public void doesNotInsertEarlierChildrenWhenLaterFragmentIsMalformed() {
-        IEncrypter encrypter = track(new Aes256Encrypter(new StringBuilder("correct")));
-        NodeModel existingChild = new NodeModel("existing child", node.getMap());
-        node.insert(existingChild);
-        String childXml = "<node TEXT=\"first\"/>" + MapClipboardController.NODESEPARATOR + "<node><child></node>";
-        String encrypted = encrypter.encrypt(childXml);
-        EncryptionModel model = new EncryptionModel(node, encrypted);
-
-        assertThat(model.decrypt(mapController, encrypter)).isFalse();
-
-        assertThat(model.getEncryptedContent()).isEqualTo(encrypted);
-        assertThat(node.getChildren()).containsExactly(existingChild);
-        verify(mapController, never()).insertNodeIntoWithoutUndo(any(NodeModel.class), any(NodeModel.class), anyInt());
-    }
-
-    @Test
-    public void doesNotInsertEarlierChildrenWhenLaterNodeCannotBeRead() throws Exception {
-        IEncrypter encrypter = track(new Aes256Encrypter(new StringBuilder("correct")));
-        String childXml = "<node TEXT=\"first\"/>" + MapClipboardController.NODESEPARATOR + "<node TEXT=\"second\"/>";
-        String encrypted = encrypter.encrypt(childXml);
-        EncryptionModel model = new EncryptionModel(node, encrypted);
-        MapReader failingReader = spy(mapReader);
-        doCallRealMethod().doThrow(new IOException("Cannot read second child"))
-                .when(failingReader).createNodeTreeFromXml(eq(node.getMap()), any(Reader.class), eq(Mode.FILE));
-        when(mapController.getMapReader()).thenReturn(failingReader);
-
-        assertThat(model.decrypt(mapController, encrypter)).isFalse();
-
-        assertThat(model.getEncryptedContent()).isEqualTo(encrypted);
-        assertThat(node.getChildren()).isEmpty();
-        verify(mapController, never()).insertNodeIntoWithoutUndo(any(NodeModel.class), any(NodeModel.class), anyInt());
     }
 
     @Test

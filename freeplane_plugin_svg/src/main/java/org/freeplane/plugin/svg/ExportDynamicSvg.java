@@ -11,27 +11,45 @@ import java.awt.Point;
 import java.awt.Polygon;
 import java.awt.geom.PathIterator;
 import java.awt.geom.Point2D;
+import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.StringWriter;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.net.URL;
+import java.nio.file.FileSystemNotFoundException;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.StringJoiner;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 
+import javax.swing.Icon;
 import javax.swing.JComponent;
+import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 
 import org.apache.batik.svggen.SVGGraphics2D;
+import org.apache.batik.svggen.SVGGraphics2DIOException;
 import org.freeplane.core.resources.ResourceController;
 import org.freeplane.core.ui.components.UITools;
+import org.freeplane.core.util.ColorUtils;
 import org.freeplane.core.util.HtmlUtils;
+import org.freeplane.core.util.Hyperlink;
+import org.freeplane.core.util.LogUtils;
 import org.freeplane.core.util.TextUtils;
 import org.freeplane.features.export.mindmapmode.ExportController;
 import org.freeplane.features.filter.Filter;
@@ -48,9 +66,12 @@ import org.freeplane.features.map.NodeModel;
 import org.freeplane.features.map.SummaryLevels;
 import org.freeplane.features.map.SummaryNode;
 import org.freeplane.features.mode.Controller;
+import org.freeplane.features.note.NoteModel;
 import org.freeplane.features.styles.MapViewLayout;
 import org.freeplane.features.text.DetailModel;
 import org.freeplane.features.text.TextController;
+import org.freeplane.features.text.TransformationException;
+import org.freeplane.features.url.UrlManager;
 import org.freeplane.view.swing.map.MapView;
 import org.freeplane.view.swing.map.MapViewExportCapture;
 import org.freeplane.view.swing.map.NodeView;
@@ -58,10 +79,25 @@ import org.freeplane.view.swing.map.ZoomableLabel;
 import org.freeplane.view.swing.map.link.ConnectorView;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 
 final class ExportDynamicSvg extends ExportVectorGraphic {
+    private static final String FREEPLANE_FILE_PATH_PREFIX = "/%20";
+
+    private final BiConsumer<String, Exception> onFailure;
+    private final Consumer<Exception> onNoteFailure;
+
+    ExportDynamicSvg() {
+        this((message, failure) -> UITools.errorMessage(message), failure -> LogUtils.warn(failure.getMessage()));
+    }
+
+    ExportDynamicSvg(BiConsumer<String, Exception> onFailure, Consumer<Exception> onNoteFailure) {
+        this.onFailure = onFailure;
+        this.onNoteFailure = onNoteFailure;
+    }
+
     @Override
     public void export(List<NodeModel> branches, File chosenFile) {
         Controller controller = Controller.getCurrentController();
@@ -74,10 +110,11 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
         try {
             controller.getViewController().setWaitingCursor(true);
             SvgExportText text = SvgExportText.fromPreferences(ResourceController.getResourceController());
-            DynamicSvgDocument document = capture(new MapViewExportCapture(view), text, omittedSummaryIds);
-            document.write(chosenFile.toPath());
+            Path outputFile = chosenFile.toPath();
+            DynamicSvgDocument document = capture(view, text, outputFile, omittedSummaryIds);
+            document.write(outputFile);
         } catch (Exception failure) {
-            UITools.errorMessage(TextUtils.format("dynamic_svg_export_failed", failure.getLocalizedMessage()));
+            onFailure.accept(TextUtils.format("dynamic_svg_export_failed", failure.getLocalizedMessage()), failure);
             return;
         } finally {
             controller.getViewController().setWaitingCursor(false);
@@ -87,15 +124,20 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
                     JOptionPane.WARNING_MESSAGE);
     }
 
-    DynamicSvgDocument capture(MapViewExportCapture capture, SvgExportText exportText) {
-        return capture(capture, exportText, new LinkedHashSet<>());
+    DynamicSvgDocument capture(MapView view, SvgExportText exportText, Path outputFile) {
+        return capture(view, exportText, outputFile, new LinkedHashSet<>());
     }
 
-    private DynamicSvgDocument capture(MapViewExportCapture capture, SvgExportText exportText, Set<String> omittedSummaryIds) {
+    private DynamicSvgDocument capture(MapView view, SvgExportText exportText, Path outputFile,
+            Set<String> omittedSummaryIds) {
         UnaryOperator<Font> resolver = exportText == null ? null : exportText.fontResolver();
         if (exportText != null && exportText.embedsFonts())
             exportText.trackSelectableText();
-        DynamicSvgDocument document = capture.capture(resolver, context -> captureArtwork(context, exportText, omittedSummaryIds));
+        Path absoluteOutputFile = outputFile.toAbsolutePath().normalize();
+        int zoomPercent = Math.round(view.getZoom() * 100f);
+        DynamicSvgDocument document = new MapViewExportCapture(view).capture(resolver,
+                context -> captureArtwork(context, exportText, absoluteOutputFile, omittedSummaryIds));
+        document.manifest.addProperty("zoomPercent", zoomPercent);
         if (exportText == null) {
             document.manifest.add("fontFaces", new JsonArray());
             document.manifest.add("glyphPaths", new JsonArray());
@@ -106,7 +148,7 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
     }
 
     private DynamicSvgDocument captureArtwork(MapViewExportCapture.ExportContext context, SvgExportText exportText,
-            Set<String> omittedSummaryIds) {
+            Path outputFile, Set<String> omittedSummaryIds) {
         MapView view = context.root.getMap();
         List<NodeView> nodes = new ArrayList<>(context.nodes);
         Map<NodeModel, String> ids = exportIds(nodes);
@@ -131,7 +173,16 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
                 && node.getChildrenViews().isEmpty() && !requiredSummaryNodeIds.contains(ids.get(node.getNode())));
         List<ConnectorModel> connectors = connectors(view, nodes, content);
         JsonArray records = new JsonArray();
+        URI sourceMapUri = sourceMapUri(context.root.getNode().getMap().getURL());
         TextController text = TextController.getController(view.getModeController());
+        JLabel noteView = new JLabel();
+        noteView.setSize(Math.max(5, view.getVisibleRect().width), 1);
+        Font noteFont = view.getNoteFont();
+        if (noteFont != null)
+            noteView.setFont(noteFont);
+        Color noteForeground = view.getNoteForeground();
+        if (noteForeground != null)
+            noteView.setForeground(noteForeground);
         for (NodeView node : nodes) {
             NodeModel model = node.getNode();
             JsonObject record = new JsonObject();
@@ -148,7 +199,14 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
                 throw new IllegalStateException("Native node artwork has no layout: " + ids.get(model));
             record.addProperty("width", width);
             record.addProperty("height", height);
-            record.addProperty("artwork", visible ? artwork(context, node, width, height, exportText) : "");
+            String linkHref = visible ? linkHref(model, sourceMapUri, outputFile) : null;
+            if (visible)
+                captureArtwork(record, context, node, new Dimension(width, height), exportText, linkHref);
+            else {
+                record.addProperty("artwork", "");
+                record.add("linkIconBounds", JsonNull.INSTANCE);
+            }
+            record.addProperty("edgeColor", ColorUtils.colorToRGBAString(node.getEdgeColor()));
             record.addProperty("topOrLeft", node.isTopOrLeft());
             record.addProperty("firstGroup", node.isFirstGroupNode());
             record.addProperty("summary", node.isSummary());
@@ -157,7 +215,8 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
             record.addProperty("alwaysUnfolded", emptySummaryHelper || AlwaysUnfoldedNode.isAlwaysUnfolded(model));
             record.addProperty("collapsed", !emptySummaryHelper && context.initialFolding.get(model));
             record.addProperty("contentVisible", visible);
-            record.addProperty("linkHref", visible ? NodeLinks.getLinkAsString(model) : null);
+            record.addProperty("linkHref", linkHref);
+            captureNote(record, model, visible, text, noteView);
             records.add(record);
         }
         JsonArray links = new JsonArray();
@@ -165,9 +224,13 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
             links.add(captureConnector(view, connector, content, ids));
         JsonObject manifest = new JsonObject();
         manifest.addProperty("rootId", ids.get(context.root.getNode()));
+        manifest.addProperty("mapBackgroundColor", ColorUtils.colorToRGBAString(view.getBackground()));
         manifest.add("nodes", records);
         manifest.add("links", links);
         manifest.add("summaries", summaries);
+        String notePosition = ResourceController.getResourceController().getProperty("note_location");
+        manifest.addProperty("notePanelPosition", Arrays.asList("top", "left", "right", "bottom").contains(notePosition)
+                ? notePosition : "bottom");
         String title = content.containsKey(context.root.getNode()) ? plain(text, context.root.getNode()) : "";
         return new DynamicSvgDocument(title.isEmpty() ? "Mind map" : title, manifest);
     }
@@ -184,6 +247,135 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
     private String plain(TextController controller, NodeModel node) {
         String value = controller.getPlainTransformedTextWithoutNodeNumber(node);
         return value == null ? "" : value;
+    }
+
+    private void captureNote(JsonObject record, NodeModel model, boolean visible, TextController text, JLabel noteView) {
+        String html = null;
+        String imageText = null;
+        NoteModel note = visible ? NoteModel.getNote(model) : null;
+        String source = note == null ? null : note.getText();
+        if (source != null && !source.trim().isEmpty()) {
+            try {
+                Object content = text.getTransformedObject(model, note, source, noteView);
+                Icon icon = text.getIcon(content);
+                html = HtmlUtils.objectToHtml(icon != null ? icon : content);
+                if (icon != null) {
+                    String plainSource = HtmlUtils.htmlToPlain(source);
+                    if (!plainSource.trim().isEmpty())
+                        imageText = plainSource;
+                }
+            } catch (TransformationException | RuntimeException failure) {
+                onNoteFailure.accept(failure);
+                html = HtmlUtils.objectToHtml(TextUtils.format("MainView.errorUpdateText", source, failure.getLocalizedMessage()));
+            }
+        }
+        record.addProperty("noteHtml", html == null || html.trim().isEmpty() ? null : html);
+        record.addProperty("noteImageText", imageText);
+    }
+
+    private URI sourceMapUri(URL url) {
+        if (url == null || !UrlManager.FILE_SCHEME.equalsIgnoreCase(url.getProtocol()))
+            return null;
+        try {
+            return url.toURI().normalize();
+        } catch (URISyntaxException invalidUri) {
+            return null;
+        }
+    }
+
+    private String linkHref(NodeModel node, URI sourceMapUri, Path outputFile) {
+        Hyperlink link = NodeLinks.getValidLink(node);
+        if (link == null)
+            return null;
+        URI uri = fileUriForFreeplaneLink(link.getUri());
+        String path = uri.getRawPath();
+        String extension = UrlManager.FREEPLANE_FILE_EXTENSION;
+        boolean relative = uri.getScheme() == null && uri.getRawAuthority() == null;
+        if ((!relative && !UrlManager.FILE_SCHEME.equalsIgnoreCase(uri.getScheme()))
+                || path == null || !path.regionMatches(true, path.length() - extension.length(),
+                        extension, 0, extension.length())
+                || isSourceMap(sourceMapUri, uri))
+            return link.toString();
+
+        String href = uri.toString();
+        int pathEnd = href.length();
+        if (uri.getRawFragment() != null)
+            pathEnd -= 1 + uri.getRawFragment().length();
+        if (uri.getRawQuery() != null)
+            pathEnd -= 1 + uri.getRawQuery().length();
+        String htmlPath = href.substring(0, pathEnd - extension.length()) + ".html";
+        String suffix = href.substring(pathEnd);
+        if (relative && !path.startsWith("/"))
+            return htmlPath + suffix;
+
+        URI target = URI.create(htmlPath);
+        if (relative)
+            target = resolveFileUri(outputFile.toUri(), target);
+        return relativeOrAbsoluteFileHref(outputFile.getParent(), target) + suffix;
+    }
+
+    private URI fileUriForFreeplaneLink(URI uri) {
+        String path = uri.getRawPath();
+        if (!UrlManager.FREEPLANE_SCHEME.equalsIgnoreCase(uri.getScheme()) || uri.getRawAuthority() != null
+                || path == null || !path.startsWith(FREEPLANE_FILE_PATH_PREFIX + "/"))
+            return uri;
+        String fragment = uri.getRawFragment();
+        try {
+            URI fileUri = new URI(UrlManager.FILE_SCHEME + ":"
+                    + uri.getRawSchemeSpecificPart().substring(FREEPLANE_FILE_PATH_PREFIX.length())
+                    + (fragment == null ? "" : "#" + fragment));
+            return fileUri.getRawPath() != null && fileUri.getRawPath().startsWith("/") ? fileUri : uri;
+        } catch (URISyntaxException invalidFileUri) {
+            return uri;
+        }
+    }
+
+    private String relativeOrAbsoluteFileHref(Path directory, URI target) {
+        String rawPath = target.getRawPath();
+        if (rawPath.contains("%2F") || rawPath.contains("%2f")
+                || (File.separatorChar == '\\' && (rawPath.contains("%5C") || rawPath.contains("%5c"))))
+            return target.toString();
+        try {
+            Path relative = directory.relativize(Paths.get(target).normalize());
+            StringJoiner names = new StringJoiner("/");
+            relative.forEach(name -> names.add(name.toString()));
+            String path = names.toString();
+            if (path.isEmpty())
+                return target.toString();
+            if (relative.getName(0).toString().indexOf(':') >= 0)
+                path = "./" + path;
+            return new URI(null, null, path, null).toASCIIString();
+        } catch (IllegalArgumentException | FileSystemNotFoundException | URISyntaxException cannotRelativize) {
+            return target.toString();
+        }
+    }
+
+    private URI resolveFileUri(URI base, URI reference) {
+        String path = reference.getRawPath();
+        if (File.separatorChar == '\\' && reference.getScheme() == null && path.startsWith("/")) {
+            if (hasWindowsDrive(path))
+                return URI.create(UrlManager.FILE_SCHEME + ":" + reference);
+            String basePath = base.getRawPath();
+            if (base.getRawAuthority() == null && hasWindowsDrive(basePath))
+                return base.resolve(basePath.substring(0, 3) + reference);
+        }
+        return base.resolve(reference);
+    }
+
+    private boolean hasWindowsDrive(String path) {
+        if (path == null || path.length() < 3 || path.charAt(0) != '/' || path.charAt(2) != ':')
+            return false;
+        char drive = Character.toUpperCase(path.charAt(1));
+        return drive >= 'A' && drive <= 'Z';
+    }
+
+    private boolean isSourceMap(URI sourceMapUri, URI linkUri) {
+        if (sourceMapUri == null)
+            return false;
+        URI resolved = resolveFileUri(sourceMapUri, linkUri).normalize();
+        return UrlManager.FILE_SCHEME.equalsIgnoreCase(resolved.getScheme())
+                && Objects.equals(sourceMapUri.getAuthority(), resolved.getAuthority())
+                && Objects.equals(sourceMapUri.getPath(), resolved.getPath());
     }
 
     private String searchText(NodeView node, String label) {
@@ -218,23 +410,38 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
         return ids;
     }
 
-    private String artwork(MapViewExportCapture.ExportContext context, NodeView node, int width, int height,
-            SvgExportText exportText) {
-        SVGGraphics2D graphics = createSVGGraphics2D(new Dimension(width, height), exportText);
+    private void captureArtwork(JsonObject record, MapViewExportCapture.ExportContext context, NodeView node,
+            Dimension size, SvgExportText exportText, String linkHref) {
+        SVGGraphics2D graphics = createSVGGraphics2D(size, exportText);
         try {
-            graphics.setClip(0, 0, width, height);
+            graphics.setClip(0, 0, size.width, size.height);
             graphics.translate(3, 3);
             graphics.setFont(node.getMainView().getFont());
             graphics.setColor(node.getMainView().getForeground());
-            context.paintNode(node, graphics);
+            Rectangle2D iconBounds = context.paintNode(node, graphics);
+            record.add("linkIconBounds", linkHref == null || linkHref.isEmpty() ? JsonNull.INSTANCE : linkIconBounds(iconBounds, size));
             StringWriter writer = new StringWriter();
             graphics.stream(writer, exportText == null);
-            return writer.toString();
-        } catch (org.apache.batik.svggen.SVGGraphics2DIOException failure) {
+            record.addProperty("artwork", writer.toString());
+        } catch (SVGGraphics2DIOException failure) {
             throw new IllegalStateException("Could not capture native node artwork", failure);
         } finally {
             graphics.dispose();
         }
+    }
+
+    private JsonElement linkIconBounds(Rectangle2D painted, Dimension size) {
+        if (painted == null)
+            return JsonNull.INSTANCE;
+        Rectangle2D bounds = painted.createIntersection(new Rectangle2D.Double(0, 0, size.width, size.height));
+        if (bounds.isEmpty())
+            return JsonNull.INSTANCE;
+        JsonObject result = new JsonObject();
+        result.addProperty("x", bounds.getX());
+        result.addProperty("y", bounds.getY());
+        result.addProperty("width", bounds.getWidth());
+        result.addProperty("height", bounds.getHeight());
+        return result;
     }
 
     private List<ConnectorModel> connectors(MapView view, List<NodeView> nodes, Map<NodeModel, NodeView> content) {
@@ -266,15 +473,12 @@ final class ExportDynamicSvg extends ExportVectorGraphic {
         result.addProperty("targetId", ids.get(model.getTarget()));
         result.add("resolved", resolved);
         resolved.addProperty("shape", shape.name());
-        if (shape == ConnectorShape.EDGE_LIKE) {
-            result.add("geometry", JsonNull.INSTANCE);
-        } else {
-            Color color = links.getColor(model);
-            resolved.addProperty("color", String.format(java.util.Locale.ROOT, "#%02x%02x%02x",
-                    color.getRed(), color.getGreen(), color.getBlue()));
-            resolved.addProperty("alpha", links.getOpacity(model));
-            result.add("geometry", captureConnectorGeometry(view, model, source, target, shape, sourceId));
-        }
+        boolean simulatesEdge = shape == ConnectorShape.EDGE_LIKE;
+        Color color = simulatesEdge ? target.getEdgeColor().darker() : links.getColor(model);
+        resolved.addProperty("color", ColorUtils.colorToString(color));
+        resolved.addProperty("alpha", simulatesEdge ? color.getAlpha() : links.getOpacity(model));
+        result.add("geometry", simulatesEdge ? JsonNull.INSTANCE
+                : captureConnectorGeometry(view, model, source, target, shape, sourceId));
         return result;
     }
 

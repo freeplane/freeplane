@@ -12,7 +12,6 @@ import org.freeplane.features.map.NodeModel;
 import org.freeplane.features.mode.Controller;
 import org.freeplane.features.mode.ModeController;
 import org.freeplane.features.nodestyle.NodeCss;
-import org.freeplane.features.nodestyle.NodeSizeModel;
 import org.freeplane.features.nodestyle.NodeStyleController;
 import org.freeplane.features.styles.LogicalStyleController.StyleOption;
 import org.freeplane.features.styles.MapStyleModel;
@@ -24,7 +23,7 @@ public class NoteStyleAccessor {
 	final private Color noteBackground;
 	final private HorizontalTextAlignment horizontalAlignment;
 	private Font noteFont;
-	public NoteStyleAccessor(ModeController modeController, NodeModel node, float zoom, boolean asHtmlFragment) {
+	public NoteStyleAccessor(ModeController modeController, boolean asHtmlFragment) {
 		final Controller controller = modeController.getController();
 		MapModel map = controller.getMap();
 		if(map != null){
@@ -46,9 +45,7 @@ public class NoteStyleAccessor {
 			.withBackground((noteBackground != null ? noteBackground : //
 				controller.getMapViewManager().getMapViewComponent().getBackground()))
 			.withAlignment(horizontalAlignment.swingConstant);
-			if(asHtmlFragment)
-				cssRuleBuilder.withMaxWidthAsPt(zoom, NodeSizeModel.getMaxNodeWidth(noteStyleNode), style.getMaxWidth(node, StyleOption.FOR_UNSELECTED_NODE));
-			this.rule = cssRuleBuilder.toString();
+            this.rule = cssRuleBuilder.buildRule();
 		}
 		else {
 			this.rule = "";
@@ -59,6 +56,7 @@ public class NoteStyleAccessor {
 		}
 
 	}
+
 	public String getNoteCSSStyle() {
 		return rule;
 	}

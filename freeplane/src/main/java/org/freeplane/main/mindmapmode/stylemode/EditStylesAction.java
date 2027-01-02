@@ -29,6 +29,7 @@ import java.awt.event.WindowEvent;
 
 import javax.swing.JDialog;
 import javax.swing.JOptionPane;
+import javax.swing.SwingUtilities;
 
 import org.freeplane.core.resources.WindowConfigurationStorage;
 import org.freeplane.core.ui.AFreeplaneAction;
@@ -36,9 +37,12 @@ import org.freeplane.core.ui.components.UITools;
 import org.freeplane.core.undo.IUndoHandler;
 import org.freeplane.core.util.LogUtils;
 import org.freeplane.core.util.TextUtils;
+import org.freeplane.features.map.IMapSelection;
 import org.freeplane.features.map.MapModel;
+import org.freeplane.features.map.NodeModel;
 import org.freeplane.features.mode.Controller;
 import org.freeplane.features.mode.ModeController;
+import org.freeplane.features.styles.IStyle;
 import org.freeplane.features.styles.LogicalStyleController;
 import org.freeplane.features.styles.MapStyleModel;
 import org.freeplane.features.ui.IMapViewManager;
@@ -62,6 +66,12 @@ public class EditStylesAction extends AFreeplaneAction {
 
 	@Override
 	public void actionPerformed(final ActionEvent e) {
+		final IMapSelection selection = Controller.getCurrentController().getSelection();
+		final NodeModel node = selection == null ? null : selection.getSelected();
+		edit(node == null ? null : LogicalStyleController.getController().getFirstStyle(node));
+	}
+
+	public void edit(final IStyle style) {
 		final Controller currentController = Controller.getCurrentController();
 		currentMap = currentController.getMap();
 		final MapStyleModel mapStyleModel = MapStyleModel.getExtension(currentMap);
@@ -81,11 +91,20 @@ public class EditStylesAction extends AFreeplaneAction {
 		init();
 		SModeController modeController = getModeController();
 		modeController.getMapController().createMapView(styleMap);
+		selectStyleToEdit(mapStyleModel, style);
 		Controller controller = modeController.getController();
 		IMapViewManager styleMapViewManager = controller.getMapViewManager();
         Component mapViewComponent = styleMapViewManager.getMapViewComponent();
 		((DialogController) controller.getViewController()).setMapView(mapViewComponent);
 		dialog.setVisible(true);
+	}
+
+	private void selectStyleToEdit(final MapStyleModel mapStyleModel, final IStyle styleToSelect) {
+		if (styleToSelect == null)
+			return;
+		final NodeModel styleNode = mapStyleModel.getStyleNode(styleToSelect);
+		if (styleNode != null)
+			SwingUtilities.invokeLater(() -> getModeController().getMapController().select(styleNode));
 	}
 
 	void commit() {

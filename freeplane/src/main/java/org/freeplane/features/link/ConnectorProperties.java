@@ -153,7 +153,6 @@ class ConnectorProperties{
 	}
 
 	public void setEndInclination(final Point endInclination) {
-		assert endInclination != null;
 		this.endInclination = endInclination;
 	}
 

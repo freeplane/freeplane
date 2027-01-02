@@ -377,6 +377,11 @@ public class ApplicationResourceController extends ResourceController {
     }
 
     @Override
+    public boolean isPropertyPersistedInSecretsFile(String key) {
+        return propertyStore.isPropertyPersistedInSecretsFile(key);
+    }
+
+    @Override
     public void persistPropertyInSecretsFile(String key) {
 		propertyStore.persistPropertyInSecretsFile(key);
     }

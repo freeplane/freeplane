@@ -29,6 +29,7 @@ import com.google.gson.JsonObject;
 
 final class DynamicSvgDocument {
     private static final Gson JSON = new GsonBuilder().serializeNulls().create();
+    private static final Pattern RGBA_COLOR = Pattern.compile("#[0-9a-fA-F]{8}");
     private static final Pattern TOKEN = Pattern.compile("__MAP_TITLE__|/\\*__MANIFEST__\\*/|__CSP__|__NOTICE__|__LICENSE__");
     final String title;
     final JsonObject manifest;
@@ -39,7 +40,13 @@ final class DynamicSvgDocument {
     }
 
     void write(Path destination) throws IOException {
-        String template = resource(DynamicSvgDocument.class, "dynamic-svg.html");
+        write(destination, resource(DynamicSvgDocument.class, "dynamic-svg.html"));
+    }
+
+    void write(Path destination, String template) throws IOException {
+        template = template.replace("__MAP_LOGIC__", resource(DynamicSvgDocument.class, "dynamic-svg-logic.js"));
+        // Match the HTML parser's line ending normalization before hashing the inline script.
+        template = template.replace("\r\n", "\n").replace('\r', '\n');
         validate(manifest);
         Map<String, String> values = new LinkedHashMap<>();
         values.put("__MAP_TITLE__", html(title));
@@ -63,30 +70,42 @@ final class DynamicSvgDocument {
     }
 
     private void validate(JsonObject payload) {
-        fields(payload, "rootId nodes links summaries fontFaces glyphPaths");
+        fields(payload, "rootId mapBackgroundColor zoomPercent nodes links summaries fontFaces glyphPaths notePanelPosition");
         require(string(payload.get("rootId")), "root ID");
+        require(isRgbaColor(payload.get("mapBackgroundColor")), "map background color");
+        integer(payload.get("zoomPercent"), 1, 3200);
+        JsonElement notePanelPosition = payload.get("notePanelPosition");
+        require(string(notePanelPosition) && Arrays.asList("top", "left", "right", "bottom")
+                .contains(notePanelPosition.getAsString()), "note panel position");
         for (String name : Arrays.asList("nodes", "links", "summaries", "fontFaces", "glyphPaths"))
             require(payload.get(name).isJsonArray(), name);
         Map<String, JsonObject> nodes = new LinkedHashMap<>();
         for (JsonElement element : payload.getAsJsonArray("nodes")) {
             JsonObject node = element.getAsJsonObject();
-            fields(node, "id parentId label searchText width height artwork topOrLeft firstGroup summary summaryHelper alwaysUnfolded collapsed contentVisible linkHref");
+            fields(node, "id parentId label searchText width height artwork edgeColor topOrLeft firstGroup summary summaryHelper alwaysUnfolded collapsed contentVisible linkHref linkIconBounds noteHtml noteImageText");
+            require(isRgbaColor(node.get("edgeColor")), "edge color");
             for (String name : Arrays.asList("id", "label", "searchText", "artwork"))
                 require(string(node.get(name)), "node " + name);
             for (String name : Arrays.asList("parentId", "linkHref"))
                 require(node.get(name).isJsonNull() || string(node.get(name)), "node " + name);
             for (String name : Arrays.asList("topOrLeft", "firstGroup", "summary", "summaryHelper", "alwaysUnfolded", "collapsed", "contentVisible"))
                 require(node.get(name).isJsonPrimitive() && node.getAsJsonPrimitive(name).isBoolean(), "node " + name);
+            JsonElement noteHtml = node.get("noteHtml"), noteImageText = node.get("noteImageText");
+            require(noteHtml.isJsonNull() || nonemptyString(noteHtml), "note HTML");
+            require(noteImageText.isJsonNull() || nonemptyString(noteImageText) && !noteHtml.isJsonNull(),
+                    "note image text");
             require(number(node.get("width")) >= 0 && number(node.get("height")) >= 0, "node dimensions");
             String id = node.get("id").getAsString();
             require(!id.isEmpty() && nodes.put(id, node) == null, "duplicate or empty node ID");
             boolean contentVisible = node.get("contentVisible").getAsBoolean();
+            validateLinkIconBounds(node, contentVisible);
             if (node.get("summaryHelper").getAsBoolean())
                 require(!contentVisible && node.get("alwaysUnfolded").getAsBoolean() && !node.get("collapsed").getAsBoolean()
                         && (node.get("firstGroup").getAsBoolean() || node.get("summary").getAsBoolean()), "summary helper");
             if (!contentVisible)
                 require(node.get("label").getAsString().isEmpty() && node.get("searchText").getAsString().isEmpty()
                         && node.get("artwork").getAsString().isEmpty() && node.get("linkHref").isJsonNull()
+                        && noteHtml.isJsonNull() && noteImageText.isJsonNull()
                         && number(node.get("width")) == 0 && number(node.get("height")) == 0, "hidden node content");
         }
         String root = payload.get("rootId").getAsString();
@@ -148,12 +167,33 @@ final class DynamicSvgDocument {
         }
     }
 
+    private void validateLinkIconBounds(JsonObject node, boolean contentVisible) {
+        JsonElement element = node.get("linkIconBounds");
+        if (element.isJsonNull())
+            return;
+        require(contentVisible && nonemptyString(node.get("linkHref")) && element.isJsonObject(), "link icon bounds");
+        JsonObject bounds = element.getAsJsonObject();
+        fields(bounds, "x y width height");
+        double x = number(bounds.get("x")), y = number(bounds.get("y"));
+        double width = number(bounds.get("width")), height = number(bounds.get("height"));
+        require(x >= 0 && y >= 0 && width > 0 && height > 0
+                && width <= number(node.get("width")) - x && height <= number(node.get("height")) - y, "link icon bounds");
+    }
+
     private void fields(JsonObject object, String names) {
         require(object.keySet().equals(new HashSet<>(Arrays.asList(names.split(" ")))), "record fields");
     }
 
     private boolean string(JsonElement value) {
         return value.isJsonPrimitive() && value.getAsJsonPrimitive().isString();
+    }
+
+    private boolean isRgbaColor(JsonElement value) {
+        return string(value) && RGBA_COLOR.matcher(value.getAsString()).matches();
+    }
+
+    private boolean nonemptyString(JsonElement value) {
+        return string(value) && !value.getAsString().isEmpty();
     }
 
     private double number(JsonElement value) {
@@ -177,17 +217,16 @@ final class DynamicSvgDocument {
         }
         require(link.get("resolved").isJsonObject(), "connector style");
         JsonObject style = link.getAsJsonObject("resolved");
-        require(style.has("shape") && string(style.get("shape")), "connector shape");
+        fields(style, "color alpha shape");
+        require(string(style.get("shape")), "connector shape");
+        require(string(style.get("color")) && style.get("color").getAsString().matches("#[0-9a-fA-F]{6}"), "connector color");
+        integer(style.get("alpha"), 0, 255);
         String shape = style.get("shape").getAsString();
         if (shape.equals("EDGE_LIKE")) {
-            fields(style, "shape");
             require(link.get("geometry").isJsonNull() && !link.get("sourceId").equals(link.get("targetId")),
                     "Simulate edge requires different endpoints and no captured geometry");
             return;
         }
-        fields(style, "color alpha shape");
-        require(string(style.get("color")) && style.get("color").getAsString().matches("#[0-9a-fA-F]{6}"), "connector color");
-        integer(style.get("alpha"), 0, 255);
         require(link.get("geometry").isJsonObject(), "connector geometry");
         JsonObject geometry = link.getAsJsonObject("geometry");
         String[] pathPoints;

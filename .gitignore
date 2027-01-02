@@ -10,6 +10,7 @@
 /DIST/
 /BUILD*/
 /build/
+/remote-build/
 /BIN*/
 
 /java-runtime*/

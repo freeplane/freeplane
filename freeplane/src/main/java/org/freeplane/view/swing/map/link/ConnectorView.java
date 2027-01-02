@@ -28,7 +28,6 @@ import java.awt.Point;
 import java.awt.Polygon;
 import java.awt.Rectangle;
 import java.awt.Shape;
-import java.awt.Stroke;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.CubicCurve2D;
 import java.awt.geom.GeneralPath;
@@ -58,7 +57,6 @@ public class ConnectorView extends AConnectorView{
     private static final String CONNECTOR_VIEW_SHOWS_CONTROL_POINTS = "connectorView.showsControlPoints";
 	private static final int NORMAL_LENGTH = 50;
 	private static final float[] DOTTED_DASH = new float[] { 4, 7};
-	static final Stroke DEF_STROKE = new BasicStroke(1);
 	private static final int LABEL_GAP = 4;
 	private static final double PRECISION = 2;
 	private Shape arrowLinkCurve;
@@ -73,10 +71,18 @@ public class ConnectorView extends AConnectorView{
 	final private Color bgColor;
     private final LinkController linkController;
     private boolean paintsConnectorLine;
+	private Point startHandle;
+	private Point endHandle;
+	private int handleRadius;
 	/* Note, that source and target are nodeviews and not nodemodels!. */
 	public ConnectorView(final ConnectorModel connectorModel, final NodeView source, final NodeView target, Color bgColor) {
-        this(connectorModel, source, target, bgColor, (source == null ? target : source).getMap()
-                .showsConnectorLines((source != null && source.isSelected()) || (target != null && target.isSelected())));
+        this(connectorModel, source, target, bgColor, paintsConnectorLine(connectorModel, source, target));
+    }
+
+    private static boolean paintsConnectorLine(final ConnectorModel connectorModel, final NodeView source, final NodeView target) {
+        final MapView map = (source == null ? target : source).getMap();
+        return map.showsConnectorLines((source != null && source.isSelected()) || (target != null && target.isSelected())
+                || selectedConnector(map) == connectorModel);
     }
 
     public ConnectorView(final ConnectorModel connectorModel, final NodeView source, final NodeView target,
@@ -435,40 +441,83 @@ public class ConnectorView extends AConnectorView{
             Point to = usesLine && selfLink ? startPoint2 : endPoint;
             targetArrow = paintArrow(from, to, g, getZoom() * 10, endArrowDirection);
 		}
-		if(paintsConnectorLine) {
-			boolean showsControlPoints = showsControlPoints();
-            if (showsControlPoints) {
-				g.setColor(connectorColor);
-				g.setStroke(new BasicStroke(stroke.getLineWidth(), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND, 0, DOTTED_DASH, 0));
-			}
-			if (showsControlPoints || !isSourceVisible() || !isTargetVisible()) {
-				if (startPoint != null) {
-					g.drawLine(startPoint.x, startPoint.y, startPoint2.x, startPoint2.y);
-					drawCircle(g, startPoint2, source.getZoomedFoldingMarkHalfSize());
-					if (arrowLinkCurve == null) {
-						arrowLinkCurve = createLine(startPoint, startPoint2);
-					}
+		startHandle = null;
+		endHandle = null;
+		final boolean showsControlPoints = showsControlPoints();
+		if (showsControlPoints) {
+			g.setColor(connectorColor);
+			g.setStroke(new BasicStroke(stroke.getLineWidth(), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND, 0, DOTTED_DASH, 0));
+		}
+		if (showsControlPoints || paintsConnectorLine && (!isSourceVisible() || !isTargetVisible())) {
+			if (startPoint != null) {
+				g.drawLine(startPoint.x, startPoint.y, startPoint2.x, startPoint2.y);
+				drawCircle(g, startPoint2, source.getZoomedFoldingMarkHalfSize());
+				if (showsControlPoints) {
+					startHandle = startPoint2;
+					handleRadius = source.getZoomedFoldingMarkHalfSize();
 				}
-				if (endPoint != null && !(selfLink && isLine)) {
-					g.drawLine(endPoint.x, endPoint.y, endPoint2.x, endPoint2.y);
-					drawCircle(g, endPoint2, target.getZoomedFoldingMarkHalfSize());
-					if (arrowLinkCurve == null) {
-						arrowLinkCurve = createLine(endPoint, endPoint2);
-					}
+				if (paintsConnectorLine && arrowLinkCurve == null) {
+					arrowLinkCurve = createLine(startPoint, startPoint2);
+				}
+			}
+			if (endPoint != null && !(selfLink && isLine)) {
+				g.drawLine(endPoint.x, endPoint.y, endPoint2.x, endPoint2.y);
+				drawCircle(g, endPoint2, target.getZoomedFoldingMarkHalfSize());
+				if (showsControlPoints) {
+					endHandle = endPoint2;
+					handleRadius = target.getZoomedFoldingMarkHalfSize();
+				}
+				if (paintsConnectorLine && arrowLinkCurve == null) {
+					arrowLinkCurve = createLine(endPoint, endPoint2);
 				}
 			}
 		}
 	}
 
     public void enableControlPoints() {
-        getMap().putClientProperty(CONNECTOR_VIEW_SHOWS_CONTROL_POINTS, new WeakReference<>(viewedConnector));
+        final MapView map = getMap();
+        map.putClientProperty(CONNECTOR_VIEW_SHOWS_CONTROL_POINTS, new WeakReference<>(viewedConnector));
+        map.updateSelectedNodesAppearance();
     }
 
 
-    public void disableControlPoints() {
-        MapView map = getMap();
-        if(showsControlPoints())
-            map.putClientProperty(CONNECTOR_VIEW_SHOWS_CONTROL_POINTS, null);
+    public static boolean showsControlPoints(MapView map) {
+        return selectedConnector(map) != null;
+    }
+
+    public static ConnectorModel selectedConnector(MapView map) {
+        @SuppressWarnings("unchecked")
+        final WeakReference<ConnectorModel> connectorReference = (WeakReference<ConnectorModel>) map.getClientProperty(CONNECTOR_VIEW_SHOWS_CONTROL_POINTS);
+        return connectorReference == null ? null : connectorReference.get();
+    }
+
+    public static boolean disableControlPoints(MapView map) {
+        final boolean showedControlPoints = map.getClientProperty(CONNECTOR_VIEW_SHOWS_CONTROL_POINTS) != null;
+        map.putClientProperty(CONNECTOR_VIEW_SHOWS_CONTROL_POINTS, null);
+        if (showedControlPoints)
+            map.updateSelectedNodesAppearance();
+        return showedControlPoints;
+    }
+
+    public ConnectorEnd endToRevealFrom(Point p) {
+        if (source == target)
+            return null;
+        if (!isSourceVisible())
+            return ConnectorEnd.SOURCE;
+        if (!isTargetVisible())
+            return ConnectorEnd.TARGET;
+        if (arrowLinkCurve == null)
+            return null;
+        return CurvePosition.endToReveal(CurvePosition.fractionAlong(arrowLinkCurve, p));
+    }
+
+    public ConnectorEnd controlPointAt(Point p) {
+        final double reach = Math.max(handleRadius + 3, 6);
+        final double sourceDistance = startHandle == null ? Double.POSITIVE_INFINITY : startHandle.distance(p);
+        final double targetDistance = endHandle == null ? Double.POSITIVE_INFINITY : endHandle.distance(p);
+        if (Math.min(sourceDistance, targetDistance) > reach)
+            return null;
+        return sourceDistance <= targetDistance ? ConnectorEnd.SOURCE : ConnectorEnd.TARGET;
     }
 
 	private boolean showsControlPoints() {
@@ -479,7 +528,6 @@ public class ConnectorView extends AConnectorView{
 	}
 
 	private void drawCircle(Graphics2D g, Point p, int hw) {
-	    g.setStroke(DEF_STROKE);
 	    g.fillOval(p.x - hw, p.y - hw, hw*2, hw*2);
     }
 

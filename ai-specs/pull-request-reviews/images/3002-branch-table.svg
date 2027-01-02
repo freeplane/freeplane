@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="284" viewBox="0 0 920 284" role="img" aria-labelledby="title description">
+<title id="title">Display a branch as a TreeTable</title>
+<desc id="description">Compare travel choices   /   keep rows hierarchical. Compare the same properties across a hierarchy without flattening the rows into a spreadsheet.</desc>
+<g font-family="Arial, Helvetica, sans-serif">
+<rect x="0" y="0" width="920" height="284" rx="0" fill="white" stroke="none" stroke-width="1"/>
+<rect x="14" y="10" width="892" height="46" rx="9" fill="#f1f5f9" stroke="none" stroke-width="1"/>
+<text x="460" y="40" text-anchor="middle" font-size="20" font-weight="700" fill="#16324b" xml:space="preserve">Compare travel choices   /   keep rows hierarchical</text>
+<rect x="18" y="76" width="426" height="191" rx="10" fill="#fbfcfe" stroke="#cfdae4" stroke-width="1"/>
+<rect x="19" y="77" width="424" height="35" rx="8" fill="#e6f0fc" stroke="none" stroke-width="1"/>
+<text x="231" y="101" text-anchor="middle" font-size="18" font-weight="700" fill="#215684" xml:space="preserve">Branch</text>
+<path d="M191 163 L216 163" fill="none" stroke="#aac1d2" stroke-width="1.5" stroke-linecap="round"/>
+<path d="M216 138 L216 188" fill="none" stroke="#aac1d2" stroke-width="1.5" stroke-linecap="round"/>
+<rect x="71" y="146" width="124" height="34" rx="13" fill="#eaf3fa" stroke="#aac1d2" stroke-width="1"/>
+<text x="133" y="169" text-anchor="middle" font-size="16" font-weight="700" fill="#16324b" xml:space="preserve">Travel</text>
+<path d="M216 138 L246 138" fill="none" stroke="#aac1d2" stroke-width="1.5" stroke-linecap="round"/>
+<rect x="246" y="121" width="124" height="34" rx="13" fill="#eaf3fa" stroke="#aac1d2" stroke-width="1"/>
+<text x="308" y="144" text-anchor="middle" font-size="16" font-weight="700" fill="#16324b" xml:space="preserve">Rail</text>
+<path d="M216 188 L246 188" fill="none" stroke="#aac1d2" stroke-width="1.5" stroke-linecap="round"/>
+<rect x="246" y="171" width="124" height="34" rx="13" fill="#eaf3fa" stroke="#aac1d2" stroke-width="1"/>
+<text x="308" y="194" text-anchor="middle" font-size="16" font-weight="700" fill="#16324b" xml:space="preserve">Bus</text>
+<path d="M37 219 L425 219" fill="none" stroke="#d7e3ed" stroke-width="1" stroke-linecap="round"/>
+<text x="231" y="248" text-anchor="middle" font-size="16" font-weight="400" fill="#16324b" xml:space="preserve">Options live on separate branches</text>
+<rect x="476" y="76" width="426" height="191" rx="10" fill="#fbfcfe" stroke="#cfdae4" stroke-width="1"/>
+<rect x="477" y="77" width="424" height="35" rx="8" fill="#e0f5ed" stroke="none" stroke-width="1"/>
+<text x="689" y="101" text-anchor="middle" font-size="18" font-weight="700" fill="#086451" xml:space="preserve">Convert to table</text>
+<rect x="533" y="119" width="104" height="30" rx="0" fill="#e9f1fb" stroke="#aac1d2" stroke-width="1"/>
+<text x="585" y="140" text-anchor="middle" font-size="16" font-weight="700" fill="#16324b" xml:space="preserve">Travel</text>
+<rect x="637" y="119" width="104" height="30" rx="0" fill="#e9f1fb" stroke="#aac1d2" stroke-width="1"/>
+<text x="689" y="140" text-anchor="middle" font-size="16" font-weight="700" fill="#16324b" xml:space="preserve">Cost</text>
+<rect x="741" y="119" width="104" height="30" rx="0" fill="#e9f1fb" stroke="#aac1d2" stroke-width="1"/>
+<text x="793" y="140" text-anchor="middle" font-size="16" font-weight="700" fill="#16324b" xml:space="preserve">Time</text>
+<rect x="533" y="149" width="104" height="30" rx="0" fill="#e9f1fb" stroke="#aac1d2" stroke-width="1"/>
+<text x="585" y="170" text-anchor="middle" font-size="16" font-weight="700" fill="#16324b" xml:space="preserve">Rail</text>
+<rect x="637" y="149" width="104" height="30" rx="0" fill="white" stroke="#aac1d2" stroke-width="1"/>
+<text x="689" y="170" text-anchor="middle" font-size="16" font-weight="400" fill="#16324b" xml:space="preserve">80</text>
+<rect x="741" y="149" width="104" height="30" rx="0" fill="white" stroke="#aac1d2" stroke-width="1"/>
+<text x="793" y="170" text-anchor="middle" font-size="16" font-weight="400" fill="#16324b" xml:space="preserve">2 h</text>
+<rect x="533" y="179" width="104" height="30" rx="0" fill="#e9f1fb" stroke="#aac1d2" stroke-width="1"/>
+<text x="585" y="200" text-anchor="middle" font-size="16" font-weight="700" fill="#16324b" xml:space="preserve">Bus</text>
+<rect x="637" y="179" width="104" height="30" rx="0" fill="white" stroke="#aac1d2" stroke-width="1"/>
+<text x="689" y="200" text-anchor="middle" font-size="16" font-weight="400" fill="#16324b" xml:space="preserve">35</text>
+<rect x="741" y="179" width="104" height="30" rx="0" fill="white" stroke="#aac1d2" stroke-width="1"/>
+<text x="793" y="200" text-anchor="middle" font-size="16" font-weight="400" fill="#16324b" xml:space="preserve">4 h</text>
+<path d="M495 219 L883 219" fill="none" stroke="#d7e3ed" stroke-width="1" stroke-linecap="round"/>
+<text x="689" y="248" text-anchor="middle" font-size="16" font-weight="400" fill="#16324b" xml:space="preserve">Rows share aligned columns</text>
+</g></svg>

@@ -12,13 +12,13 @@ enum SvgTextOutput {
     static final String LEGACY_PROPERTY = "org.freeplane.plugin.svg.export.svg.embed_fonts";
 
     static SvgTextOutput fromPreferences(ResourceController resources) {
-        String value = resources.getProperty(PROPERTY);
-        if (value != null) {
-            try {
-                return valueOf(value);
-            } catch (IllegalArgumentException ignored) {
-                // Match the first combo choice for an unrecognized value.
-            }
+        return fromValue(resources.getProperty(PROPERTY));
+    }
+
+    static SvgTextOutput fromValue(String value) {
+        for (SvgTextOutput choice : values()) {
+            if (choice.name().equals(value))
+                return choice;
         }
         return USE_INSTALLED_FONTS;
     }

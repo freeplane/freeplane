@@ -8,10 +8,36 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 class StubHttpURLConnection extends HttpURLConnection {
+    static class Responses {
+        private record Response(int status, String body) {}
+        private final ArrayDeque<Response> pending = new ArrayDeque<>();
+        final List<StubHttpURLConnection> connections = new ArrayList<>();
+
+        void add(String body) {
+            pending.add(new Response(200, body));
+        }
+
+        void fail() {
+            pending.add(new Response(500, ""));
+        }
+
+        StubHttpURLConnection open(URL url) {
+            if (pending.isEmpty())
+                throw new AssertionError("Unexpected request: " + url);
+            Response response = pending.remove();
+            var connection = new StubHttpURLConnection(url, response.status, response.body);
+            connections.add(connection);
+            return connection;
+        }
+    }
+
     private final int responseCode;
     private final byte[] responseBody;
     private final Map<String, String> requestHeaders = new LinkedHashMap<>();

@@ -67,6 +67,9 @@ public class CompoundActor implements IActor {
 	}
 
 	public void undo() {
+		IActor first = actors.peekFirst();
+		if (first instanceof SelectionActor)
+			((SelectionActor) first).prepareViewForSelection();
 		final ListIterator<IActor> iterator = actors.listIterator(actors.size());
 		while (iterator.hasPrevious()) {
 			iterator.previous().undo();

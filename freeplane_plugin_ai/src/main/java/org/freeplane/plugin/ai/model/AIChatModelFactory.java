@@ -13,12 +13,6 @@ import org.freeplane.api.ai.AiThinkingEffort;
 
 public class AIChatModelFactory {
 
-    public static final String PROVIDER_NAME_OPENAI = "openai";
-    public static final String PROVIDER_NAME_OPENROUTER = "openrouter";
-    public static final String PROVIDER_NAME_REQUESTY = "requesty";
-    public static final String PROVIDER_NAME_CUSTOM = "custom";
-    public static final String PROVIDER_NAME_GEMINI = "gemini";
-    public static final String PROVIDER_NAME_OLLAMA = "ollama";
     public static final String DEFAULT_OPENAI_SERVICE_ADDRESS = "https://api.openai.com/v1";
     public static final String DEFAULT_OPENROUTER_SERVICE_ADDRESS = "https://openrouter.ai/api/v1";
     public static final String DEFAULT_REQUESTY_SERVICE_ADDRESS = "https://router.requesty.ai/v1";
@@ -41,28 +35,17 @@ public class AIChatModelFactory {
         if (selection == null) {
             throw new IllegalArgumentException("Missing model selection");
         }
-        String providerName = selection.getProviderName();
+        AIProviderSettings settings = configuration.getConfiguration(selection.getConfigurationId());
+        if (settings == null || !settings.isConfigured())
+            throw new IllegalArgumentException("Model unavailable: " + selection.getModelName());
         String modelName = selection.getModelName();
-        OpenAICompatibleProvider openAICompatibleProvider =
-            OpenAICompatibleProvider.fromProviderName(providerName);
-        if (openAICompatibleProvider != null) {
-            OpenAICompatibleProviderConfiguration providerConfiguration =
-                configuration.getOpenAICompatibleConfiguration(providerName);
-            if (providerConfiguration == null) {
-                throw new IllegalArgumentException("Missing provider configuration: " + providerName);
-            }
-            return createOpenAICompatibleChatModel(
-                providerConfiguration,
-                modelName,
-                modelConfiguration);
-        }
-        if (PROVIDER_NAME_GEMINI.equalsIgnoreCase(providerName)) {
+        if (settings.getChatApiFormat() == AIChatApiFormat.GEMINI) {
             GoogleAiGeminiChatModel.GoogleAiGeminiChatModelBuilder builder = GoogleAiGeminiChatModel.builder()
-                .apiKey(configuration.getGeminiKey())
+                .apiKey(settings.getApiKey().isEmpty() ? null : settings.getApiKey())
                 .modelName(modelName)
                 .maxRetries(CHAT_MODEL_MAX_RETRIES)
                 .timeout(CHAT_MODEL_MAX_TIMEOUT);
-            String serviceAddress = configuration.getGeminiServiceAddress();
+            String serviceAddress = settings.getServiceAddress();
             if (serviceAddress != null && !serviceAddress.isEmpty()) {
                 builder.baseUrl(serviceAddress);
             }
@@ -70,25 +53,25 @@ public class AIChatModelFactory {
             applyGeminiThinking(builder, modelName, modelConfiguration.getThinkingEffort());
             return builder.build();
         }
-        if (PROVIDER_NAME_OLLAMA.equalsIgnoreCase(providerName)) {
+        if (settings.getChatApiFormat() == AIChatApiFormat.OLLAMA) {
             OllamaChatModel.OllamaChatModelBuilder builder = OllamaChatModel.builder()
-                .baseUrl(configuration.getOllamaServiceAddress())
+                .baseUrl(settings.getServiceAddress())
                 .modelName(modelName)
                 .maxRetries(CHAT_MODEL_MAX_RETRIES)
                 .timeout(CHAT_MODEL_MAX_TIMEOUT);
             applyTemperature(builder::temperature, modelConfiguration.getTemperature());
             applyOllamaThinking(builder, modelConfiguration.getThinkingEffort());
-            Map<String, String> requestHeaders = configuration.getOllamaRequestHeaders();
+            Map<String, String> requestHeaders = settings.getOllamaRequestHeaders();
             if (!requestHeaders.isEmpty()) {
                 builder.customHeaders(requestHeaders);
             }
             return builder.build();
         }
-        throw new IllegalArgumentException("Unknown provider name: " + providerName);
+        return createOpenAICompatibleChatModel(settings, modelName, modelConfiguration);
     }
 
     private static ChatModel createOpenAICompatibleChatModel(
-        OpenAICompatibleProviderConfiguration providerConfiguration,
+        AIProviderSettings providerConfiguration,
         String modelName,
         AIModelConfiguration modelConfiguration) {
         OpenAiChatModel.OpenAiChatModelBuilder builder = OpenAiChatModel.builder()

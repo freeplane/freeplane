@@ -106,9 +106,7 @@ public class ChatTranscriptRecord {
         if (modelConfiguration == null || modelConfiguration.getModelSelection() == null) {
             return null;
         }
-        return org.freeplane.plugin.ai.model.AIModelSelection.createSelectionValue(
-            modelConfiguration.getModelSelection().getProviderName(),
-            modelConfiguration.getModelSelection().getModelName());
+        return modelConfiguration.getModelSelection().getSelectionValue();
     }
 
     private static AIModelConfiguration normalizeModelConfiguration(AIModelConfiguration modelConfiguration) {

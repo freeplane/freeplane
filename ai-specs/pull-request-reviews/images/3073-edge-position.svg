@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="284" viewBox="0 0 920 284" role="img" aria-labelledby="title description">
+<title id="title">Choose where edges meet a node</title>
+<desc id="description">Rounded rectangle   /   incoming edge from the left. Attach edges at the top, middle or bottom independently of the node shape.</desc>
+<g font-family="Arial, Helvetica, sans-serif">
+<rect x="0" y="0" width="920" height="284" rx="0" fill="white" stroke="none" stroke-width="1"/>
+<rect x="14" y="10" width="892" height="46" rx="9" fill="#f1f5f9" stroke="none" stroke-width="1"/>
+<text x="460" y="40" text-anchor="middle" font-size="20" font-weight="700" fill="#16324b" xml:space="preserve">Rounded rectangle   /   incoming edge from the left</text>
+<rect x="18" y="76" width="426" height="191" rx="10" fill="#fbfcfe" stroke="#cfdae4" stroke-width="1"/>
+<rect x="19" y="77" width="424" height="35" rx="8" fill="#e6f0fc" stroke="none" stroke-width="1"/>
+<text x="231" y="101" text-anchor="middle" font-size="18" font-weight="700" fill="#215684" xml:space="preserve">Shape default</text>
+<rect x="175" y="134" width="170" height="62" rx="22" fill="#eef5fc" stroke="#215684" stroke-width="2"/>
+<text x="260" y="172" text-anchor="middle" font-size="19" font-weight="700" fill="#16324b" xml:space="preserve">Topic</text>
+<path d="M70 165 L175 165" fill="none" stroke="#215684" stroke-width="3" stroke-linecap="round"/>
+<circle cx="175" cy="165" r="4" fill="#215684"/>
+<path d="M37 219 L425 219" fill="none" stroke="#d7e3ed" stroke-width="1" stroke-linecap="round"/>
+<text x="231" y="248" text-anchor="middle" font-size="16" font-weight="400" fill="#16324b" xml:space="preserve">Edge meets the middle</text>
+<rect x="476" y="76" width="426" height="191" rx="10" fill="#fbfcfe" stroke="#cfdae4" stroke-width="1"/>
+<rect x="477" y="77" width="424" height="35" rx="8" fill="#e0f5ed" stroke="none" stroke-width="1"/>
+<text x="689" y="101" text-anchor="middle" font-size="18" font-weight="700" fill="#086451" xml:space="preserve">Bottom selected   •   side connector</text>
+<rect x="633" y="134" width="170" height="62" rx="22" fill="#eef5fc" stroke="#086451" stroke-width="2"/>
+<text x="718" y="172" text-anchor="middle" font-size="19" font-weight="700" fill="#16324b" xml:space="preserve">Topic</text>
+<path d="M528 195 L787 195" fill="none" stroke="#086451" stroke-width="3" stroke-linecap="round"/>
+<circle cx="653" cy="195" r="4" fill="#086451"/>
+<path d="M495 219 L883 219" fill="none" stroke="#d7e3ed" stroke-width="1" stroke-linecap="round"/>
+<text x="689" y="248" text-anchor="middle" font-size="16" font-weight="400" fill="#16324b" xml:space="preserve">Edge follows the lower side</text>
+</g></svg>
